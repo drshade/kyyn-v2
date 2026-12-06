@@ -921,8 +921,10 @@ Kyyn installs with Nix. Nix supports Linux, macOS and Windows through WSL2; it
 supplies the compiler and libraries rather than requiring a global Haskell
 toolchain. The project publishes prebuilt outputs for each `main` revision on
 `x86_64-linux`, `aarch64-linux` and `aarch64-darwin`. With the binary cache
-configured, the install downloads them. Without it, the install and a KB's first
-guest build compile Kyyn's Haskell dependencies, which can take a long time.
+configured, the install downloads the outputs the cache holds for the selected
+revision and system, and builds any it does not hold. Without the cache, the
+install and a KB's first guest build compile Kyyn's Haskell dependencies, which
+can take a long time.
 
 ### Use the binary cache
 
@@ -950,11 +952,14 @@ A dry run reports what the install would do without building Kyyn:
 nix build --dry-run github:drshade/kyyn-v2#kyyn
 ```
 
-When the cache holds this revision for your system, the output lists only paths
-that "will be fetched", including `kyyn-0.1.0.0`. A list of derivations that
-"will be built" means a source build: check the cache configuration, your system
-and the revision before starting it. The dry run itself downloads and runs a few
-small packaging tools on first use.
+Paths listed as "will be fetched" will be downloaded. Derivations listed as
+"will be built" need local builds. Both lists can appear in the same plan, and
+Nix may list nothing when the outputs are already present. Look for the Kyyn
+host, a path named `kyyn-` and its version: under "will be fetched" the cache
+holds it for your system and revision. If it or many of its dependencies are
+under "will be built", check the cache configuration, your system and the
+revision before starting. The dry run itself downloads and runs a few small
+packaging tools on first use.
 
 ### Install and verify
 
