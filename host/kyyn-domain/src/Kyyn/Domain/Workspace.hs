@@ -1,6 +1,6 @@
 module Kyyn.Domain.Workspace
   ( EvolutionState(..), EvolutionKind(..), WorkspaceManifest(..), WorkspaceSnapshot(..)
-  , projectWorkspace, matchesCapturedInputs
+  , projectWorkspace, matchesCapturedInputs, matchesQueryInputs
   ) where
 
 import Data.List (isPrefixOf, stripPrefix)
@@ -50,3 +50,10 @@ matchesCapturedInputs left right = inputs left == inputs right
   where
     inputs (WorkspaceSnapshot (WorkspaceManifest revision name explanation _ kind) target change _) =
       (revision, name, explanation, kind, target, change)
+
+-- Draft query execution ignores domain view files: they are served live, not evaluated (ADR 0018).
+matchesQueryInputs :: WorkspaceSnapshot -> WorkspaceSnapshot -> Bool
+matchesQueryInputs left right = inputs left == inputs right
+  where
+    inputs (WorkspaceSnapshot (WorkspaceManifest revision name explanation _ kind) target change _) =
+      (revision, name, explanation, kind, [file | file@(path,_) <- files target, not ("views/" `isPrefixOf` relativeName path)], change)

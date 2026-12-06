@@ -66,8 +66,8 @@ dispatchConnectors host command (SelectedKb kb revision _) = withRuntime host $ 
       . runWaitingIO . runLoginInteractionIO . runPluginPreparation . runToolPreparation
       . runRootOpening . runWorkspaceStore . runEvolutionStore . runPluginLogin $ runExceptT $ do
         ValidationReport warnings <- ExceptT (loginConfiguredConnector kb revision plugin name)
-        let Response outcome result humanLines diagnostics = loginResult plugin name
-        pure (Response outcome result humanLines (warnings ++ diagnostics))
+        let Response outcome result humanLines diagnostics context = loginResult plugin name
+        pure (Response outcome result humanLines (warnings ++ diagnostics) context)
   Cli.ListConnectors plugin workspace -> respond $ runDiscovery host settings $
     fmap (fmap (connectorListResult plugin)) (listConfiguredConnectors kb revision workspace plugin)
   Cli.ShowConnector plugin name workspace -> respond $ runDiscovery host settings $ runExceptT $ do
@@ -133,8 +133,8 @@ dispatchEvidence host@(Host _ _ _ _ _ _ timings) command (SelectedKb kb revision
             . runContentDigest . runConcurrentExecutionObserved width (observeConcurrent sync) . runPluginPreparation . runToolPreparation . runRootOpening . runRootExecution
             . runEvidenceAcquisition scope . observeAcquisition sync $ runExceptT $ do
               (snapshot,ValidationReport warnings) <- ExceptT (fetchConfiguredConnector kb revision plugin name options mode)
-              let Response outcome result humanLines diagnostics = fetchResult snapshot
-              pure (Response outcome result humanLines (warnings ++ diagnostics))
+              let Response outcome result humanLines diagnostics context = fetchResult snapshot
+              pure (Response outcome result humanLines (warnings ++ diagnostics) context)
   Cli.ListCurrentEvidence plugin name -> inspectEvidence $
     fmap (fmap evidenceListResult) (connectorCurrentEvidence kb revision plugin name)
   Cli.ShowAllEvidence plugin name expected -> inspectEvidence $ runExceptT $ do

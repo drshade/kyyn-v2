@@ -220,6 +220,20 @@ Repeat it after edits. A validation failure leaves the new result inspectable.
 A compilation or transformation failure can leave an earlier saved candidate
 unchanged: heed the diagnostic rather than treating that old report as a fresh result.
 
+To run a draft's queries before accepting it, add `--evolution ID`:
+
+```sh
+kyyn-v2 root query execute NAME --evolution ID
+```
+
+This reads the draft's last successfully checked candidate, so check first. If
+the workspace changed after that check, the command refuses and names the check
+to rerun; edits under `target/views/` do not count. Without `--evolution`, root
+commands read the accepted Git revision: an edit in a draft or an uncommitted
+file under `root/` is not read. Query commands then warn that such work exists.
+Every result names what it read: the first line of human output, and `context`
+with `revision` and `evolution` in `--json` output.
+
 Inspect the proposed facts, rationales and source/configuration changes. Type
 correctness and validation are useful checks, not proof that the requested change
 is sensible. Mark Ready when the proposal is ready for the agreed review; accept

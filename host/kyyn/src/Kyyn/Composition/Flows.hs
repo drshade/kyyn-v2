@@ -97,7 +97,7 @@ dispatchFlows host command (SelectedKb kb revision _) = case knowledgeBaseScope 
         rendered <- readFlowValuesMany items
         states <- forM (zip items rendered) $ \(item,values) -> do
           interrupted <- if item.status == Running then not <$> writerBusy item.instanceId else pure False
-          let Result.Response _ value _ _ = presentValues interrupted item values
+          let Result.Response _ value _ _ _ = presentValues interrupted item values
           pure (item,interrupted,value)
         pure (success (object ["instances" .= [value | (_,_,value) <- states]])
           (if null states then ["No interactive flows started."] else
@@ -199,7 +199,7 @@ selectWait Nothing item = case [wait.waitId | wait <- item.waits, wait.waitStatu
     if null identities then "none" else Text.unpack (Text.intercalate ", " identities)))
 
 refuseResult :: [Diagnostic] -> Response -> Response
-refuseResult problems (Result.Response _ value messages _) = Result.Response Result.Refused value messages problems
+refuseResult problems (Result.Response _ value messages _ context) = Result.Response Result.Refused value messages problems context
 
 deliveryResponse :: FlowDelivery -> Response
 deliveryResponse delivery = case delivery.outcome of

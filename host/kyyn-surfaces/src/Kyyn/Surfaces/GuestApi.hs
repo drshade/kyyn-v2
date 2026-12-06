@@ -15,8 +15,8 @@ import Kyyn.Domain.Path (scopePath, scopedPath)
 import Kyyn.Surfaces.Result (Response(..), Outcome(..), success, refusal)
 
 withOrigins :: [ApiEntry] -> Response -> Response
-withOrigins entries (Response outcome (Object fields) messages diagnostics)
-  | outcome == Succeeded = Response outcome (Object enriched) displayed diagnostics
+withOrigins entries (Response outcome (Object fields) messages diagnostics context)
+  | outcome == Succeeded = Response outcome (Object enriched) displayed diagnostics context
   where
     origins = [(Text.unpack entry.moduleName,label origin) | ApiEntry origin entry <- entries]
     label SdkOrigin = "sdk" :: String
@@ -32,10 +32,10 @@ withOrigins entries (Response outcome (Object fields) messages diagnostics)
 withOrigins _ response = response
 
 workspaceResult :: WorkspaceCatalogue -> Response -> Response
-workspaceResult (WorkspaceCatalogue (EvolutionWorkspace (KnowledgeBase (Repository scope) prefix) identity) revision _) (Response outcome value text diagnostics) =
+workspaceResult (WorkspaceCatalogue (EvolutionWorkspace (KnowledgeBase (Repository scope) prefix) identity) revision _) (Response outcome value text diagnostics carried) =
   Response outcome enriched
     (["Evolution " ++ evolutionIdName identity ++ " at " ++ location,
-      "Before revision " ++ revisionName revision] ++ text) diagnostics
+      "Before revision " ++ revisionName revision] ++ text) diagnostics carried
   where
     location = case prefix of WholeTree -> scopePath scope; Subtree path -> scopedPath scope path
     context = object ["kb" .= location, "evolution" .= evolutionIdName identity, "beforeRevision" .= revisionName revision]

@@ -32,10 +32,11 @@ import Kyyn.Types.Fact (FactId(..))
 import Kyyn.Types.KnowledgeBase (FlowEntryRef(..))
 
 data Outcome = Succeeded | Refused | Failed | Incomplete | Interrupted deriving (Eq, Show)
-data Response = Response Outcome Value [String] [Diagnostic] deriving (Eq, Show)
+-- The last field names what was read (revision, evolution); Null when a command has no such context.
+data Response = Response Outcome Value [String] [Diagnostic] Value deriving (Eq, Show)
 
 exitStatus :: Response -> Int
-exitStatus (Response outcome _ _ _) = case outcome of
+exitStatus (Response outcome _ _ _ _) = case outcome of
   Succeeded -> 0
   Refused -> 1
   Failed -> 3
@@ -43,11 +44,12 @@ exitStatus (Response outcome _ _ _) = case outcome of
   Interrupted -> 130
 
 responseJson :: Response -> Value
-responseJson (Response outcome result _ diagnostics) = object
-  ["outcome" .= show outcome, "result" .= result, "diagnostics" .= map diagnosticJson diagnostics]
+responseJson (Response outcome result _ diagnostics context) = object
+  (["outcome" .= show outcome, "result" .= result, "diagnostics" .= map diagnosticJson diagnostics]
+    ++ ["context" .= context | context /= Null])
 
 success :: Value -> [String] -> Response
-success result text = Response Succeeded result text []
+success result text = Response Succeeded result text [] Null
 
 pluginResult :: EvolutionId -> InstalledPlugin -> Response
 pluginResult evolution (InstalledPlugin name location (PluginOrigin repository path revision)) =
@@ -90,19 +92,19 @@ initializationResult (Passed (InitializedRoot revision (LocalBranch branch) (Kno
     (warnings ++ diagnostics ++ if complete then [] else [errorDiagnostic "kb.checkout-incomplete"
       ("The root is committed. Restore its checkout with: git -C " ++ quote (scopePath repository) ++
        " restore --source=" ++ revisionName revision ++ " --staged --worktree -- " ++ quote rootPath ++ " " ++ quote tapsPath ++
-       "\nRe-running kb init will refuse the existing root.")])
+       "\nRe-running kb init will refuse the existing root.")]) Null
 
 refusal :: [Diagnostic] -> Response
-refusal = Response Refused Null []
+refusal diagnostics = Response Refused Null [] diagnostics Null
 
 operationalFailure :: OperationalFailure -> Response
-operationalFailure failure = Response Failed Null [] [operationalDiagnostic failure]
+operationalFailure failure = Response Failed Null [] [operationalDiagnostic failure] Null
 
 interruption :: Maybe EvolutionId -> Response
 interruption identity = Response Interrupted Null [] [errorDiagnostic "execution.interrupted"
   ("Operation interrupted." ++ maybe "" (\value ->
     " Acceptance may already have occurred. Inspect evolution " ++ evolutionIdName value ++
-    "; inspect git status and restore the checkout from Git if acceptance already committed.") identity)]
+    "; inspect git status and restore the checkout from Git if acceptance already committed.") identity)] Null
 
 previewRefusal :: PreviewRejection -> Response
 previewRefusal (ProposedCodeRejected diagnostics) = refusal diagnostics
@@ -112,17 +114,17 @@ evolutionCheckResult :: EvolutionId
   -> Either PreviewRejection (CheckResult (Candidate (Validated Root))) -> Response
 evolutionCheckResult identity result = case result of
   Left rejected ->
-    let Response outcome _ messages diagnostics = previewRefusal rejected
+    let Response outcome _ messages diagnostics _ = previewRefusal rejected
         notice = "No new candidate was produced for " ++ name ++
           ". Any earlier saved candidate is unchanged; evolution show " ++ name ++ " will still show that earlier result."
     in Response outcome (object ["id" .= name, "candidateSaved" .= False])
-      (notice : messages) diagnostics
+      (notice : messages) diagnostics Null
   Right (Rejected (ValidationReport diagnostics)) -> Response Refused
     (object ["id" .= name, "candidateSaved" .= True, "passed" .= False])
-    ["Saved candidate " ++ name ++ ": checks failed. Inspect it with evolution show " ++ name ++ "."] diagnostics
+    ["Saved candidate " ++ name ++ ": checks failed. Inspect it with evolution show " ++ name ++ "."] diagnostics Null
   Right (Passed checked (ValidationReport diagnostics)) ->
-    let Response outcome value messages _ = candidateResult (fmap validatedValue checked)
-    in Response outcome value (messages ++ ["Checks passed."]) diagnostics
+    let Response outcome value messages _ context = candidateResult (fmap validatedValue checked)
+    in Response outcome value (messages ++ ["Checks passed."]) diagnostics context
   where name = evolutionIdName identity
 
 rootResult :: GitRevision -> Root -> CheckedValue -> Response
@@ -154,7 +156,7 @@ validationResult :: String -> ValidationReport -> Bool -> Response
 validationResult subject (ValidationReport diagnostics) passed = Response
   (if passed then Succeeded else Refused)
   (object ["subject" .= subject, "passed" .= passed])
-  [subject ++ if passed then ": checks passed." else ": checks failed."] diagnostics
+  [subject ++ if passed then ": checks passed." else ": checks failed."] diagnostics Null
 
 checkResult :: String -> CheckResult a -> Response
 checkResult subject result = case result of
@@ -165,7 +167,7 @@ inspectionCheckResult :: GitRevision -> CheckResult (Validated Root, CheckedValu
 inspectionCheckResult revision result = case result of
   Rejected report -> validationResult ("Root at " ++ revisionName revision) report False
   Passed (root,facts) (ValidationReport warnings) -> case rootResult revision (validatedValue root) facts of
-    Response outcome value text _ -> Response outcome value text warnings
+    Response outcome value text _ context -> Response outcome value text warnings context
 
 stateResult :: EvolutionId -> EvolutionState -> Response
 stateResult identity state = success
@@ -197,7 +199,7 @@ checkoutResult accepted outcome = Response
   ["Accepted at " ++ revisionName accepted ++ case outcome of
     WorkingTreeUpdated -> "; checkout synchronized."
     WorkingTreeUpdateIncomplete _ -> "; checkout incomplete. Follow the Git restore instructions below."]
-  (case outcome of WorkingTreeUpdated -> []; WorkingTreeUpdateIncomplete diagnostics -> diagnostics)
+  (case outcome of WorkingTreeUpdated -> []; WorkingTreeUpdateIncomplete diagnostics -> diagnostics) Null
 
 summaryJson :: EvolutionSummary -> Value
 summaryJson (EvolutionSummary (EvolutionWorkspace _ identity) (EvolutionName name) state) = object

@@ -97,7 +97,7 @@ inspectPage host scope path parameters = case selection of
             Right (Right (Left diagnostics)) -> failed selected (refusal diagnostics)
             Right (Right (Right page)) -> Right page
   where
-    failed selected response@(Response _ _ _ diagnostics) =
+    failed selected response@(Response _ _ _ diagnostics _) =
       Left (response,renderInspectionError selected diagnostics)
     selection = do
       selected <- case [value | ("evolution",value) <- parameters] of

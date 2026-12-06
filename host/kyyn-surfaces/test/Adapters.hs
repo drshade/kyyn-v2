@@ -49,7 +49,7 @@ main = do
   let plugin = either error id (pluginName "local-file")
       instanceName = either error id (connectorName "sales")
   mapM_ (\(existed,expected) -> case clearResult plugin instanceName existed of
-    Response _ payload messages _ -> unless
+    Response _ payload messages _ _ -> unless
       (payload == object ["plugin" .= ("local-file" :: String),"instance" .= ("sales" :: String),"cleared" .= existed]
         && messages == [expected ++ "local-file/sales"])
       (fail "Clear output did not distinguish existing and absent evidence"))
@@ -62,20 +62,20 @@ main = do
         "added" .= (1 :: Integer), "updated" .= (0 :: Integer), "removed" .= (0 :: Integer), "options" .= (Nothing :: Maybe String),"report" .= Null]
       latestLine = "Latest fetch: latest  2026-10-07T00:00:00Z  1 added, 0 updated, 0 removed"
   case evidenceListResult (EvidenceCapture snapshot latest [(EvidenceId "notes.txt",EvidenceFingerprint "abc",Available ())] Nothing) of
-    Response _ payload messages _ -> unless
+    Response _ payload messages _ _ -> unless
       (payload == object ["selection" .= object ["plugin" .= ("local-file" :: String),"instance" .= ("sales" :: String),"fetch" .= ("latest" :: String)], "latest" .= latestValue,
         "items" .= [object ["id" .= ("notes.txt" :: String),"fingerprint" .= ("abc" :: String),"availability" .= ("Available" :: String)]]]
         && messages == [latestLine,"No connector report was supplied.","notes.txt  abc  Available"]) (fail "Current listing output lost summary or IDs/fingerprints")
   case evidenceListResult (EvidenceCapture snapshot latest [(EvidenceId "notes.txt",EvidenceFingerprint "abc",Truncated)] Nothing) of
-    Response _ (Object fields) messages _ -> unless
+    Response _ (Object fields) messages _ _ -> unless
       (KeyMap.lookup "items" fields == Just (toJSON [object ["id" .= ("notes.txt" :: String),"fingerprint" .= ("abc" :: String),"availability" .= ("Truncated" :: String)]])
         && messages == [latestLine,"No connector report was supplied.","notes.txt  abc  Truncated"]) (fail "Listing omitted truncation")
     _ -> fail "Expected structured listing"
   case evidenceListResult (EvidenceCapture snapshot latest [] Nothing) of
-    Response _ _ messages _ -> unless (messages == [latestLine,"No connector report was supplied.","No current evidence."]) (fail "Empty listing output")
+    Response _ _ messages _ _ -> unless (messages == [latestLine,"No connector report was supplied.","No current evidence."]) (fail "Empty listing output")
   case evidenceItemResult snapshot latest (EvidenceId "notes.txt")
     (Evidence (EvidenceFingerprint "abc") ["file:///notes.txt"] (Available (CheckedValue (contractId evidenceContract) (String "hello")))) [] Nothing "\"hello\"\n" of
-    Response _ payload messages _ -> unless
+    Response _ payload messages _ _ -> unless
       (payload == object ["selection" .= object ["plugin" .= ("local-file" :: String),"instance" .= ("sales" :: String),"fetch" .= ("latest" :: String)], "latest" .= latestValue,
         "id" .= ("notes.txt" :: String),"fingerprint" .= ("abc" :: String),"externalReferences" .= ["file:///notes.txt" :: String],"blobs" .= ([] :: [Value]),"payload" .= object ["tag" .= ("Available" :: String),"value" .= ("hello" :: String)]]
         && messages == [latestLine,"No connector report was supplied.","notes.txt  abc  Available","  Source: file:///notes.txt","\"hello\""])
@@ -84,7 +84,7 @@ main = do
       reportValue = toJSON (["account-" ++ show n | n <- [1..13 :: Int]])
       publicReport = FetchReport reportContract (CheckedValue (contractId reportContract) reportValue)
   case evidenceListResult (EvidenceCapture snapshot latest [] (Just publicReport)) of
-    Response _ (Object fields) messages _ -> do
+    Response _ (Object fields) messages _ _ -> do
       let reported = do
             Object header <- KeyMap.lookup "latest" fields
             KeyMap.lookup "report" header
@@ -95,11 +95,11 @@ main = do
   let absentContract = either (error . show) id (checkContract (D.OptionalDescription textDescription) (SchemaMetadata [] [] []))
       absentReport = FetchReport absentContract (CheckedValue (contractId absentContract) (object ["tag" .= ("None" :: String)]))
   case evidenceListResult (EvidenceCapture snapshot latest [] (Just absentReport)) of
-    Response _ _ messages _ -> unless (any (isInfixOf "None") messages)
+    Response _ _ messages _ _ -> unless (any (isInfixOf "None") messages)
       (fail "Human report hid an absent optional reference")
   let unitContract = either (error . show) id (checkContract D.UnitDescription (SchemaMetadata [] [] []))
   case evidenceListResult (EvidenceCapture snapshot latest [] (Just (FetchReport unitContract (CheckedValue (contractId unitContract) (object []))))) of
-    Response _ (Object fields) _ _ -> unless
+    Response _ (Object fields) _ _ _ -> unless
       ((do Object header <- KeyMap.lookup "latest" fields; KeyMap.lookup "report" header) == Just (object []))
       (fail "Unit report became absent")
     _ -> fail "Missing unit report response"
@@ -112,10 +112,10 @@ main = do
       hasInstance (Array values) = any hasInstance values
       hasInstance _ = False
       results = [evidenceListResult (EvidenceCapture snapshot latest [] Nothing)]
-  mapM_ (\(Response _ payload _ _) -> unless (checkInstanceKeys payload) (fail "Evidence output mislabeled instance")) results
+  mapM_ (\(Response _ payload _ _ _) -> unless (checkInstanceKeys payload) (fail "Evidence output mislabeled instance")) results
   let render name kind origin signature = case GuestApi.symbolResult
         (Right ("Example", [Api.ExportDescription name signature origin Nothing kind])) of
-        Response _ _ messages _ -> unlines messages
+        Response _ _ messages _ _ -> unlines messages
   unless ("\n(>>=) :: a -> b" `isInfixOf` render ">>=" Api.ExportValue "Example.>>=" "(>>=) :: a -> b")
     (fail "Compiler operator signature was changed")
   unless ("\ntype Opaque :: Type" `isInfixOf`
@@ -163,7 +163,7 @@ main = do
       (candidateChecked, candidateCalls) = runCandidate (Just candidate)
       (missing, missingCalls) = runCandidate Nothing
   case candidateResult citedCandidate of
-    Response _ payload messages _ -> unless (checkInstanceKeys payload && hasInstance payload
+    Response _ payload messages _ _ -> unless (checkInstanceKeys payload && hasInstance payload
       && "  Declared citations:" `elem` messages)
       (fail "Evolution citation must label its instance")
   assert "Root show bypassed checks or used wrong selection"
@@ -178,7 +178,7 @@ main = do
       catalogue = Api.WorkspaceCatalogue workspace revision [apiModule]
       rendered = GuestApi.moduleResult (Right apiModule)
   case rendered of
-    Response _ payload messages _ -> do
+    Response _ payload messages _ _ -> do
       assert "Workspace local declarations precede reexports"
         (elemIndex "edit :: b" messages < elemIndex "append :: a" messages)
       assert "Instance headers rendered separately from exports"
@@ -187,19 +187,19 @@ main = do
         Object fields -> KeyMap.lookup "instances" fields == Just (toJSON (["instance Options Priority"] :: [String]))
         _ -> False)
   case GuestApi.workspaceResult catalogue (GuestApi.modulesResult (Right ["Kyyn.Workspace.Evolution"])) of
-    Response _ payload messages _ -> do
+    Response _ payload messages _ _ -> do
       assert "Discovery context lost KB, workspace or declared revision"
         (payload == object ["modules" .= (["Kyyn.Workspace.Evolution"] :: [String]),
           "context" .= object ["kb" .= ("/test/repository/nested/kb" :: String),
             "evolution" .= evolutionIdName identity, "beforeRevision" .= revisionName revision]])
       assert "Human discovery context missing revision" (any (isInfixOf (revisionName revision)) messages)
   case shown of
-    Response _ _ messages warnings -> do
+    Response _ _ messages warnings _ -> do
       assert "Unicode human output was corrupted" (any (isInfixOf "Unicode λ") messages)
       assert "Warning disappeared" (warnings == [warning])
   assert "Validation rejection exit" (exitStatus (validationResult "root" (ValidationReport []) False) == 1)
   case workspaceResult workspace revision "/workspace" of
-    Response _ payload messages _ -> do
+    Response _ payload messages _ _ -> do
       assert "Creation omitted its Before revision"
         (any (isInfixOf (revisionName revision)) messages)
       assert "Creation JSON omitted its Before revision"

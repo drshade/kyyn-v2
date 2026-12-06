@@ -16,8 +16,8 @@ import Kyyn.Types.Fact (Fact(..), FactId(..))
 import Kyyn.Types.SchemaMetadata
 
 browsingContext :: GitRevision -> Maybe EvolutionId -> Response -> Response
-browsingContext revision workspace (Response outcome value messages diagnostics) =
-  Response outcome enriched (contextLine : messages) diagnostics
+browsingContext revision workspace (Response outcome value messages diagnostics _) =
+  Response outcome enriched (contextLine : messages) diagnostics context
   where
     context = object ["revision" .= revisionName revision, "evolution" .= fmap evolutionIdName workspace]
     enriched = case value of Object fields -> Object (Keys.insert "context" context fields); _ -> value

@@ -70,6 +70,6 @@ dispatchFacts host command (SelectedKb kb revision _) = withRuntime host $ \sett
                 rendered <- ExceptT (encodeValue shape value)
                 pure (factResult collection fact rendered)
               _ -> throwE [errorDiagnostic "fact.unknown" ("Unknown fact: " ++ collection ++ "/" ++ identity)]
-        let Response outcome value messages diagnostics = either refusal (browsingContext revision Nothing) result
-        pure (Response outcome value messages (warnings ++ diagnostics))
+        let Response outcome value messages diagnostics context = either refusal (browsingContext revision Nothing) result
+        pure (Response outcome value messages (warnings ++ diagnostics) context)
   where collection = case command of Cli.ListFacts name -> name; Cli.ShowFact name _ -> name

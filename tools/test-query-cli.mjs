@@ -1,4 +1,5 @@
-// Installed query discovery/execution over accepted code, typed and unit arguments.
+// Installed query discovery/execution over accepted code, typed and unit arguments,
+// and over a draft's checked candidate with warnings for work an accepted read omits.
 // Disposable KB; no live providers or output writes.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -57,7 +58,60 @@ echo = pure
   assert.equal(cli(['root', 'query', 'execute', 'echo'], 1).diagnostics[0].code, 'query.arguments');
   assert.equal(cli(['root', 'query', 'execute', 'echo', '--input', 'True'], 1).diagnostics[0].code, 'dhall.type');
   assert.equal(cli(['root', 'query', 'show', 'missing'], 1).diagnostics[0].code, 'query.unknown');
-  console.log('Installed query discovery, accepted revision, unit/typed arguments and Dhall/JSON execution passed.');
+  // JSON names what was read even when the result is a scalar.
+  const accepted = cli(['root', 'query', 'execute', 'hello']);
+  assert.match(accepted.context.revision, /^[0-9a-f]{40}$/);
+  assert.equal(accepted.context.evolution, null);
+  assert.deepEqual(accepted.diagnostics, []);
+
+  // An edited query is observable before acceptance, and an accepted read says what it omitted.
+  const edit = cli(['evolution', 'new', 'greeting']).result;
+  const source = path.join(edit.path, 'target/src/Reporting.hs');
+  const rewrite = (from, to) => fs.writeFileSync(source, fs.readFileSync(source, 'utf8').replace(from, to));
+  rewrite('Hello from the KB', 'Hello from the draft');
+  const omitted = cli(['root', 'query', 'execute', 'hello']);
+  assert.equal(omitted.result, 'Hello from the KB');
+  assert.deepEqual(omitted.diagnostics.map(d => [d.severity, d.code]), [['Warning', 'root.open-evolutions']]);
+  assert(omitted.diagnostics[0].message.includes(edit.id) && omitted.diagnostics[0].message.includes(accepted.context.revision));
+  assert.equal(cli(['root', 'query', 'execute', 'hello', '--evolution', edit.id], 1).diagnostics[0].code, 'evolution.no-candidate');
+  cli(['evolution', 'check', edit.id]);
+  const preview = cli(['root', 'query', 'execute', 'hello', '--evolution', edit.id]);
+  assert.equal(preview.result, 'Hello from the draft');
+  assert.deepEqual(preview.context, { revision: accepted.context.revision, evolution: edit.id });
+  assert.deepEqual(preview.diagnostics, []);
+  assert.match(cli(['root', 'query', 'execute', 'hello', '--evolution', edit.id], 0, false), new RegExp(`Evolution ${edit.id} target`));
+  assert.deepEqual(cli(['root', 'query', 'list', '--evolution', edit.id]).result.queries.map(q => q.name), ['hello', 'echo']);
+  assert.equal(cli(['root', 'query', 'show', 'echo', '--evolution', edit.id]).context.evolution, edit.id);
+  assert.equal(cli(['root', 'query', 'execute', 'hello']).result, 'Hello from the KB');
+  fs.mkdirSync(path.join(edit.path, 'target/views'), { recursive: true });
+  fs.writeFileSync(path.join(edit.path, 'target/views/page.html'), '<p>live page</p>');
+  assert.equal(cli(['root', 'query', 'execute', 'hello', '--evolution', edit.id]).result, 'Hello from the draft');
+  fs.rmSync(path.join(edit.path, 'target/views'), { recursive: true });
+
+  // A candidate older than the workspace is refused, not answered from.
+  rewrite('Hello from the draft', 'Hello again');
+  const outdated = cli(['root', 'query', 'execute', 'hello', '--evolution', edit.id], 1);
+  assert.equal(outdated.diagnostics[0].code, 'evolution.stale-candidate');
+  assert(outdated.diagnostics[0].message.includes(`evolution check ${edit.id}`));
+
+  // Uncommitted edits to the accepted root are not read either.
+  const current = path.join(kb, 'root/src/Reporting.hs');
+  const committed = fs.readFileSync(current, 'utf8');
+  fs.writeFileSync(current, committed.replace('Hello from the KB', 'Hello from the checkout'));
+  const local = cli(['root', 'query', 'execute', 'hello']);
+  assert.equal(local.result, 'Hello from the KB');
+  assert.deepEqual(local.diagnostics.map(d => d.code), ['root.uncommitted-changes', 'root.open-evolutions']);
+  assert(local.diagnostics[0].message.includes('root/src/Reporting.hs'));
+  fs.writeFileSync(current, committed);
+
+  cli(['evolution', 'check', edit.id]);
+  cli(['evolution', 'ready', edit.id]);
+  cli(['evolution', 'accept', edit.id]);
+  const later = cli(['root', 'query', 'execute', 'hello']);
+  assert.equal(later.result, 'Hello again');
+  assert.deepEqual(later.diagnostics, []);
+  assert.equal(cli(['root', 'query', 'execute', 'hello', '--evolution', edit.id], 1).diagnostics[0].code, 'query.accepted-evolution');
+  console.log('Installed query discovery, accepted revision, unit/typed arguments, Dhall/JSON execution, draft execution and unread-work warnings passed.');
 } finally {
   fs.rmSync(temporary, { recursive: true, force: true });
 }

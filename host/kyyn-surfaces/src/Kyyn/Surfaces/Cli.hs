@@ -72,7 +72,8 @@ data EvidenceCommand
   deriving (Eq, Show)
 data GuestCommand = ListGuestModules | ShowGuestModule String | ShowGuestSymbol String deriving (Eq, Show)
 data KbCommand = InitKb deriving (Eq, Show)
-data QueryCommand = ListQueries | ShowQuery String | ExecuteQuery String (Maybe String) deriving (Eq, Show)
+data QueryCommand = ListQueries (Maybe EvolutionId) | ShowQuery String (Maybe EvolutionId)
+  | ExecuteQuery String (Maybe String) (Maybe EvolutionId) deriving (Eq, Show)
 data OutputCommand = ListOutputs | ShowOutput String | PreviewOutput String (Maybe String)
   | PublishOutput String (Maybe String) (Maybe String) deriving (Eq, Show)
 data RootCommand = ShowRoot | CheckRoot | RootTool ToolCommand | RootRecipe RecipeCommand | RootQuery QueryCommand | RootOutput OutputCommand
@@ -276,10 +277,11 @@ rootParser = hsubparser
       <*> optional (strOption (long "input" <> metavar "DHALL" <> help "Typed query arguments"))
       <*> optional (strOption (long "options" <> metavar "DHALL" <> help "Typed sink options")))))
   <> group "query" "Discover and execute snapshot queries" (RootQuery <$> hsubparser
-    (group "list" "List registered queries" (pure ListQueries)
-    <> group "show" "Show query argument and result contracts" (ShowQuery <$> strArgument (metavar "NAME"))
-    <> group "execute" "Execute a query against the accepted root" (ExecuteQuery <$> strArgument (metavar "NAME")
-      <*> optional (strOption (long "input" <> metavar "DHALL" <> help "Typed query arguments; omitted only for unit")))))
+    (group "list" "List registered queries" (ListQueries <$> checkedDraft)
+    <> group "show" "Show query argument and result contracts" (ShowQuery <$> strArgument (metavar "NAME") <*> checkedDraft)
+    <> group "execute" "Execute a query against the accepted root, or a draft with --evolution" (ExecuteQuery <$> strArgument (metavar "NAME")
+      <*> optional (strOption (long "input" <> metavar "DHALL" <> help "Typed query arguments; omitted only for unit"))
+      <*> checkedDraft)))
   <> group "schema" "Explore reachable root schema types" (RootSchema <$> hsubparser
     (group "list" "List reachable named types" (ListSchemas <$> workspace)
     <> group "show" "Show a type's structure and field roles" (ShowSchema <$> argument nonempty (metavar "TYPE") <*> workspace)))
@@ -299,6 +301,8 @@ rootParser = hsubparser
     collection = argument nonempty (metavar "COLLECTION")
     name = argument (eitherReader methodName) (metavar "TOOL")
     workspace = optional (option (eitherReader evolutionId) (long "evolution" <> metavar "ID" <> help "Inspect an evolution target"))
+    checkedDraft = optional (option (eitherReader evolutionId) (long "evolution" <> metavar "ID"
+      <> help "Use the evolution's last successfully checked candidate, not the accepted root"))
 
 recipeParser :: Parser RecipeCommand
 recipeParser = hsubparser
