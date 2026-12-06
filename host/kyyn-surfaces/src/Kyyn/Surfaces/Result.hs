@@ -1,12 +1,13 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Kyyn.Surfaces.Result
   ( Response(..), Outcome(..), exitStatus, responseJson, diagnosticText
-  , success, refusal, operationalFailure, interruption, previewRefusal, evolutionCheckResult
+  , success, refusal, operationalFailure, interruption, previewRefusal, evolutionCheckResult, withWarnings
   , rootResult, workspaceResult, summariesResult, inspectionResult, candidateResult
   , validationResult, checkResult, inspectionCheckResult, acceptanceResult, stateResult, initializationResult, pluginResult
   ) where
 
 import Data.Aeson (Value(..), object, (.=), encode, toJSON)
+import qualified Data.Aeson.KeyMap as Keys
 import qualified Data.ByteString.Lazy as Bytes
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text
@@ -110,9 +111,9 @@ previewRefusal :: PreviewRejection -> Response
 previewRefusal (ProposedCodeRejected diagnostics) = refusal diagnostics
 previewRefusal (EvolutionRejected (EvolutionFailure diagnostics)) = refusal diagnostics
 
-evolutionCheckResult :: EvolutionId
+evolutionCheckResult :: EvolutionId -> Maybe [CommitPath]
   -> Either PreviewRejection (CheckResult (Candidate (Validated Root))) -> Response
-evolutionCheckResult identity result = case result of
+evolutionCheckResult identity planned result = case result of
   Left rejected ->
     let Response outcome _ messages diagnostics _ = previewRefusal rejected
         notice = "No new candidate was produced for " ++ name ++
@@ -123,7 +124,7 @@ evolutionCheckResult identity result = case result of
     (object ["id" .= name, "candidateSaved" .= True, "passed" .= False])
     ["Saved candidate " ++ name ++ ": checks failed. Inspect it with evolution show " ++ name ++ "."] diagnostics Null
   Right (Passed checked (ValidationReport diagnostics)) ->
-    let Response outcome value messages _ context = candidateResult (fmap validatedValue checked)
+    let Response outcome value messages _ context = withCommit planned (candidateResult (fmap validatedValue checked))
     in Response outcome value (messages ++ ["Checks passed."]) diagnostics context
   where name = evolutionIdName identity
 
@@ -141,10 +142,52 @@ summariesResult :: [EvolutionSummary] -> Response
 summariesResult summaries = success (object ["evolutions" .= map summaryJson summaries])
   (if null summaries then ["No evolutions."] else map summaryText summaries)
 
-inspectionResult :: (EvolutionSummary, Maybe EvolutionReport) -> Response
-inspectionResult (summary, report) = success
+inspectionResult :: (EvolutionSummary, Maybe EvolutionReport) -> Maybe [CommitPath] -> Response
+inspectionResult (summary, report) planned = withCommit planned $ success
   (object ["evolution" .= summaryJson summary, "report" .= fmap reportJson report])
   ([summaryText summary] ++ maybe ["No saved report."] reportText report)
+
+-- Add the paths acceptance would commit, when a saved candidate makes them known.
+withCommit :: Maybe [CommitPath] -> Response -> Response
+withCommit (Just paths) (Response outcome (Object fields) messages diagnostics) =
+  Response outcome (Object (Keys.insert "commit" (commitJson paths) fields)) (messages ++ commitText paths) diagnostics
+withCommit _ response = response
+
+withWarnings :: [Diagnostic] -> Response -> Response
+withWarnings added (Response outcome value messages diagnostics) =
+  Response outcome value messages (diagnostics ++ [Diagnostic Warning code message location | Diagnostic _ code message location <- added])
+
+commitJson :: [CommitPath] -> Value
+commitJson paths = object ["paths" .= [object ["path" .= relativeName path, "change" .= changeName change, "reason" .= reasonName reason]
+  | CommitPath path change reason <- paths]]
+  where
+    changeName PathAdded = "added" :: String
+    changeName PathModified = "modified"
+    changeName PathDeleted = "deleted"
+    reasonName KnowledgeChange = "knowledge" :: String
+    reasonName SourceChange = "source"
+    reasonName FormattingOnly = "formatting-only"
+    reasonName WorkspaceRecord = "workspace"
+
+commitText :: [CommitPath] -> [String]
+commitText paths = ("Acceptance would commit " ++ count (length paths) ++ ":") : concat
+  [ group "Facts and recipe state" KnowledgeChange Nothing
+  , group "Source and configuration" SourceChange Nothing
+  , group "Formatting only (values unchanged; rewritten in Kyyn's Dhall encoding)" FormattingOnly (Just 5)
+  , group "Retained workspace" WorkspaceRecord (Just 5) ]
+  where
+    count n = show n ++ (if n == 1 then " path" else " paths")
+    group title reason limit = case [(change, path) | CommitPath path change selected <- paths, selected == reason] of
+      [] -> []
+      selected ->
+        let shown = maybe selected (`take` selected) limit
+            hidden = length selected - length shown
+        in ("  " ++ title ++ ", " ++ count (length selected) ++ ":")
+          : ["    " ++ letter change ++ " " ++ relativeName path | (change, path) <- shown]
+          ++ ["    and " ++ show hidden ++ " more (--json lists all)" | hidden > 0]
+    letter PathAdded = "A"
+    letter PathModified = "M"
+    letter PathDeleted = "D"
 
 candidateResult :: Candidate Root -> Response
 candidateResult (Candidate (EvolutionContext _ identity selectedBefore _) report (Root schema _ _ _)) = success

@@ -156,6 +156,27 @@ still equals that revision**. A separate read/check followed by an unconditional
 ref update is insufficient. Git already supplies the conditional primitive.
 [Git update-ref](https://git-scm.com/docs/git-update-ref)
 
+### Planned commit paths
+
+Because acceptance replaces the root and workspace subtrees whole, the paths its
+commit changes are known from a saved candidate before acceptance. Publication
+exposes them as a read-only preview: compare the candidate's root files and the
+archive the workspace would become with the same subtrees at `Before.revision`,
+and report each added, modified or deleted repository-relative path with a reason:
+
+- `knowledge`: facts and recipe state;
+- `source`: any other file under the root;
+- `formatting-only`: a modified Dhall file whose inferred shape and value are
+  equal before and after, so only its text changes
+  ([ADR 0006](0006-storage.md): authored formatting does not round-trip);
+- `workspace`: the retained evolution workspace.
+
+The preview uses the same root-file and archive construction as acceptance, so
+its path set equals the accepting commit's when that candidate is accepted
+unchanged. It checks neither readiness, head nor validation, and promises nothing
+about whether acceptance will succeed. Notes are read when the preview runs; a
+note added afterwards appears in the commit and not in an earlier preview.
+
 The plumbing distinction is equally important: commit construction is separate
 from the conditional ref update. These selected operations belong to Git, below
 the semantic publication boundary:

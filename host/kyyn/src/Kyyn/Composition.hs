@@ -25,7 +25,7 @@ import Kyyn.Configuration
 import Kyyn.Guide (guideResponse)
 import Kyyn.Build (guestTemplateDirectory)
 import qualified Kyyn.Plumbing.Capability.FileSystem as FS
-import Kyyn.Domain.Diagnostic (errorDiagnostic)
+import Kyyn.Domain.Diagnostic (CheckResult(..), errorDiagnostic)
 import Kyyn.Domain.Evolution (EvolutionId, EvolutionWorkspace(..), EvolutionSummary(..), EvolutionName(..), evolutionIdName)
 import Kyyn.Domain.Failure (OperationalFailure)
 import Kyyn.Domain.FileTree (FileTree)
@@ -75,6 +75,8 @@ import Kyyn.Porcelain.Interpreter.PluginPreparation (runPluginPreparation)
 import Kyyn.Porcelain.Capability.PluginPreparation (PluginPreparation)
 import Kyyn.Porcelain.Interpreter.RootOpening (runRootOpening)
 import Kyyn.Porcelain.Interpreter.RootPublication (runRootPublication)
+import Kyyn.Porcelain.Capability.RootPublication (previewAcceptance)
+import Kyyn.Porcelain.Validated (validatedValue)
 import Kyyn.Porcelain.Interpreter.RootStore (runRootStore)
 import Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore)
 import Kyyn.Porcelain.Interpreter.GuestApi (runGuestApiFromCatalogue)
@@ -279,8 +281,15 @@ dispatchEvolution :: Host -> Cli.EvolutionCommand -> SelectedKb -> IO Response
 dispatchEvolution host request (SelectedKb kb@(KnowledgeBase (Repository scope) _) revision branch) = case request of
     Cli.ListEvolutions selection -> finish $ runMetadata host $
       either refusal summariesResult <$> Store.listEvolutions kb selection
-    Cli.ShowEvolution identity -> finish $ runMetadata host $
-      either refusal inspectionResult <$> Store.inspectEvolution (workspace identity)
+    Cli.ShowEvolution identity -> finish $ runMetadata host . runRootPublication $ do
+      inspected <- Store.inspectEvolution (workspace identity)
+      case inspected of
+        Left diagnostics -> pure (refusal diagnostics)
+        Right value@(EvolutionSummary _ _ state, _) -> do
+          saved <- if state == Workspace.Accepted then pure Nothing
+            else either (const Nothing) id <$> Store.loadCandidate (workspace identity)
+          (planned, problems) <- maybe (pure (Nothing, [])) plannedCommit saved
+          pure (withWarnings problems (inspectionResult value planned))
     Cli.ReadyEvolution identity -> finish $ runMetadata host $
       either refusal (const (stateResult identity Workspace.Ready)) <$> Store.markReady (workspace identity)
     Cli.DraftEvolution identity -> finish $ runMetadata host $
@@ -295,8 +304,12 @@ dispatchEvolution host request (SelectedKb kb@(KnowledgeBase (Repository scope) 
     Cli.CheckEvolution identity -> case knowledgeBaseScope kb of
       Left message -> pure (refusal [errorDiagnostic "kb.path" message])
       Right kbScope -> withRuntime host $ \settings -> finish $
-        runEvaluation host settings kbScope . runRootExecution $
-          evolutionCheckResult identity <$> checkEvolution (workspace identity)
+        runEvaluation host settings kbScope . runRootExecution . runRootPublication $ do
+          result <- checkEvolution (workspace identity)
+          (planned, problems) <- case result of
+            Right (Passed checked _) -> plannedCommit (fmap validatedValue checked)
+            _ -> pure (Nothing, [])
+          pure (withWarnings problems (evolutionCheckResult identity planned result))
     Cli.AcceptEvolution identity -> case branch of
       Nothing -> pure detached
       Just selected -> do
@@ -315,4 +328,6 @@ dispatchEvolution host request (SelectedKb kb@(KnowledgeBase (Repository scope) 
                       acceptanceResult <$> acceptStoredEvolution selected commit (workspace identity)
   where
     workspace = EvolutionWorkspace kb
+    -- A failed preview is reported as warnings: it must not fail the inspection or check it accompanies.
+    plannedCommit candidate = either (\problems -> (Nothing, problems)) (\paths -> (Just paths, [])) <$> previewAcceptance candidate
     detached = refusal [errorDiagnostic "git.detached-head" "Check out a local branch before accepting an evolution."]

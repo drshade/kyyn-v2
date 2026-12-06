@@ -2,7 +2,7 @@
 module Kyyn.Porcelain.Capability.EvolutionStore
   ( EvolutionStore(..), StoredCandidate(..), readWorkspace, matchesCapturedInputs, saveCandidate, loadCandidate
   , saveCheckedCandidate, loadCheckedCandidate
-  , listEvolutions, resolveEvolution, readEvolutionState, markReady, markDraft, exportAcceptedWorkspace, workspaceLocation
+  , listEvolutions, resolveEvolution, readEvolutionState, markReady, markDraft, exportAcceptedWorkspace, previewAcceptedWorkspace, workspaceLocation
   , readEvolutionSummary, readArchivedReport, inspectEvolution ) where
 
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
@@ -33,6 +33,7 @@ data EvolutionStore :: Effect where
   MarkReady :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] ())
   MarkDraft :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] ())
   ExportAcceptedWorkspace :: Candidate (Validated Root) -> EvolutionStore m (Either [Diagnostic] (TreePath, FileTree))
+  PreviewAcceptedWorkspace :: Candidate Root -> EvolutionStore m (Either [Diagnostic] (TreePath, FileTree))
   ReadWorkspace :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] WorkspaceSnapshot)
   MatchesCapturedInputs :: EvolutionContext -> EvolutionStore m (Either [Diagnostic] Bool)
   SaveCheckedCandidate :: StoredCandidate -> Candidate (Validated Root) -> EvolutionStore m ()
@@ -89,6 +90,10 @@ markDraft = send . MarkDraft
 
 exportAcceptedWorkspace :: EvolutionStore :> es => Candidate (Validated Root) -> Eff es (Either [Diagnostic] (TreePath, FileTree))
 exportAcceptedWorkspace = send . ExportAcceptedWorkspace
+
+-- The archive exportAcceptedWorkspace would produce, for a candidate that has not been validated.
+previewAcceptedWorkspace :: EvolutionStore :> es => Candidate Root -> Eff es (Either [Diagnostic] (TreePath, FileTree))
+previewAcceptedWorkspace = send . PreviewAcceptedWorkspace
 
 saveCheckedCandidate :: EvolutionStore :> es => StoredCandidate -> Candidate (Validated Root) -> Eff es ()
 saveCheckedCandidate stored = send . SaveCheckedCandidate stored

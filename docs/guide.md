@@ -220,6 +220,20 @@ Repeat it after edits. A validation failure leaves the new result inspectable.
 A compilation or transformation failure can leave an earlier saved candidate
 unchanged: heed the diagnostic rather than treating that old report as a fresh result.
 
+With a saved candidate, `show` and a passing `check` also list the paths
+acceptance would commit, grouped by why each is written:
+
+- **Facts and recipe state:** data the evolution added, changed or removed.
+- **Source and configuration:** other files under `root/`, such as `src/`,
+  `kb.dhall`, `flake.nix` and `flake.lock`.
+- **Formatting only:** Dhall files whose value is unchanged but whose text Kyyn
+  rewrites in its own encoding. A repository written by hand or by another tool
+  has these on its first acceptance.
+- **Retained workspace:** the evolution's own files, committed with the root as
+  its record.
+
+`--json` lists every path under `commit.paths` with its `change` and `reason`.
+
 To run a draft's queries before accepting it, add `--evolution ID`:
 
 ```sh
@@ -1039,10 +1053,9 @@ nix flake lock path:.
 
 Use the `path:.` form. A plain `nix flake lock` reads the directory through Git
 and stops because the draft's files are not tracked. Check, review and accept the
-evolution as usual. Compare the draft's `target/flake.nix` and `target/flake.lock`
-with the accepted root's copies before marking the evolution ready. A pin-only
-evolution can report an empty changes list. Repair any compile errors the newer
-SDK reports in the same evolution.
+evolution as usual. A pin-only evolution has no fact changes: `evolution show`
+lists `flake.nix` and `flake.lock` under source and configuration. Repair any
+compile errors the newer SDK reports in the same evolution.
 
 ### Explore a complete evidence capture
 

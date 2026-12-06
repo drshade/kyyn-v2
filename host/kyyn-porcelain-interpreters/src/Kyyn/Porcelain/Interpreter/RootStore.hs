@@ -8,7 +8,7 @@ import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as Keys
 import qualified Data.ByteString as Bytes
 import Data.Foldable (toList)
-import Data.List (nub, sort, isPrefixOf, stripPrefix)
+import Data.List (nub, sort, isPrefixOf, isSuffixOf, stripPrefix)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text
@@ -41,6 +41,12 @@ runRootStore = interpret $ \_ -> \case
   ReadRootRecipes tree -> decodeRecipes (lookup recipesLocation (files tree))
   ReadRecipeStates definitions tree -> decodeStoredRecipes definitions tree
   EncodeRootRecipes recipes -> encodeStoredRecipes recipes
+  SameDocumentValue path before after
+    | ".dhall" `isSuffixOf` relativeName path, Right old <- Text.decodeUtf8' before, Right new <- Text.decodeUtf8' after -> do
+        first <- Dhall.inferValue old
+        second <- Dhall.inferValue new
+        pure (case (first, second) of (Right left, Right right) -> left == right; _ -> False)
+    | otherwise -> pure False
   CheckRecipeValue contract value -> runExceptT $ do
     _ <- ExceptT (Dhall.encodeValue (contractShape contract) value)
     pure (CheckedValue (contractId contract) value)

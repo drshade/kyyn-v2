@@ -66,25 +66,8 @@ runEvolutionStore = interpret $ \_ -> \case
     pure state
   MarkReady workspace -> runExceptT (setState workspace Ready)
   MarkDraft workspace -> runExceptT (setState workspace Draft)
-  ExportAcceptedWorkspace (Candidate (EvolutionContext kb@(KnowledgeBase (Repository scope) _) identity selectedBefore
-      (WorkspaceSnapshot (WorkspaceManifest selected name explanation _ kind) target change _)) report validated) -> runExceptT $ do
-    let Root after _ code _ = validatedValue validated
-        revision = beforeRevision selectedBefore
-    unless (revision == selected && target == code) (throwE [errorDiagnostic "evolution.archive-context"
-      "Checked root or Before revision disagrees with captured workspace inputs"])
-    notesPath <- checked (workspaceLocation (EvolutionWorkspace kb identity) >>= \p -> relativePath (relativeName p ++ "/notes"))
-    notesScope <- checked (directoryScope (scopedPath scope notesPath))
-    present <- ExceptT (Right <$> FileSystem.listDirectory notesScope)
-    notes <- case present of
-      Nothing -> checked (fileTree [])
-      Just _ -> ExceptT (Right <$> FileSystem.readTree notesScope)
-    encoded <- ExceptT (WorkspaceStore.encodeWorkspaceSnapshot
-      (WorkspaceSnapshot (WorkspaceManifest revision name explanation Accepted kind) target change notes))
-    resultPath <- checked (relativePath "result.dhall")
-    document <- ExceptT (encodeReport identity selectedBefore after report)
-    archive <- checked (fileTree ((resultPath,document) : files encoded))
-    destination <- checked (workspaceLocation (EvolutionWorkspace kb identity))
-    pure (Subtree destination, archive)
+  ExportAcceptedWorkspace candidate -> runExceptT (acceptedWorkspace (fmap validatedValue candidate))
+  PreviewAcceptedWorkspace candidate -> runExceptT (acceptedWorkspace candidate)
   ReadWorkspace location -> runExceptT (readWorkspace location)
   MatchesCapturedInputs (EvolutionContext kb identity _ captured) -> runExceptT $ do
     current <- readWorkspace (EvolutionWorkspace kb identity)
@@ -97,6 +80,29 @@ runEvolutionStore = interpret $ \_ -> \case
     FileSystem.replaceBytes parent pointer (Bytes.pack (relativeName allocated))
   LoadCandidate workspace -> loadCandidateAt "latest" workspace
   LoadCheckedCandidate workspace -> loadCandidateAt "checked" workspace
+
+-- The retained workspace an accepting commit stores, with the report archived as result.dhall.
+acceptedWorkspace :: (FileSystem.FileSystem :> es, WorkspaceStore.WorkspaceStore :> es, DhallHandling.DhallHandling :> es)
+  => Candidate Root -> ExceptT [Diagnostic] (Eff es) (TreePath, FileTree)
+acceptedWorkspace (Candidate (EvolutionContext kb@(KnowledgeBase (Repository scope) _) identity selectedBefore
+    (WorkspaceSnapshot (WorkspaceManifest selected name explanation _ kind) target change _)) report root) = do
+  let Root after _ code _ = root
+      revision = beforeRevision selectedBefore
+  unless (revision == selected && target == code) (throwE [errorDiagnostic "evolution.archive-context"
+    "Checked root or Before revision disagrees with captured workspace inputs"])
+  notesPath <- checked (workspaceLocation (EvolutionWorkspace kb identity) >>= \p -> relativePath (relativeName p ++ "/notes"))
+  notesScope <- checked (directoryScope (scopedPath scope notesPath))
+  present <- ExceptT (Right <$> FileSystem.listDirectory notesScope)
+  notes <- case present of
+    Nothing -> checked (fileTree [])
+    Just _ -> ExceptT (Right <$> FileSystem.readTree notesScope)
+  encoded <- ExceptT (WorkspaceStore.encodeWorkspaceSnapshot
+    (WorkspaceSnapshot (WorkspaceManifest revision name explanation Accepted kind) target change notes))
+  resultPath <- checked (relativePath "result.dhall")
+  document <- ExceptT (encodeReport identity selectedBefore after report)
+  archive <- checked (fileTree ((resultPath,document) : files encoded))
+  destination <- checked (workspaceLocation (EvolutionWorkspace kb identity))
+  pure (Subtree destination, archive)
 
 storeCandidate :: (FileSystem.FileSystem :> es, WorkspaceStore.WorkspaceStore :> es, RootStore.RootStore :> es, DhallHandling.DhallHandling :> es, Failure :> es) => String -> Candidate Root -> Eff es StoredCandidate
 storeCandidate prefix (Candidate (EvolutionContext kb identity selectedBefore

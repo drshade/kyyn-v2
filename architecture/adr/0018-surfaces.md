@@ -545,7 +545,16 @@ examples. There is no separate public `evaluate` command. `accept` freshly check
 and publishes the saved candidate without rerunning the evolution. Incomplete
 checkout synchronization supplies Git repair instructions under ADR 0012.
 Inspection never implicitly fetches
-evidence, accepts a candidate or invokes a sink. Connector `fetch` is for source
+evidence, accepts a candidate or invokes a sink.
+
+`evolution show` for an unaccepted evolution with a saved candidate, and a passing
+`evolution check`, report the paths acceptance would commit under ADR 0012's
+[planned commit paths](0012-acceptance.md#planned-commit-paths). JSON carries them
+as `commit.paths`, each with `path`, `change` (`added`, `modified`, `deleted`) and
+`reason` (`knowledge`, `source`, `formatting-only`, `workspace`). Human output
+groups them by reason and abbreviates the formatting-only and workspace groups.
+A preview that cannot be computed adds Warning diagnostics and omits `commit`; it
+does not change the command's outcome. Connector `fetch` is for source
 connectors; sink invocation belongs to explicit output publication under ADR 0017.
 
 | Result of evolution check | Saved result | CLI outcome |

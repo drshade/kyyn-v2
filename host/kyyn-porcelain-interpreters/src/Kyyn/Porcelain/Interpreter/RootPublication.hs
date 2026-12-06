@@ -1,4 +1,4 @@
-{-# LANGUAGE GADTs, LambdaCase #-}
+{-# LANGUAGE GADTs, LambdaCase, TupleSections #-}
 module Kyyn.Porcelain.Interpreter.RootPublication (runRootPublication) where
 
 import Control.Monad (unless)
@@ -7,9 +7,11 @@ import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret)
 import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Domain.Evolution
+import Kyyn.Domain.FileTree (FileChange(..), fileTree, treeChanges)
 import Kyyn.Domain.Git
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..))
-import Kyyn.Domain.Path (RelativePath, scopePath, relativeName)
+import Kyyn.Domain.Path (RelativePath, scopePath, relativeName, relativePath)
+import Kyyn.Domain.Root (Root, isRootMaterial)
 import Kyyn.Domain.Publication
 import Kyyn.Domain.Workspace (EvolutionState(..))
 import qualified Kyyn.Plumbing.Capability.Git as Git
@@ -47,6 +49,43 @@ runRootPublication = interpret $ \_ -> \case
         result <- liftEff (Git.synchronizeCheckout repository branch revision [rootPath, archivePath])
         pure (AcceptedCommit revision (syncOutcome repository revision [rootPath, archivePath] result))
       RefNotUpdated actual -> pure (NotAccepted (BaseMismatch expected actual))
+  PreviewAcceptance candidate@(Candidate (EvolutionContext kb@(KnowledgeBase repository _) _ selectedBefore _) _ root) ->
+    runExceptT (plannedPaths repository (beforeRevision selectedBefore) kb candidate root)
+
+-- Mirrors AcceptEvolution's tree: the root and workspace subtrees are replaced whole.
+plannedPaths :: (RootStore.RootStore :> es, EvolutionStore.EvolutionStore :> es, Git.Git :> es)
+  => Repository -> GitRevision -> KnowledgeBase -> Candidate Root -> Root -> ExceptT [Diagnostic] (Eff es) [CommitPath]
+plannedPaths repository before kb candidate root = do
+  rootPath <- ExceptT (pure (mapPath (RootStore.rootLocation kb)))
+  rootFiles <- ExceptT (RootStore.candidateRootFiles root)
+  (archiveLocation, archive) <- ExceptT (EvolutionStore.previewAcceptedWorkspace candidate)
+  archivePath <- case archiveLocation of
+    Subtree path -> pure path
+    WholeTree -> throwE [errorDiagnostic "acceptance.archive-path" "Archive must occupy a subtree"]
+  rootBefore <- committed rootPath
+  archiveBefore <- committed archivePath
+  let rootChanges = treeChanges rootBefore rootFiles
+  classified <- traverse (\(local, change) -> do
+    path <- located rootPath local
+    (kind, formattingOnly) <- case change of
+      FileAdded -> pure (PathAdded, False)
+      FileRemoved -> pure (PathDeleted, False)
+      FileReplaced old new -> (PathModified,) <$> liftEff (RootStore.sameDocumentValue local old new)
+    pure (CommitPath path kind (if formattingOnly then FormattingOnly
+      else if isRootMaterial local then KnowledgeChange else SourceChange))) rootChanges
+  retained <- traverse (\(local, change) -> do
+    path <- located archivePath local
+    pure (CommitPath path (case change of FileAdded -> PathAdded; FileRemoved -> PathDeleted; FileReplaced _ _ -> PathModified)
+      WorkspaceRecord)) (treeChanges archiveBefore archive)
+  pure (classified ++ retained)
+  where
+    committed prefix = do
+      present <- ExceptT (Git.readDirectoryAt repository before (Subtree prefix))
+      case present of
+        Nothing -> either (throwE . pure . errorDiagnostic "acceptance.path") pure (fileTree [])
+        Just _ -> ExceptT (Git.readTreeAt repository before (Subtree prefix))
+    located prefix local = either (throwE . pure . errorDiagnostic "acceptance.path") pure
+      (relativePath (relativeName prefix ++ "/" ++ relativeName local))
 
 requireBranch :: Git.Git :> es => Repository -> LocalBranch -> ExceptT AcceptanceResult (Eff es) ()
 requireBranch repository selected = do
