@@ -99,6 +99,12 @@ development. After a reviewed merge, sync and continue. Do not configure the
 optional workflow as a required check. CI uses the locked Nix contributor environment and public binary cache; a
 selected run still builds and tests its current inputs.
 
+`.github/workflows/cache.yml` runs on every push to `main`. It builds that revision
+and pushes it to the project's binary cache under
+[ADR 0020](../architecture/adr/0020-distribution.md#public-binary-cache). It runs
+no tests and is not a merge requirement; a failed run only means that revision
+installs by building from source.
+
 ## Review and merge
 
 - **Architectural/process decision authority:** Tom (`drshade`). An independent
@@ -148,7 +154,9 @@ selected run still builds and tests its current inputs.
 
 ## Releases
 
-- **Published releases:** none. The CLI and guest SDK are distributed through the repository flake.
+- **Published releases:** none. The CLI and guest SDK are distributed through the
+  repository flake, with prebuilt outputs for each `main` revision in the public
+  binary cache.
 - **Release runbook:** not yet applicable. Establish and verify one before publishing
   a build; ADRs 0020 and 0022 own distribution and licensing decisions.
 - **Dependency evidence:** [native runtime source inventory](dependency-sources.md)

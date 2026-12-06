@@ -64,9 +64,24 @@ Nix installation alone does not establish that the selected package set builds.
 Offline execution/rebuild works when the necessary outputs/inputs are available;
 missing data or unavailable remote access produces ordinary actionable errors.
 
-Nix's normal binary-cache facilities are permitted. Operating a Kyyn-specific
-cache is not a prerequisite. Cache configuration and trust are installation
-choices; a cache miss never selects another compiler/library version.
+### Public binary cache
+
+The project publishes prebuilt outputs to a public binary cache,
+`https://kyyn.cachix.org`. A workflow builds each `main` revision for
+`x86_64-linux`, `aarch64-linux` and `aarch64-darwin` from the published flake
+reference and pushes the host package and the standard guest environment. An
+installation of that revision, and the first guest build of a KB pinned to it,
+then download those outputs.
+
+Nix uses the cache only when the machine's Nix configuration lists it as a
+substituter with its public key. Adding that is a host configuration change:
+make it explicitly, as the rule above requires, and tell the person what was
+added. The guide owns the commands.
+
+The cache is not a prerequisite. A miss builds from the locked sources and never
+selects another compiler/library version. Other systems, older revisions the cache
+has evicted, a KB's added dependencies and each KB's own guest build locally.
+Publishing these binaries is a distribution under [ADR 0022](0022-open-source.md).
 
 ```haskell
 data SetupReport = SetupReport
