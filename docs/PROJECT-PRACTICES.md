@@ -158,7 +158,10 @@ installs by building from source.
   repository flake, with prebuilt outputs for each `main` revision in the public
   binary cache.
 - **Release runbook:** not yet applicable. Establish and verify one before publishing
-  a build; ADRs 0020 and 0022 own distribution and licensing decisions.
+  a release; ADRs 0020 and 0022 own distribution and licensing decisions. The
+  binary cache is not a release: its workflow is its procedure, and its
+  outstanding distribution review is tracked in
+  [#384](https://github.com/drshade/kyyn-v2/issues/384).
 - **Dependency evidence:** [native runtime source inventory](dependency-sources.md)
   records inspected archive licenses; it is not a complete distribution audit.
 

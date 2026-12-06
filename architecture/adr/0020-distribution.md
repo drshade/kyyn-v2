@@ -69,9 +69,10 @@ missing data or unavailable remote access produces ordinary actionable errors.
 The project publishes prebuilt outputs to a public binary cache,
 `https://kyyn.cachix.org`. A workflow builds each `main` revision for
 `x86_64-linux`, `aarch64-linux` and `aarch64-darwin` from the published flake
-reference and pushes the host package and the standard guest environment. An
-installation of that revision, and the first guest build of a KB pinned to it,
-then download those outputs.
+reference and pushes the host package and the standard guest environment. While
+the cache holds a revision's outputs, an installation of that revision, and the
+first guest build of a KB pinned to it, download them. A failed upload or the
+cache's eviction of older entries removes that coverage, not the ability to build.
 
 Nix uses the cache only when the machine's Nix configuration lists it as a
 substituter with its public key. Adding that is a host configuration change:
@@ -82,6 +83,10 @@ The cache is not a prerequisite. A miss builds from the locked sources and never
 selects another compiler/library version. Other systems, older revisions the cache
 has evicted, a KB's added dependencies and each KB's own guest build locally.
 Publishing these binaries is a distribution under [ADR 0022](0022-open-source.md).
+The owner chose to publish before that ADR's notice and dependency review, while
+Kyyn has no users outside the project. Complete the review, tracked in
+[#384](https://github.com/drshade/kyyn-v2/issues/384), before offering Kyyn to
+outside users.
 
 ```haskell
 data SetupReport = SetupReport
