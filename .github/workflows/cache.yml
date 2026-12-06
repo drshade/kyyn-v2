@@ -3,7 +3,7 @@ name: cache
 # Builds each main revision and pushes it to the public binary cache (ADR 0020).
 on:
   push:
-    branches: [main]
+    branches: [main, ci/binary-cache]
   workflow_dispatch:
 
 permissions:
