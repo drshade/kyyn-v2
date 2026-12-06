@@ -917,23 +917,16 @@ CLI workflows need no daemon or built-in scheduler.
 
 ## Install
 
-Install Nix and Git, then install Kyyn from its repository flake:
-
-```sh
-nix profile install github:drshade/kyyn-v2
-```
-
-The flake builds the host executable `kyyn-v2`. Nix supports Linux, macOS and
-Windows through WSL2; it supplies the compiler and libraries rather than requiring
-a global Haskell toolchain. Contributors use `nix develop` and `nix build .#kyyn`
-in the repository; see [development setup](PROJECT-PRACTICES.md#development-setup).
+Kyyn installs with Nix. Nix supports Linux, macOS and Windows through WSL2; it
+supplies the compiler and libraries rather than requiring a global Haskell
+toolchain. The project publishes prebuilt outputs for each `main` revision on
+`x86_64-linux`, `aarch64-linux` and `aarch64-darwin`. With the binary cache
+configured, the install downloads them. Without it, the install and a KB's first
+guest build compile Kyyn's Haskell dependencies, which can take a long time.
 
 ### Use the binary cache
 
-Without the cache, the install and a KB's first guest build compile Kyyn's
-Haskell dependencies, which can take a long time. The project publishes prebuilt
-outputs for each `main` revision on `x86_64-linux`, `aarch64-linux` and
-`aarch64-darwin`. To use them, add these lines to the system Nix configuration,
+Install Nix and Git, then add these lines to the system Nix configuration,
 `/etc/nix/nix.conf` (`/etc/nix/nix.custom.conf` under Determinate Nix):
 
 ```text
@@ -948,6 +941,35 @@ it added. `nix config show substituters` lists the cache once it is active.
 
 The cache is optional. Anything it does not hold is built from source, including
 libraries a KB adds and each KB's own guest.
+
+### Check before you wait
+
+A dry run reports what the install would do without building Kyyn:
+
+```sh
+nix build --dry-run github:drshade/kyyn-v2#kyyn
+```
+
+When the cache holds this revision for your system, the output lists only paths
+that "will be fetched", including `kyyn-0.1.0.0`. A list of derivations that
+"will be built" means a source build: check the cache configuration, your system
+and the revision before starting it. The dry run itself downloads and runs a few
+small packaging tools on first use.
+
+### Install and verify
+
+```sh
+nix profile install github:drshade/kyyn-v2
+kyyn-v2 --help
+```
+
+The flake builds the host executable `kyyn-v2`; the second command confirms it
+runs. To install one exact revision, for example in CI, append it to the flake
+reference: `github:drshade/kyyn-v2/REVISION`. The dry run accepts the same
+reference. Contributors use `nix develop` and `nix build .#kyyn` in the
+repository; see [development setup](PROJECT-PRACTICES.md#development-setup).
+
+### KB build environment
 
 A KB has its own build environment inside its accepted root:
 
