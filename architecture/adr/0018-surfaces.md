@@ -391,8 +391,13 @@ accepted facts or rerun the evolution.
 Without `--evolution`, query commands read the accepted revision and add Warning
 diagnostics for work that read omitted: `root.open-evolutions` names open
 evolutions and `root.uncommitted-changes` names changed paths under `root/`.
-These are advisory; the outcome and exit code are unchanged, and a failure to
-inspect that work does not fail the read.
+These are advisory; the outcome and exit code are unchanged. Each inspection is
+isolated: when one is refused or fails operationally, the read still answers, the
+other warning is still reported, and `root.uncommitted-changes-unknown` or
+`root.open-evolutions-unknown` says which inspection did not complete. Once the
+root is selected, a refusal such as `query.unknown` carries the same `context`
+and warnings as a success, so a name that exists only in a draft is answered with
+the hint that leads to it.
 
 #### Tool authoring bindings
 

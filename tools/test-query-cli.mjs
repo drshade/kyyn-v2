@@ -13,6 +13,11 @@ const kb = path.join(temporary, 'kb');
 const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
   GIT_AUTHOR_NAME: 'Query fixture', GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
   GIT_COMMITTER_NAME: 'Query fixture', GIT_COMMITTER_EMAIL: 'fixture@example.invalid' };
+function human(args, expected) {
+  const result = spawnSync(executable, ['--kb', kb, ...args], { cwd: temporary, env, encoding: 'utf8', timeout: 600000 });
+  assert.equal(result.status, expected, JSON.stringify({ args, ...result }));
+  return result;
+}
 function cli(args, expected = 0, json = true) {
   const result = spawnSync(executable, ['--kb', kb, ...(json ? ['--json'] : []), ...args],
     { cwd: temporary, env, encoding: 'utf8', timeout: 600000 });
@@ -74,13 +79,26 @@ echo = pure
   assert.deepEqual(omitted.diagnostics.map(d => [d.severity, d.code]), [['Warning', 'root.open-evolutions']]);
   assert(omitted.diagnostics[0].message.includes(edit.id) && omitted.diagnostics[0].message.includes(accepted.context.revision));
   assert.equal(cli(['root', 'query', 'execute', 'hello', '--evolution', edit.id], 1).diagnostics[0].code, 'evolution.no-candidate');
+
+  // A refusal after the root is selected keeps its context and the hint towards the draft.
+  rewrite('echo = pure', 'echo = pure\ndraftOnly :: Unit -> Query Output\ndraftOnly () = pure "Only in the draft"');
+  const draftManifest = path.join(edit.path, 'target/kb.dhall');
+  fs.writeFileSync(draftManifest, fs.readFileSync(draftManifest, 'utf8').replace(declaration('echo', 'Input'), `${declaration('echo', 'Input')}, ${declaration('draftOnly', 'Unit')}`));
+  const unknown = cli(['root', 'query', 'execute', 'draftOnly'], 1);
+  assert.deepEqual(unknown.diagnostics.map(d => [d.severity, d.code]), [['Warning', 'root.open-evolutions'], ['Error', 'query.unknown']]);
+  assert(unknown.diagnostics[0].message.includes(edit.id) && unknown.diagnostics[0].message.includes('--evolution'));
+  assert.deepEqual(unknown.context, { revision: accepted.context.revision, evolution: null });
+  const unknownText = human(['root', 'query', 'show', 'draftOnly'], 1);
+  assert(unknownText.stdout.includes(`Root at ${accepted.context.revision}`));
+  assert(unknownText.stderr.includes('query.unknown') && unknownText.stderr.includes(edit.id) && unknownText.stderr.includes('--evolution'));
   cli(['evolution', 'check', edit.id]);
   const preview = cli(['root', 'query', 'execute', 'hello', '--evolution', edit.id]);
   assert.equal(preview.result, 'Hello from the draft');
   assert.deepEqual(preview.context, { revision: accepted.context.revision, evolution: edit.id });
   assert.deepEqual(preview.diagnostics, []);
   assert.match(cli(['root', 'query', 'execute', 'hello', '--evolution', edit.id], 0, false), new RegExp(`Evolution ${edit.id} target`));
-  assert.deepEqual(cli(['root', 'query', 'list', '--evolution', edit.id]).result.queries.map(q => q.name), ['hello', 'echo']);
+  assert.deepEqual(cli(['root', 'query', 'list', '--evolution', edit.id]).result.queries.map(q => q.name), ['hello', 'echo', 'draftOnly']);
+  assert.equal(cli(['root', 'query', 'execute', 'draftOnly', '--evolution', edit.id]).result, 'Only in the draft');
   assert.equal(cli(['root', 'query', 'show', 'echo', '--evolution', edit.id]).context.evolution, edit.id);
   assert.equal(cli(['root', 'query', 'execute', 'hello']).result, 'Hello from the KB');
   fs.mkdirSync(path.join(edit.path, 'target/views'), { recursive: true });
@@ -103,6 +121,15 @@ echo = pure
   assert.deepEqual(local.diagnostics.map(d => d.code), ['root.uncommitted-changes', 'root.open-evolutions']);
   assert(local.diagnostics[0].message.includes('root/src/Reporting.hs'));
   fs.writeFileSync(current, committed);
+
+  // A path scan that fails operationally keeps the result, the exit status and the other warning.
+  const unreadable = Buffer.concat([Buffer.from(path.join(kb, 'root') + path.sep), Buffer.from([0x66, 0xff, 0x6f])]);
+  fs.writeFileSync(unreadable, 'untracked, not UTF-8');
+  const scanned = cli(['root', 'query', 'execute', 'hello']);
+  assert.equal(scanned.result, 'Hello from the KB');
+  assert.deepEqual(scanned.diagnostics.map(d => [d.severity, d.code]),
+    [['Warning', 'root.uncommitted-changes-unknown'], ['Warning', 'root.open-evolutions']]);
+  fs.rmSync(unreadable);
 
   cli(['evolution', 'check', edit.id]);
   cli(['evolution', 'ready', edit.id]);
