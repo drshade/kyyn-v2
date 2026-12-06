@@ -928,6 +928,27 @@ Windows through WSL2; it supplies the compiler and libraries rather than requiri
 a global Haskell toolchain. Contributors use `nix develop` and `nix build .#kyyn`
 in the repository; see [development setup](PROJECT-PRACTICES.md#development-setup).
 
+### Use the binary cache
+
+Without the cache, the install and a KB's first guest build compile Kyyn's
+Haskell dependencies, which can take a long time. The project publishes prebuilt
+outputs for each `main` revision on `x86_64-linux`, `aarch64-linux` and
+`aarch64-darwin`. To use them, add these lines to the system Nix configuration,
+`/etc/nix/nix.conf` (`/etc/nix/nix.custom.conf` under Determinate Nix):
+
+```text
+extra-substituters = https://kyyn.cachix.org
+extra-trusted-public-keys = kyyn.cachix.org-1:MJy1+uDpHuKF14fpHa11wm5CU07WLL0VQ1lrJV1SIBk=
+```
+
+Then restart the Nix daemon: `sudo systemctl restart nix-daemon` on Linux, or
+`sudo launchctl kickstart -k system/org.nixos.nix-daemon` on macOS. Editing the
+file needs administrator rights; an agent doing this asks first and reports what
+it added. `nix config show substituters` lists the cache once it is active.
+
+The cache is optional. Anything it does not hold is built from source, including
+libraries a KB adds and each KB's own guest.
+
 A KB has its own build environment inside its accepted root:
 
 ```text
