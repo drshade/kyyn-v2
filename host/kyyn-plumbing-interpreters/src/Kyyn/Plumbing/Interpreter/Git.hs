@@ -136,6 +136,18 @@ runGit executable configurationEnvironment = interpret $ \_ -> \case
       if actual == Just desired then pure RefUpdated
       else if actual /= expected then pure (RefNotUpdated actual)
         else broken ("Conditional ref update failed: " ++ Char8.unpack diagnostics)
+  ExecutableFilesAt repo revision location -> runExceptT $ do
+    _ <- ExceptT (resolve repo (revisionName revision))
+    output <- successful repo ["ls-tree", "-r", "-z", case location of
+      WholeTree -> revisionName revision
+      Subtree prefix -> revisionName revision ++ ":" ++ relativeName prefix]
+    fmap concat (forM (filter (not . Bytes.null) (Char8.split '\0' output)) $ \entry -> do
+      let (header, rest) = Char8.break (== '\t') entry
+      case Char8.words header of
+        ("100755":_) -> do
+          name <- either (rejected "git.unsupported-path" . show) (pure . Text.unpack) (Text.decodeUtf8' (Bytes.drop 1 rest))
+          pure <$> either (rejected "git.unsupported-path") pure (relativePath name)
+        _ -> pure [])
   ReadTreeAt repo revision location excluded -> captureTree repo revision location excluded
   where
     captureTree repo revision location excluded = runExceptT $ do

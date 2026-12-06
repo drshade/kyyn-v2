@@ -69,7 +69,7 @@ import Kyyn.Porcelain.Interpreter.RootPublication (runRootPublication)
 import Kyyn.Porcelain.Interpreter.RootStore (runRootStore)
 import Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore)
 import Kyyn.Porcelain.Validated (Validated, validatedValue)
-import System.Directory (createDirectoryIfMissing, findExecutable, removeFile, doesPathExist)
+import System.Directory (createDirectoryIfMissing, findExecutable, removeFile, doesPathExist, getPermissions, setPermissions, setOwnerExecutable)
 import System.FilePath ((</>), takeDirectory)
 import System.IO.Temp (withSystemTempDirectory)
 
@@ -138,6 +138,9 @@ publicationTests (Root contract facts _ _) = forM_ [False, True] $ \interrupt ->
     command ["init", "-q", "--ref-format=files", "-b", "main"]
     writeTreeAt (relativeName rootPath) (tree (files facts ++ files code))
     write "outside" "committed outside"
+    -- Kept with the same bytes, yet acceptance records it non-executable: a mode-only path.
+    let executableSource = directory </> relativeName rootPath </> "src/Schema.hs"
+    getPermissions executableSource >>= setPermissions executableSource . setOwnerExecutable True
     command ["add", relativeName rootPath, "outside"]
     command ["-c","user.name=Fixture","-c","user.email=fixture@example.invalid",
       "-c","commit.gpgsign=false","commit","-qm","initial root"]
@@ -238,6 +241,8 @@ publicationTests (Root contract facts _ _) = forM_ [False, True] $ \interrupt ->
     assert "Previewed paths differ from the accepting commit"
       (sort [(letter change, relativeName written) | CommitPath written change _ <- planned]
         == sort (pairs (Text.splitOn "\0" (Text.decodeUtf8 committed))))
+    assert "Preview missed or mislabelled a mode-only change"
+      ([reason | CommitPath written PathModified reason <- planned, relativeName written == relativeName rootPath ++ "/src/Schema.hs"] == [ModeOnly])
     assert "Preview did not separate the retained workspace from root changes"
       (and [(reason == WorkspaceRecord) == ((workspacePath ++ "/") `isPrefixOf` relativeName written) | CommitPath written _ reason <- planned]
         && any (\(CommitPath _ _ reason) -> reason == WorkspaceRecord) planned

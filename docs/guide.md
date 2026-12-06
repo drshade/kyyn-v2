@@ -226,9 +226,12 @@ acceptance would commit, grouped by why each is written:
 - **Facts and recipe state:** data the evolution added, changed or removed.
 - **Source and configuration:** other files under `root/`, such as `src/`,
   `kb.dhall`, `flake.nix` and `flake.lock`.
-- **Formatting only:** Dhall files whose value is unchanged but whose text Kyyn
-  rewrites in its own encoding. A repository written by hand or by another tool
-  has these on its first acceptance.
+- **Formatting only:** fact and recipe-state files whose value is unchanged but
+  whose text Kyyn rewrites in its own encoding. A repository written by hand or
+  by another tool has these on its first acceptance. An edit to a file you author,
+  such as `kb.dhall`, is always listed as source, even if its value is the same.
+- **File mode only:** a file committed as executable whose contents are unchanged.
+  Acceptance records every file as non-executable.
 - **Retained workspace:** the evolution's own files, committed with the root as
   its record.
 

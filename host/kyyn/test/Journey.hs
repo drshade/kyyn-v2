@@ -154,6 +154,10 @@ main = do
     (second,secondWorkspace) <- create "remove-report"
     assert "Accepted workspace did not count toward the sequence" (second == "000002-remove-report")
     copyFile (fixture </> "Delete.hs") (secondWorkspace </> "change/Evolution.hs")
+    -- An authored file rewritten to an equal value is a source edit, not a formatting-only rewrite.
+    authored <- Bytes.readFile (secondWorkspace </> "target/kb.dhall")
+    Bytes.writeFile (secondWorkspace </> "target/kb.dhall")
+      (Text.encodeUtf8 (Text.pack "let declared = ") <> authored <> Text.encodeUtf8 (Text.pack " in declared\n"))
     checkedDeletion <- cli (ExitFailure 1) ["evolution","check",second]
     assert "Deletion did not reach inherited-example validation"
       (any (\diagnostic -> at ["location","name"] diagnostic == String "report-done")
@@ -175,8 +179,21 @@ main = do
     assert "Planned commit misclassified the deletion, formatting-only rewrite or retired example"
       (("deleted","knowledge","root/facts/todos/todo-001.dhall") `elem` planned
         && ("modified","formatting-only","root/facts/todos/todo-002.dhall") `elem` planned
+        && ("modified","source","root/kb.dhall") `elem` planned
         && any (\(change,reason,path) -> change == "deleted" && reason == "source" && "root/examples/report-done/" `isPrefixOf` path) planned
         && not (any (\(_,_,path) -> path == "root/facts/todos/todo-003.dhall") planned))
+    -- An operational failure while previewing keeps the report and outcome, and omits the commit.
+    let notes = secondWorkspace </> "notes"
+    createDirectoryIfMissing True notes
+    readable <- getPermissions notes
+    setPermissions notes emptyPermissions
+    unreadable <- ok ["evolution","show",second]
+    setPermissions notes readable
+    removeDirectoryRecursive notes
+    assert "A failed commit preview changed the report or was not reported as a warning"
+      (at ["result","report"] unreadable == at ["result","report"] shownSecond && at ["result","commit"] unreadable == Null
+        && [at ["severity"] diagnostic | diagnostic <- array (at ["diagnostics"] unreadable)] == [String "Warning", String "Warning"]
+        && take 1 [at ["code"] diagnostic | diagnostic <- array (at ["diagnostics"] unreadable)] == [String "evolution.commit-preview-unavailable"])
     void (ok ["evolution","accept",second])
     actual <- gitLines ["diff-tree","-r","--no-commit-id","--name-status","HEAD"]
     let letter change = case change of "added" -> "A"; "modified" -> "M"; _ -> "D"

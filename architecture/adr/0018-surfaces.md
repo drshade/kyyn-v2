@@ -551,10 +551,13 @@ evidence, accepts a candidate or invokes a sink.
 `evolution check`, report the paths acceptance would commit under ADR 0012's
 [planned commit paths](0012-acceptance.md#planned-commit-paths). JSON carries them
 as `commit.paths`, each with `path`, `change` (`added`, `modified`, `deleted`) and
-`reason` (`knowledge`, `source`, `formatting-only`, `workspace`). Human output
-groups them by reason and abbreviates the formatting-only and workspace groups.
-A preview that cannot be computed adds Warning diagnostics and omits `commit`; it
-does not change the command's outcome. Connector `fetch` is for source
+`reason` (`knowledge`, `source`, `formatting-only`, `mode-only`, `workspace`).
+Human output groups them by reason and abbreviates the formatting-only and
+workspace groups. The preview is advisory: when it is refused or fails
+operationally, the command keeps its report and outcome, omits `commit`, and adds
+Warning diagnostics led by `evolution.commit-preview-unavailable`. `show` loads
+the saved candidate once for both the report and the preview, so a candidate that
+cannot be loaded is reported as it was before the preview existed. Connector `fetch` is for source
 connectors; sink invocation belongs to explicit output publication under ADR 0017.
 
 | Result of evolution check | Saved result | CLI outcome |

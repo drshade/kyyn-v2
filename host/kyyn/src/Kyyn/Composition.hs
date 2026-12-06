@@ -1,7 +1,8 @@
-{-# LANGUAGE DataKinds, TypeOperators #-}
+{-# LANGUAGE DataKinds, TypeApplications, TypeOperators #-}
 module Kyyn.Composition (execute) where
 
 import Effectful (Eff, runEff, (:>))
+import Effectful.Error.Static (catchError)
 import qualified Data.Text as Text
 import Kyyn.Composition.Web (serveWeb)
 import Kyyn.Composition.Runtime
@@ -282,14 +283,12 @@ dispatchEvolution host request (SelectedKb kb@(KnowledgeBase (Repository scope) 
     Cli.ListEvolutions selection -> finish $ runMetadata host $
       either refusal summariesResult <$> Store.listEvolutions kb selection
     Cli.ShowEvolution identity -> finish $ runMetadata host . runRootPublication $ do
-      inspected <- Store.inspectEvolution (workspace identity)
+      inspected <- Store.inspectEvolutionCandidate (workspace identity)
       case inspected of
         Left diagnostics -> pure (refusal diagnostics)
-        Right value@(EvolutionSummary _ _ state, _) -> do
-          saved <- if state == Workspace.Accepted then pure Nothing
-            else either (const Nothing) id <$> Store.loadCandidate (workspace identity)
+        Right (summary, report, saved) -> do
           (planned, problems) <- maybe (pure (Nothing, [])) plannedCommit saved
-          pure (withWarnings problems (inspectionResult value planned))
+          pure (withWarnings problems (inspectionResult (summary, report) planned))
     Cli.ReadyEvolution identity -> finish $ runMetadata host $
       either refusal (const (stateResult identity Workspace.Ready)) <$> Store.markReady (workspace identity)
     Cli.DraftEvolution identity -> finish $ runMetadata host $
@@ -328,6 +327,10 @@ dispatchEvolution host request (SelectedKb kb@(KnowledgeBase (Repository scope) 
                       acceptanceResult <$> acceptStoredEvolution selected commit (workspace identity)
   where
     workspace = EvolutionWorkspace kb
-    -- A failed preview is reported as warnings: it must not fail the inspection or check it accompanies.
-    plannedCommit candidate = either (\problems -> (Nothing, problems)) (\paths -> (Just paths, [])) <$> previewAcceptance candidate
+    -- The preview is advisory: a refusal or an operational failure while computing it becomes
+    -- warnings and must not change the inspection or check it accompanies.
+    plannedCommit candidate = either (\problems -> (Nothing, unavailable : problems)) (\paths -> (Just paths, []))
+      <$> catchError @OperationalFailure (previewAcceptance candidate) (\_ failure -> pure (Left [operationalDiagnostic failure]))
+    unavailable = errorDiagnostic "evolution.commit-preview-unavailable"
+      "The paths acceptance would commit could not be previewed; the result above is unaffected. The cause follows."
     detached = refusal [errorDiagnostic "git.detached-head" "Check out a local branch before accepting an evolution."]

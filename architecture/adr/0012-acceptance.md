@@ -166,9 +166,14 @@ and report each added, modified or deleted repository-relative path with a reaso
 
 - `knowledge`: facts and recipe state;
 - `source`: any other file under the root;
-- `formatting-only`: a modified Dhall file whose inferred shape and value are
-  equal before and after, so only its text changes
-  ([ADR 0006](0006-storage.md): authored formatting does not round-trip);
+- `formatting-only`: a modified fact or recipe-state file whose inferred shape
+  and value are equal before and after, so only its text changes
+  ([ADR 0006](0006-storage.md): authored formatting does not round-trip). Only
+  material Kyyn encodes qualifies: an authored file rewritten to an equal value
+  is a `source` change;
+- `mode-only`: a file recorded as executable at `Before.revision` and kept with
+  the same bytes. Tree reads carry no modes and the commit writes plain files,
+  so acceptance changes its mode;
 - `workspace`: the retained evolution workspace.
 
 The preview uses the same root-file and archive construction as acceptance, so

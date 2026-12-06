@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Kyyn.Surfaces.Result
   ( Response(..), Outcome(..), exitStatus, responseJson, diagnosticText
-  , success, refusal, operationalFailure, interruption, previewRefusal, evolutionCheckResult, withWarnings
+  , success, refusal, operationalFailure, interruption, previewRefusal, evolutionCheckResult, withWarnings, operationalDiagnostic
   , rootResult, workspaceResult, summariesResult, inspectionResult, candidateResult
   , validationResult, checkResult, inspectionCheckResult, acceptanceResult, stateResult, initializationResult, pluginResult
   ) where
@@ -167,12 +167,14 @@ commitJson paths = object ["paths" .= [object ["path" .= relativeName path, "cha
     reasonName KnowledgeChange = "knowledge" :: String
     reasonName SourceChange = "source"
     reasonName FormattingOnly = "formatting-only"
+    reasonName ModeOnly = "mode-only"
     reasonName WorkspaceRecord = "workspace"
 
 commitText :: [CommitPath] -> [String]
 commitText paths = ("Acceptance would commit " ++ count (length paths) ++ ":") : concat
   [ group "Facts and recipe state" KnowledgeChange Nothing
   , group "Source and configuration" SourceChange Nothing
+  , group "File mode only (contents unchanged; recorded as non-executable)" ModeOnly Nothing
   , group "Formatting only (values unchanged; rewritten in Kyyn's Dhall encoding)" FormattingOnly (Just 5)
   , group "Retained workspace" WorkspaceRecord (Just 5) ]
   where

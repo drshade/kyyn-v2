@@ -1,6 +1,6 @@
 {-# LANGUAGE DataKinds, TypeFamilies #-}
 module Kyyn.Plumbing.Capability.Git
-  ( Git(..), readUserIdentity, discoverRepository, initializeRepository, cloneRepository, fetchRevision, resolveRevision, readTreeAt, readTreeExcluding, readFileAt, readDirectoryAt
+  ( Git(..), readUserIdentity, discoverRepository, initializeRepository, cloneRepository, fetchRevision, resolveRevision, readTreeAt, readTreeExcluding, readFileAt, readDirectoryAt, executableFilesAt
   , createCommit, compareAndSwapRef, checkedOutBranch, checkoutChanges, sourceChanges, synchronizeCheckout, indexPaths
   ) where
 
@@ -22,6 +22,7 @@ data Git :: Effect where
   ReadTreeAt :: Repository -> GitRevision -> TreePath -> [RelativePath] -> Git m (Either [Diagnostic] FileTree)
   ReadFileAt :: Repository -> GitRevision -> RelativePath -> Git m (Either [Diagnostic] (Maybe ByteString))
   ReadDirectoryAt :: Repository -> GitRevision -> TreePath -> Git m (Either [Diagnostic] (Maybe [RelativePath]))
+  ExecutableFilesAt :: Repository -> GitRevision -> TreePath -> Git m (Either [Diagnostic] [RelativePath])
   CreateCommit :: Repository -> GitTree -> Maybe GitRevision -> CommitMetadata -> Git m GitRevision
   CompareAndSwapRef :: Repository -> LocalBranch -> Maybe GitRevision -> GitRevision -> Git m RefUpdate
   CheckedOutBranch :: Repository -> Git m (Maybe LocalBranch)
@@ -64,6 +65,11 @@ readFileAt repo revision = send . ReadFileAt repo revision
 
 readDirectoryAt :: Git :> es => Repository -> GitRevision -> TreePath -> Eff es (Either [Diagnostic] (Maybe [RelativePath]))
 readDirectoryAt repo revision = send . ReadDirectoryAt repo revision
+
+-- Files recorded as executable beneath an existing tree, relative to it. Tree reads
+-- return bytes without modes, and commits built here write every file non-executable.
+executableFilesAt :: Git :> es => Repository -> GitRevision -> TreePath -> Eff es (Either [Diagnostic] [RelativePath])
+executableFilesAt repo revision = send . ExecutableFilesAt repo revision
 
 createCommit :: Git :> es => Repository -> GitTree -> Maybe GitRevision -> CommitMetadata -> Eff es GitRevision
 createCommit repo tree parent = send . CreateCommit repo tree parent
