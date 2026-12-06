@@ -968,6 +968,41 @@ host does not rewrite existing KB locks or plugin source. If a KB's description
 returns messages that do not decode under the host protocol types, repair its
 SDK pin/code and check it again.
 
+### Update
+
+Update the installed host to the newest `main` revision:
+
+```sh
+nix profile upgrade kyyn-v2 --refresh
+```
+
+`nix profile list` shows the entry's name and, in its locked flake URL, the
+revision now installed. On supported systems, Nix downloads available outputs
+from the configured cache and builds missing outputs locally.
+
+Each KB stays on the SDK revision it pins. Move a KB's pin when you want the
+newer SDK, or when the host reports that the guest's messages do not decode.
+Do it as an evolution:
+
+```sh
+kyyn-v2 evolution new update-kyyn-pin
+```
+
+In the draft's `target/flake.nix`, set `inputs.kyyn.url` to
+`github:drshade/kyyn-v2/REVISION`, using the installed host's revision. Then
+relock from the `target` directory:
+
+```sh
+nix flake lock path:.
+```
+
+Use the `path:.` form. A plain `nix flake lock` reads the directory through Git
+and stops because the draft's files are not tracked. Check, review and accept the
+evolution as usual. Compare the draft's `target/flake.nix` and `target/flake.lock`
+with the accepted root's copies before marking the evolution ready. A pin-only
+evolution can report an empty changes list. Repair any compile errors the newer
+SDK reports in the same evolution.
+
 ### Explore a complete evidence capture
 
 Read all current payloads without writing a recipe or opening cache files:
