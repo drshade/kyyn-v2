@@ -182,13 +182,11 @@ main = do
         && ("modified","source","root/kb.dhall") `elem` planned
         && any (\(change,reason,path) -> change == "deleted" && reason == "source" && "root/examples/report-done/" `isPrefixOf` path) planned
         && not (any (\(_,_,path) -> path == "root/facts/todos/todo-003.dhall") planned))
-    -- An operational failure while previewing keeps the report and outcome, and omits the commit.
+    -- A symlinked note cannot be captured, for any user: the failed preview keeps the report and outcome, and omits the commit.
     let notes = secondWorkspace </> "notes"
     createDirectoryIfMissing True notes
-    readable <- getPermissions notes
-    setPermissions notes emptyPermissions
+    createFileLink (secondWorkspace </> "manifest.dhall") (notes </> "linked.md")
     unreadable <- ok ["evolution","show",second]
-    setPermissions notes readable
     removeDirectoryRecursive notes
     assert "A failed commit preview changed the report or was not reported as a warning"
       (at ["result","report"] unreadable == at ["result","report"] shownSecond && at ["result","commit"] unreadable == Null
