@@ -1,6 +1,6 @@
 -- Native application/store/Git publication with recording guest results: readiness,
 -- input/head races, separate drafts, staged/untracked preservation, post-ref-update
--- interruption and manual Git repair. Does not build guests or invoke a CLI.
+-- interruption, manual Git repair and the previewed commit paths. Does not build guests or invoke a CLI.
 
 {-# LANGUAGE DataKinds, GADTs, LambdaCase, OverloadedStrings, TypeApplications #-}
 module PublicationTests (publicationTests) where
@@ -29,6 +29,7 @@ import Kyyn.Domain.EvolutionReport
 import Kyyn.Domain.FileTree
 import Kyyn.Domain.Git
 import Kyyn.Domain.KnowledgeBase
+import Data.List (isPrefixOf, sort)
 import Kyyn.Domain.Path
 import Kyyn.Domain.Publication
 import Kyyn.Domain.Root
@@ -68,7 +69,7 @@ import Kyyn.Porcelain.Interpreter.RootPublication (runRootPublication)
 import Kyyn.Porcelain.Interpreter.RootStore (runRootStore)
 import Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore)
 import Kyyn.Porcelain.Validated (Validated, validatedValue)
-import System.Directory (createDirectoryIfMissing, findExecutable, removeFile, doesPathExist)
+import System.Directory (createDirectoryIfMissing, findExecutable, removeFile, doesPathExist, getPermissions, setPermissions, setOwnerExecutable)
 import System.FilePath ((</>), takeDirectory)
 import System.IO.Temp (withSystemTempDirectory)
 
@@ -137,6 +138,9 @@ publicationTests (Root contract facts _ _) = forM_ [False, True] $ \interrupt ->
     command ["init", "-q", "--ref-format=files", "-b", "main"]
     writeTreeAt (relativeName rootPath) (tree (files facts ++ files code))
     write "outside" "committed outside"
+    -- Kept with the same bytes, yet acceptance records it non-executable: a mode-only path.
+    let executableSource = directory </> relativeName rootPath </> "src/Schema.hs"
+    getPermissions executableSource >>= setPermissions executableSource . setOwnerExecutable True
     command ["add", relativeName rootPath, "outside"]
     command ["-c","user.name=Fixture","-c","user.email=fixture@example.invalid",
       "-c","commit.gpgsign=false","commit","-qm","initial root"]
@@ -195,6 +199,7 @@ publicationTests (Root contract facts _ _) = forM_ [False, True] $ \interrupt ->
     write "untracked-outside" "keep me"
     exported <- publication (exportRootFiles (case checked of Candidate _ _ value -> value)) >>= right
     archived <- publication (exportAcceptedWorkspace checked) >>= right
+    planned <- publication (previewAcceptance candidate) >>= right
     let competing message replacements = publication (Git.createCommit repo (GitTree replacements) (Just base)
           (case metadata of CommitMetadata author committer _ -> CommitMetadata author committer message))
         winAtCreation revision "created" = command ["update-ref", "refs/heads/main", revisionName revision, revisionName base]
@@ -229,6 +234,19 @@ publicationTests (Root contract facts _ _) = forM_ [False, True] $ \interrupt ->
     result <- try @AsyncException (run False Nothing hook (acceptEvolution branch metadata checked))
     accepted <- headRevision
     assert "Acceptance did not advance HEAD" (accepted /= base)
+    committed <- inspect ["diff-tree","-r","--no-commit-id","--name-status","-z",revisionName base,revisionName accepted]
+    let pairs (status:name:rest) = (Text.unpack status, Text.unpack name) : pairs rest
+        pairs _ = []
+        letter PathAdded = "A"; letter PathModified = "M"; letter PathDeleted = "D"
+    assert "Previewed paths differ from the accepting commit"
+      (sort [(letter change, relativeName written) | CommitPath written change _ <- planned]
+        == sort (pairs (Text.splitOn "\0" (Text.decodeUtf8 committed))))
+    assert "Preview missed or mislabelled a mode-only change"
+      ([reason | CommitPath written PathModified reason <- planned, relativeName written == relativeName rootPath ++ "/src/Schema.hs"] == [ModeOnly])
+    assert "Preview did not separate the retained workspace from root changes"
+      (and [(reason == WorkspaceRecord) == ((workspacePath ++ "/") `isPrefixOf` relativeName written) | CommitPath written _ reason <- planned]
+        && any (\(CommitPath _ _ reason) -> reason == WorkspaceRecord) planned
+        && any (\(CommitPath _ _ reason) -> reason /= WorkspaceRecord) planned)
     parents <- inspect ["rev-list","--parents","-n","1",revisionName accepted]
     assert "Acceptance did not preserve Before as its single parent"
       (Text.words (Text.decodeUtf8 parents) == map (Text.pack . revisionName) [accepted,base])

@@ -1,19 +1,20 @@
 {-# LANGUAGE DataKinds, TypeFamilies #-}
 module Kyyn.Porcelain.Capability.RootStore
   ( RootStore(..), readRootDefinition, checkRootValue, materializeRoot, loadRootValueForChecking
-  , readViews, readExamples, encodeExample, exportRootFiles, readRootRecipes
+  , readViews, readExamples, encodeExample, exportRootFiles, candidateRootFiles, sameDocumentValue, readRootRecipes
   , readRecipeStates, encodeRootRecipes, checkRecipeValue, readCollection, rootLocation ) where
 
 import Data.Aeson (Value)
+import Data.ByteString (ByteString)
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
 import Effectful.Dispatch.Dynamic (send)
 import Kyyn.Domain.Contract (RootContract, CheckedContract)
 import Kyyn.Types.Fact (Fact)
 import qualified Kyyn.Domain.Recipe as Value
-import Kyyn.Domain.Diagnostic (Diagnostic)
+import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Domain.View (ViewDefinition)
-import Kyyn.Domain.Root (Root, RootDefinition, CheckedValue)
-import Kyyn.Domain.FileTree (FileTree)
+import Kyyn.Domain.Root (Root(..), RootDefinition, CheckedValue)
+import Kyyn.Domain.FileTree (FileTree, fileTree, files)
 import Kyyn.Domain.Example (Example)
 import Kyyn.Domain.Query (QueryDescriptor)
 import Kyyn.Porcelain.Validated (Validated)
@@ -38,6 +39,7 @@ data RootStore :: Effect where
   ReadExamples :: Root -> [QueryDescriptor] -> RootStore m (Either [Diagnostic] [Example])
   EncodeExample :: Example -> RootStore m (Either [Diagnostic] FileTree)
   ExportRootFiles :: Validated Root -> RootStore m (Either [Diagnostic] FileTree)
+  SameDocumentValue :: RelativePath -> ByteString -> ByteString -> RootStore m Bool
 
 type instance DispatchOf RootStore = Dynamic
 
@@ -77,6 +79,18 @@ encodeExample = send . EncodeExample
 
 exportRootFiles :: RootStore :> es => Validated Root -> Eff es (Either [Diagnostic] FileTree)
 exportRootFiles = send . ExportRootFiles
+
+-- Whether two versions of a stored Dhall document hold the same value, so that
+-- replacing one with the other changes only its text. False when either cannot be read.
+sameDocumentValue :: RootStore :> es => RelativePath -> ByteString -> ByteString -> Eff es Bool
+sameDocumentValue path before = send . SameDocumentValue path before
+
+-- The files exportRootFiles would write, for a candidate that has not been validated.
+candidateRootFiles :: RootStore :> es => Root -> Eff es (Either [Diagnostic] FileTree)
+candidateRootFiles (Root _ facts code recipes) = do
+  encoded <- encodeRootRecipes recipes
+  pure (encoded >>= \recipeFiles -> either (Left . pure . errorDiagnostic "root.storage") Right
+    (fileTree (files recipeFiles ++ files facts ++ files code)))
 
 readViews :: RootStore :> es => FileTree -> Eff es (Either [Diagnostic] [ViewDefinition])
 readViews = send . ReadViews

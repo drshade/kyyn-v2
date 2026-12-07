@@ -1,6 +1,6 @@
 -- Installed real-Git/Dhall/Nix guest journey: schema-changing evaluation and acceptance
--- in separate processes, source/fact deletion, archive review without cache, and
--- inherited required examples. Needs KYYN_TEST_ROOT and KYYN_TEST_CLI.
+-- in separate processes, source/fact deletion, archive review without cache,
+-- inherited required examples, and previewed commit paths against the accepting commit. Needs KYYN_TEST_ROOT and KYYN_TEST_CLI.
 
 {-# LANGUAGE AllowAmbiguousTypes, ScopedTypeVariables, TypeApplications #-}
 module Main (main) where
@@ -11,7 +11,7 @@ import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as Keys
 import qualified Data.ByteString as Bytes
 import qualified Data.ByteString.Lazy as Lazy
-import Data.List (isInfixOf)
+import Data.List (isInfixOf, isPrefixOf, sort)
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text
 import Effectful (runPureEff)
@@ -52,6 +52,14 @@ main = do
             ((proc "git" arguments) {cwd = Just kb, env = Just fixtureEnvironment}) ""
           unless (status == ExitSuccess) (fail (show arguments ++ errors))
           pure (filter (/= '\n') output)
+        gitLines arguments = do
+          (status,output,errors) <- readCreateProcessWithExitCode
+            ((proc "git" arguments) {cwd = Just kb, env = Just fixtureEnvironment}) ""
+          unless (status == ExitSuccess) (fail (show arguments ++ errors))
+          pure (lines output)
+        commitPaths response = [(text "change" entry, text "reason" entry, text "path" entry)
+          | entry <- array (at ["result","commit","paths"] response)]
+          where text key entry = case at [key] entry of String value -> Text.unpack value; _ -> ""
         cli :: ExitCode -> [String] -> IO Value
         cli expected arguments = do
           putStrLn ("kyyn " ++ unwords arguments)
@@ -104,6 +112,12 @@ main = do
     unchanged <- git ["rev-parse","HEAD"]
     assert "Evaluation changed HEAD" (before == unchanged)
     void (ok ["evolution","ready",first])
+    let migration = commitPaths evaluated
+    assert "Check omitted a changed fact, replaced source or the retained workspace from the planned commit"
+      (all (`elem` migration)
+        [ ("modified","knowledge","root/facts/todos/todo-001.dhall")
+        , ("deleted","source","root/src/TodoSchemaV1.hs"), ("added","source","root/src/TodoSchemaV2.hs")
+        , ("added","workspace","evolutions/" ++ first ++ "/result.dhall") ])
     accepted <- ok ["evolution","accept",first]
     after <- git ["rev-parse","HEAD"]
     parent <- git ["rev-parse","HEAD^"]
@@ -130,9 +144,20 @@ main = do
     reopened <- ok ["root","show"]
     assert "Wrong accepted facts" (at ["result","value"] reopened == expectedFacts)
 
+    -- A hand-formatted fact is rewritten by the next acceptance without changing its value.
+    let handFormatted = root </> "facts/todos/todo-002.dhall"
+    encoded <- Bytes.readFile handFormatted
+    Bytes.writeFile handFormatted (Text.encodeUtf8 (Text.pack "-- formatted by hand\n") <> encoded)
+    void (git ["commit","-am","Format a fact by hand"])
+    formatted <- git ["rev-parse","HEAD"]
+
     (second,secondWorkspace) <- create "remove-report"
     assert "Accepted workspace did not count toward the sequence" (second == "000002-remove-report")
     copyFile (fixture </> "Delete.hs") (secondWorkspace </> "change/Evolution.hs")
+    -- An authored file rewritten to an equal value is a source edit, not a formatting-only rewrite.
+    authored <- Bytes.readFile (secondWorkspace </> "target/kb.dhall")
+    Bytes.writeFile (secondWorkspace </> "target/kb.dhall")
+      (Text.encodeUtf8 (Text.pack "let declared = ") <> authored <> Text.encodeUtf8 (Text.pack " in declared\n"))
     checkedDeletion <- cli (ExitFailure 1) ["evolution","check",second]
     assert "Deletion did not reach inherited-example validation"
       (any (\diagnostic -> at ["location","name"] diagnostic == String "report-done")
@@ -143,19 +168,42 @@ main = do
       (any (\diagnostic -> at ["location","name"] diagnostic == String "report-done")
         (array (at ["diagnostics"] rejected)))
     stillAfter <- git ["rev-parse","HEAD"]
-    assert "Rejected acceptance moved HEAD" (stillAfter == after)
+    assert "Rejected acceptance moved HEAD" (stillAfter == formatted)
 
     -- Deliberately retire the assertion along with the fact; this is authored input.
     removeDirectoryRecursive (secondWorkspace </> "target/examples/report-done")
-    void (ok ["evolution","check",second])
+    checkedSecond <- ok ["evolution","check",second]
+    shownSecond <- ok ["evolution","show",second]
+    let planned = commitPaths checkedSecond
+    assert "Show and check disagree about the planned commit" (planned == commitPaths shownSecond && not (null planned))
+    assert "Planned commit misclassified the deletion, formatting-only rewrite or retired example"
+      (("deleted","knowledge","root/facts/todos/todo-001.dhall") `elem` planned
+        && ("modified","formatting-only","root/facts/todos/todo-002.dhall") `elem` planned
+        && ("modified","source","root/kb.dhall") `elem` planned
+        && any (\(change,reason,path) -> change == "deleted" && reason == "source" && "root/examples/report-done/" `isPrefixOf` path) planned
+        && not (any (\(_,_,path) -> path == "root/facts/todos/todo-003.dhall") planned))
+    -- A symlinked note cannot be captured, for any user: the failed preview keeps the report and outcome, and omits the commit.
+    let notes = secondWorkspace </> "notes"
+    createDirectoryIfMissing True notes
+    createFileLink (secondWorkspace </> "manifest.dhall") (notes </> "linked.md")
+    unreadable <- ok ["evolution","show",second]
+    removeDirectoryRecursive notes
+    assert "A failed commit preview changed the report or was not reported as a warning"
+      (at ["result","report"] unreadable == at ["result","report"] shownSecond && at ["result","commit"] unreadable == Null
+        && [at ["severity"] diagnostic | diagnostic <- array (at ["diagnostics"] unreadable)] == [String "Warning", String "Warning"]
+        && take 1 [at ["code"] diagnostic | diagnostic <- array (at ["diagnostics"] unreadable)] == [String "evolution.commit-preview-unavailable"])
     void (ok ["evolution","accept",second])
+    actual <- gitLines ["diff-tree","-r","--no-commit-id","--name-status","HEAD"]
+    let letter change = case change of "added" -> "A"; "modified" -> "M"; _ -> "D"
+    assert "Planned commit paths differ from the accepting commit"
+      (sort [letter change ++ "\t" ++ path | (change,_,path) <- planned] == sort actual)
     removed <- doesFileExist (root </> "facts/todos/todo-001.dhall")
     removedExample <- doesDirectoryExist (root </> "examples/report-done")
     assert "Acceptance failed to remove fact/example files" (not removed && not removedExample)
     final <- ok ["root","show"]
     let finalFacts = object ["todos" .= drop 1 (array (at ["todos"] expectedFacts))]
     assert "Wrong facts after deletion" (at ["result","value"] final == finalFacts)
-    putStrLn "Installed CLI schema migration, archive/cache independence, inherited-example refusal and deliberate deletion passed."
+    putStrLn "Installed CLI schema migration, archive/cache independence, inherited-example refusal, deliberate deletion and planned commit paths passed."
 
 saveExample :: FilePath -> String -> String -> D.Description -> Value -> Value -> IO ()
 saveExample destination name query resultType arguments expected = do

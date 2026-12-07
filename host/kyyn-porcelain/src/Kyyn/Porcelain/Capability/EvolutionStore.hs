@@ -2,8 +2,8 @@
 module Kyyn.Porcelain.Capability.EvolutionStore
   ( EvolutionStore(..), StoredCandidate(..), readWorkspace, matchesCapturedInputs, saveCandidate, loadCandidate
   , saveCheckedCandidate, loadCheckedCandidate
-  , listEvolutions, resolveEvolution, readEvolutionState, markReady, markDraft, exportAcceptedWorkspace, workspaceLocation
-  , readEvolutionSummary, readArchivedReport, inspectEvolution ) where
+  , listEvolutions, resolveEvolution, readEvolutionState, markReady, markDraft, exportAcceptedWorkspace, previewAcceptedWorkspace, workspaceLocation
+  , readEvolutionSummary, readArchivedReport, inspectEvolution, inspectEvolutionCandidate ) where
 
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
 import Effectful.Dispatch.Dynamic (send)
@@ -33,6 +33,7 @@ data EvolutionStore :: Effect where
   MarkReady :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] ())
   MarkDraft :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] ())
   ExportAcceptedWorkspace :: Candidate (Validated Root) -> EvolutionStore m (Either [Diagnostic] (TreePath, FileTree))
+  PreviewAcceptedWorkspace :: Candidate Root -> EvolutionStore m (Either [Diagnostic] (TreePath, FileTree))
   ReadWorkspace :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] WorkspaceSnapshot)
   MatchesCapturedInputs :: EvolutionContext -> EvolutionStore m (Either [Diagnostic] Bool)
   SaveCheckedCandidate :: StoredCandidate -> Candidate (Validated Root) -> EvolutionStore m ()
@@ -50,15 +51,18 @@ readArchivedReport = send . ReadArchivedReport
 
 inspectEvolution :: EvolutionStore :> es => EvolutionWorkspace
   -> Eff es (Either [Diagnostic] (EvolutionSummary, Maybe EvolutionReport))
-inspectEvolution workspace = do
+inspectEvolution workspace = fmap (\(summary, report, _) -> (summary, report)) <$> inspectEvolutionCandidate workspace
+
+-- As inspectEvolution, with the saved candidate an unaccepted evolution's report came from.
+inspectEvolutionCandidate :: EvolutionStore :> es => EvolutionWorkspace
+  -> Eff es (Either [Diagnostic] (EvolutionSummary, Maybe EvolutionReport, Maybe (Candidate Root)))
+inspectEvolutionCandidate workspace = do
   summary <- readEvolutionSummary workspace
   case summary of
     Left diagnostics -> pure (Left diagnostics)
-    Right value@(EvolutionSummary _ _ state) -> do
-      report <- case state of
-        Accepted -> readArchivedReport workspace
-        _ -> fmap (fmap (fmap (\(Candidate _ report _) -> report))) (loadCandidate workspace)
-      pure ((value,) <$> report)
+    Right value@(EvolutionSummary _ _ state) -> case state of
+      Accepted -> fmap (\report -> (value, report, Nothing)) <$> readArchivedReport workspace
+      _ -> fmap (\saved -> (value, fmap (\(Candidate _ report _) -> report) saved, saved)) <$> loadCandidate workspace
 
 readWorkspace :: EvolutionStore :> es => EvolutionWorkspace -> Eff es (Either [Diagnostic] WorkspaceSnapshot)
 readWorkspace = send . ReadWorkspace
@@ -89,6 +93,10 @@ markDraft = send . MarkDraft
 
 exportAcceptedWorkspace :: EvolutionStore :> es => Candidate (Validated Root) -> Eff es (Either [Diagnostic] (TreePath, FileTree))
 exportAcceptedWorkspace = send . ExportAcceptedWorkspace
+
+-- The archive exportAcceptedWorkspace would produce, for a candidate that has not been validated.
+previewAcceptedWorkspace :: EvolutionStore :> es => Candidate Root -> Eff es (Either [Diagnostic] (TreePath, FileTree))
+previewAcceptedWorkspace = send . PreviewAcceptedWorkspace
 
 saveCheckedCandidate :: EvolutionStore :> es => StoredCandidate -> Candidate (Validated Root) -> Eff es ()
 saveCheckedCandidate stored = send . SaveCheckedCandidate stored

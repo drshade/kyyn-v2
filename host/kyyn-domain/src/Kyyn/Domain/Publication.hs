@@ -1,6 +1,7 @@
 module Kyyn.Domain.Publication
   ( AcceptanceResult(..), AcceptanceProblem(..), WorkingTreeOutcome(..)
-  , InitializationTarget(..), InitializationResult(..) ) where
+  , InitializationTarget(..), InitializationResult(..)
+  , CommitPath(..), PathChange(..), PathReason(..) ) where
 
 import Kyyn.Domain.Diagnostic (Diagnostic)
 import Kyyn.Domain.Evolution (EvolutionId)
@@ -29,6 +30,16 @@ data AcceptanceProblem
   | OverlappingEdits [RelativePath]
   | InvalidMaterial [Diagnostic]
   deriving (Eq, Show)
+
+-- One repository-relative path an accepting commit would add, change or delete.
+data CommitPath = CommitPath RelativePath PathChange PathReason deriving (Eq, Show)
+
+data PathChange = PathAdded | PathModified | PathDeleted deriving (Eq, Show)
+
+-- FormattingOnly: a fact or recipe-state file Kyyn re-encodes with an unchanged value.
+-- WorkspaceRecord: the evolution workspace retained with the accepted root.
+-- ModeOnly: contents unchanged; the commit records a formerly executable file as non-executable.
+data PathReason = KnowledgeChange | SourceChange | FormattingOnly | ModeOnly | WorkspaceRecord deriving (Eq, Show)
 
 data WorkingTreeOutcome
   = WorkingTreeUpdated

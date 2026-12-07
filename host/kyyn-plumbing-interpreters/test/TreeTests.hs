@@ -11,7 +11,7 @@ import qualified Data.ByteString as Bytes
 import Data.Word (Word64)
 import Numeric (showHex)
 import Effectful (runEff)
-import Kyyn.Domain.FileTree (files, fileTree)
+import Kyyn.Domain.FileTree (FileChange(..), files, fileTree, treeChanges)
 import Kyyn.Domain.Path
 import qualified Kyyn.Plumbing.Capability.FileSystem as FS
 import Kyyn.Plumbing.Interpreter.FileSystem
@@ -36,6 +36,12 @@ main = withSystemTempDirectory "kyyn-tree" $ \base -> do
   second <- execute (FS.readTree scope)
   unless (files first == [(path "nested/value.dhall","old")] && files second == [(path "nested/value.dhall","new")])
     (fail "Capture did not retain explicit bytes")
+  let build = either error id . fileTree
+      older = build [(path "kept","same"),(path "nested/value.dhall","old"),(path "removed","gone")]
+      newer = build [(path "added","here"),(path "nested/value.dhall","new"),(path "kept","same")]
+  unless (treeChanges older newer == [(path "added",FileAdded),(path "nested/value.dhall",FileReplaced "old" "new"),(path "removed",FileRemoved)]
+      && null (treeChanges older older))
+    (fail "Tree comparison missed or invented a change")
   createDirectory (base </> "empty")
   withEmpty <- execute (FS.readTree scope)
   unless (withEmpty == second) (fail "Empty directories became stored files")

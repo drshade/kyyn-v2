@@ -209,6 +209,7 @@ gitMock captured = interpret $ \_ -> \case
         pure (Right (either error id (fileTree [(p,b) | (p,b) <- files captured,
           not (isRootMaterial p)])))
   Git.ReadTreeAt {} -> pure (Left [errorDiagnostic "test.git" "Unusable source selection"])
+  Git.ExecutableFilesAt {} -> error "RootOpening must not inspect file modes"
   Git.CreateCommit {} -> error "RootOpening must not create commits"
   Git.CompareAndSwapRef {} -> error "RootOpening must not publish refs"
   Git.ReadFileAt _ revision path
