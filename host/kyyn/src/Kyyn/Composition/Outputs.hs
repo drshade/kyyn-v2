@@ -49,9 +49,9 @@ dispatchOutputs host command (SelectedKb kb revision _) = withRuntime host $ \se
             rendered <- ExceptT (encodeValue (contractShape resultType) value)
             pure (success (object ["publication" .= ("Acknowledged" :: String),"sink" .= sinkValue reference,"result" .= value])
               ["Sink: " ++ sinkLabel reference,Text.unpack rendered])
-          RejectedByDestination diagnostic -> pure (Response Refused (object ["publication" .= ("RejectedByDestination" :: String),"sink" .= sinkValue reference]) [] [diagnostic])
-          FailedBeforeDispatch diagnostic -> pure (Response Failed (object ["publication" .= ("FailedBeforeDispatch" :: String),"sink" .= sinkValue reference]) [] [diagnostic])
-          Uncertain diagnostic -> pure (Response Incomplete (object ["publication" .= ("Uncertain" :: String),"sink" .= sinkValue reference]) [] [diagnostic])
+          RejectedByDestination diagnostic -> pure (Response Refused (object ["publication" .= ("RejectedByDestination" :: String),"sink" .= sinkValue reference]) [] [diagnostic] Null)
+          FailedBeforeDispatch diagnostic -> pure (Response Failed (object ["publication" .= ("FailedBeforeDispatch" :: String),"sink" .= sinkValue reference]) [] [diagnostic] Null)
+          Uncertain diagnostic -> pure (Response Incomplete (object ["publication" .= ("Uncertain" :: String),"sink" .= sinkValue reference]) [] [diagnostic] Null)
     _ -> run $ do
       prepared <- ExceptT (Root.prepareRootAt kb revision)
       case command of

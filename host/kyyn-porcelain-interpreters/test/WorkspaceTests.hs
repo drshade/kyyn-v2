@@ -48,6 +48,11 @@ workspaceTests = do
   unless (recipeSnapshot == recipeReopened) (fail "Recipe selection was lost on workspace roundtrip")
   tree (replace "manifest.dhall" ("(" <> manifest "a" "Draft" "September" "Import sales" <>
     ") // { kind = < AdHoc | RecipeBased : Text >.RecipeBased \"../mail\" }")) >>= rejected . readSnapshot
+  viewed <- tree (("target/views/index.html", "page") : entries) >>= right . readSnapshot
+  sourced <- tree (replace "target/src/SchemaV2.hs" "edited target source") >>= right . readSnapshot
+  unless (matchesQueryInputs snapshot viewed && matchesQueryInputs viewed snapshot && not (matchesCapturedInputs snapshot viewed))
+    (fail "Only query-input matching ignores domain view files")
+  unless (not (matchesQueryInputs snapshot sourced)) (fail "Query-input matching ignored a target source edit")
   compareWith (filter ((/= "notes/review.md") . fst) entries) True
   compareWith (("notes/new.md", "another note") : entries) True
   forM_ ["archived record", "malformed archived record"] $ \record ->

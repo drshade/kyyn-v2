@@ -72,7 +72,7 @@ runServer port pages query inspect runs flows = bracket (try @IOException acquir
             page <- flows (pathInfo request)
             pure $ case page of
               Right html -> responseLBS status200 [(hContentType,"text/html; charset=utf-8"),noStore] (renderBS html)
-              Left result@(Result.Response _ _ _ diagnostics) -> responseLBS (resultStatus result)
+              Left result@(Result.Response _ _ _ diagnostics _) -> responseLBS (resultStatus result)
                 [(hContentType,"text/html; charset=utf-8"),noStore] (renderBS (renderInspectionError Nothing diagnostics))
       | take 1 (pathInfo request) == ["runs"] =
           if requestMethod request /= methodGet then pure (method "GET") else do
@@ -80,7 +80,7 @@ runServer port pages query inspect runs flows = bracket (try @IOException acquir
             pure $ case page of
               Right (RunJson value) -> responseLBS status200 [(hContentType,"application/json"),noStore] (encode value)
               Right (RunHtml html) -> responseLBS status200 [(hContentType,"text/html; charset=utf-8"),noStore] (renderBS html)
-              Left result@(Result.Response _ _ _ diagnostics)
+              Left result@(Result.Response _ _ _ diagnostics _)
                 | last (pathInfo request) == "events" -> jsonResponse (resultStatus result) Null result
                 | otherwise -> responseLBS (resultStatus result) [(hContentType,"text/html; charset=utf-8"),noStore]
                     (renderBS (renderInspectionError Nothing diagnostics))
@@ -173,7 +173,7 @@ jsonResponse :: Status -> Value -> Result.Response -> Response
 jsonResponse status context result = responseLBS status [(hContentType,"application/json"),noStore] $
   encode $ case Result.responseJson result of Object value -> Object (Keys.insert "context" context value); value -> value
 resultStatus :: Result.Response -> Status
-resultStatus (Result.Response outcome _ _ diagnostics)
+resultStatus (Result.Response outcome _ _ diagnostics _)
   | outcome == Result.Succeeded = status200
   | any (`elem` ["flow.unknown","run.unknown","query.unknown","view.unknown","view.asset","inspection.unknown"]) codes = status404
   | any (`elem` ["evolution.no-candidate","web.accepted","inspection.accepted"]) codes = status409

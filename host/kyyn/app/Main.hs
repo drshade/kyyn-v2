@@ -23,12 +23,12 @@ main = withTimingIO "total" "command" $ do
   let response = case result of
         Left _ -> interruption (case command of Cli.Evolution (Cli.AcceptEvolution identity) -> Just identity; _ -> Nothing)
         Right (Left exception) -> Response Failed Null []
-          [errorDiagnostic "host.io" (displayException exception)]
+          [errorDiagnostic "host.io" (displayException exception)] Null
         Right (Right value) -> value
   case output of
     Cli.Json -> Bytes.putStrLn (encode (responseJson response))
     Cli.Human -> case response of
-      Response _ _ messages diagnostics -> do
+      Response _ _ messages diagnostics _ -> do
         mapM_ putStrLn messages
         mapM_ (hPutStrLn stderr . diagnosticText) diagnostics
   when (exitStatus response /= 0) (exitWith (ExitFailure (exitStatus response)))

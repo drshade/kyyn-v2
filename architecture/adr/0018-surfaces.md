@@ -82,9 +82,9 @@ kyyn
       list <collection>
       show <collection> <id>
     query
-      list
-      show <name>
-      execute <name> [--input <dhall>]
+      list [--evolution <id>]
+      show <name> [--evolution <id>]
+      execute <name> [--input <dhall>] [--evolution <id>]
     output
       list
       show <name>
@@ -379,6 +379,26 @@ Fact commands refuse `--evolution`: target source is not a saved candidate.
 The evolution report is the candidate review surface. JSON responses
 identify their kind and selected revision/evolution; human output remains concise.
 
+Query commands accept `--evolution ID` and then use the draft's latest saved
+successfully checked candidate under the same rule as
+[draft queries in Web](#kb-owned-domain-views): captured evaluation inputs must
+match the current workspace, excluding only `target/views/` files. A missing
+candidate is refused with `evolution.no-candidate` and a stale one with
+`evolution.stale-candidate`; both name `kyyn-v2 evolution check ID`. An Accepted
+evolution is refused: omit the option to read the accepted root. Never substitute
+accepted facts or rerun the evolution.
+
+Without `--evolution`, query commands read the accepted revision and add Warning
+diagnostics for work that read omitted: `root.open-evolutions` names open
+evolutions and `root.uncommitted-changes` names changed paths under `root/`.
+These are advisory; the outcome and exit code are unchanged. Each inspection is
+isolated: when one is refused or fails operationally, the read still answers, the
+other warning is still reported, and `root.uncommitted-changes-unknown` or
+`root.open-evolutions-unknown` says which inspection did not complete. Once the
+root is selected, a refusal such as `query.unknown` carries the same `context`
+and warnings as a success, so a name that exists only in a draft is answered with
+the hint that leads to it.
+
 #### Tool authoring bindings
 
 For the accepted root and an evolution target, expose `Kyyn.Connectors`,
@@ -566,6 +586,11 @@ The CLI adapter renders domain values into one JSON envelope:
 ```json
 {"outcome":"Succeeded","result":{"evolutions":[]},"diagnostics":[]}
 ```
+
+Root browsing and query commands add a top-level `context` with `revision` and
+`evolution` (null for the accepted root), as the HTTP envelope does. It is
+present for every result shape, including scalar and list query results. Record
+results also keep the `context` field inside `result` that earlier versions wrote.
 
 `--json` emits this structured command result on stdout, including diagnostic
 objects for refusals/failures. Human mode writes results to stdout and diagnostics

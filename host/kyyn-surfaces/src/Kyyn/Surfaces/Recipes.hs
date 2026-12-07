@@ -23,8 +23,8 @@ recipeDescriptionResult revision (RecipeId recipe) format (lifetime, FlowEntryRe
 recipeRunResult :: RecipeRunId -> EvolutionWorkspace -> GitRevision -> FilePath -> Response
 recipeRunResult run workspace@(EvolutionWorkspace _ identity) revision path =
   case workspaceResult workspace revision path of
-    Response outcome value rendered diagnostics -> Response outcome (addRun value)
-      (rendered ++ ["Run: " ++ runIdText run, "Next: evolution check " ++ evolutionIdName identity ++ " (using the same --kb)"]) diagnostics
+    Response outcome value rendered diagnostics context -> Response outcome (addRun value)
+      (rendered ++ ["Run: " ++ runIdText run, "Next: evolution check " ++ evolutionIdName identity ++ " (using the same --kb)"]) diagnostics context
 
   where
     addRun (Object fields) = Object (Keys.insert "runId" (String (Text.pack (runIdText run)))

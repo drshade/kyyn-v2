@@ -55,16 +55,18 @@ main = do
   succeeds ["guide","--json"] (Invocation selected Json Guide)
   refuses ["guide","unexpected"]
   succeeds ["root","show"] (Invocation selected Human (Root ShowRoot))
-  succeeds ["root","query","list"] (Invocation selected Human (Root (RootQuery ListQueries)))
+  succeeds ["root","query","list"] (Invocation selected Human (Root (RootQuery (ListQueries Nothing))))
   succeeds ["root","output","list"] (Invocation selected Human (Root (RootOutput ListOutputs)))
   succeeds ["root","output","show","page"] (Invocation selected Human (Root (RootOutput (ShowOutput "page"))))
   succeeds ["root","output","preview","page"] (Invocation selected Human (Root (RootOutput (PreviewOutput "page" Nothing))))
   succeeds ["root","output","publish","page","--input","{=}","--options","{ pathOverride = None Text }"]
     (Invocation selected Human (Root (RootOutput (PublishOutput "page" (Just "{=}") (Just "{ pathOverride = None Text }")))))
-  succeeds ["root","query","show","history"] (Invocation selected Human (Root (RootQuery (ShowQuery "history"))))
-  succeeds ["root","query","execute","history"] (Invocation selected Human (Root (RootQuery (ExecuteQuery "history" Nothing))))
+  succeeds ["root","query","show","history"] (Invocation selected Human (Root (RootQuery (ShowQuery "history" Nothing))))
+  succeeds ["root","query","execute","history"] (Invocation selected Human (Root (RootQuery (ExecuteQuery "history" Nothing Nothing))))
+  succeeds ["root","query","execute","history","--evolution","000002-draft"]
+    (Invocation selected Human (Root (RootQuery (ExecuteQuery "history" Nothing (either error Just (evolutionId "000002-draft"))))))
   succeeds ["root","query","execute","history","--input","{=}","--json"]
-    (Invocation selected Json (Root (RootQuery (ExecuteQuery "history" (Just "{=}")))))
+    (Invocation selected Json (Root (RootQuery (ExecuteQuery "history" (Just "{=}") Nothing))))
   let evidenceArgs = ["evidence","show","local-file","sales","notes.txt"]
       methodArgs = ["plugin","connector","method","show","local-file","sales","content"]
   forM_ [(evidenceArgs, Evidence (ShowCurrentEvidence localFile sales (EvidenceId "notes.txt"))),
