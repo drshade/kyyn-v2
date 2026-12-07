@@ -149,13 +149,13 @@ inspectionResult (summary, report) planned = withCommit planned $ success
 
 -- Add the paths acceptance would commit, when a saved candidate makes them known.
 withCommit :: Maybe [CommitPath] -> Response -> Response
-withCommit (Just paths) (Response outcome (Object fields) messages diagnostics) =
-  Response outcome (Object (Keys.insert "commit" (commitJson paths) fields)) (messages ++ commitText paths) diagnostics
+withCommit (Just paths) (Response outcome (Object fields) messages diagnostics context) =
+  Response outcome (Object (Keys.insert "commit" (commitJson paths) fields)) (messages ++ commitText paths) diagnostics context
 withCommit _ response = response
 
 withWarnings :: [Diagnostic] -> Response -> Response
-withWarnings added (Response outcome value messages diagnostics) =
-  Response outcome value messages (diagnostics ++ [Diagnostic Warning code message location | Diagnostic _ code message location <- added])
+withWarnings added (Response outcome value messages diagnostics context) =
+  Response outcome value messages (diagnostics ++ [Diagnostic Warning code message location | Diagnostic _ code message location <- added]) context
 
 commitJson :: [CommitPath] -> Value
 commitJson paths = object ["paths" .= [object ["path" .= relativeName path, "change" .= changeName change, "reason" .= reasonName reason]
