@@ -936,8 +936,7 @@ CLI workflows need no daemon or built-in scheduler.
 ## Report a bug or request a feature
 
 Bugs and feature requests are GitHub Issues on the Kyyn repository:
-
-    https://github.com/drshade/kyyn-v2/issues/new/choose
+[open a new Issue](https://github.com/drshade/kyyn-v2/issues/new/choose).
 
 Choose **Bug** when Kyyn does something other than what this guide, `--help`
 or a diagnostic says it does. Choose **Requirement** for something you need that
@@ -964,8 +963,10 @@ again. Kyyn is early enough that each report changes what gets fixed next.
 1. Stop and confirm it is Kyyn. Reread the relevant guide section and `--help`,
    and reproduce the problem with the smallest input you can.
 2. Tell the person you are working for what you found, before any workaround.
-3. Draft the Issue and show it to them. Post it only with their agreement: the
-   Issue is public and is filed under their account. With the GitHub CLI:
+3. Search the open Issues, then draft the new Issue or the comment on an
+   existing one and show it to them. Post either only with their agreement:
+   both are public and appear under the authenticated GitHub account, which may
+   be theirs, a bot's or a shared one. With the GitHub CLI:
 
    ```sh
    gh issue create --repo drshade/kyyn-v2 --template Bug
