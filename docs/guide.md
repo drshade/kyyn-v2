@@ -8,6 +8,10 @@ and guest API discovery for exact commands, types and functions.
 `kyyn-v2 guide` reads this guide without a KB. `--json` returns its Markdown in
 `result.markdown`. The development executable is named `kyyn-v2`.
 
+Kyyn is in early development. If it behaves differently from this guide or its
+own help, report it instead of working around it: see
+[Report a bug or request a feature](#report-a-bug-or-request-a-feature).
+
 ## Discover what you need
 
 Select a KB with `--kb PATH`; the default is the current directory. A KB can be
@@ -945,6 +949,54 @@ Use `--json` and stop on nonzero exit status. An external agent can prepare/chec
 a draft and mark it Ready; a later acceptance step fails if it remains Draft.
 Agree whether a task is to prepare a proposal or also accept/publish it. These
 CLI workflows need no daemon or built-in scheduler.
+
+## Report a bug or request a feature
+
+Bugs and feature requests are GitHub Issues on the Kyyn repository:
+[open a new Issue](https://github.com/drshade/kyyn-v2/issues/new/choose).
+
+Choose **Bug** when Kyyn does something other than what this guide, `--help`
+or a diagnostic says it does. Choose **Requirement** for something you need that
+Kyyn does not do yet. Search the open Issues first and add to an existing one
+where it fits.
+
+A useful bug report has:
+
+- the installed revision, from the locked flake URL in `nix profile list`, and
+  the system, such as `aarch64-darwin`;
+- the exact command and its full output; add `--json` where the command has it;
+- what you expected, and where that expectation comes from;
+- the smallest KB or evolution that reproduces it.
+
+The repository is public. Leave out secrets, credentials and private KB
+content, and reduce a private KB to a small invented example before posting.
+
+### When an agent finds a problem
+
+If you are an agent and Kyyn has a clear bug, report it. A quiet workaround
+hides the problem from the people who can fix it, and the next person meets it
+again. Kyyn is early enough that each report changes what gets fixed next.
+
+1. Stop and confirm it is Kyyn. Reread the relevant guide section and `--help`,
+   and reproduce the problem with the smallest input you can.
+2. Tell the person you are working for what you found, before any workaround.
+3. Search the open Issues, then draft the new Issue or the comment on an
+   existing one and show it to them. Post either only with their agreement:
+   both are public and appear under the authenticated GitHub account, which may
+   be theirs, a bot's or a shared one. With the GitHub CLI:
+
+   ```sh
+   gh issue create --repo drshade/kyyn-v2 --template Bug
+   ```
+
+4. If the work cannot wait, use the workaround, say so in your report to the
+   person, and name the workaround in the Issue.
+
+Do the same when something is missing or awkward but not broken, such as a
+command you expected, a confusing diagnostic or a step this guide left out.
+File it as a Requirement and say what you were trying to do. Do not edit files
+under `.kyyn/`, the Git history or generated files by hand to get past a
+refusal: a refusal you believe is wrong is a bug to report.
 
 ## Install
 
