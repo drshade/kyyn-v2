@@ -160,9 +160,8 @@ installs by building from source.
 - **Release runbook:** not yet applicable. Establish and verify one before publishing
   a release; ADRs 0020 and 0022 own distribution and licensing decisions. The
   binary cache is not a release: its workflow is its procedure.
-- **Dependency evidence:** [dependency sources](dependency-sources.md) records
-  licence evidence inspected for selected packages. ADR 0022 records why there is
-  no complete inventory or notice bundle.
+- **Dependency evidence:** ADR 0022 records the decision on dependency
+  inventories and notice bundles.
 
 ## Additional practices
 
