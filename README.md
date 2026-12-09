@@ -1,38 +1,50 @@
 # Kyyn
 
-Track development progress -> https://drshade.github.io/kyyn-v2/
+A toolbox for agents to build work that lasts.
 
-Kyyn is an agent/human workbench and runtime for executable knowledge bases.
-Facts, Haskell schemas, validation, tools and recipes evolve together through
-reviewable proposals in Git.
+Kyyn gives the agent you already use the tools to make its work repeatable,
+checked and visible. What you work out together becomes a knowledge base in Git:
+typed facts, the rules that check them, and the queries, flows and pages built
+on them.
 
-The development CLI supports KB initialization, typed evolutions and acceptance,
-source plugins/taps, latest evidence, typed per-recipe state, model-assisted tools,
-closed recipes and API/fact browsing.
+See [kyyn.io](https://kyyn.io) for what it does and what you can build with it.
 
-## Use it
+## Install
+
+Kyyn installs with Nix and needs Git. Add the
+[binary cache](docs/guide.md#use-the-binary-cache) first, so the install
+downloads prebuilt binaries instead of compiling them. Then:
 
 ```sh
 nix profile install github:drshade/kyyn-v2
-kyyn-v2 --kb /path/to/my-kb kb init
-kyyn-v2 --kb /path/to/my-kb evolution new first-change
 ```
 
-Start with [the user guide](docs/guide.md) for setup, a first evolution and the
-available workflows. The executable is named `kyyn-v2` to coexist with kyyn-v1.
-There are no published releases; this is a development source build.
-Kyyn is open source under the [Apache License 2.0](LICENSE). You may use,
-modify and distribute Kyyn-owned material copied from the KB template or
-generated into your KB without retaining Kyyn's licence text or attribution
-notice. Vendored first-party plugins remain under Apache-2.0. See
-[what a KB receives from Kyyn](architecture/adr/0022-open-source.md#what-a-kb-receives-from-kyyn).
+Then ask your agent to use it:
+
+```text
+Use kyyn-v2 to build a knowledge base in this folder. Run `kyyn-v2 guide` first.
+```
+
+[The guide](docs/guide.md) covers setup, a first change and every workflow.
+`kyyn-v2 guide` prints the same text.
+
+## Status and feedback
+
+Kyyn is in early development. If something breaks or is missing,
+[open an Issue](https://github.com/drshade/kyyn-v2/issues/new/choose); the guide
+says [what a useful report contains](docs/guide.md#report-a-bug-or-request-a-feature).
 
 ## Develop it
 
 Read [contributing](CONTRIBUTING.md), [the SDLC](docs/SDLC.md) and
-[project practices](docs/PROJECT-PRACTICES.md) for prerequisites and proportionate
-verification. Test scripts select suites; test headers explain coverage.
+[project practices](docs/PROJECT-PRACTICES.md). Start design work with
+[architectural principles](architecture/principles.md) and
+[the ADR index](architecture/README.md). The
+[development history](https://drshade.github.io/kyyn-v2/) shows each decision
+against what has been built.
 
-Start design work with [architectural principles](architecture/principles.md) and
-[the ADR index](architecture/README.md). Earlier experiments live in the separate
-`kyyn-v2-experiment` repository.
+## Licence
+
+[Apache License 2.0](LICENSE). Files copied from the KB template or generated
+into your knowledge base need not keep Kyyn's licence text or notice; see
+[what a KB receives from Kyyn](architecture/adr/0022-open-source.md#what-a-kb-receives-from-kyyn).
