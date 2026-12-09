@@ -82,11 +82,8 @@ added. The guide owns the commands.
 The cache is not a prerequisite. A miss builds from the locked sources and never
 selects another compiler/library version. Other systems, older revisions the cache
 has evicted, a KB's added dependencies and each KB's own guest build locally.
-Publishing these binaries is a distribution under [ADR 0022](0022-open-source.md).
-The owner chose to publish before that ADR's notice and dependency review, while
-Kyyn has no users outside the project. Complete the review, tracked in
-[#384](https://github.com/drshade/kyyn-v2/issues/384), before offering Kyyn to
-outside users.
+Publishing these binaries is a distribution under [ADR 0022](0022-open-source.md),
+which records why the cache carries no separate notice bundle.
 
 ```haskell
 data SetupReport = SetupReport

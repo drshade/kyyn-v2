@@ -68,37 +68,41 @@ appropriate to preserve that option.
 
 ## Dependency selection and distribution
 
-Review the actual sources included in native binaries, guest bundles, generated
-code, runtime tools and web assets. Preserve applicable notices and document local
-patches. Guest build-tool compiler integration needs this review as well as
-distributed compiler tools; their absence from the user-facing API does not remove
-them from the distributed software.
-
 Select dependencies whose terms permit distribution inside an Apache-2.0 project
 without adding conditions for Kyyn's users. Permissive licences such as BSD, MIT,
 ISC and Apache-2.0 fit. A copyleft or otherwise conditional licence is a question
 to resolve explicitly before adopting the code, not after. Obtain legal review
 where the implications are unclear; this ADR establishes no conclusion about any
-particular combined artifact.
+particular combined artifact. Preserve the notices of any third-party code copied
+into this repository and document local patches.
 
-The selected host/guest JSON libraries are recorded in [ADR 0007](0007-wire.md),
-with source revisions pinned by flake.lock and source/license inventory in
-[dependency sources](../../docs/dependency-sources.md). The inventory must cover
-the actual locked host and guest dependencies, including upstream flake inputs.
-Check the exact selected source/dependency terms alongside the compatibility proof;
-API convenience alone is not distribution clearance. This is one
-dependency-selection check, not a new runtime enforcement mechanism.
+Kyyn is distributed as source through its Nix flake under
+[ADR 0020](0020-distribution.md). The flake pins the Nix package set, and the
+public binary cache holds outputs built from it. A cached installation fetches
+the runtime closure, which is what the executable needs to run and not its
+dependencies' licence files. The inspected Hackage source archives contain their
+licence files, and the browser assets ship with theirs. Kyyn's licence and notice
+are in this repository, which is the flake's source.
+
+The project therefore ships no bundle of third-party notices with the installed
+package or the cached binaries, installs no copy of its own `LICENSE` and
+`NOTICE` beside the executable, and keeps no inventory of every package it is
+built with. This follows the practice of Haskell tools distributed through Nix.
+The owner chose it over generating a notice bundle in the build, judging the
+bundle effort without a matching benefit while Nix is the only distribution
+channel.
+
+Revisit this decision before adding a distribution channel outside Nix.
+
+[Dependency sources](../../docs/dependency-sources.md) records licence evidence
+inspected for selected packages, including the browser assets, whose licence
+files ship with them. It is not an inventory of everything Kyyn is built with.
 
 ## Verification
 
-For any distribution, check that Kyyn-owned artifacts carry the Apache-2.0
-licence and the project notice, and retain their dependencies' required notices
-and permissions. Confirm that generated and copied code is included in that
-review. Do not replace third-party headers with the project's notice.
-
-The root `LICENSE` and `NOTICE` and the Cabal declarations license the source
-repository. They do not by themselves ship the licence and notice with built
-artifacts: the installed package and the published binaries do not yet carry
-Kyyn's own notice or their dependencies' notices. That delivery, and the review
-of the binaries already published to the public cache, are outstanding and
-tracked in [#384](https://github.com/drshade/kyyn-v2/issues/384).
+- The repository root has the unmodified Apache-2.0 text and the project notice,
+  and each Kyyn-owned Cabal package declares `Apache-2.0`.
+- Third-party code copied into the repository keeps its own notice; the
+  project's notice does not replace it.
+- A new dependency under a conditional licence is resolved explicitly before it
+  is adopted.
