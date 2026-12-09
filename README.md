@@ -11,9 +11,9 @@ See [kyyn.io](https://kyyn.io) for what it does and what you can build with it.
 
 ## Install
 
-Kyyn installs with Nix and needs Git. Add the
-[binary cache](docs/guide.md#use-the-binary-cache) first, so the install
-downloads prebuilt binaries instead of compiling them. Then:
+Kyyn installs with Nix and needs Git. To download prebuilt binaries when
+available, configure the [binary cache](docs/guide.md#use-the-binary-cache)
+before installing.
 
 ```sh
 nix profile install github:drshade/kyyn-v2
@@ -45,6 +45,7 @@ against what has been built.
 
 ## Licence
 
-[Apache License 2.0](LICENSE). Files copied from the KB template or generated
-into your knowledge base need not keep Kyyn's licence text or notice; see
+[Apache License 2.0](LICENSE). Kyyn-owned material copied from the KB template
+or generated into your knowledge base need not keep Kyyn's licence text or
+notice; see
 [what a KB receives from Kyyn](architecture/adr/0022-open-source.md#what-a-kb-receives-from-kyyn).
