@@ -77,10 +77,13 @@ particular combined artifact. Preserve the notices of any third-party code copie
 into this repository and document local patches.
 
 Kyyn is distributed as source through its Nix flake under
-[ADR 0020](0020-distribution.md). Nix builds it and its dependencies from pinned
-upstream sources, and the public binary cache holds the outputs of those same
-builds. Each dependency's source and licence file come from Nix, in that
-dependency's own package, not from Kyyn. Kyyn's licence and notice are in this
+[ADR 0020](0020-distribution.md). The flake's lock identifies the upstream source
+of every dependency, and the public binary cache holds outputs built from those
+sources. Each dependency's licence file is part of its upstream source, and the
+Nix package set places it in a separate output of that dependency's package.
+Installing a cached build fetches only what the executable needs to run, so it
+does not deliver those files: a person who wants them obtains them from the
+pinned sources or those package outputs. Kyyn's licence and notice are in this
 repository, which is the flake's source.
 
 The project therefore ships no bundle of third-party notices with the installed
@@ -92,8 +95,8 @@ bundle effort without a matching benefit while Nix is the only distribution
 channel.
 
 Revisit this when Kyyn is distributed outside Nix, for example as a standalone
-binary, an installer or a container image: there the recipient no longer gets
-dependency sources and licence files from Nix.
+binary, an installer or a container image: there the recipient has no pinned
+flake from which to find each dependency's source and licence.
 
 [Dependency sources](../../docs/dependency-sources.md) records licence evidence
 inspected for selected packages, including the browser assets, whose licence
