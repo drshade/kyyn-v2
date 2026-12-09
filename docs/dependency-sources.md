@@ -2,10 +2,10 @@
 
 This inventory records the declared licenses and license files inspected in the
 exact Hackage source archives used for the initial effectful runtime/compilation
-work. It is source evidence, not distribution clearance or a complete transitive
-dependency audit. [ADR 0022](../architecture/adr/0022-open-source.md) owns licensing
-policy and distribution review. Locked Nix inputs retain upstream provenance and
-required notices; inspect the selected revisions for each distribution.
+work. It is source evidence, not a complete transitive dependency audit.
+[ADR 0022](../architecture/adr/0022-open-source.md) owns licensing policy and
+records why the project keeps no complete inventory. Locked Nix inputs retain
+upstream provenance and each dependency's licence file.
 
 | Package | Inspected version | Declared license | Source archive |
 | --- | --- | --- | --- |
@@ -24,8 +24,7 @@ required notices; inspect the selected revisions for each distribution.
 Each archive contains `LICENSE` (`LICENSE.md` for prettyprinter); its Cabal declaration and that file were inspected.
 These packages are ordinary host/guest dependencies where used. The table is
 license evidence, not the dependency lock: flake.lock pins external inputs and
-the selected Nix package set supplies the build plan. Review the actual resolved
-host and guest dependencies for each distribution.
+the selected Nix package set supplies the build plan.
 
 ## Inspection browser assets
 

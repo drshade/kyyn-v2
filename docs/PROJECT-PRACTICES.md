@@ -159,11 +159,10 @@ installs by building from source.
   binary cache.
 - **Release runbook:** not yet applicable. Establish and verify one before publishing
   a release; ADRs 0020 and 0022 own distribution and licensing decisions. The
-  binary cache is not a release: its workflow is its procedure, and its
-  outstanding distribution review is tracked in
-  [#384](https://github.com/drshade/kyyn-v2/issues/384).
-- **Dependency evidence:** [native runtime source inventory](dependency-sources.md)
-  records inspected archive licenses; it is not a complete distribution audit.
+  binary cache is not a release: its workflow is its procedure.
+- **Dependency evidence:** [dependency sources](dependency-sources.md) records
+  licence evidence inspected for selected packages. ADR 0022 records why there is
+  no complete inventory or notice bundle.
 
 ## Additional practices
 
