@@ -4,9 +4,8 @@ This inventory records the declared licenses and license files inspected in the
 exact Hackage source archives used for the initial effectful runtime/compilation
 work. It is source evidence, not a complete transitive dependency audit.
 [ADR 0022](../architecture/adr/0022-open-source.md) owns licensing policy and
-records why the project keeps no complete inventory. The flake's lock pins the
-Nix package set, which identifies each dependency's upstream source; that source
-contains its licence file.
+records why the project keeps no complete inventory. The statements below cover
+only the archives inspected here.
 
 | Package | Inspected version | Declared license | Source archive |
 | --- | --- | --- | --- |
