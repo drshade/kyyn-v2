@@ -11,22 +11,9 @@ See [kyyn.io](https://kyyn.io) for what it does and what you can build with it.
 
 ## Install
 
-Kyyn installs with Nix and needs Git. To download prebuilt binaries when
-available, configure the [binary cache](docs/guide.md#use-the-binary-cache)
-before installing.
-
-```sh
-nix profile install github:drshade/kyyn-v2
-```
-
-Then ask your agent to use it:
-
-```text
-Use kyyn-v2 to build a knowledge base in this folder. Run `kyyn-v2 guide` first.
-```
-
-[The guide](docs/guide.md) covers setup, a first change and every workflow.
-`kyyn-v2 guide` prints the same text.
+Follow the steps at [kyyn.io](https://kyyn.io/#install). The
+[guide](docs/guide.md#install) has the full detail, and covers a first change
+and every workflow; `kyyn-v2 guide` prints it once Kyyn is installed.
 
 ## Status and feedback
 
