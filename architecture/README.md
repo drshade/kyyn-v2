@@ -34,7 +34,7 @@ and reconciliation follow [the SDLC](../docs/SDLC.md#5-significant-decisions-are
 | [0019](adr/0019-failures.md) | Structured failures, cancellation, useful operational state |
 | [0020](adr/0020-distribution.md) | Native installation and explicit Nix guest provisioning |
 | [0021](adr/0021-quality.md) | Architecture checks and outcome-based implementation slices |
-| [0022](adr/0022-open-source.md) | Proprietary now; future licensing kept explicit |
+| [0022](adr/0022-open-source.md) | Apache-2.0; dependency notices and outside contributions kept explicit |
 | [0023](adr/0023-interaction.md) | Web is a read-only surface for showing a KB |
 | [0024](adr/0024-field-experience.md) | Repeatable fresh-agent scenarios and field reports |
 | [0025](adr/0025-lifecycle.md) | Agent setup, per-KB open/close and headless operation |

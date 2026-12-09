@@ -11,5 +11,9 @@ Before requesting review, choose proportionate checks from
 [project practices](docs/PROJECT-PRACTICES.md#verification) and record their results
 on the PR. The scripts own suite membership; test headers describe coverage.
 
+Kyyn is licensed under [Apache-2.0](LICENSE);
+[ADR 0022](architecture/adr/0022-open-source.md) owns the licensing decision,
+including how outside contributions are considered.
+
 Use the Issue and PR templates. The PR records verification and review evidence;
 its author does not infer merge authority from a passing check.
