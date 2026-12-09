@@ -11,9 +11,16 @@ See [kyyn.io](https://kyyn.io) for what it does and what you can build with it.
 
 ## Install
 
-Follow the steps at [kyyn.io](https://kyyn.io/#install). The
-[guide](docs/guide.md#install) has the full detail, and covers a first change
-and every workflow; `kyyn-v2 guide` prints it once Kyyn is installed.
+Kyyn is designed to be installed by your agent. It can be as simple as asking:
+
+```text
+Install Kyyn from https://kyyn.io and use it for this work.
+```
+
+The site gives your agent the steps, including when to ask you first. To follow
+them yourself, see [kyyn.io](https://kyyn.io/#install) or the
+[guide](docs/guide.md#install), which also covers a first change and every
+workflow.
 
 ## Status and feedback
 
