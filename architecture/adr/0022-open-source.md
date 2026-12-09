@@ -79,11 +79,8 @@ into this repository and document local patches.
 Kyyn is distributed as source through its Nix flake under
 [ADR 0020](0020-distribution.md). The flake pins the Nix package set, and the
 public binary cache holds outputs built from it. A cached installation fetches
-the runtime closure, which is what the executable needs to run and not its
-dependencies' licence files. A dependency's licence terms are found in its
-upstream source. The two browser libraries the inspection pages use, Mermaid and
-Prism, are the exception: `nix/web-assets.nix` pins them and copies their licence
-files beside the assets the host serves. Kyyn's licence and notice are in this
+the runtime closure. For the inspection pages, `nix/web-assets.nix` pins Mermaid
+and Prism and copies their licence files beside the assets the host serves. Kyyn's licence and notice are in this
 repository, which is the flake's source.
 
 The project therefore ships no bundle of third-party notices with the installed
