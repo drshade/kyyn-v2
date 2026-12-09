@@ -38,24 +38,31 @@ licensed by Apache-2.0.
 This licence does not replace third-party licences or notices and does not
 relicense copied code. Material with its own notice keeps it.
 
+### What a KB receives from Kyyn
+
+A KB is its author's work, and so is a plugin someone else writes; each is theirs
+to license. Two kinds of project-owned material end up inside a KB:
+
+- **Template and generated files.** `kb init` copies the KB template into the new
+  repository, and Kyyn writes generated code and files into a KB as it is used.
+  As an additional permission, the project places no attribution or notice
+  condition on these copies: anyone may use, modify and distribute them without
+  keeping the Apache-2.0 licence text or the project's notice.
+- **Vendored first-party plugin source.** Installing a first-party plugin copies
+  its source into the KB. That source stays under Apache-2.0, like any library
+  a KB depends on.
+
 The public-capability architecture and plugin authoring boundary stay independent
 of the licensing choice. No mandatory signing or approval service and no plugin
-compatibility lock follow from it. A plugin or KB written by someone else is
-theirs to license.
+compatibility lock follow from it.
 
 ## Outside contributions
 
-Every commit so far was made by the project's own team under the owner's
-identity, so the project can still change its licence on the owner's decision
-alone. Merging a contribution from anyone else ends that: under Apache-2.0
-section 5 the contribution arrives under Apache-2.0, its author keeps the
-copyright, and a later licence change needs that author's agreement.
-
-The owner wants to keep that flexibility. Before merging the first pull request
-from outside the team, the owner decides whether contributors must first sign a
-contributor licence agreement that grants the project the right to relicense, or
-assign copyright. Until that decision, do not merge an outside contribution.
-`CONTRIBUTING.md` tells prospective contributors to open an Issue first.
+Under Apache-2.0 section 5, a contribution submitted to the project arrives under
+Apache-2.0 and its author keeps the copyright. The owner wants to keep the option
+of changing the licence later. When the first pull request from outside the
+project's team is reviewed, consider whether a contributor licence agreement is
+appropriate to preserve that option.
 
 ## Dependency selection and distribution
 
@@ -87,5 +94,9 @@ licence and the project notice, and retain their dependencies' required notices
 and permissions. Confirm that generated and copied code is included in that
 review. Do not replace third-party headers with the project's notice.
 
-The review of the binaries already published to the public cache is outstanding
-and tracked in [#384](https://github.com/drshade/kyyn-v2/issues/384).
+The root `LICENSE` and `NOTICE` and the Cabal declarations license the source
+repository. They do not by themselves ship the licence and notice with built
+artifacts: the installed package and the published binaries do not yet carry
+Kyyn's own notice or their dependencies' notices. That delivery, and the review
+of the binaries already published to the public cache, are outstanding and
+tracked in [#384](https://github.com/drshade/kyyn-v2/issues/384).
