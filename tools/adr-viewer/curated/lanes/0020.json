@@ -113,10 +113,16 @@
       "anchors": [],
       "realised": {
         "how": "later_step",
-        "seq": 255,
-        "evidence": "PR #339: The native run viewer serves locally packaged browser assets, including Mermaid; no Node server is needed."
+        "seq": 242,
+        "evidence": "PR #326 packages Mermaid and Prism through nix/web-assets.nix and serves them with inspection.mjs from the installed host."
       },
-      "confidence": "high"
+      "confidence": "high",
+      "deliveries": [
+        {
+          "seq": 228,
+          "evidence": "PR #305 ships kyyn.js with the native domain-view server. The packaged inspection asset bundle follows in PR #326."
+        }
+      ]
     },
     {
       "id": "0020.06",

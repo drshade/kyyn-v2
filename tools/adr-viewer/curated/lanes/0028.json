@@ -673,7 +673,7 @@
       "deliveries": [
         {
           "seq": 251,
-          "evidence": "PR #336: Adopt Agentic observation API and revise recipe run contract"
+          "evidence": "PR #336 adopts the upstream observation API and teaches generated recipe rendering to handle recursive descriptions and structural errors. Capturing the complete graph, forwarding observations and persisting runs follow separately."
         },
         {
           "seq": 252,

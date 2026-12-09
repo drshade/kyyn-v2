@@ -91,8 +91,8 @@
       "anchors": [],
       "realised": {
         "how": "later_step",
-        "seq": 281,
-        "evidence": "PR #369: Polling persists due times, validated arrivals, deduplication receipts and provider cursors together."
+        "seq": 279,
+        "evidence": "PR #367 publishes declared typed waits, validates the incoming reply and supplies host-owned provenance to the resumed guest. Provider dispatch and polling follow separately."
       },
       "confidence": "high",
       "deliveries": [
@@ -103,26 +103,6 @@
         {
           "seq": 263,
           "evidence": "PR #351: A compiled guest suspends and resumes with persisted completions and validates its reply through the actual codec."
-        },
-        {
-          "seq": 276,
-          "evidence": "PR #364: The guest transport implements typed dispatch and poll envelopes; provider registration and worker operation follow separately."
-        },
-        {
-          "seq": 277,
-          "evidence": "PR #365: Guest inspection checks event connector request, reply and cursor contracts and validates the optional dispatch signature."
-        },
-        {
-          "seq": 278,
-          "evidence": "PR #366: Generated references bind configured events; worker publication rejects an undeclared dynamically selected event."
-        },
-        {
-          "seq": 279,
-          "evidence": "PR #367: The broker retains typed waits, validates the incoming reply and supplies provenance when the guest resumes."
-        },
-        {
-          "seq": 280,
-          "evidence": "PR #368: The worker persists dispatch start and result, with explicit retry and uncertainty after a possibly delivered request."
         }
       ]
     },
@@ -282,10 +262,6 @@
         {
           "seq": 278,
           "evidence": "PR #366: Generated references bind configured events; worker publication rejects an undeclared dynamically selected event."
-        },
-        {
-          "seq": 279,
-          "evidence": "PR #367: The broker retains typed waits, validates the incoming reply and supplies provenance when the guest resumes."
         },
         {
           "seq": 280,

@@ -931,6 +931,10 @@
           "evidence": "PR #367: The broker retains typed waits, validates the incoming reply and supplies provenance when the guest resumes."
         },
         {
+          "seq": 280,
+          "evidence": "PR #368 dispatches a declared event request through its configured adapter and records uncertainty after dispatch starts. Polling for provider arrivals follows at step 281."
+        },
+        {
           "seq": 281,
           "evidence": "PR #369: Polling persists due times, validated arrivals, deduplication receipts and provider cursors together."
         },
