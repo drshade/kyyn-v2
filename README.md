@@ -1,6 +1,4 @@
-<p align="center"><img src="docs/assets/kyyn-mark.svg" width="96" alt=""></p>
-
-# Kyyn
+<h1 align="center"><img src="docs/assets/kyyn-banner.svg" alt="Kyyn" width="100%"></h1>
 
 A toolbox for agents to build work that lasts.
 
