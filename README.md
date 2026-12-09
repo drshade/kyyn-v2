@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/assets/kyyn-mark.svg" width="96" alt="Kyyn logo"></p>
+<p align="center"><img src="docs/assets/kyyn-mark.svg" width="96" alt=""></p>
 
 # Kyyn
 
