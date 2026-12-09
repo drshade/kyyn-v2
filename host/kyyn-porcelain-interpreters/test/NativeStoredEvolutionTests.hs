@@ -39,7 +39,7 @@ main = do
   let path = either error id . relativePath
       program = CompiledProgram (BuildIdentity "fixture" "x86_64-linux" "fixture.drv" (takeDirectory (takeDirectory executable)))
         executable ".build/native-target-evolution"
-  manifest <- Bytes.readFile "tools/fixtures/target-evolution-guest/kb.dhall"
+  manifest <- Bytes.readFile "tests/integration/fixtures/target-evolution-guest/kb.dhall"
   code <- right (fileTree [(path "kb.dhall",manifest)])
   withSystemTempDirectory "kyyn-native-target-evolution" $ \directory -> do
     scope <- right (directoryScope directory)

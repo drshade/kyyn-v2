@@ -126,10 +126,10 @@ main = do
   arguments <- getArgs
   executable <- case arguments of [selected] -> canonicalizePath selected; _ -> fail "Expected Nix recipe guest"
   let path = either error id . relativePath
-  package <- mapM (\name -> (,) (path name) <$> Bytes.readFile ("tools/fixtures/captured-plugin/" ++ name))
+  package <- mapM (\name -> (,) (path name) <$> Bytes.readFile ("tests/integration/fixtures/captured-plugin/" ++ name))
     ["kyyn-plugin.dhall","src/Fixture/Plugin.hs"] >>= right . fileTree
-  configuration <- Bytes.readFile "tools/fixtures/tool-guest/plugins/config/local-file.dhall"
-  manifest <- Bytes.readFile "tools/fixtures/tool-guest/kb.dhall"
+  configuration <- Bytes.readFile "tests/integration/fixtures/tool-guest/plugins/config/local-file.dhall"
+  manifest <- Bytes.readFile "tests/integration/fixtures/tool-guest/kb.dhall"
   code <- right (fileTree
     ([(path "flake.nix","{}"),(path "flake.lock","{}"),(path "kb.dhall",manifest),(path "plugins/config/local-file.dhall",configuration)] ++
      [(path ("plugins/packages/local-file/source/" ++ relativeName name),bytes) | (name,bytes) <- files package]))

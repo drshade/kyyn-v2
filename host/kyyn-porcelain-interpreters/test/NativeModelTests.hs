@@ -48,7 +48,7 @@ main = do
   arguments <- getArgs
   executable <- case arguments of [selected] -> canonicalizePath selected; _ -> fail "Expected native model guest"
   let path = either error id . relativePath
-  fixture <- mapM (\name -> (,) (path name) <$> Bytes.readFile ("tools/fixtures/model-guest/" ++ name)) ["kb.dhall"]
+  fixture <- mapM (\name -> (,) (path name) <$> Bytes.readFile ("tests/integration/fixtures/model-guest/" ++ name)) ["kb.dhall"]
   code <- right (fileTree (fixture ++ [(path "flake.nix","{}"),(path "flake.lock","{}")] ))
   source <- right (guestSources RootEntries (files code))
   let program = CompiledProgram (BuildIdentity (sourceIdentity source) "fixture-system" "fixture.drv" (takeDirectory (takeDirectory executable))) executable ".build/model-guest"

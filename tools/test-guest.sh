@@ -27,9 +27,9 @@ protocol captured guest-plugins
 protocol tool guest-tool
 protocol root-api guest-root-api
 protocol recipe guest-recipe
-node tools/test-flow-observation.mjs "$guest_stage/guest-recipe/bin/kyyn-guest"
-node tools/test-target-evolution.mjs "$guest_stage/guest-target-evolution/bin/kyyn-guest"
-node tools/test-recipe-evolution.mjs "$guest_stage/guest-recipe-evolution/bin/kyyn-guest"
+node tests/integration/test-flow-observation.mjs "$guest_stage/guest-recipe/bin/kyyn-guest"
+node tests/integration/test-target-evolution.mjs "$guest_stage/guest-target-evolution/bin/kyyn-guest"
+node tests/integration/test-recipe-evolution.mjs "$guest_stage/guest-recipe-evolution/bin/kyyn-guest"
 protocol frozen-api guest-frozen-api
 cabal test native-guest --test-show-details=direct --test-options="$guest_stage/guest/bin/kyyn-guest"
 for pair in Model:guest-model PluginPreparation:guest-plugins ToolPreparation:guest-tool Output:guest-output Recipe:guest-recipe StoredEvolution:guest-target-evolution; do
@@ -44,7 +44,7 @@ KYYN_TEST_FIRST_PARTY="$guest_stage/guest-first-party/bin/kyyn-guest" \
 # Independently locked KB: the actual host capture/build interpreter must preserve
 # this lock and refuse an incomplete one. Fixture builds above do not prove that.
 mkdir "$guest_stage/locked"
-cp -R tools/fixtures/ghc-guest/. "$guest_stage/locked/"
+cp -R tests/integration/fixtures/ghc-guest/. "$guest_stage/locked/"
 cat > "$guest_stage/locked/flake.nix" <<EOF
 {
   inputs.kyyn.url = "path:$guest_source";

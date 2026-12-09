@@ -48,12 +48,12 @@ main = do
   arguments <- getArgs
   executable <- case arguments of [selected] -> canonicalizePath selected; _ -> fail "Expected Nix-built output guest"
   let path = either error id . relativePath
-      packageFixture = "tools/fixtures/captured-plugin/"
+      packageFixture = "tests/integration/fixtures/captured-plugin/"
       program = CompiledProgram (BuildIdentity "fixture" "x86_64-linux" "fixture.drv" (takeDirectory (takeDirectory executable))) executable ".build/output-guest"
   package <- mapM (\name -> (,) (path name) <$> Bytes.readFile (packageFixture ++ name))
     ["kyyn-plugin.dhall","src/Fixture/Plugin.hs"] >>= right . fileTree
-  configuration <- Bytes.readFile "tools/fixtures/output-guest/plugins/config/local-file.dhall"
-  manifest <- Bytes.readFile "tools/fixtures/output-guest/kb.dhall"
+  configuration <- Bytes.readFile "tests/integration/fixtures/output-guest/plugins/config/local-file.dhall"
+  manifest <- Bytes.readFile "tests/integration/fixtures/output-guest/kb.dhall"
   code <- right (fileTree ([(path "kb.dhall",manifest),(path "flake.nix","{}"),(path "flake.lock","{}"),(path "plugins/config/local-file.dhall",configuration)] ++
     [(path ("plugins/packages/local-file/source/" ++ relativeName name),bytes) | (name,bytes) <- files package]))
   withSystemTempDirectory "kyyn-output-test" $ \directory -> do

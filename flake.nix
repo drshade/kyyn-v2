@@ -141,32 +141,32 @@
           p = project system;
           capturedSource = p.pkgs.runCommand "kyyn-captured-plugin-source" { } ''
             mkdir -p "$out/plugins/packages/local-file/source"
-            cp -R ${./tools/fixtures/ghc-guest}/. "$out/"
-            cp -R ${./tools/fixtures/captured-plugin}/. "$out/plugins/packages/local-file/source/"
+            cp -R ${./tests/integration/fixtures/ghc-guest}/. "$out/"
+            cp -R ${./tests/integration/fixtures/captured-plugin}/. "$out/plugins/packages/local-file/source/"
           '';
           toolSource = p.pkgs.runCommand "kyyn-tool-source" { } ''
             mkdir -p "$out"
             cp -R ${capturedSource}/. "$out/"
             chmod -R u+w "$out"
-            cp -R ${./tools/fixtures/tool-guest}/. "$out/"
+            cp -R ${./tests/integration/fixtures/tool-guest}/. "$out/"
           '';
           modelSource = p.pkgs.runCommand "kyyn-model-source" { } ''
             mkdir -p "$out"
-            cp -R ${./tools/fixtures/ghc-guest}/. "$out/"
+            cp -R ${./tests/integration/fixtures/ghc-guest}/. "$out/"
             chmod -R u+w "$out"
-            cp -R ${./tools/fixtures/model-guest}/. "$out/"
+            cp -R ${./tests/integration/fixtures/model-guest}/. "$out/"
           '';
           recipeSource = p.pkgs.runCommand "kyyn-recipe-source" { } ''
             mkdir -p "$out"
             cp -R ${toolSource}/. "$out/"
             chmod -R u+w "$out"
-            cp -R ${./tools/fixtures/recipe-guest}/. "$out/"
+            cp -R ${./tests/integration/fixtures/recipe-guest}/. "$out/"
           '';
           recipeEvolutionSource = p.pkgs.runCommand "kyyn-recipe-evolution-source" { } ''
             mkdir -p "$out"
-            cp -R ${./tools/fixtures/target-evolution-guest}/. "$out/"
+            cp -R ${./tests/integration/fixtures/target-evolution-guest}/. "$out/"
             chmod -R u+w "$out"
-            cp -R ${./tools/fixtures/recipe-evolution-guest}/. "$out/"
+            cp -R ${./tests/integration/fixtures/recipe-evolution-guest}/. "$out/"
             printf '%s\n' '{"selection":"evolution","details":{"recipes":[{"kind":"flow","name":"Flows.review"}],"recipe":{"tag":"Some","value":{"kind":"flow","name":"Flows.review"}},"modules":{"tag":"None"}}}' > "$out/.kyyn-build.json"
           '';
           frozenApiSource = p.pkgs.runCommand "kyyn-frozen-api-source" { } ''
@@ -188,7 +188,7 @@
             mkdir -p "$out"
             cp -R ${toolSource}/. "$out/"
             chmod -R u+w "$out"
-            cp -R ${./tools/fixtures/output-guest}/. "$out/"
+            cp -R ${./tests/integration/fixtures/output-guest}/. "$out/"
           '';
           toolApiSource = p.pkgs.runCommand "kyyn-tool-api-source" { } ''
             mkdir -p "$out"
@@ -200,7 +200,7 @@
           '';
           pluginsOnlySource = p.pkgs.runCommand "kyyn-plugins-only-source" { } ''
             mkdir -p "$out/plugins/packages/local-file/source" "$out/src"
-            cp -R ${./tools/fixtures/captured-plugin}/. "$out/plugins/packages/local-file/source/"
+            cp -R ${./tests/integration/fixtures/captured-plugin}/. "$out/plugins/packages/local-file/source/"
             printf '%s\n' '{"selection":"plugins"}' > "$out/.kyyn-build.json"
             printf '%s\n' 'unfinished manifest' > "$out/kb.dhall"
             printf '%s\n' 'module Main where' 'unfinished =' > "$out/src/Main.hs"
@@ -215,14 +215,14 @@
           '';
           schemaSource = p.pkgs.runCommand "kyyn-schema-discovery-source" { } ''
             mkdir -p "$out"
-            cp -R ${./tools/fixtures/ghc-guest}/. "$out/"
+            cp -R ${./tests/integration/fixtures/ghc-guest}/. "$out/"
             chmod -R u+w "$out"
             printf '%s\n' '{"selection":"schema"}' > "$out/.kyyn-build.json"
             printf '%s\n' 'module Queries where' 'unfinished =' > "$out/src/Queries.hs"
           '';
           bindingApiSource = p.pkgs.runCommand "kyyn-binding-api-source" { } ''
             mkdir -p "$out"
-            cp -R ${./tools/fixtures/ghc-guest}/. "$out/"
+            cp -R ${./tests/integration/fixtures/ghc-guest}/. "$out/"
             chmod -R u+w "$out"
             printf '%s\n' '{"selection":"modules","modules":["Queries","KyynQueryBindings"]}' > "$out/.kyyn-build.json"
             printf '%s\n' 'module Evolution where' 'unfinished =' > "$out/src/Evolution.hs"
@@ -235,14 +235,14 @@
             printf '%s\n' 'module Broken where' 'unfinished =' > "$out/src/Broken.hs"
           '';
         in {
-          guest = self.lib.mkGuest { inherit system; src = ./tools/fixtures/ghc-guest; };
+          guest = self.lib.mkGuest { inherit system; src = ./tests/integration/fixtures/ghc-guest; };
           guest-captured = self.lib.mkGuest { inherit system; src = capturedSource; };
           guest-frozen-api = self.lib.mkGuest { inherit system; src = frozenApiSource; };
           guest-model = self.lib.mkGuest { inherit system; src = modelSource; };
           guest-tool = self.lib.mkGuest { inherit system; src = toolSource; };
           guest-root-api = self.lib.mkGuest { inherit system; src = rootApiSource; };
           guest-recipe-evolution = self.lib.mkGuest { inherit system; src = recipeEvolutionSource; };
-          guest-target-evolution = self.lib.mkGuest { inherit system; src = ./tools/fixtures/target-evolution-guest; };
+          guest-target-evolution = self.lib.mkGuest { inherit system; src = ./tests/integration/fixtures/target-evolution-guest; };
           guest-recipe = self.lib.mkGuest { inherit system; src = recipeSource; };
           guest-output = self.lib.mkGuest { inherit system; src = outputSource; };
           guest-api-tools = self.lib.mkGuest { inherit system; src = toolApiSource; };
