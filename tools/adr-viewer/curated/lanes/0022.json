@@ -1,7 +1,7 @@
 {
   "adr": "0022",
   "title": "Proprietary now; deliberate dependency and future licensing choices",
-  "cursor": 214,
+  "cursor": 298,
   "nodes": [
     {
       "id": "0022.01",
@@ -126,6 +126,27 @@
         "evidence": "PR 6 vendors json-0.11 with its BSD-3-Clause license recorded in vendor/README.md"
       },
       "confidence": "high"
+    },
+    {
+      "id": "0022.07",
+      "seq": 218,
+      "pr": 281,
+      "summary": "Include guest compiler integration in the distribution review",
+      "detail": "Review distributed build tools, native outputs and notices. Issue 384 tracks the outstanding binary review.",
+      "kind": "refine",
+      "supersedes": [
+        "0022.02"
+      ],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "unrealised",
+        "seq": null,
+        "evidence": "The public cache was enabled before the dependency and notice review; issue 384 tracks it."
+      },
+      "confidence": "medium"
     }
   ],
   "editorial": [
@@ -140,5 +161,5 @@
       "note": "Metadata reconciliation: drops the Status preamble, whose content the Decision section already states"
     }
   ],
-  "notes": "A small, policy-only lane that barely moved: one substantive change (seq 5, the JSON library getting selected, with ownership handed to ADR 0007) and two documentation-housekeeping steps. Realisation is mostly about repository hygiene rather than code: the all-rights-reserved posture shows up as license: NONE plus an all-rights-reserved copyright in Kyyn-owned cabal files, and the vendor/ inventory records upstream licenses (MicroHs Apache-2.0, json/transformers BSD-3, agentic BSD-2). Worth watching: the vendor table notes MicroHs currently comes from the owner's fork with a GC fix, so the 'document local patches' rule is in active use. The founding Decision paragraph on third-party notices was merged into the source-review node because the dependency section restates it; 'Verification and later release' produced no node."
+  "notes": "A small, policy-only lane that barely moved: one substantive change (seq 5, the JSON library getting selected, with ownership handed to ADR 0007) and two documentation-housekeeping steps. Realisation is mostly about repository hygiene rather than code: the all-rights-reserved posture shows up as license: NONE plus an all-rights-reserved copyright in Kyyn-owned cabal files, and the vendor/ inventory records upstream licenses (MicroHs Apache-2.0, json/transformers BSD-3, agentic BSD-2). Worth watching: the vendor table notes MicroHs currently comes from the owner's fork with a GC fix, so the 'document local patches' rule is in active use. The founding Decision paragraph on third-party notices was merged into the source-review node because the dependency section restates it; 'Verification and later release' produced no node. Since step 214: Review distributed build tools, native outputs and notices. Issue 384 tracks the outstanding binary review."
 }

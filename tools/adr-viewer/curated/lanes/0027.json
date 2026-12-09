@@ -1,7 +1,7 @@
 {
   "adr": "0027",
   "title": "Agentic judgements backed by Jev",
-  "cursor": 214,
+  "cursor": 298,
   "nodes": [
     {
       "id": "0027.01",
@@ -601,6 +601,16 @@
       "seq": 143,
       "pr": 186,
       "note": "Repo-wide desired-state reconciliation: drops status/date metadata and rewrites the 'remove Kyyn.Judgement, no shim' migration sentence as the desired state 'Agentic owns the author-facing types'; no commitment beyond 0027.16/0027.17."
+    },
+    {
+      "seq": 218,
+      "pr": 281,
+      "note": "Updates the verification journey to exercise the selected GHC guest."
+    },
+    {
+      "seq": 258,
+      "pr": 346,
+      "note": "Clarifies that the existing SystemOne judgement interface composes with Agentic workflows."
     }
   ],
   "notes": "Born at seq 99 (PR #123) as a design-only ADR for issue #120, the first guest-facing consumer of local secrets (#119/#122). Founding split follows the five Decision subsections, with three splits for independently evolving commitments: 'Authoring is typed' -> typed questions (01) and Double-outside-contracts (02); 'One provider interpreter and a local secret' -> fixed constants (03) and secret resolution (04); 'Host interpretation' -> host effect (05), one-question-per-call (06) and decimal-string wire (07). Answer-semantics wording was folded into 01 and boundary validation into 08 (the older inference had them as separate nodes, giving 12 founding nodes instead of 9). Spec and code stayed tightly coupled: each design step (99, 132) was implemented by the very next PR (100, 133), and PR #124 amended the ADR while implementing it, so single-question-per-call (06) was replaced before ever shipping. Numeric detour: 99 kept Double out of contracts (02); 102 reversed that with fixed-point Probability/Score returnable directly (14); 132 reverted to upstream Double scores plus projection (17); ADRs 0005/0028 later (seq 149) added Probability contracts outside this lane, partly reopening the 102 idea. The seq-132 rewrite (title 'Typed model judgements in KB tools' -> 'Agentic judgements backed by Jev') was the owner choosing upstream haskell-agentic types over compatibility three weeks after shipping a bespoke SDK; only the local-secret rule (04, refined by 20) and tool-only scope (09, refined by 18 to include closed recipes) survive. Kyyn-specific semantics lost at 132 with no upstream equivalent: two-sided yes/no criteria (11) and the typed JudgementFailure taxonomy (08). Note ProvidesSystemOne/JudgeRequest identifiers first appear in code at seq 123 (vendored agentic library) but Kyyn only used them from seq 133. Seq 143 contained nothing new for this lane and is fully editorial."

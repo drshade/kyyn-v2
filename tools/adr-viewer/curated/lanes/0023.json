@@ -1,7 +1,7 @@
 {
   "adr": "0023",
-  "title": "Two first-class interfaces with a shared design and review loop",
-  "cursor": 214,
+  "title": "Web is a read-only surface for showing a KB",
+  "cursor": 298,
   "nodes": [
     {
       "id": "0023.01",
@@ -17,9 +17,20 @@
       "anchors": [],
       "realised": {
         "how": "unrealised",
-        "evidence": "kyyn-v2 has only a CLI surface (host/kyyn-surfaces/Cli.hs); no Web or MCP adapter exists by the end of history"
+        "evidence": "KB domain views shipped before the workbench proposal was replaced at step 238."
       },
-      "confidence": "high"
+      "confidence": "high",
+      "deliveries": [
+        {
+          "seq": 228,
+          "evidence": "PR #305: The installed Web journey serves registered KB views, named queries and live draft assets; host-owned inspection pages come later."
+        }
+      ],
+      "ended": {
+        "seq": 238,
+        "how": "replaced",
+        "by": "0023.11"
+      }
     },
     {
       "id": "0023.02",
@@ -55,7 +66,12 @@
           "evidence": "PR #39 adds Ready/Draft lifecycle operations; acceptance follows in #42"
         }
       ],
-      "confidence": "medium"
+      "confidence": "medium",
+      "ended": {
+        "seq": 238,
+        "how": "replaced",
+        "by": "0023.11"
+      }
     },
     {
       "id": "0023.03",
@@ -121,7 +137,12 @@
         "how": "unrealised",
         "evidence": "No ReviewSubject/ReviewTarget/addReviewNote code appears in anchors or kyyn-v2"
       },
-      "confidence": "high"
+      "confidence": "high",
+      "ended": {
+        "seq": 238,
+        "how": "replaced",
+        "by": "0023.11"
+      }
     },
     {
       "id": "0023.06",
@@ -178,7 +199,12 @@
           "evidence": "PR #157 shows plugin source changes in saved evolution reports; view-output and check comparisons still missing"
         }
       ],
-      "confidence": "medium"
+      "confidence": "medium",
+      "ended": {
+        "seq": 238,
+        "how": "replaced",
+        "by": "0023.11"
+      }
     },
     {
       "id": "0023.08",
@@ -232,7 +258,205 @@
           "evidence": "PR #37 pins persisted candidates to their captured base and evaluated result; revision-checked acceptance follows in #42"
         }
       ],
-      "confidence": "medium"
+      "confidence": "medium",
+      "ended": {
+        "seq": 238,
+        "how": "replaced",
+        "by": "0023.11"
+      }
+    },
+    {
+      "id": "0023.10",
+      "seq": 227,
+      "pr": 303,
+      "summary": "Show KB-authored domain views alongside host presentation",
+      "detail": "Readers can navigate registered domain pages independently of authoring tools.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 228,
+        "evidence": "PR #305: The installed Web journey serves registered KB views, named queries and live draft assets; host-owned inspection pages come later."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0023.11",
+      "seq": 238,
+      "pr": 320,
+      "summary": "Replace browser authoring controls with read-only inspection pages",
+      "detail": "An agent can show a KB by sharing a link. CLI and MCP own changes and acceptance.",
+      "kind": "replace",
+      "supersedes": [
+        "0023.01",
+        "0023.02",
+        "0023.05",
+        "0023.07",
+        "0023.09"
+      ],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 239,
+        "evidence": "PR #322: The Warp/Lucid routes serve index, evolution, collection, record and type pages from the selected snapshot; draft links use the checked candidate."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0023.12",
+      "seq": 239,
+      "pr": 322,
+      "summary": "Resolve draft evolution record links against their checked candidate",
+      "detail": "The selected evolution determines existence checks and record targets on its inspection page.",
+      "kind": "refine",
+      "supersedes": [
+        "0023.11"
+      ],
+      "sections": [
+        "Decision / Inspection pages"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 239,
+        "evidence": "PR #322: The Warp/Lucid routes serve index, evolution, collection, record and type pages from the selected snapshot; draft links use the checked candidate."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0023.13",
+      "seq": 243,
+      "pr": 327,
+      "summary": "Inspect recipe state contracts and saved checkpoints",
+      "detail": "Recipe-scoped links show reachable types without executing the recipe.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Inspection pages"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 243,
+        "evidence": "PR #327: Recipe-scoped type links and checkpoint values are rendered from the selected recipe state."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0023.14",
+      "seq": 245,
+      "pr": 329,
+      "summary": "Inspect the current local evidence capture from Web",
+      "detail": "Show accepted connector configuration, payloads, reports and blob metadata without fetching.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Inspection pages"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 245,
+        "evidence": "PR #329: The connector and evidence pages read the latest local capture and distinguish it from accepted configuration."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0023.15",
+      "seq": 246,
+      "pr": 330,
+      "summary": "Inspect snapshot configuration and local discovery metadata",
+      "detail": "Expose plugin and output declarations with scoped types, model settings and the local tap catalogue.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Inspection pages"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 246,
+        "evidence": "PR #330: The Web index and detail routes render plugin contracts, configured outputs, model selection and local taps."
+      },
+      "confidence": "high",
+      "ended": {
+        "seq": 247,
+        "how": "replaced",
+        "by": "0023.16"
+      }
+    },
+    {
+      "id": "0023.16",
+      "seq": 247,
+      "pr": 331,
+      "summary": "Keep model settings and taps off the inspection index",
+      "detail": "The index retains plugin and output navigation without loading model and tap configuration.",
+      "kind": "replace",
+      "supersedes": [
+        "0023.15"
+      ],
+      "sections": [
+        "Decision / Inspection pages"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 247,
+        "evidence": "PR #331: The index drops model and tap reads while retaining plugin and output navigation."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0023.17",
+      "seq": 250,
+      "pr": 335,
+      "summary": "Observe recipe runs live and replay their recorded execution",
+      "detail": "The page reads captured graph and event history without compiling or executing current KB source.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Inspection pages",
+        "Decision / Recipe run observation"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 255,
+        "evidence": "PR #339: The native Web viewer plays stored Mermaid and event data and follows a running invocation without compiling the guest."
+      },
+      "confidence": "high",
+      "deliveries": [
+        {
+          "seq": 253,
+          "evidence": "PR #338: The host persists captured graphs and observations, links resulting drafts and exposes local run list, show and clear."
+        }
+      ]
+    },
+    {
+      "id": "0023.18",
+      "seq": 273,
+      "pr": 362,
+      "summary": "Browse durable interactive instances and their attempts",
+      "detail": "Pages link parents, children, waits and delivered replies to recorded runs.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Inspection pages"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 273,
+        "evidence": "PR #362: The browser lists instances and links a selected flow to its children, outstanding waits and recorded attempts."
+      },
+      "confidence": "high"
     }
   ],
   "editorial": [
@@ -242,5 +466,5 @@
       "note": "Reconciliation: frontmatter/status cleanup, 'proposed' dropped from the ADR 0010 layout reference, and the MCP table cell 'stable paging' reworded to 'identified collection reads' following the whole-collection-read decision owned elsewhere"
     }
   ],
-  "notes": "This lane is almost static: founded at seq 1 and only touched by the seq 143 reconciliation, so it is effectively a statement of intent that the code has barely reached. The headline commitment (Web and MCP as equal first-class surfaces) is unrealised: the only surface in kyyn-v2 is the CLI. Review notes and recordHistory have no code at all. What is realised is the CLI-level substrate the ADR assumes: evolution workspaces, Ready/accept lifecycle, Before-revision-checked acceptance, persisted step reports and typed query examples. The one substantive wording change at seq 143 (MCP 'stable paging' to 'identified collection reads') quietly drops a pagination expectation; treated as editorial because the owning decision lives in another ADR. Split judgement: with no ### subsections, the Decision was split into nine commitments; the 'Boundaries and alternatives' section (thin transport adapters over shared operations, Web/MCP never calling each other, notifications not canonical state) was treated like an alternatives/consequences section and produced no node, consistent with 0015's 'Alternatives and consequences'."
+  "notes": "The proposed browser authoring workbench gave way to read-only inspection. Core pages, recipe contracts, evidence, configuration and flow/run inspection shipped in separate slices. Record history remains open."
 }

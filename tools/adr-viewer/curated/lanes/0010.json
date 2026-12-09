@@ -1,7 +1,7 @@
 {
   "adr": "0010",
-  "title": "One evolution mechanism for facts, schema and meaning",
-  "cursor": 214,
+  "title": "Target-owned evolutions over stored snapshots",
+  "cursor": 298,
   "nodes": [
     {
       "id": "0010.01",
@@ -513,7 +513,12 @@
         "seq": 30,
         "evidence": "PR 31 implements Before-verified capture with exact tree equality"
       },
-      "confidence": "high"
+      "confidence": "high",
+      "ended": {
+        "seq": 223,
+        "how": "replaced",
+        "by": "0010.60"
+      }
     },
     {
       "id": "0010.20",
@@ -752,7 +757,12 @@
         "seq": 34,
         "evidence": "PR 35 implements closure selection and extension rejection"
       },
-      "confidence": "high"
+      "confidence": "high",
+      "ended": {
+        "seq": 218,
+        "how": "replaced",
+        "by": "0010.59"
+      }
     },
     {
       "id": "0010.29",
@@ -1189,7 +1199,12 @@
         "seq": 55,
         "evidence": "PR 64 adds State edits, optics and generated collection modules"
       },
-      "confidence": "high"
+      "confidence": "high",
+      "ended": {
+        "seq": 223,
+        "how": "replaced",
+        "by": "0010.61"
+      }
     },
     {
       "id": "0010.46",
@@ -1213,7 +1228,12 @@
         "seq": 67,
         "evidence": "PR 82 implements prepareEvolution and WorkspaceApi"
       },
-      "confidence": "high"
+      "confidence": "high",
+      "ended": {
+        "seq": 223,
+        "how": "replaced",
+        "by": "0010.60"
+      }
     },
     {
       "id": "0010.47",
@@ -1281,7 +1301,12 @@
           "evidence": "PR #117 adds the KnowledgeBase wrapper, recipe handles and onFacts lift in the SDK; evolution entries use them in #118"
         }
       ],
-      "confidence": "high"
+      "confidence": "high",
+      "ended": {
+        "seq": 223,
+        "how": "replaced",
+        "by": "0010.61"
+      }
     },
     {
       "id": "0010.49",
@@ -1541,6 +1566,157 @@
         "evidence": "PR #236 removes the candidate.stale fallback so parse, missing-file, identity and fingerprint failures surface as themselves"
       },
       "confidence": "high"
+    },
+    {
+      "id": "0010.59",
+      "seq": 218,
+      "pr": 281,
+      "summary": "Build migrations using the KB's captured and locked dependencies",
+      "detail": "Dependency changes are explicit target edits and are checked with the selected guest.",
+      "kind": "replace",
+      "supersedes": [
+        "0010.28"
+      ],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 220,
+        "evidence": "PR #283: The installed host captures a locked flake, builds its GHC guest, reads its checked description and invokes the same executable. The change removes the MicroHs runtime."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0010.60",
+      "seq": 223,
+      "pr": 296,
+      "summary": "Compile one target application over a stored Before snapshot",
+      "detail": "Migration remains possible when accepted source no longer compiles.",
+      "kind": "replace",
+      "supersedes": [
+        "0010.19",
+        "0010.46"
+      ],
+      "sections": [
+        "Decision / Ad hoc and recipe-based authoring",
+        "Decision / Collection preparation"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 224,
+        "evidence": "PR #297: The evolution journey migrates a stored snapshot with one compiled target, including fact membership, residual fields and recipe states. Old application code is never built."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0010.61",
+      "seq": 223,
+      "pr": 296,
+      "summary": "Prepare stored collections and residual fields before typed editing",
+      "detail": "A migration explicitly decodes old values and prepares target collections before editing them.",
+      "kind": "replace",
+      "supersedes": [
+        "0010.45",
+        "0010.48"
+      ],
+      "sections": [
+        "Decision / Ad hoc and recipe-based authoring",
+        "Decision / Collection preparation"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 224,
+        "evidence": "PR #297: The evolution journey migrates a stored snapshot with one compiled target, including fact membership, residual fields and recipe states. Old application code is never built."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0010.62",
+      "seq": 223,
+      "pr": 296,
+      "summary": "Prepare recipe states and apply frozen recipe edits separately",
+      "detail": "Ad hoc state migration uses stored values. Recipe-based work applies its frozen proposal.",
+      "kind": "refine",
+      "supersedes": [
+        "0010.53"
+      ],
+      "sections": [
+        "Decision / Ad hoc and recipe-based authoring",
+        "Decision / Collection preparation"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 224,
+        "evidence": "PR #297: The evolution journey migrates a stored snapshot with one compiled target, including fact membership, residual fields and recipe states. Old application code is never built."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0010.63",
+      "seq": 223,
+      "pr": 296,
+      "summary": "Optionally scaffold input types from stored shapes",
+      "detail": "Input declarations assist migration without loading old Haskell modules.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Ad hoc and recipe-based authoring",
+        "Decision / Collection preparation"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 224,
+        "evidence": "PR #297: The evolution journey migrates a stored snapshot with one compiled target, including fact membership, residual fields and recipe states. Old application code is never built."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0010.64",
+      "seq": 224,
+      "pr": 297,
+      "summary": "Report membership changes and archive typed changed values",
+      "detail": "Alternative names for the inferred value shapes are local to the archived report.",
+      "kind": "refine",
+      "supersedes": [
+        "0010.54"
+      ],
+      "sections": [
+        "Decision / Observation and report contract"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 224,
+        "evidence": "PR #297: The evolution journey migrates a stored snapshot with one compiled target, including fact membership, residual fields and recipe states. Old application code is never built."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0010.65",
+      "seq": 249,
+      "pr": 333,
+      "summary": "Decode saved evolution reports with the current record type",
+      "detail": "Report a located decode error for unreadable data instead of negotiating historical formats.",
+      "kind": "refine",
+      "supersedes": [
+        "0010.57"
+      ],
+      "sections": [
+        "Decision / Stored snapshot and decoding views"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 249,
+        "evidence": "PR #333: Examples, state and archived values are decoded against current types. Historical contract-hash gates and protocol version checks are removed."
+      },
+      "confidence": "high"
     }
   ],
   "editorial": [
@@ -1588,7 +1764,17 @@
       "seq": 155,
       "pr": 202,
       "note": "CollectionEdit reader String→Text to match the packed-Text transport implementation."
+    },
+    {
+      "seq": 227,
+      "pr": 303,
+      "note": "Cross-references ADR 0018's live view preview without changing evolution inputs."
+    },
+    {
+      "seq": 238,
+      "pr": 320,
+      "note": "Clarifies that author notes stay outside evaluated workspace inputs."
     }
   ],
-  "notes": "Founding (seq 1) has no ### subsections, so it is split per distinct commitment into 13 nodes: entry kind, composition, chain check, Before/After revisions (absorbing the 'Updating the base' section's author-directed rebase), workspace layout, module naming, capture/store, candidate storage, execution, binding convention, reports, record history and lifecycle. The Composition section's mechanics are merged into 0010.02. Alternatives and verification produce no nodes. The large founding spec was then implemented almost line by line over PRs 30-44 (seq 29-43). Each PR tightened the signatures it built, so most refinements are same_step and spec and code moved in lockstep. Reversals: (1) the founding effectful entry (Program MicrosoftCalls, evidence acquired during evaluation) was never built; execution was only ever Program NoRequests (seq 34). Seq 52 replaced it with a pure Evolution value, seq 97 declared pure execution (0010.50, code_first) and seq 122 deleted the leftover text. (2) Explicit intermediate schema bindings were specified and built at seq 34, then removed at seq 52 in favour of exactly two endpoint contracts. (3) Curation (seq 89, built at 92) was replaced by typed recipe state at seq 158, built by seq 162. Persistence moved from JSON (seq 39) to typed Dhall (seq 54), and the record version climbed v2 to v5. Under the format-bump rule, v2 (seq 92) and v5 (seq 130) are editorial because they only carry what other nodes or ADR 0014 already require. v4 (seq 121, 0010.51) stays a refine because it newly requires reports to carry the host-derived plugin package comparison, so plugin-only upgrades are reviewable. Seq 143 is wholly editorial under the reconciliation rule: every change restates an existing node. Still unrealised at cursor 166: per-record history (0010.12) and the explicit 'remove unaccepted workspace' operation folded into 0010.13. Rebasing exists only as editing the manifest revision and re-capturing. Seq 4 and seq 30 each bundle several small store/lifecycle mechanics, split into separate refines. Seq 4's front-matter change is editorial within a step that also makes nodes. Recipe curation was built pure core first (90), then persistence (91), then evolution attachment (92). Seq 183 (PR #234, docs only) made the on-disk manifest the owner of lifecycle metadata: listings no longer consult ADR 0012's Git-history lookup (0010.55 replaces 0010.32, the live successor of 0010.16/0010.20) and archived inspection no longer requires confirmed acceptance (0010.56 replaces 0010.36). Both were withdrawn guarantees, hence replaces; PR #235 (seq 184) built them. Seq 185 (PR #236) adopted one current persisted format: the record version and v1-v4 readers are gone (0010.57 replaces 0010.51) and candidate.stale gave way to specific diagnostics (0010.58 replaces 0010.38, the live successor of the store-layout node 0010.31). Per-record history (0010.12) is still unrealised at cursor 187."
+  "notes": "Step 224 ships migrations from stored snapshots with stable target names. Step 225 adopts that style in the template. Record-history browsing remains open."
 }

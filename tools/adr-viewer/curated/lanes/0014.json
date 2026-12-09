@@ -1,7 +1,7 @@
 {
   "adr": "0014",
   "title": "Current evidence and recipe-owned state",
-  "cursor": 214,
+  "cursor": 298,
   "nodes": [
     {
       "id": "0014.01",
@@ -2354,9 +2354,9 @@
       ],
       "anchors": [],
       "realised": {
-        "how": "unrealised",
-        "seq": null,
-        "evidence": "PR #274 is a docs-only design; the implementation (#272, #273) has not merged (#273 owns the retries)"
+        "how": "later_step",
+        "seq": 216,
+        "evidence": "PR #275: Graph GETs use independent timeout and Retry-After budgets; authentication POSTs are not retried."
       },
       "confidence": "high"
     },
@@ -2373,9 +2373,117 @@
       ],
       "anchors": [],
       "realised": {
-        "how": "unrealised",
-        "seq": null,
-        "evidence": "PR #274 is a docs-only design; the implementation (#272, #273) has not merged (#272 owns the concurrency)"
+        "how": "later_step",
+        "seq": 216,
+        "evidence": "PR #275: Recorded Meetings fixtures produce equal positions, artifacts and reports across widths."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0014.91",
+      "seq": 218,
+      "pr": 281,
+      "summary": "Resolve recipe state handle imports in the guest build",
+      "detail": "The defining type does not import its own generated handle and no parallel registry is needed.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Each recipe owns an always-present typed state"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 220,
+        "evidence": "PR #283: The installed host captures a locked flake, builds its GHC guest, reads its checked description and invokes the same executable. The change removes the MicroHs runtime."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0014.92",
+      "seq": 220,
+      "pr": 283,
+      "summary": "Decode recipe state through its checked contract identity",
+      "detail": "Stored state and typed handles share a contract across guest compilation.",
+      "kind": "refine",
+      "supersedes": [
+        "0014.57"
+      ],
+      "sections": [
+        "Decision / Each recipe owns an always-present typed state"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 220,
+        "evidence": "PR #283: The installed host captures a locked flake, builds its GHC guest, reads its checked description and invokes the same executable. The change removes the MicroHs runtime."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0014.93",
+      "seq": 223,
+      "pr": 296,
+      "summary": "Prepare stored recipe states before target editing",
+      "detail": "Ad hoc migrations read and transform the stored state without compiling its old type.",
+      "kind": "refine",
+      "supersedes": [
+        "0014.92"
+      ],
+      "sections": [
+        "Decision / Each recipe owns an always-present typed state",
+        "Decision / Recipe state changes only through evolutions"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 224,
+        "evidence": "PR #297: The evolution journey migrates a stored snapshot with one compiled target, including fact membership, residual fields and recipe states. Old application code is never built."
+      },
+      "confidence": "high",
+      "ended": {
+        "seq": 249,
+        "how": "replaced",
+        "by": "0014.95"
+      }
+    },
+    {
+      "id": "0014.94",
+      "seq": 248,
+      "pr": 332,
+      "summary": "Treat source provenance separately from evidence compatibility",
+      "detail": "A new plugin revision can reuse a previous fetch and decode captured evidence with current contracts.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Current contracts and source provenance",
+        "Decision / Current evidence, not a processing log"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 248,
+        "evidence": "PR #332: Source edits no longer invalidate readable evidence or reset an incremental cursor. Acquisition still checks the current types."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0014.95",
+      "seq": 249,
+      "pr": 333,
+      "summary": "Decode recipe state against its current declared type",
+      "detail": "Names and historical hashes do not preclude structurally compatible data. Preparation still converts state before typed editing.",
+      "kind": "replace",
+      "supersedes": [
+        "0014.93"
+      ],
+      "sections": [
+        "Decision / Each recipe owns an always-present typed state"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 249,
+        "evidence": "PR #333: Examples, state and archived values are decoded against current types. Historical contract-hash gates and protocol version checks are removed."
       },
       "confidence": "high"
     }
@@ -2477,5 +2585,5 @@
       "note": "The Calendar fetch sketch gains a unit report type (FetchResult Event CalendarPosition ()); the signature is ADR 0029's decision (0029.12), and the step's code is realisation evidence for 0014.86-0014.88."
     }
   ],
-  "notes": "The lane oscillated on evidence retention: founding said 'replaceable local cache' (seq 1); seq 76 swung to retaining every fetch delta with historical selection, fully implemented in #95 (seq 77); seven steps later seq 84 reverted to latest-only on Tom's explicit correction ('a KB current, not a forensic archive'), so the historical store, baselines and producer archives were built and torn out within days. Curation progress has an even larger arc: founding said no kernel review queue and that a KB models completeness with ordinary facts (0014.06); seq 76 proposed a KB-authored cursor (never built); seq 89 introduced host-owned recipe acknowledgements, a Git-tracked register and net pending discovery, all implemented and refined (91-93, 134-135 Reconciliation) and then removed at seq 158 in favour of recipe-owned typed state - effectively returning to the founding stance, with typed per-recipe state in place of 'ordinary facts'. Many nodes (0014.30-0014.39, 0014.45, 0014.46) were realised and superseded within about two weeks. 'No generic viewEvidence' (seq 76) was likewise reversed at seq 158 by generic listEvidenceIds/readEvidence, which also absorbed the seq-107 'evidence list' command. The Graph calendar design at seq 110 explicitly rejected calendarView; seq 157 reversed to calendarView delta after live performance work. Payload availability (0014.47) was realised by PR #214 at seq 166, and the sync-position slice (0014.49) by PR #203. Seq 168 (PR #217) built Graph Mail with attachment BlobRefs, realising 0014.60, 0014.62 and 0014.64 (the latter two-connector nodes at medium confidence because the Files connector is still missing), and its spec edits are two refinements built in the same step: per-folder stored since reused on cursor reset (0014.65 refines 0014.62) and reference attachments as Graph v1.0 resource links with no beta call (0014.66 refines 0014.64). Spec ahead of code: the Teams meeting-artifact connector (0014.51) and the SharePoint/OneDrive Files connector (part of 0014.60/0014.63/0014.66) are unbuilt. Founding has no ### subsections, so it was split into ten distinct commitments (including the 'Updates and alternatives' plugin-change rule); merging was considered for 01-03 but their fates diverge. Judgement calls: 0014.06 is a negative constraint and is marked same_step at seq 1 because no queue existed; 0014.01 is dated to seq 87 when KB-side interpretation via typed tools landed (acquisition alone was proven at 78/81); the seq-158 rewrite is split into no-processing-log (55, which absorbs all acknowledgement/register/pending nodes), generic reads (56), typed recipe state (57, replacing the recipe-as-fact and Open/Closed nodes since the Recipe type became method+state), evolution-only state changes (58, replacing the RecipeChange report case) and plugin-change independence (59). Seq 164 (PR #212, docs-only) is split by decision, following review: 0014.60 replaces 0014.48 (BlobRefs narrowed to captured files and attachments; mail text is an ordinary field); 0014.61 replaces 0014.26 (the immutable per-invocation view survives, but blob references no longer pin bytes against refresh or clear); 0014.62 and 0014.63 refine the Mail and Files connectors (capture-once including drafts, text inline, retention independent of recipes; file content always a BlobRef); and 0014.64 replaces both connectors' download policy (no size/media skip policy; any download failure fails the whole fetch). Deliveries record the steps that built part of a decision before it was complete; 0014.01's acquisition and 0014.57's recipe state are the longest builds. Blob infrastructure (#215) is not a delivery for 0014.63: no Files connector uses it yet. Seq 172 (PR #220, docs-only, prompted by slow evidence list/show on a real Mail capture) replaced the single state.dhall document with a binary Dhall index plus content-addressed payload files (0014.67 replaces 0014.22), kept the sync position in the index with its descriptor (0014.68 refines 0014.49), narrowed the per-invocation view to a captured index with unpinned selective payload reads (0014.69 replaces 0014.61), made generic list/show compiler-free and selective (0014.70 refines 0014.56), and specified staged publication with reclamation (0014.71). PR #222 at seq 174 built all of it and moved the expected-fetch comparison ahead of staging under the lock (0014.72, medium: arguably a code-alignment edit, but it tightens what publication requires). Seq 177's KB-relative folder path is ADR 0009's rule and editorial here. No step through 187 builds the Teams meeting-artifact or Files connectors (0014.51, 0014.63). Seq 197 (PR #251) built the Meetings connector, realising 0014.51 in the step that replaced it twice over: its look-back became initial/overlap/backfill windows (0014.73) and its fail-on-authorization rule became recorded per-artifact and per-meeting skips (0014.74); 0014.75 added the configured user ID, which seq 205 (PR #256) replaced with credential-derived scope and a tenant-wide organizer walk (0014.80), changing application-mode diagnostics to user counts (0014.81 replaces 0014.74). Seq 198 (PR #252) added the Salesforce Query connector in this ADR's connector section (0014.76 snapshot semantics, 0014.77 canonical JSON records); its auth paragraph applies ADR 0016 and is folded into 0014.76 rather than given a node. Seq 199 (PR #253) replaced the never-built drive-delta Files design with complete listings (0014.78 replaces 0014.63, whose BlobRef content is listed as a delivery of that step) and stateless skip rules (0014.79, medium: arguably detail of 0014.78). 0014.64's download-failure rule now also holds for Files. Seq 207 (PR #259) added the Directory snapshot connector (0014.82). The BEE pilot then drove three Meetings corrections: enabled member accounts only (0014.83 replaces 0014.80, seq 208), in-window artifact selection before downloads (0014.84 replaces 0014.73, seq 209; a replace because every returned artifact was no longer kept) and NotFound resolution skips (0014.85, medium: arguably a narrowing of the fatal set rather than a refinement). Seq 212 (PR #270, docs-only) moved Meetings diagnostics out of the private position into a public report with identities (0014.86 replaces 0014.85), added the 50-report coverage limit (0014.87) and stored the report in the index (0014.88 refines 0014.68); PR #271 built all three at seq 213. Seq 214 (PR #274, docs-only) specified Graph read retries (0014.89) and concurrent Meetings acquisition (0014.90); both are unbuilt at step 214."
+  "notes": "Meetings concurrency and safe retries shipped together. Later changes retain evidence across source edits and read recipe state against its current declaration."
 }

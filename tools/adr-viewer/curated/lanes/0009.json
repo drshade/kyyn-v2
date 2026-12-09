@@ -1,7 +1,7 @@
 {
   "adr": "0009",
   "title": "Typed capability rows describe program effects",
-  "cursor": 214,
+  "cursor": 298,
   "nodes": [
     {
       "id": "0009.01",
@@ -978,9 +978,9 @@
         "concurrentlyE"
       ],
       "realised": {
-        "how": "unrealised",
-        "seq": null,
-        "evidence": "PR #274 is a docs-only design; the implementation (#272, #273) has not merged"
+        "how": "later_step",
+        "seq": 216,
+        "evidence": "PR #275: The guest scheduler implements both typed combinators and the sequential reference semantics."
       },
       "confidence": "high"
     },
@@ -997,9 +997,9 @@
       ],
       "anchors": [],
       "realised": {
-        "how": "unrealised",
-        "seq": null,
-        "evidence": "PR #274 is a docs-only design; the implementation (#272, #273) has not merged"
+        "how": "later_step",
+        "seq": 216,
+        "evidence": "PR #275: Installed connector tests observe the configured width and equal evidence at widths 1, 4 and 8."
       },
       "confidence": "high"
     },
@@ -1016,9 +1016,9 @@
       ],
       "anchors": [],
       "realised": {
-        "how": "unrealised",
-        "seq": null,
-        "evidence": "PR #274 is a docs-only design; the implementation (#272, #273) has not merged"
+        "how": "later_step",
+        "seq": 216,
+        "evidence": "PR #275: The whole batch is validated before dispatch, including refusal of a singleton secret write."
       },
       "confidence": "high"
     },
@@ -1038,9 +1038,112 @@
         "concurrentlyBounded"
       ],
       "realised": {
+        "how": "later_step",
+        "seq": 216,
+        "evidence": "PR #275: The host uses bounded native workers and joins them before blob cleanup."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0009.42",
+      "seq": 220,
+      "pr": 283,
+      "summary": "Execute a prepared guest entry with a captured evidence index",
+      "detail": "The broker retains ownership of external effects while entry execution uses the compiled program.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Typed dispatch"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 220,
+        "evidence": "PR #283: The installed host captures a locked flake, builds its GHC guest, reads its checked description and invokes the same executable. The change removes the MicroHs runtime."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0009.43",
+      "seq": 248,
+      "pr": 332,
+      "summary": "Check evidence using its current declared contract",
+      "detail": "Unfetched or undecodable input stops the call. A plugin source change alone does not invalidate evidence.",
+      "kind": "refine",
+      "supersedes": [
+        "0009.34"
+      ],
+      "sections": [
+        "Decision / KB-tool read composition",
+        "Decision / Typed dispatch"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 248,
+        "evidence": "PR #332: Source edits no longer invalidate readable evidence or reset an incremental cursor. Acquisition still checks the current types."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0009.44",
+      "seq": 258,
+      "pr": 346,
+      "summary": "Give interactive recipes explicit live capabilities and durable waits",
+      "detail": "Interactive workers broker replayable external actions, independently from closed snapshot queries.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
         "how": "unrealised",
         "seq": null,
-        "evidence": "PR #274 is a docs-only design; the implementation (#272, #273) has not merged"
+        "evidence": "Event delivery and typed live queries shipped. The general live action interface remains outstanding."
+      },
+      "confidence": "medium",
+      "deliveries": [
+        {
+          "seq": 268,
+          "evidence": "PR #356: Worker attempts validate replies, restore completed effects and persist waiting or terminal outcomes alongside per-attempt recordings."
+        },
+        {
+          "seq": 279,
+          "evidence": "PR #367: The broker retains typed waits, validates the incoming reply and supplies provenance when the guest resumes."
+        },
+        {
+          "seq": 280,
+          "evidence": "PR #368 dispatches a declared event request through its configured adapter and records uncertainty after dispatch starts. Polling for provider arrivals follows at step 281."
+        },
+        {
+          "seq": 281,
+          "evidence": "PR #369: Polling persists due times, validated arrivals, deduplication receipts and provider cursors together."
+        },
+        {
+          "seq": 288,
+          "evidence": "PR #378 ships registered live queries with a Salesforce adapter; general live actions are still missing."
+        }
+      ]
+    },
+    {
+      "id": "0009.45",
+      "seq": 288,
+      "pr": 378,
+      "summary": "Broker typed provider queries during interactive execution",
+      "detail": "Live query calls use the configured connector and preserve completed results for replay.",
+      "kind": "refine",
+      "supersedes": [
+        "0009.44"
+      ],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 288,
+        "evidence": "PR #378: The compiled guest invokes a typed live Salesforce query through a captured binding; replay restores the recorded result instead of contacting the provider twice."
       },
       "confidence": "high"
     }
@@ -1080,7 +1183,22 @@
       "seq": 143,
       "pr": 186,
       "note": "Desired-state reconciliation: drops status/basis lines, turns 'illustrative' into contract wording, 'proposes' to 'defines', adds model turns to the tool table row (covered by 0009.31) and HttpTransport/SecretStore/Waiting to the executeAcquisition signature to match code already shipped in seq 113."
+    },
+    {
+      "seq": 218,
+      "pr": 281,
+      "note": "Updates compiler-specific examples to use the host and selected guest environment."
+    },
+    {
+      "seq": 250,
+      "pr": 335,
+      "note": "Points closed recipe execution to the recording boundary owned by ADR 0028."
+    },
+    {
+      "seq": 260,
+      "pr": 348,
+      "note": "Moves interactive lifetime and child coordination references to ADR 0030."
     }
   ],
-  "notes": "Seq 1 had no ### subsections, so founding nodes were split per distinct commitment (10). The lane's biggest detour is the evolution context: the founding text let evolutions call plugin acquisition (EvolutionHost = SnapshotRead :+: MicrosoftCalls) and seq 76 kept that, but no code ever did it and seq 97/99 withdrew it in favour of ADR 0010 pure evolutions. Similarly KB tools were designed (seq 76) to read the selected root as well as captured evidence, but shipped (seq 87) with captured reads only and the spec followed at seq 97. Acquisition rows oscillated: file row (78) -> separate NetworkAcquisition row (110, briefly coded at 112) -> one unified row (113). Generated per-plugin bindings (78) were abandoned for payload-generic SDK types after a circular-dependency discovery (115/116). The spec is currently ahead of code on blobs (seq 151: BlobRead/BlobAcquisition absent; ReadsEvidence instance still injectEvidence = id) and on sinks/renderers (0009.04, built only at seq 180). Seq 99 bundled the evolution-table rewrite with judgement; I attributed the evolution change to 0009.21 at seq 97, where the effectful examples were actually deleted. 0009.31 is modelled as a refine of the judgement node since both extend the KB-tool row. Seq 167 (PR #215) realised the blob rows of 0009.32. The network algebras and login row were proved at seq 112 before installed connectors received them at 113. Seq 172 (PR #220) reversed 0009.18's 'no EvidenceStore dependency': the broker now enumerates a captured index and reads selected payloads through EvidenceStore (0009.34 replaces 0009.28, built at seq 174). Seq 177 (PR #226) added the sink request row (0009.36) and shared KB-relative path resolution for FileRead and FileWrite (0009.35 replaces 0009.17, withdrawing the absolute-directory rule); its sink-options wording in the capability table belongs to ADR 0017. Seq 178 (PR #227) built relative source paths and refined CapturedText with the resolved path (0009.37). Seq 180 (PR #229) built the FileWrite sink and explicit delivery, realising 0009.36 and the founding 0009.04 (medium: one sink, renderers are now queries). Seq 214 (PR #274, docs-only) added independent acquisition workflows: concurrent Program groups (0009.38), bounded round-robin scheduling (0009.39), the concurrent-effect allowlist (0009.40) and the native ConcurrentExecution capability (0009.41). None is built at step 214."
+  "notes": "Seq 1 had no ### subsections, so founding nodes were split per distinct commitment (10). The lane's biggest detour is the evolution context: the founding text let evolutions call plugin acquisition (EvolutionHost = SnapshotRead :+: MicrosoftCalls) and seq 76 kept that, but no code ever did it and seq 97/99 withdrew it in favour of ADR 0010 pure evolutions. Similarly KB tools were designed (seq 76) to read the selected root as well as captured evidence, but shipped (seq 87) with captured reads only and the spec followed at seq 97. Acquisition rows oscillated: file row (78) -> separate NetworkAcquisition row (110, briefly coded at 112) -> one unified row (113). Generated per-plugin bindings (78) were abandoned for payload-generic SDK types after a circular-dependency discovery (115/116). The spec is currently ahead of code on blobs (seq 151: BlobRead/BlobAcquisition absent; ReadsEvidence instance still injectEvidence = id) and on sinks/renderers (0009.04, built only at seq 180). Seq 99 bundled the evolution-table rewrite with judgement; I attributed the evolution change to 0009.21 at seq 97, where the effectful examples were actually deleted. 0009.31 is modelled as a refine of the judgement node since both extend the KB-tool row. Seq 167 (PR #215) realised the blob rows of 0009.32. The network algebras and login row were proved at seq 112 before installed connectors received them at 113. Seq 172 (PR #220) reversed 0009.18's 'no EvidenceStore dependency': the broker now enumerates a captured index and reads selected payloads through EvidenceStore (0009.34 replaces 0009.28, built at seq 174). Seq 177 (PR #226) added the sink request row (0009.36) and shared KB-relative path resolution for FileRead and FileWrite (0009.35 replaces 0009.17, withdrawing the absolute-directory rule); its sink-options wording in the capability table belongs to ADR 0017. Seq 178 (PR #227) built relative source paths and refined CapturedText with the resolved path (0009.37). Seq 180 (PR #229) built the FileWrite sink and explicit delivery, realising 0009.36 and the founding 0009.04 (medium: one sink, renderers are now queries). Seq 214 (PR #274, docs-only) added independent acquisition workflows: concurrent Program groups (0009.38), bounded round-robin scheduling (0009.39), the concurrent-effect allowlist (0009.40) and the native ConcurrentExecution capability (0009.41). None is built at step 214. Since step 214: Live query calls use the configured connector and preserve completed results for replay."
 }

@@ -1,7 +1,7 @@
 {
   "adr": "0001",
   "title": "Kyyn is a runtime and design workbench",
-  "cursor": 214,
+  "cursor": 298,
   "nodes": [
     {
       "id": "0001.01",
@@ -135,6 +135,37 @@
         "evidence": "PR #165 lets explicitly invoked KB tools run Agentic flows with host-supplied model turns; closed recipes run in PR #168 (seq 131)"
       },
       "confidence": "medium"
+    },
+    {
+      "id": "0001.07",
+      "seq": 258,
+      "pr": 346,
+      "summary": "Permit explicitly launched interactive instances and authored child coordination",
+      "detail": "Kyyn owns the instance lifecycle. External agents still control ordinary KB operations.",
+      "kind": "refine",
+      "supersedes": [
+        "0001.06"
+      ],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 269,
+        "evidence": "PR #357: The CLI starts and inspects instances and drives the foreground worker, manual replies, cancellation and explicit retry."
+      },
+      "confidence": "high",
+      "deliveries": [
+        {
+          "seq": 265,
+          "evidence": "PR #352: The catalog persists instance identities, queues replies during execution and serializes subtree cancellation."
+        },
+        {
+          "seq": 268,
+          "evidence": "PR #356: Worker attempts validate replies, restore completed effects and persist waiting or terminal outcomes alongside per-attempt recordings."
+        }
+      ]
     }
   ],
   "editorial": [
@@ -142,7 +173,12 @@
       "seq": 143,
       "pr": 186,
       "note": "Desired-state reconciliation: frontmatter replaces Status line, 'proposed in' becomes 'defined in' ADR 0028; no requirement change."
+    },
+    {
+      "seq": 260,
+      "pr": 348,
+      "note": "Interactive instance ownership moves from ADR 0028 to ADR 0030."
     }
   ],
-  "notes": "A short, stable product-charter lane with no subsections, split by commitment. 'Boundaries and alternatives' was treated as part of the decision (it is not Context/Consequences/Verification) and yields one mostly-negative node. The only substantive change is seq 122 softening 'Kyyn does not orchestrate agents' to 'not autonomously', carving out explicitly invoked agentic flows; I modelled that as a refine rather than a replace because the no-scheduler commitment survives. Realisation for charter-level nodes is necessarily judgemental (0001.03 unknown)."
+  "notes": "Interactive flows extend the local runtime to explicitly started, durable work. Child operations run through declared capabilities."
 }

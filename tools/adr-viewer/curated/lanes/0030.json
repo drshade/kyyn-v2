@@ -1,0 +1,390 @@
+{
+  "adr": "0030",
+  "title": "Interactive agentic workflows",
+  "cursor": 298,
+  "nodes": [
+    {
+      "id": "0030.01",
+      "seq": 260,
+      "pr": 348,
+      "summary": "Keep interactive instances durable across guest attempts",
+      "detail": "Pin the execution closure and contracts when starting an instance. Replies and terminal results survive process exit.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Interactive flows have a durable lifetime"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 269,
+        "evidence": "PR #357: The CLI starts and inspects instances and drives the foreground worker, manual replies, cancellation and explicit retry."
+      },
+      "confidence": "high",
+      "deliveries": [
+        {
+          "seq": 264,
+          "evidence": "PR #353: The guest entry describes and executes distinct request and result types without returning a recipe proposal."
+        },
+        {
+          "seq": 265,
+          "evidence": "PR #352: The catalog persists instance identities, queues replies during execution and serializes subtree cancellation."
+        },
+        {
+          "seq": 266,
+          "evidence": "PR #354: Recipe registration records interactive lifetime and checks typed definitions independently of ordinary proposal state."
+        },
+        {
+          "seq": 267,
+          "evidence": "PR #355: Preparation captures the pinned executable and declared child closure, including recursive definitions."
+        },
+        {
+          "seq": 268,
+          "evidence": "PR #356: Worker attempts validate replies, restore completed effects and persist waiting or terminal outcomes alongside per-attempt recordings."
+        }
+      ]
+    },
+    {
+      "id": "0030.02",
+      "seq": 260,
+      "pr": 348,
+      "summary": "Let parents start, inspect, cancel and await typed children",
+      "detail": "Child creation and outcome notification survive retries and concurrent cancellation.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Parents author how they manage children"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 272,
+        "evidence": "PR #360: A terminal child outcome and its waiter notification publish together, including cancellation."
+      },
+      "confidence": "high",
+      "deliveries": [
+        {
+          "seq": 267,
+          "evidence": "PR #355: Preparation captures the pinned executable and declared child closure, including recursive definitions."
+        },
+        {
+          "seq": 270,
+          "evidence": "PR #358: Parent start records a durable child identity; replay reuses it without starting another child."
+        },
+        {
+          "seq": 271,
+          "evidence": "PR #359: Typed child inspection and cancellation persist outcomes for later replay."
+        }
+      ]
+    },
+    {
+      "id": "0030.03",
+      "seq": 260,
+      "pr": 348,
+      "summary": "Suspend on typed waits and record authenticated reply provenance",
+      "detail": "The host publishes waits and validates replies while providers own their external interactions.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Live plugin capabilities and waiting"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 279,
+        "evidence": "PR #367 publishes declared typed waits, validates the incoming reply and supplies host-owned provenance to the resumed guest. Provider dispatch and polling follow separately."
+      },
+      "confidence": "high",
+      "deliveries": [
+        {
+          "seq": 261,
+          "evidence": "PR #349: Pinned upstream replay and waiting codecs run inside the actual guest effect stack; durable hosting is still missing."
+        },
+        {
+          "seq": 263,
+          "evidence": "PR #351: A compiled guest suspends and resumes with persisted completions and validates its reply through the actual codec."
+        }
+      ]
+    },
+    {
+      "id": "0030.04",
+      "seq": 260,
+      "pr": 348,
+      "summary": "Reconstruct execution from an occurrence-indexed completion journal",
+      "detail": "Completed operations restore their original results across guest restarts.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Replay reconstructs execution, not the external world"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 268,
+        "evidence": "PR #356: Worker attempts validate replies, restore completed effects and persist waiting or terminal outcomes alongside per-attempt recordings."
+      },
+      "confidence": "high",
+      "deliveries": [
+        {
+          "seq": 261,
+          "evidence": "PR #349: Pinned upstream replay and waiting codecs run inside the actual guest effect stack; durable hosting is still missing."
+        },
+        {
+          "seq": 262,
+          "evidence": "PR #350: The KB-local completion journal binds entries to input identity under a writer lock. Guest resumption follows separately."
+        },
+        {
+          "seq": 263,
+          "evidence": "PR #351: A compiled guest suspends and resumes with persisted completions and validates its reply through the actual codec."
+        }
+      ]
+    },
+    {
+      "id": "0030.05",
+      "seq": 260,
+      "pr": 348,
+      "summary": "Select knowledge explicitly and freeze proposals against that snapshot",
+      "detail": "Interactive flows may refresh knowledge and propose changes without accepting them. No end-to-end proposal journey was found.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Knowledge access and proposals remain explicit"
+      ],
+      "anchors": [
+        "selectKnowledge",
+        "queryKnowledge",
+        "prepareProposal",
+        "inspectProposal"
+      ],
+      "realised": {
+        "how": "unrealised",
+        "seq": null,
+        "evidence": "The pinned guest and instance worker exist, but no SDK operations select a knowledge snapshot or freeze a proposal from an interactive instance."
+      },
+      "confidence": "medium"
+    },
+    {
+      "id": "0030.06",
+      "seq": 260,
+      "pr": 348,
+      "summary": "Give one foreground worker ownership of execution attempts",
+      "detail": "Persist suspension and restoration. Browser inspection does not run an instance.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Runtime ownership and observation"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 269,
+        "evidence": "PR #357: The CLI starts and inspects instances and drives the foreground worker, manual replies, cancellation and explicit retry."
+      },
+      "confidence": "high",
+      "deliveries": [
+        {
+          "seq": 265,
+          "evidence": "PR #352: The catalog persists instance identities, queues replies during execution and serializes subtree cancellation."
+        },
+        {
+          "seq": 268,
+          "evidence": "PR #356: Worker attempts validate replies, restore completed effects and persist waiting or terminal outcomes alongside per-attempt recordings."
+        }
+      ]
+    },
+    {
+      "id": "0030.07",
+      "seq": 260,
+      "pr": 348,
+      "summary": "Expose declared live actions through typed interactive capabilities",
+      "detail": "The design includes general ActionRef invocation alongside queries and events. Event dispatch and Salesforce live queries implement narrower interfaces.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Live plugin capabilities and waiting"
+      ],
+      "anchors": [
+        "ActionRef"
+      ],
+      "realised": {
+        "how": "unrealised",
+        "seq": null,
+        "evidence": "The SDK provides typed waits and live queries, but no general performAction entry."
+      },
+      "confidence": "medium"
+    },
+    {
+      "id": "0030.08",
+      "seq": 268,
+      "pr": 356,
+      "summary": "Link interactive attempt recordings to durable flow instances",
+      "detail": "A suspension ends one recorded attempt without ending the instance.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Interactive flows have a durable lifetime"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 268,
+        "evidence": "PR #356: Worker attempts validate replies, restore completed effects and persist waiting or terminal outcomes alongside per-attempt recordings."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0030.09",
+      "seq": 275,
+      "pr": 361,
+      "summary": "Dispatch event requests and poll authenticated arrivals durably",
+      "detail": "Separate dispatch uncertainty from poll pacing and keep the provider cursor with validated arrivals.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Live plugin capabilities and waiting"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 281,
+        "evidence": "PR #369: Polling persists due times, validated arrivals, deduplication receipts and provider cursors together."
+      },
+      "confidence": "high",
+      "deliveries": [
+        {
+          "seq": 276,
+          "evidence": "PR #364: The guest transport implements typed dispatch and poll envelopes; provider registration and worker operation follow separately."
+        },
+        {
+          "seq": 277,
+          "evidence": "PR #365: Guest inspection checks event connector request, reply and cursor contracts and validates the optional dispatch signature."
+        },
+        {
+          "seq": 278,
+          "evidence": "PR #366: Generated references bind configured events; worker publication rejects an undeclared dynamically selected event."
+        },
+        {
+          "seq": 280,
+          "evidence": "PR #368: The worker persists dispatch start and result, with explicit retry and uncertainty after a possibly delivered request."
+        }
+      ]
+    },
+    {
+      "id": "0030.10",
+      "seq": 278,
+      "pr": 366,
+      "summary": "Check dynamically reached event waits against captured declarations",
+      "detail": "Refuse an undeclared binding before creating a provider request or reply wait.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Live plugin capabilities and waiting"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 278,
+        "evidence": "PR #366: Generated references bind configured events; worker publication rejects an undeclared dynamically selected event."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0030.11",
+      "seq": 280,
+      "pr": 368,
+      "summary": "Persist dispatch uncertainty and require explicit retry where declared",
+      "detail": "A reported failure after dispatch start warns that the provider may already have received the request.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Live plugin capabilities and waiting"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 280,
+        "evidence": "PR #368: The worker persists dispatch start and result, with explicit retry and uncertainty after a possibly delivered request."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0030.12",
+      "seq": 281,
+      "pr": 369,
+      "summary": "Persist poll pacing and deduplicate provider events per wait",
+      "detail": "Allocate retained receipts and record the next eligible polling time atomically with arrivals.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Live plugin capabilities and waiting"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 281,
+        "evidence": "PR #369: Polling persists due times, validated arrivals, deduplication receipts and provider cursors together."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0030.13",
+      "seq": 282,
+      "pr": 370,
+      "summary": "Bound each event adapter conversation to sixty seconds",
+      "detail": "Expiry follows the existing poll backoff or uncertain-dispatch path and cleans up the guest.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Live plugin capabilities and waiting"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 282,
+        "evidence": "PR #370: The host enforces a 60-second deadline across guest and callback activity and records poll or dispatch consequences."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0030.14",
+      "seq": 287,
+      "pr": 376,
+      "summary": "Keep one logical interactive history across resume attempts",
+      "detail": "Use upstream operation identity to reconcile execution and restoration without hiding gaps.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Continuous interactive observation",
+        "Decision / Runtime ownership and observation"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 287,
+        "evidence": "PR #376: The guest emits canonical operation keys; the viewer projects attempts into one logical history while retaining gaps and separate execution episodes."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0030.15",
+      "seq": 288,
+      "pr": 378,
+      "summary": "Journal typed live provider queries as replayable operations",
+      "detail": "A repeated occurrence restores its completion while a new occurrence can observe current provider data.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Live query invocation and replay"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 288,
+        "evidence": "PR #378: The compiled guest invokes a typed live Salesforce query through a captured binding; replay restores the recorded result instead of contacting the provider twice."
+      },
+      "confidence": "high"
+    }
+  ],
+  "editorial": [],
+  "notes": "Typed waits, completion journals, captured child closures and a foreground worker landed incrementally. Event dispatch and polling were followed by Teams interactions, continuous observation and live Salesforce queries. Interactive knowledge selection and frozen proposals remain open."
+}

@@ -1,7 +1,7 @@
 {
   "adr": "0006",
   "title": "Materialized facts and runtime data loading",
-  "cursor": 214,
+  "cursor": 298,
   "nodes": [
     {
       "id": "0006.01",
@@ -1142,6 +1142,46 @@
         "seq": 162
       },
       "confidence": "high"
+    },
+    {
+      "id": "0006.48",
+      "seq": 218,
+      "pr": 281,
+      "summary": "Capture the KB build environment with source-only reads",
+      "detail": "Include pinned build inputs while keeping runtime knowledge out of guest builds.",
+      "kind": "refine",
+      "supersedes": [
+        "0006.34"
+      ],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 220,
+        "evidence": "PR #283: The installed host captures a locked flake, builds its GHC guest, reads its checked description and invokes the same executable. The change removes the MicroHs runtime."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0006.49",
+      "seq": 223,
+      "pr": 296,
+      "summary": "Read stored evolution input without its old application",
+      "detail": "Migration adapters decode the structurally checked snapshot under explicit input types.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 224,
+        "evidence": "PR #297: The evolution journey migrates a stored snapshot with one compiled target, including fact membership, residual fields and recipe states. Old application code is never built."
+      },
+      "confidence": "high"
     }
   ],
   "editorial": [
@@ -1186,5 +1226,5 @@
       "note": "Partly editorial: status/basis removal, 'initial'/'unimplemented' wording reconciled, CheckRootValue listed (already code since seq 16), CollectionBinding ownership deferred to ADR 0009, 'Propose' dropped from fact-envelope rule"
     }
   ],
-  "notes": "The busiest lane of the three: ADR 0006 was used as the running implementation log for RootStore/RootOpening, so most steps are same_step refinements written by the PR that implemented them. Notable reversals: (1) the compiled-artifact cache went founded -> withdrawn at seq 8 ('add only when needed') -> silently built by PR #132 at seq 104 -> spec caught up at seq 106, alongside dropping the 'no inspection cache' stance; (2) snapshot-bound cursor paging was never coded and was deleted at seq 143 in favour of whole-collection ReadCollection, which had existed since seq 26; (3) RootStore lost its opening/ResolveHead role to a separate RootOpening effect at seq 21; (4) recipes went manifest declarations (seq 91) -> root facts (seq 94/96) -> definitions plus typed state (seq 158), but the manifest text kept 'recipes' until seq 143, so the spec lagged code by ~47 steps; (5) fact path encoding flipped from hex to readable pass-through one step after landing. Still unrealised: manifest 'outputs' registrations added at seq 143, and unordered-collection ordering metadata. Splitting judgement calls: the Dhall-handling chain (seq 14/15 then replaced at 16) and the opening chain (19, 21, 29, 51, 66, 67) were modelled as refines since the explicit-snapshot commitment never reversed."
+  "notes": "The busiest lane of the three: ADR 0006 was used as the running implementation log for RootStore/RootOpening, so most steps are same_step refinements written by the PR that implemented them. Notable reversals: (1) the compiled-artifact cache went founded -> withdrawn at seq 8 ('add only when needed') -> silently built by PR #132 at seq 104 -> spec caught up at seq 106, alongside dropping the 'no inspection cache' stance; (2) snapshot-bound cursor paging was never coded and was deleted at seq 143 in favour of whole-collection ReadCollection, which had existed since seq 26; (3) RootStore lost its opening/ResolveHead role to a separate RootOpening effect at seq 21; (4) recipes went manifest declarations (seq 91) -> root facts (seq 94/96) -> definitions plus typed state (seq 158), but the manifest text kept 'recipes' until seq 143, so the spec lagged code by ~47 steps; (5) fact path encoding flipped from hex to readable pass-through one step after landing. Still unrealised: manifest 'outputs' registrations added at seq 143, and unordered-collection ordering metadata. Splitting judgement calls: the Dhall-handling chain (seq 14/15 then replaced at 16) and the opening chain (19, 21, 29, 51, 66, 67) were modelled as refines since the explicit-snapshot commitment never reversed. Since step 214: Migration adapters decode the structurally checked snapshot under explicit input types."
 }

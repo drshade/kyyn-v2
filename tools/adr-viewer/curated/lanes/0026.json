@@ -1,7 +1,7 @@
 {
   "adr": "0026",
   "title": "One repository, explicit package boundaries",
-  "cursor": 214,
+  "cursor": 298,
   "nodes": [
     {
       "id": "0026.01",
@@ -190,7 +190,12 @@
         "seq": 6,
         "evidence": "PR #6 adds pinned complete upstream source copies with notices/provenance"
       },
-      "confidence": "high"
+      "confidence": "high",
+      "ended": {
+        "seq": 218,
+        "how": "replaced",
+        "by": "0026.12"
+      }
     },
     {
       "id": "0026.09",
@@ -253,6 +258,33 @@
         "seq": 56,
         "evidence": "PR #66 adds host/kyyn-microhs/app/ApiCatalogue.hs"
       },
+      "confidence": "high",
+      "ended": {
+        "seq": 218,
+        "how": "replaced",
+        "by": "0026.12"
+      }
+    },
+    {
+      "id": "0026.12",
+      "seq": 218,
+      "pr": 281,
+      "summary": "Package GHC guest build tooling and host through repository flakes",
+      "detail": "The guest build helper replaces vendored MicroHs and the build-only catalogue executable.",
+      "kind": "replace",
+      "supersedes": [
+        "0026.08",
+        "0026.11"
+      ],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 220,
+        "evidence": "PR #283: The installed host captures a locked flake, builds its GHC guest, reads its checked description and invokes the same executable. The change removes the MicroHs runtime."
+      },
       "confidence": "high"
     }
   ],
@@ -276,7 +308,12 @@
       "seq": 143,
       "pr": 186,
       "note": "Desired-state reconciliation: removes status/date/basis and drops 'paging values' from shared vocabulary, following the whole-collection-read decision owned elsewhere"
+    },
+    {
+      "seq": 259,
+      "pr": 347,
+      "note": "Replaces the duplicate package boundary inventory with references to ADR 0003 and the import checker."
     }
   ],
-  "notes": "This lane is quiet: one large founding layout, then small location rules added as the code needed them, each built in the same step. The spec and code have drifted in two places the ADR never caught up with. The composition module is Kyyn.Composition rather than the sketched Kyyn/Application/Compose.hs (matching the 0003.04 gap), and since seq 152 vendor/MicroHs is temporarily the owner's fork with a GC fix, against the ADR's 'not an assumed compiler fork'. The ADR also still names plugins/files, web/, tools/build-web.sh and tools/package.sh, none of which exist; that fits its 'destination layout, create on demand' wording, so I did not count it as a gap. I split Host ownership into package roles and MicroHs vendoring, and Guest and plugin ownership into guest packages and plugin parity, because each makes independent commitments. I folded the composition-package sketch and Validated visibility into 0026.03."
+  "notes": "This lane is quiet: one large founding layout, then small location rules added as the code needed them, each built in the same step. The spec and code have drifted in two places the ADR never caught up with. The composition module is Kyyn.Composition rather than the sketched Kyyn/Application/Compose.hs (matching the 0003.04 gap), and since seq 152 vendor/MicroHs is temporarily the owner's fork with a GC fix, against the ADR's 'not an assumed compiler fork'. The ADR also still names plugins/files, web/, tools/build-web.sh and tools/package.sh, none of which exist; that fits its 'destination layout, create on demand' wording, so I did not count it as a gap. I split Host ownership into package roles and MicroHs vendoring, and Guest and plugin ownership into guest packages and plugin parity, because each makes independent commitments. I folded the composition-package sketch and Validated visibility into 0026.03. Since step 214: The guest build helper replaces vendored MicroHs and the build-only catalogue executable."
 }

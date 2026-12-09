@@ -1,7 +1,7 @@
 {
   "adr": "0004",
   "title": "Distinguish the KB, its root and its evolutions",
-  "cursor": 214,
+  "cursor": 298,
   "nodes": [
     {
       "id": "0004.01",
@@ -371,6 +371,27 @@
         "evidence": "PR #210 adds StoredRecipe and removes CurationRegister; Root now has recipes :: [Fact StoredRecipe]"
       },
       "confidence": "high"
+    },
+    {
+      "id": "0004.15",
+      "seq": 218,
+      "pr": 281,
+      "summary": "Capture the flake and lock with the target source",
+      "detail": "A workspace's reproducible application includes its pinned build environment.",
+      "kind": "refine",
+      "supersedes": [
+        "0004.03"
+      ],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 220,
+        "evidence": "PR #283: The installed host captures a locked flake, builds its GHC guest, reads its checked description and invokes the same executable. The change removes the MicroHs runtime."
+      },
+      "confidence": "high"
     }
   ],
   "editorial": [
@@ -395,5 +416,5 @@
       "note": "Desired-state reconciliation: removes status/date/basis metadata and 'implemented'/'unimplemented' status prose, rewords query/output declarations as authored functions and registrations; all covered by existing nodes"
     }
   ],
-  "notes": "Lane is mostly stable at the KB/Root/Candidate/Validated level; nearly all change is to the shape of the host Root record. The biggest detour is the recipe/curation arc: a host-owned CurationRegister was added (seq 91), recipes moved into the root as facts (seq 94, built 96), and the whole register was then removed in favour of typed per-recipe state (seq 158, built 162) within two weeks. CheckedEvolution, FactSnapshot and CodeSnapshot never became code names (Root uses FileTree; acceptance composes AcceptEvolution), so 0004.03's realisation is judged by behaviour not identifiers. The Boundaries and consequences section (fact reads need Validated Root, accepted-root loading re-checks) was folded into 0004.05 rather than given nodes; seq 143 quietly dropped 'Accepted-load composition remains unimplemented' without evidence it had been built. The workspace/Candidate model was built over several PRs (#28, #31, #35, #37)."
+  "notes": "Lane is mostly stable at the KB/Root/Candidate/Validated level; nearly all change is to the shape of the host Root record. The biggest detour is the recipe/curation arc: a host-owned CurationRegister was added (seq 91), recipes moved into the root as facts (seq 94, built 96), and the whole register was then removed in favour of typed per-recipe state (seq 158, built 162) within two weeks. CheckedEvolution, FactSnapshot and CodeSnapshot never became code names (Root uses FileTree; acceptance composes AcceptEvolution), so 0004.03's realisation is judged by behaviour not identifiers. The Boundaries and consequences section (fact reads need Validated Root, accepted-root loading re-checks) was folded into 0004.05 rather than given nodes; seq 143 quietly dropped 'Accepted-load composition remains unimplemented' without evidence it had been built. The workspace/Candidate model was built over several PRs (#28, #31, #35, #37). Since step 214: A workspace's reproducible application includes its pinned build environment."
 }

@@ -1,7 +1,7 @@
 {
   "adr": "0020",
-  "title": "One installation supplies the execution toolchain",
-  "cursor": 214,
+  "title": "Native host installation and KB-owned Nix provisioning",
+  "cursor": 298,
   "nodes": [
     {
       "id": "0020.01",
@@ -45,9 +45,15 @@
       ],
       "realised": {
         "how": "unrealised",
-        "evidence": "No SetupReport/readiness command in code; only the developer install-cli.sh exists (seq 46)"
+        "evidence": "The host flake supplies installation; a structured SetupReport and readiness command remain outstanding."
       },
-      "confidence": "high"
+      "confidence": "high",
+      "deliveries": [
+        {
+          "seq": 219,
+          "evidence": "PR #282: The repository flake builds the host and provides the contributor shell. Per-KB guest builds follow separately."
+        }
+      ]
     },
     {
       "id": "0020.03",
@@ -106,10 +112,17 @@
       ],
       "anchors": [],
       "realised": {
-        "how": "unrealised",
-        "evidence": "No web/ directory or asset build exists at end of history; seq 143 PR lists Web as desired, not available"
+        "how": "later_step",
+        "seq": 242,
+        "evidence": "PR #326 packages Mermaid and Prism through nix/web-assets.nix and serves them with inspection.mjs from the installed host."
       },
-      "confidence": "high"
+      "confidence": "high",
+      "deliveries": [
+        {
+          "seq": 228,
+          "evidence": "PR #305 ships kyyn.js with the native domain-view server. The packaged inspection asset bundle follows in PR #326."
+        }
+      ]
     },
     {
       "id": "0020.06",
@@ -130,7 +143,12 @@
         "seq": 6,
         "evidence": "MHSCPPHS first used in code in PR #6 MicroHs integration"
       },
-      "confidence": "medium"
+      "confidence": "medium",
+      "ended": {
+        "seq": 218,
+        "how": "replaced",
+        "by": "0020.12"
+      }
     },
     {
       "id": "0020.07",
@@ -205,7 +223,12 @@
         "seq": 43,
         "evidence": "PR #44 stages the upstream GHC-built MicroHs compiler under bin/mhs"
       },
-      "confidence": "high"
+      "confidence": "high",
+      "ended": {
+        "seq": 218,
+        "how": "replaced",
+        "by": "0020.12"
+      }
     },
     {
       "id": "0020.10",
@@ -224,7 +247,12 @@
         "seq": 46,
         "evidence": "PR #49 adds tools/install-cli.sh and canonicalised executable-path runtime discovery"
       },
-      "confidence": "high"
+      "confidence": "high",
+      "ended": {
+        "seq": 218,
+        "how": "replaced",
+        "by": "0020.12"
+      }
     },
     {
       "id": "0020.11",
@@ -247,6 +275,120 @@
         "seq": 55,
         "evidence": "PR #64 stages the unmodified transformers subset with its license in vendor/"
       },
+      "confidence": "high",
+      "ended": {
+        "seq": 218,
+        "how": "replaced",
+        "by": "0020.12"
+      }
+    },
+    {
+      "id": "0020.12",
+      "seq": 218,
+      "pr": 281,
+      "summary": "Install the host through Nix and pin guests per KB",
+      "detail": "The repository flake supplies the host and contributor tools. Each KB owns its guest SDK and dependency lock.",
+      "kind": "replace",
+      "supersedes": [
+        "0020.09",
+        "0020.10",
+        "0020.11",
+        "0020.06"
+      ],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 220,
+        "evidence": "PR #283: The installed host captures a locked flake, builds its GHC guest, reads its checked description and invokes the same executable. The change removes the MicroHs runtime."
+      },
+      "confidence": "high",
+      "deliveries": [
+        {
+          "seq": 219,
+          "evidence": "PR #282: The repository flake builds the host and provides the contributor shell. Per-KB guest builds follow separately."
+        }
+      ]
+    },
+    {
+      "id": "0020.13",
+      "seq": 233,
+      "pr": 312,
+      "summary": "Expose standard hashing, optics and time libraries to guests",
+      "detail": "KB authors can add dependencies to the pinned set without changing the host configuration.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 233,
+        "evidence": "PR #312: The flake exposes cryptohash-sha256, lens, generic-lens and time to ordinary guest modules."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0020.14",
+      "seq": 234,
+      "pr": 313,
+      "summary": "Include standard parsing, decimal and HTTP types in guests",
+      "detail": "First-party plugins consume maintained libraries for structured values and transport data.",
+      "kind": "refine",
+      "supersedes": [
+        "0020.13"
+      ],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 234,
+        "evidence": "PR #313: The default compiler environment adds parsing and HTTP packages used by first-party plugins."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0020.15",
+      "seq": 249,
+      "pr": 333,
+      "summary": "Keep KB pins independent of host protocol upgrades",
+      "detail": "Decode with current protocol types and diagnose incompatible messages explicitly.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Locked builds during ordinary operations"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 249,
+        "evidence": "PR #333: Examples, state and archived values are decoded against current types. Historical contract-hash gates and protocol version checks are removed."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0020.16",
+      "seq": 293,
+      "pr": 383,
+      "summary": "Publish optional binary substitutes for supported systems",
+      "detail": "Cache host and standard guest outputs for selected revisions. Source builds remain available on cache misses.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Locked builds during ordinary operations",
+        "Decision / Public binary cache"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 293,
+        "evidence": "PR #383: The workflow builds pinned host and guest environment outputs on three platforms. A fresh x86_64-linux KB downloaded its Haskell dependencies and built its own guest locally."
+      },
       "confidence": "high"
     }
   ],
@@ -267,5 +409,5 @@
       "note": "Desired-state reconciliation: removes status/date/basis, rephrases the distribution-review caveat and drops 'exact command names are illustrative'; no new requirement"
     }
   ],
-  "notes": "This ADR is about distribution, and it remains mostly aspirational. The parts that sit inside the dev loop are real: bundled MicroHs/cpphs (built at 43), Git via executable (19), build identity and per-KB caches (8, 104) and vendored transformers (55). The user-facing promises are all unrealised: the SetupReport/readiness installer, Web assets and cross-platform/WSL release proof. The only installer that exists is the kyyn-v2 developer script (seq 46), and the ADR is careful to say it is not the release installer. The founding Decision has no subsections, so I split it into 8 commitments. I kept 'build tools are build-time only' (0020.04) separate from 'Web as static assets' (0020.05) because one is realised and the other is not. 0020.03 overlaps ADR 0015's plugin-install decision, and I dated it by the first source-plugin install."
+  "notes": "The repository flake and pinned KB guest replaced the bundled compiler. The public cache speeds supported revisions. The structured readiness report and distribution review remain outstanding."
 }
