@@ -21,7 +21,7 @@ kyyn-v2 --kb /path/to/my-kb evolution new first-change
 Start with [the user guide](docs/guide.md) for setup, a first evolution and the
 available workflows. The executable is named `kyyn-v2` to coexist with kyyn-v1.
 There are no published releases; this is a development source build.
-The project is proprietary, all rights reserved; see the
+Kyyn is open source under the [Apache License 2.0](LICENSE); see the
 [licensing decision](architecture/adr/0022-open-source.md).
 
 ## Develop it

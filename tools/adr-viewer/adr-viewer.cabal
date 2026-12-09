@@ -2,8 +2,8 @@ cabal-version: 3.0
 name: adr-viewer
 version: 0.1.0.0
 synopsis: Extract, check and render the plan-versus-build history of kyyn-v2's ADRs
-license: NONE
-copyright: All rights reserved
+license: Apache-2.0
+copyright: 2026 The Kyyn authors
 build-type: Simple
 extra-source-files: template/viewer.html
 

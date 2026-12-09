@@ -1,8 +1,8 @@
 cabal-version: 3.0
 name: kyyn-porcelain
 version: 0.1.0.0
-license: NONE
-copyright: All rights reserved.
+license: Apache-2.0
+copyright: 2026 The Kyyn authors
 build-type: Simple
 
 library
