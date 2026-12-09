@@ -77,9 +77,9 @@ particular combined artifact. Preserve the notices of any third-party code copie
 into this repository and document local patches.
 
 Kyyn is distributed as source through its Nix flake under
-[ADR 0020](0020-distribution.md). The flake's lock identifies the upstream source
-of every dependency, and the public binary cache holds outputs built from those
-sources. Each dependency's licence file is part of its upstream source, and the
+[ADR 0020](0020-distribution.md). The flake's lock pins the Nix package set, which
+identifies the upstream source of every dependency, and the public binary cache
+holds outputs built from those sources. Each dependency's licence file is part of its upstream source, and the
 Nix package set places it in a separate output of that dependency's package.
 Installing a cached build fetches only what the executable needs to run, so it
 does not deliver those files: a person who wants them obtains them from the
