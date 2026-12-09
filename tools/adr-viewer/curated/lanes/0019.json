@@ -1,7 +1,7 @@
 {
   "adr": "0019",
   "title": "Typed failures, explicit cancellation and modest operational state",
-  "cursor": 214,
+  "cursor": 298,
   "nodes": [
     {
       "id": "0019.01",
@@ -234,7 +234,12 @@
         "how": "same_step",
         "evidence": "PR #130 adds shared compiler-message cleanup and contextual classification with an installed type-error journey"
       },
-      "confidence": "high"
+      "confidence": "high",
+      "ended": {
+        "seq": 218,
+        "how": "replaced",
+        "by": "0019.15"
+      }
     },
     {
       "id": "0019.10",
@@ -288,7 +293,12 @@
         "seq": 36,
         "evidence": "PR #186 reconciles to existing behaviour; candidates persisted and checked post-materialization since PR #37 (seq 36), when ADR 0011 also dropped ProposedCodeRejected from checking"
       },
-      "confidence": "medium"
+      "confidence": "medium",
+      "ended": {
+        "seq": 218,
+        "how": "replaced",
+        "by": "0019.15"
+      }
     },
     {
       "id": "0019.12",
@@ -326,9 +336,9 @@
       ],
       "anchors": [],
       "realised": {
-        "how": "unrealised",
-        "seq": null,
-        "evidence": "PR #274 is a docs-only design; the implementation (#272, #273) has not merged"
+        "how": "later_step",
+        "seq": 216,
+        "evidence": "PR #275: Cancellation and join tests exercise worker failure before batch cleanup."
       },
       "confidence": "high"
     },
@@ -345,13 +355,54 @@
       ],
       "anchors": [],
       "realised": {
-        "how": "unrealised",
-        "seq": null,
-        "evidence": "PR #274 is a docs-only design; the implementation (#272, #273) has not merged; seq 210 (#262) built sequential timings only"
+        "how": "later_step",
+        "seq": 216,
+        "evidence": "PR #275: Fetch timings expose peak requests, round totals, HTTP status and wait duration."
       },
-      "confidence": "medium"
+      "confidence": "high"
+    },
+    {
+      "id": "0019.15",
+      "seq": 218,
+      "pr": 281,
+      "summary": "Preserve GHC diagnostics from the selected build operation",
+      "detail": "Surface complete compiler messages with the stage that failed.",
+      "kind": "replace",
+      "supersedes": [
+        "0019.09",
+        "0019.11"
+      ],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 220,
+        "evidence": "PR #283: The installed host captures a locked flake, builds its GHC guest, reads its checked description and invokes the same executable. The change removes the MicroHs runtime."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0019.16",
+      "seq": 250,
+      "pr": 335,
+      "summary": "Keep local recording failures distinct from accepted KB state",
+      "detail": "An interrupted run remains inspectable independently of proposal acceptance.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 253,
+        "evidence": "PR #338: The host persists captured graphs and observations, links resulting drafts and exposes local run list, show and clear."
+      },
+      "confidence": "high"
     }
   ],
   "editorial": [],
-  "notes": "Founding ADR with no ### subsections; split into 7 commitments (typed boundary failures, Failure vocabulary, compile-error classification, compiler-text policy, post-effect outcome honesty, scoped cancellation, no operation registry). The lane changed only four times. The most notable thing is how far the founding Failure vocabulary was from what got built: PR #7 deliberately implemented only the constructors in use, and five of the seven founding constructors (CodeRejected, ProtocolBroken, ContractMismatch, InvalidRequest, OperationCancelled) never existed in code. The ADR only caught up at the seq 143 desired-state reconciliation, which I treated as replacing 0019.02 and 0019.03 (code_first) rather than as editorial because it reverses concrete commitments: cancellation stops being a Failure constructor and checking-code compile errors move from ProposedCodeRejected to post-materialization Rejected. Seq 42 reworded the post-commit cancellation promise ('cancelling after ref update reports acceptance') into the weaker, more honest 'may yield no result; inspect Git', aligning with ADR 0012's crash-recovery design. Realisation seqs for the broad founding principles (.01, .04, .06) are judgement calls with medium/low confidence. Seq 183 (PR #234) withdrew the automatic Git-history outcome lookup and the recovery command named by 0019.08, so it is a replace (0019.12): the operator now establishes the outcome and repairs the checkout through Git, and a stale retry is refused as BaseMismatch. This follows ADR 0012's simplification; PR #235 (seq 184) built it the next step. The removed 'no dedicated projection/recovery service' sentence still holds through 0019.07. Seq 214 (PR #274, docs-only) added structured batch cancellation (0019.13) and concurrency-aware sync timings (0019.14, medium: extends the opt-in timings PR #262 built at seq 210 without an ADR change). Both are unbuilt."
+  "notes": "Founding ADR with no ### subsections; split into 7 commitments (typed boundary failures, Failure vocabulary, compile-error classification, compiler-text policy, post-effect outcome honesty, scoped cancellation, no operation registry). The lane changed only four times. The most notable thing is how far the founding Failure vocabulary was from what got built: PR #7 deliberately implemented only the constructors in use, and five of the seven founding constructors (CodeRejected, ProtocolBroken, ContractMismatch, InvalidRequest, OperationCancelled) never existed in code. The ADR only caught up at the seq 143 desired-state reconciliation, which I treated as replacing 0019.02 and 0019.03 (code_first) rather than as editorial because it reverses concrete commitments: cancellation stops being a Failure constructor and checking-code compile errors move from ProposedCodeRejected to post-materialization Rejected. Seq 42 reworded the post-commit cancellation promise ('cancelling after ref update reports acceptance') into the weaker, more honest 'may yield no result; inspect Git', aligning with ADR 0012's crash-recovery design. Realisation seqs for the broad founding principles (.01, .04, .06) are judgement calls with medium/low confidence. Seq 183 (PR #234) withdrew the automatic Git-history outcome lookup and the recovery command named by 0019.08, so it is a replace (0019.12): the operator now establishes the outcome and repairs the checkout through Git, and a stale retry is refused as BaseMismatch. This follows ADR 0012's simplification; PR #235 (seq 184) built it the next step. The removed 'no dedicated projection/recovery service' sentence still holds through 0019.07. Seq 214 (PR #274, docs-only) added structured batch cancellation (0019.13) and concurrency-aware sync timings (0019.14, medium: extends the opt-in timings PR #262 built at seq 210 without an ADR change). Both are unbuilt. Since step 214: An interrupted run remains inspectable independently of proposal acceptance."
 }

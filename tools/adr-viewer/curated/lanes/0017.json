@@ -1,7 +1,7 @@
 {
   "adr": "0017",
   "title": "Outputs bind snapshot renderers to typed plugin sinks",
-  "cursor": 214,
+  "cursor": 298,
   "nodes": [
     {
       "id": "0017.01",
@@ -438,6 +438,27 @@
         "evidence": "PR #229's Delivery interpreter maps Rejected/Uncertain sink errors, checks results against the result contract, and reports failures as Uncertain once a write was dispatched and FailedBeforeDispatch otherwise. Only the idempotent file sink exists, so there is no per-sink idempotency declaration yet"
       },
       "confidence": "medium"
+    },
+    {
+      "id": "0017.19",
+      "seq": 218,
+      "pr": 281,
+      "summary": "Derive renderer contracts from checked GHC signatures",
+      "detail": "Output preparation uses the guest's described input and result types.",
+      "kind": "refine",
+      "supersedes": [
+        "0017.09"
+      ],
+      "sections": [
+        "Decision / Root data and authored declarations"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 220,
+        "evidence": "PR #283: The installed host captures a locked flake, builds its GHC guest, reads its checked description and invokes the same executable. The change removes the MicroHs runtime."
+      },
+      "confidence": "high"
     }
   ],
   "editorial": [
@@ -450,7 +471,17 @@
       "seq": 143,
       "pr": 186,
       "note": "Also swaps the status line for front matter and adjusts Verification wording to the named-entry form; metadata/verification only"
+    },
+    {
+      "seq": 227,
+      "pr": 303,
+      "note": "Distinguishes open domain views from typed renderers and sinks; ADR 0018 owns the view transport."
+    },
+    {
+      "seq": 238,
+      "pr": 320,
+      "note": "Aligns renderer guidance with the read-only browser decision."
     }
   ],
-  "notes": "The output half of this ADR went unbuilt for over 170 steps: until seq 179 the only realised parts were the query mechanics shared with 0008/0009 (seq 26). Seq 143 redesigned the unbuilt output declaration, replacing the authored Output GADT, SinkBinding and existential KbDefinition with kb.dhall named-entry registration. That was a spec-only rewrite of a spec-only design. Seq 177 (PR #226, design-only, Tom-approved) reshaped it again just before implementation. An output now names a registered query rather than a renderer export (0017.12 replaces .11). Query arguments and sink options became separately typed (.15), and the local-file text sink got a concrete contract (.17). The Delivery ledger, dispatch intent and delivery IDs were dropped, so .07 is replaced by .16 rather than refined, because its 'persist dispatch intent and record outcomes' guarantee was withdrawn. Preparation/preview (.14) and failure mapping (.18) are refinements. The 'queries are public typed read interfaces' paragraph became its own node (.13). Seq 180 (PR #229) built nearly all of it in one step, realising .01, .12 and .14-.18; seq 179 (PR #228, root query commands) realises .13. Calls a reviewer should check: preview and publish are compositions over queryRoot rather than a prepareOutput/PreparedOutput operation as sketched (.14 medium). Delivery lowers through GuestExecution and FileSystem rather than the PluginInvocation constraint the ADR shows (.16 medium). Only the idempotent file sink exists, so the per-sink idempotency distinction in .18 is untested. ArtifactStore (.06) is still unbuilt. The seq 26 'future directions' paragraph (SQL-like query explanation, host-side query execution) is explicitly disclaimed as not a commitment, so I left it out of the nodes. Founding and seq 177 Verification demands (Web/MCP queries, HTML preview isolation) produce no nodes."
+  "notes": "The output half of this ADR went unbuilt for over 170 steps: until seq 179 the only realised parts were the query mechanics shared with 0008/0009 (seq 26). Seq 143 redesigned the unbuilt output declaration, replacing the authored Output GADT, SinkBinding and existential KbDefinition with kb.dhall named-entry registration. That was a spec-only rewrite of a spec-only design. Seq 177 (PR #226, design-only, Tom-approved) reshaped it again just before implementation. An output now names a registered query rather than a renderer export (0017.12 replaces .11). Query arguments and sink options became separately typed (.15), and the local-file text sink got a concrete contract (.17). The Delivery ledger, dispatch intent and delivery IDs were dropped, so .07 is replaced by .16 rather than refined, because its 'persist dispatch intent and record outcomes' guarantee was withdrawn. Preparation/preview (.14) and failure mapping (.18) are refinements. The 'queries are public typed read interfaces' paragraph became its own node (.13). Seq 180 (PR #229) built nearly all of it in one step, realising .01, .12 and .14-.18; seq 179 (PR #228, root query commands) realises .13. Calls a reviewer should check: preview and publish are compositions over queryRoot rather than a prepareOutput/PreparedOutput operation as sketched (.14 medium). Delivery lowers through GuestExecution and FileSystem rather than the PluginInvocation constraint the ADR shows (.16 medium). Only the idempotent file sink exists, so the per-sink idempotency distinction in .18 is untested. ArtifactStore (.06) is still unbuilt. The seq 26 'future directions' paragraph (SQL-like query explanation, host-side query execution) is explicitly disclaimed as not a commitment, so I left it out of the nodes. Founding and seq 177 Verification demands (Web/MCP queries, HTML preview isolation) produce no nodes. Since step 214: Output preparation uses the guest's described input and result types."
 }

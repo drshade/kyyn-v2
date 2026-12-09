@@ -2291,5 +2291,833 @@
       "0019",
       "0029"
     ]
+  },
+  {
+    "seq": 215,
+    "sha": "0390256f2b6be4a2dd4d0d6d4c1576c792d5a769",
+    "date": "2026-10-30T10:26:44Z",
+    "pr": 276,
+    "title": "adr-viewer: curate steps 206-214",
+    "adrs": []
+  },
+  {
+    "seq": 216,
+    "sha": "0f4050f7511a4c56b0099a38dbcc75de94bac637",
+    "date": "2026-10-30T11:03:37Z",
+    "pr": 275,
+    "title": "Run independent acquisitions with bounded concurrency and safe retries",
+    "adrs": []
+  },
+  {
+    "seq": 217,
+    "sha": "fcf3bc542d34087932df92efc73776be10aed638",
+    "date": "2026-10-30T12:37:33Z",
+    "pr": 277,
+    "title": "Read captured Meetings transcript text through connector methods",
+    "adrs": []
+  },
+  {
+    "seq": 218,
+    "sha": "df30e9fee04a7afe7216f361ce8cec02e9bbd7a2",
+    "date": "2026-11-06T11:57:55Z",
+    "pr": 281,
+    "title": "Define KB-owned Nix guests and build-derived contract discovery",
+    "adrs": [
+      "0002",
+      "0003",
+      "0004",
+      "0005",
+      "0006",
+      "0007",
+      "0008",
+      "0009",
+      "0010",
+      "0011",
+      "0012",
+      "0014",
+      "0015",
+      "0016",
+      "0017",
+      "0018",
+      "0019",
+      "0020",
+      "0021",
+      "0022",
+      "0025",
+      "0026",
+      "0027",
+      "0028",
+      "0029"
+    ]
+  },
+  {
+    "seq": 219,
+    "sha": "98f9d7fa440f3a7431df5b5d49f8310322f54eb5",
+    "date": "2026-11-06T18:32:17Z",
+    "pr": 282,
+    "title": "Build the host and contributor toolchain with Nix",
+    "adrs": []
+  },
+  {
+    "seq": 220,
+    "sha": "0659f9c9056418720b90f3e1d0abfb9cc3f5b9ae",
+    "date": "2026-11-07T02:34:57Z",
+    "pr": 283,
+    "title": "Build and inspect KB-owned GHC guests through Nix",
+    "adrs": [
+      "0002",
+      "0009",
+      "0014",
+      "0015"
+    ]
+  },
+  {
+    "seq": 221,
+    "sha": "be576e955ef763f9cc9d085e3dc2a0f3684479dd",
+    "date": "2026-11-07T13:41:09Z",
+    "pr": 293,
+    "title": "Reuse retained guest builds to reduce warm command latency",
+    "adrs": [
+      "0002"
+    ]
+  },
+  {
+    "seq": 222,
+    "sha": "6f586ff3d1c3ec9a57dfc79fc0a5bd9ed9abd667",
+    "date": "2026-11-07T13:47:31Z",
+    "pr": 294,
+    "title": "Avoid repeated guest typechecking for contract dependency paths",
+    "adrs": []
+  },
+  {
+    "seq": 223,
+    "sha": "d3a56ad0e9b4508e5075c3db194ebe6474e4b6b7",
+    "date": "2026-11-10T21:39:29Z",
+    "pr": 296,
+    "title": "Design target-owned evolutions without compiling the old application",
+    "adrs": [
+      "0002",
+      "0005",
+      "0006",
+      "0008",
+      "0010",
+      "0014",
+      "0018"
+    ]
+  },
+  {
+    "seq": 224,
+    "sha": "a39b1cd9d2313c275185daae2d6aeee3c06e4362",
+    "date": "2026-11-11T01:09:06Z",
+    "pr": 297,
+    "title": "Implement target-owned evolutions over stored snapshots",
+    "adrs": [
+      "0010"
+    ]
+  },
+  {
+    "seq": 225,
+    "sha": "092642382314272c78691c839fb45dc34d14d41e",
+    "date": "2026-11-11T07:07:50Z",
+    "pr": 299,
+    "title": "Use stable schema names in the KB template and guide",
+    "adrs": []
+  },
+  {
+    "seq": 226,
+    "sha": "e7ecf8094c3e949ba99bf61a961ed25329b5f358",
+    "date": "2026-11-11T09:01:19+01:00",
+    "pr": 301,
+    "title": "Guide plugin installation through draft configuration",
+    "adrs": []
+  },
+  {
+    "seq": 227,
+    "sha": "020064e5e4c4b622e443e020f4752ecc30ff6916",
+    "date": "2026-11-11T11:12:39+01:00",
+    "pr": 303,
+    "title": "Define KB-owned domain views and local serving",
+    "adrs": [
+      "0005",
+      "0008",
+      "0010",
+      "0017",
+      "0018",
+      "0023"
+    ]
+  },
+  {
+    "seq": 228,
+    "sha": "2e6a599e315876f62b51e647ba7598f832f95937",
+    "date": "2026-11-11T12:28:03+01:00",
+    "pr": 305,
+    "title": "Serve KB-owned domain views with named-query data",
+    "adrs": []
+  },
+  {
+    "seq": 229,
+    "sha": "c4e3cf2cebf5e3badc3c1843589082dd0536e4b2",
+    "date": "2026-11-11T12:53:25+01:00",
+    "pr": 306,
+    "title": "Add brevity to the reader's-task writing principle",
+    "adrs": []
+  },
+  {
+    "seq": 230,
+    "sha": "88ab40d68efb526cc18db4570badcff9cf576ec9",
+    "date": "2026-11-11T14:02:12+01:00",
+    "pr": 307,
+    "title": "Use shared GHC2024 defaults for guest code",
+    "adrs": []
+  },
+  {
+    "seq": 231,
+    "sha": "521451952f497738d7255723b2383d4ce797ee38",
+    "date": "2026-11-11T14:02:54+01:00",
+    "pr": 309,
+    "title": "Fix instance inspection for imported package modules",
+    "adrs": []
+  },
+  {
+    "seq": 232,
+    "sha": "5d68065c138e952c0b3c73f67fb98bfd35f3d60f",
+    "date": "2026-11-11T14:56:00+01:00",
+    "pr": 310,
+    "title": "Move host and KB guests to GHC 9.14.1",
+    "adrs": []
+  },
+  {
+    "seq": 233,
+    "sha": "a26cebf58d9e9c9179881cf919f81b819d8a36ea",
+    "date": "2026-11-11T14:57:21+01:00",
+    "pr": 312,
+    "title": "Provide standard guest libraries for hashing, optics and time",
+    "adrs": [
+      "0020"
+    ]
+  },
+  {
+    "seq": 234,
+    "sha": "94b214ba93ac12e37717f0fb67e03ba79bcc069c",
+    "date": "2026-11-11T15:28:31+01:00",
+    "pr": 313,
+    "title": "Replace first-party plugin JSON and calendar arithmetic with libraries",
+    "adrs": [
+      "0020"
+    ]
+  },
+  {
+    "seq": 235,
+    "sha": "018627f2189afcf41efeb0ac133ba926d81ece70",
+    "date": "2026-11-11T16:17:11+01:00",
+    "pr": 316,
+    "title": "Enable MultilineStrings and OrPatterns in guest defaults",
+    "adrs": []
+  },
+  {
+    "seq": 236,
+    "sha": "c57be608be0844c8177452357fc1f7ed19255cd2",
+    "date": "2026-11-11T17:08:39+01:00",
+    "pr": 317,
+    "title": "Replace runtime JSON machinery with Aeson and a shared wire profile",
+    "adrs": [
+      "0007"
+    ]
+  },
+  {
+    "seq": 237,
+    "sha": "82eda8a85e5588c934d14c03052d40b2a28c2ebc",
+    "date": "2026-11-11T20:23:57+01:00",
+    "pr": 319,
+    "title": "Keep model configuration in the KB manifest",
+    "adrs": [
+      "0028"
+    ]
+  },
+  {
+    "seq": 238,
+    "sha": "6c9dccfd1fd9641630d9f04030f618cbb3bdb9e8",
+    "date": "2026-11-11T23:17:29+01:00",
+    "pr": 320,
+    "title": "ADR 0023: Web is a read-only surface for showing a KB",
+    "adrs": [
+      "0005",
+      "0008",
+      "0010",
+      "0011",
+      "0017",
+      "0018",
+      "0023"
+    ]
+  },
+  {
+    "seq": 239,
+    "sha": "3330f7e18fc07eca5d59d3114ff8ba65970f1429",
+    "date": "2026-11-11T23:37:14+01:00",
+    "pr": 322,
+    "title": "Add read-only KB inspection pages",
+    "adrs": [
+      "0023"
+    ]
+  },
+  {
+    "seq": 240,
+    "sha": "f6edf6127d5dc43c465ec99220ebd98e0d90089b",
+    "date": "2026-11-12T08:18:28+01:00",
+    "pr": 324,
+    "title": "Inspect queries tools and recipes in the browser",
+    "adrs": []
+  },
+  {
+    "seq": 241,
+    "sha": "7e422d706ca8469283708756db44d3232e68f419",
+    "date": "2026-11-12T08:22:09+01:00",
+    "pr": 325,
+    "title": "Wrap long inspection values within the page",
+    "adrs": []
+  },
+  {
+    "seq": 242,
+    "sha": "60edc10a5665252b22d1f342499752addc44d401",
+    "date": "2026-11-12T10:39:24+01:00",
+    "pr": 326,
+    "title": "Improve code and recipe inspection presentation",
+    "adrs": []
+  },
+  {
+    "seq": 243,
+    "sha": "924cd791e20485e2bb81bca22e381265c8cf1093",
+    "date": "2026-11-12T12:37:26+01:00",
+    "pr": 327,
+    "title": "Inspect recipe state types and saved checkpoints",
+    "adrs": [
+      "0023"
+    ]
+  },
+  {
+    "seq": 244,
+    "sha": "fab889831f53e38248bc886f179df5b5e4fe9304",
+    "date": "2026-11-12T13:53:36+01:00",
+    "pr": 328,
+    "title": "Show recipe state types in the index",
+    "adrs": []
+  },
+  {
+    "seq": 245,
+    "sha": "33f7e6571d6effe548dfcea75b8dc89d1d66f0b1",
+    "date": "2026-11-12T14:39:03+01:00",
+    "pr": 329,
+    "title": "Inspect connectors, latest fetches and captured evidence",
+    "adrs": [
+      "0023"
+    ]
+  },
+  {
+    "seq": 246,
+    "sha": "22b82d9b5bf332fc04c3b1e50f2e43c337c39bdf",
+    "date": "2026-11-12T14:46:36+01:00",
+    "pr": 330,
+    "title": "Inspect plugins outputs model configuration and taps",
+    "adrs": [
+      "0023"
+    ]
+  },
+  {
+    "seq": 247,
+    "sha": "da065ef6b2e5d1c5f9098066e060e11cb6b74df0",
+    "date": "2026-11-12T15:12:41+01:00",
+    "pr": 331,
+    "title": "Remove Model and Taps from the inspection index",
+    "adrs": [
+      "0023"
+    ]
+  },
+  {
+    "seq": 248,
+    "sha": "dee5a10f8bffa10acd7d534d4332604496cea30b",
+    "date": "2026-11-12T16:24:51+01:00",
+    "pr": 332,
+    "title": "Remove evidence source compatibility enforcement",
+    "adrs": [
+      "0009",
+      "0014",
+      "0015",
+      "0018",
+      "0029"
+    ]
+  },
+  {
+    "seq": 249,
+    "sha": "a1af317652a7343c2bbfc6af34f05e01e2664f75",
+    "date": "2026-11-12T16:52:36+01:00",
+    "pr": 333,
+    "title": "Decode stored data against current types",
+    "adrs": [
+      "0002",
+      "0005",
+      "0007",
+      "0010",
+      "0011",
+      "0012",
+      "0014",
+      "0020"
+    ]
+  },
+  {
+    "seq": 250,
+    "sha": "cd1b0f717efa016fb10e7e6c566e477b7a1fc451",
+    "date": "2026-11-13T00:29:00+01:00",
+    "pr": 335,
+    "title": "Design recorded recipe runs with live viewing and playback",
+    "adrs": [
+      "0009",
+      "0018",
+      "0019",
+      "0023",
+      "0028"
+    ]
+  },
+  {
+    "seq": 251,
+    "sha": "6ed4f2c7a2668a7ce077c2f9d3803a00efb8f46d",
+    "date": "2026-11-13T09:11:00+01:00",
+    "pr": 336,
+    "title": "Adopt Agentic observation API and revise recipe run contract",
+    "adrs": [
+      "0028"
+    ]
+  },
+  {
+    "seq": 252,
+    "sha": "c9e04da816ad200531e08cae01eee89e644cc9f5",
+    "date": "2026-11-13T10:46:24+01:00",
+    "pr": 337,
+    "title": "Prepare guest graph capture and flow observation transport",
+    "adrs": [
+      "0028"
+    ]
+  },
+  {
+    "seq": 253,
+    "sha": "0b4ad535d10e3da638808b687d4b614a2535fe58",
+    "date": "2026-11-13T11:27:00+01:00",
+    "pr": 338,
+    "title": "Record recipe runs and expose local run inspection",
+    "adrs": [
+      "0028"
+    ]
+  },
+  {
+    "seq": 254,
+    "sha": "b19bfcd8ad4bed541a3548cf770d9a96b019995d",
+    "date": "2026-11-13T12:07:15+01:00",
+    "pr": 340,
+    "title": "Fix root guest inspection of flow-backed tools",
+    "adrs": []
+  },
+  {
+    "seq": 255,
+    "sha": "74e3ffbb28b15698d4e0c174f153d1501310bbae",
+    "date": "2026-11-13T12:50:29+01:00",
+    "pr": 339,
+    "title": "Observe and replay recipe runs in the browser",
+    "adrs": [
+      "0028"
+    ]
+  },
+  {
+    "seq": 256,
+    "sha": "c631c3f9f461661917e31fff88fbd65ae65d7a00",
+    "date": "2026-11-13T13:33:11+01:00",
+    "pr": 342,
+    "title": "Keep long prompts out of flow diagram labels",
+    "adrs": []
+  },
+  {
+    "seq": 257,
+    "sha": "274ddce34e990bc4623d1400aab1284db9a6e59d",
+    "date": "2026-11-17T17:40:11+01:00",
+    "pr": 344,
+    "title": "Animate observed activity in recipe run diagrams",
+    "adrs": []
+  },
+  {
+    "seq": 258,
+    "sha": "8ac662c682f61360b3d5612a3adb8e4e9d68a6db",
+    "date": "2026-11-23T15:15:37+01:00",
+    "pr": 346,
+    "title": "Define interactive flows and their runtime lifecycle",
+    "adrs": [
+      "0001",
+      "0007",
+      "0009",
+      "0015",
+      "0018",
+      "0025",
+      "0027",
+      "0028"
+    ]
+  },
+  {
+    "seq": 259,
+    "sha": "eb292d2f225bfdd32d40ad035ff570c21dc0dbc1",
+    "date": "2026-11-23T15:26:46+01:00",
+    "pr": 347,
+    "title": "Remove duplicate architecture index and clean up product scope",
+    "adrs": [
+      "0003",
+      "0026"
+    ]
+  },
+  {
+    "seq": 260,
+    "sha": "a28828b47178bb3d9ebab20b606c14a975fb3b87",
+    "date": "2026-11-23T16:43:22+01:00",
+    "pr": 348,
+    "title": "Align interactive workflows with upstream typed waiting",
+    "adrs": [
+      "0001",
+      "0009",
+      "0015",
+      "0018",
+      "0025",
+      "0028",
+      "0030"
+    ]
+  },
+  {
+    "seq": 261,
+    "sha": "4e9c088c7a7019970f7c6da65ae2e97c0d4a8606",
+    "date": "2026-11-23T16:54:23+01:00",
+    "pr": 349,
+    "title": "Pin typed waiting and verify Kyyn guest replay integration",
+    "adrs": []
+  },
+  {
+    "seq": 262,
+    "sha": "573ab51c77b7ece479b3122b63d4f2c1513fba8e",
+    "date": "2026-11-23T17:01:53+01:00",
+    "pr": 350,
+    "title": "Persist flow completions with input identity and writer locking",
+    "adrs": []
+  },
+  {
+    "seq": 263,
+    "sha": "055291b78ecc2dcb8c624928b4ea05459ebef171",
+    "date": "2026-11-23T17:23:57+01:00",
+    "pr": 351,
+    "title": "Connect interactive recipe guests to durable host journals",
+    "adrs": []
+  },
+  {
+    "seq": 264,
+    "sha": "976eb4c06f2a570137ae86f6e8bbab2a89dfadc8",
+    "date": "2026-11-23T17:36:42+01:00",
+    "pr": 353,
+    "title": "Describe and execute interactive guests with independent input and output types",
+    "adrs": []
+  },
+  {
+    "seq": 265,
+    "sha": "e7218ce6374eaeeaa5a54f775c357d9766f8e673",
+    "date": "2026-11-23T17:45:56+01:00",
+    "pr": 352,
+    "title": "Persist interactive instances and queue replies independently of execution",
+    "adrs": []
+  },
+  {
+    "seq": 266,
+    "sha": "b01ce3db9c627e4e281d2aad654dba6e0ad25779",
+    "date": "2026-11-23T22:05:38+01:00",
+    "pr": 354,
+    "title": "Register interactive recipes with explicit lifetime and typed definitions",
+    "adrs": []
+  },
+  {
+    "seq": 267,
+    "sha": "86efa6712e4038357f6abfa8990feab3be33908d",
+    "date": "2026-11-23T22:05:50+01:00",
+    "pr": 355,
+    "title": "Prepare and retain the declared interactive execution closure",
+    "adrs": []
+  },
+  {
+    "seq": 268,
+    "sha": "d2ee59e5bc8fd543e31e9e9d138db95b28866485",
+    "date": "2026-11-23T22:06:01+01:00",
+    "pr": 356,
+    "title": "Run pinned interactive attempts and record suspension and restoration",
+    "adrs": [
+      "0028",
+      "0030"
+    ]
+  },
+  {
+    "seq": 269,
+    "sha": "90e47f7c408fd78a6b680d5e50340db31dc7f03b",
+    "date": "2026-11-23T22:06:12+01:00",
+    "pr": 357,
+    "title": "Add interactive flow CLI and foreground worker",
+    "adrs": []
+  },
+  {
+    "seq": 270,
+    "sha": "809e79cf69ed0b77aa21115bd563e710a9bfda06",
+    "date": "2026-11-23T22:06:23+01:00",
+    "pr": 358,
+    "title": "Start declared child flows durably from interactive parents",
+    "adrs": []
+  },
+  {
+    "seq": 271,
+    "sha": "b8ad4abb79855769e982a193d5f0cc62d717aed1",
+    "date": "2026-11-23T22:06:35+01:00",
+    "pr": 359,
+    "title": "Inspect and cancel descendants through durable typed flow controls",
+    "adrs": []
+  },
+  {
+    "seq": 272,
+    "sha": "1b31f283f972aeadae4dbf9739d46c6e36e2238d",
+    "date": "2026-11-23T22:06:46+01:00",
+    "pr": 360,
+    "title": "Add durable waits for child flow outcomes",
+    "adrs": []
+  },
+  {
+    "seq": 273,
+    "sha": "a13bdb9612c8550d1b855039db0402ac817e6e17",
+    "date": "2026-11-23T22:06:57+01:00",
+    "pr": 362,
+    "title": "Browse interactive flow instances in the Web UI",
+    "adrs": [
+      "0023"
+    ]
+  },
+  {
+    "seq": 274,
+    "sha": "7bc72b9e981f95041384a2dd2ea99e2d38358f88",
+    "date": "2026-11-23T22:07:09+01:00",
+    "pr": 363,
+    "title": "Reuse captured bundles when listing interactive flows",
+    "adrs": []
+  },
+  {
+    "seq": 275,
+    "sha": "30c686f3cf01c19d518091593f22f9109c990469",
+    "date": "2026-11-23T22:07:47+01:00",
+    "pr": 361,
+    "title": "Specify interactive plugin event adapters",
+    "adrs": [
+      "0015",
+      "0030"
+    ]
+  },
+  {
+    "seq": 276,
+    "sha": "85ba8e2e6b6df7502d45f7dcba02fabc159b39b0",
+    "date": "2026-11-23T22:22:36+01:00",
+    "pr": 364,
+    "title": "Add typed event adapter envelopes and guest transport",
+    "adrs": []
+  },
+  {
+    "seq": 277,
+    "sha": "8ce14942828aa7ed9462100083a325f0bb8e8683",
+    "date": "2026-11-23T22:30:50+01:00",
+    "pr": 365,
+    "title": "Register and inspect typed event connectors",
+    "adrs": []
+  },
+  {
+    "seq": 278,
+    "sha": "bd65053d7539a234876b903fe3cdfbb2c6a1331c",
+    "date": "2026-11-23T22:59:11+01:00",
+    "pr": 366,
+    "title": "Generate typed event references and validate captured declarations",
+    "adrs": [
+      "0030"
+    ]
+  },
+  {
+    "seq": 279,
+    "sha": "bc21c97d0a89b962f5b2aa58ac5411e91ee70101",
+    "date": "2026-11-23T23:31:04+01:00",
+    "pr": 367,
+    "title": "Await typed plugin events with host-owned reply provenance",
+    "adrs": []
+  },
+  {
+    "seq": 280,
+    "sha": "90f8099b9f88f9eb1c33a5f1b2e6339f01d6ad07",
+    "date": "2026-11-23T23:54:39+01:00",
+    "pr": 368,
+    "title": "Dispatch interactive event requests with durable per-wait retry",
+    "adrs": [
+      "0015",
+      "0030"
+    ]
+  },
+  {
+    "seq": 281,
+    "sha": "707c687c3313f57dbb19111813f20a9385a94b4a",
+    "date": "2026-11-24T04:43:54+01:00",
+    "pr": 369,
+    "title": "Poll interactive event waits with durable pacing and atomic arrivals",
+    "adrs": [
+      "0030"
+    ]
+  },
+  {
+    "seq": 282,
+    "sha": "f6181dfcd65a0dcf5ebd9b34bdddb9c63870533b",
+    "date": "2026-11-24T07:16:06+01:00",
+    "pr": 370,
+    "title": "Bound event adapter calls with a 60-second host deadline",
+    "adrs": [
+      "0030"
+    ]
+  },
+  {
+    "seq": 283,
+    "sha": "b4d587bec6882dd781345a3e71393dd1bf7def03",
+    "date": "2026-11-24T07:42:41+01:00",
+    "pr": 371,
+    "title": "Add Teams questions to interactive flows",
+    "adrs": []
+  },
+  {
+    "seq": 284,
+    "sha": "8d9f245d460036d1b0715776242a74551c3720aa",
+    "date": "2026-11-24T10:59:54+01:00",
+    "pr": 372,
+    "title": "Add ordinary replies for Teams conversations",
+    "adrs": []
+  },
+  {
+    "seq": 285,
+    "sha": "3b26008fab2f30833b6c846b0f1df58356e14f69",
+    "date": "2026-11-24T11:24:34+01:00",
+    "pr": 373,
+    "title": "Follow interactive conversations live in the flow viewer",
+    "adrs": []
+  },
+  {
+    "seq": 286,
+    "sha": "e8d8fa0a15a58986d6d57b2528573ad321579946",
+    "date": "2026-11-24T13:23:47+01:00",
+    "pr": 375,
+    "title": "Adopt Agentic live-operation observations",
+    "adrs": []
+  },
+  {
+    "seq": 287,
+    "sha": "0b0f26231c6f58f1af0c53ea6776f5fce7848c4b",
+    "date": "2026-11-24T13:50:14+01:00",
+    "pr": 376,
+    "title": "Keep interactive flow history continuous across resumptions",
+    "adrs": [
+      "0028",
+      "0030"
+    ]
+  },
+  {
+    "seq": 288,
+    "sha": "ccb0442b77167099c470d2a86fa1e9fce222d068",
+    "date": "2026-11-24T15:46:25+01:00",
+    "pr": 378,
+    "title": "Expose typed live plugin queries to interactive flows",
+    "adrs": [
+      "0009",
+      "0015",
+      "0030"
+    ]
+  },
+  {
+    "seq": 289,
+    "sha": "afd968a4675e08329bf9db254dcade97c09065b4",
+    "date": "2026-11-25T11:00:00+01:00",
+    "pr": 379,
+    "title": "Accept Salesforce COUNT() results without record rows",
+    "adrs": []
+  },
+  {
+    "seq": 290,
+    "sha": "4201dd456ef153faf087001cf0bb4b685ca80737",
+    "date": "2026-11-27T09:06:34+01:00",
+    "pr": 380,
+    "title": "Default to the primary checkout for sequential work",
+    "adrs": []
+  },
+  {
+    "seq": 291,
+    "sha": "93d839e912a1e179ffc6f847b6c3be936ef38071",
+    "date": "2026-11-27T09:15:08+01:00",
+    "pr": 381,
+    "title": "Mark a PR ready for review when independent review clears it",
+    "adrs": []
+  },
+  {
+    "seq": 292,
+    "sha": "1dca8ec23a708205d3953f1ab511d5d423b970c1",
+    "date": "2026-11-27T10:20:50+01:00",
+    "pr": 382,
+    "title": "Specify the scratch directory for temporary Kyyn worktrees",
+    "adrs": []
+  },
+  {
+    "seq": 293,
+    "sha": "a2ca3e83a6515d3f76a231fe220543e3c7778292",
+    "date": "2026-12-06T20:05:11+01:00",
+    "pr": 383,
+    "title": "Publish main builds to a public binary cache",
+    "adrs": [
+      "0020"
+    ]
+  },
+  {
+    "seq": 294,
+    "sha": "88d2261e6146b0c9a352663f14cdf6610b6448c6",
+    "date": "2026-12-06T22:48:46+01:00",
+    "pr": 385,
+    "title": "Document updating the host and a KB's SDK pin",
+    "adrs": []
+  },
+  {
+    "seq": 295,
+    "sha": "324b150dd70380a0ac2d4d1825e16503bec89390",
+    "date": "2026-12-06T23:01:58+01:00",
+    "pr": 388,
+    "title": "Lead the guide's install section with the binary cache",
+    "adrs": []
+  },
+  {
+    "seq": 296,
+    "sha": "a033c2f5a3f18a237bbeb958f831a50a85cf8f73",
+    "date": "2026-12-07T19:43:32+01:00",
+    "pr": 389,
+    "title": "Execute a draft evolution's queries from the CLI and warn about unread work",
+    "adrs": [
+      "0018"
+    ]
+  },
+  {
+    "seq": 297,
+    "sha": "f2e6da137ce9d69cb47587e12871c0a756abf9ea",
+    "date": "2026-12-07T22:09:21+01:00",
+    "pr": 390,
+    "title": "Show the paths acceptance will commit before accepting an evolution",
+    "adrs": [
+      "0012",
+      "0018"
+    ]
+  },
+  {
+    "seq": 298,
+    "sha": "4d9b31136f9e626be1a6513b2e89e068aa4f82a8",
+    "date": "2026-12-08T16:16:37+01:00",
+    "pr": 391,
+    "title": "Tell users and agents how to report bugs and request features",
+    "adrs": []
   }
 ]

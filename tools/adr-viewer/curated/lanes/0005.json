@@ -1,7 +1,7 @@
 {
   "adr": "0005",
   "title": "One authoritative contract and mechanical projections",
-  "cursor": 214,
+  "cursor": 298,
   "nodes": [
     {
       "id": "0005.01",
@@ -343,7 +343,12 @@
         "seq": 11,
         "evidence": "PR 12 adds shared/kyyn-types SchemaMetadata and the Aeson host decoder"
       },
-      "confidence": "high"
+      "confidence": "high",
+      "ended": {
+        "seq": 218,
+        "how": "replaced",
+        "by": "0005.27"
+      }
     },
     {
       "id": "0005.13",
@@ -367,7 +372,12 @@
         "seq": 12,
         "evidence": "PR 13 implements the SHA-256 contract identity"
       },
-      "confidence": "high"
+      "confidence": "high",
+      "ended": {
+        "seq": 249,
+        "how": "replaced",
+        "by": "0005.30"
+      }
     },
     {
       "id": "0005.14",
@@ -468,7 +478,12 @@
         "seq": 34,
         "evidence": "PR 35 returns compiler-loaded paths from SchemaInspection and rejects .lhs/.hsc"
       },
-      "confidence": "high"
+      "confidence": "high",
+      "ended": {
+        "seq": 218,
+        "how": "replaced",
+        "by": "0005.27"
+      }
     },
     {
       "id": "0005.18",
@@ -535,7 +550,12 @@
         "seq": 106,
         "evidence": "PR 136 adds InspectionCache with hit/invalidation/corruption tests"
       },
-      "confidence": "high"
+      "confidence": "high",
+      "ended": {
+        "seq": 218,
+        "how": "replaced",
+        "by": "0005.27"
+      }
     },
     {
       "id": "0005.21",
@@ -586,7 +606,12 @@
         "seq": 106,
         "evidence": "GuestExecution took over schema-inspection execution in PR 102 (seq 83); cache/DhallHandling parameter landed in PR 136"
       },
-      "confidence": "high"
+      "confidence": "high",
+      "ended": {
+        "seq": 218,
+        "how": "replaced",
+        "by": "0005.27"
+      }
     },
     {
       "id": "0005.23",
@@ -653,8 +678,9 @@
         "BlobRef"
       ],
       "realised": {
-        "how": "unrealised",
-        "evidence": "Docs-only PR 197; Shape in Kyyn.Domain.DataType has no BlobReference constructor"
+        "how": "later_step",
+        "seq": 220,
+        "evidence": "PR #283: The GHC guest maps the SDK BlobRef to BlobRefScalar through its nominal contract and codec."
       },
       "deliveries": [
         {
@@ -686,6 +712,89 @@
         "evidence": "PR 209 adds UnitType through inspection, contracts, codecs and Dhall"
       },
       "confidence": "high"
+    },
+    {
+      "id": "0005.27",
+      "seq": 218,
+      "pr": 281,
+      "summary": "Derive contracts and API exports from the compiled guest",
+      "detail": "GHC inspects the authored program at build time. The native host checks the resulting description.",
+      "kind": "replace",
+      "supersedes": [
+        "0005.12",
+        "0005.17",
+        "0005.20",
+        "0005.22"
+      ],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 220,
+        "evidence": "PR #283: The installed host captures a locked flake, builds its GHC guest, reads its checked description and invokes the same executable. The change removes the MicroHs runtime."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0005.28",
+      "seq": 218,
+      "pr": 281,
+      "summary": "Derive one upstream Contract in the defining Haskell module",
+      "detail": "Use ordinary Generic instances and preserve extensible scalar identity through storage and model projections.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 220,
+        "evidence": "PR #283: The installed host captures a locked flake, builds its GHC guest, reads its checked description and invokes the same executable. The change removes the MicroHs runtime."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0005.29",
+      "seq": 223,
+      "pr": 296,
+      "summary": "Generate target handles without loading an old schema",
+      "detail": "The prepass derives bindings from the target application and stored input.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Build-derived guest description"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 224,
+        "evidence": "PR #297: The evolution journey migrates a stored snapshot with one compiled target, including fact membership, residual fields and recipe states. Old application code is never built."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0005.30",
+      "seq": 249,
+      "pr": 333,
+      "summary": "Keep contract identity for in-process checks only",
+      "detail": "Hash checked structure and metadata for in-process agreement. Persisted values decode against the current type.",
+      "kind": "replace",
+      "supersedes": [
+        "0005.13"
+      ],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 249,
+        "evidence": "PR #333: Examples, state and archived values are decoded against current types. Historical contract-hash gates and protocol version checks are removed."
+      },
+      "confidence": "high"
     }
   ],
   "editorial": [
@@ -708,7 +817,17 @@
       "seq": 155,
       "pr": 202,
       "note": "Metadata declaration fields switch String to Text as part of packed transport; representation detail, same commitments"
+    },
+    {
+      "seq": 227,
+      "pr": 303,
+      "note": "The host's schema projections do not prescribe a vocabulary for authored domain views; ADR 0018 owns serving."
+    },
+    {
+      "seq": 238,
+      "pr": 320,
+      "note": "Updates presentation terminology to match the read-only Web decision in ADR 0023."
     }
   ],
-  "notes": "The founding text was unusually code-ahead: interface sketches (checkValue/UncheckedValue, TypeBindings, InspectedSchema.bindings, projectJsonSchema) mostly did not survive contact with implementation. TypeBindings was quietly dissolved into the retained DataType at seq 18 and formally replaced by loadedSources at seq 34; checkValue was never built and the seq 143 reconciliation rewrote the ADR to the DhallHandling/RootStore checking the code had used since seq 16. The longest-running gap is scalar support: Decimal/Date/Instant/Natural kinds and the Timeline affordance have been in the ADR since seq 1 and are still absent from code (issue #188); seq 143 removed the Data.Fixed guidance rather than resolving it, and Probability (seq 149) is the only library-backed scalar delivered. A JSON Schema discovery projection of KB contracts is also still unbuilt. BlobReference (seq 151) is design-only. Judgement calls: seq 8's FileSystem effect-row addition and seq 143's GuestExecution/DhallHandling row are treated as refines (effect rows are contracts per PR 186), and seq 155's String->Text change as editorial. PR #215 (seq 167) implemented BlobRef by walking the nominal DataType rather than adding a BlobReference shape to the algebra, so 0005.25 stays unrealised. The contract algebra was built bottom-up: Shape and frontend inspection in #6, metadata vocabulary in #12, CheckedContract in #13."
+  "notes": "GHC builds derive upstream contracts and publish a description from the executable. BlobRef retains nominal identity. Current-type reads remove persisted contract identity gates."
 }

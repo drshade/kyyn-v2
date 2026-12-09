@@ -1,7 +1,7 @@
 {
   "adr": "0028",
   "title": "Typed agentic tools and explicitly executable recipes",
-  "cursor": 214,
+  "cursor": 298,
   "nodes": [
     {
       "id": "0028.01",
@@ -284,7 +284,12 @@
         "how": "same_step",
         "evidence": "PR #165: root/model.dhall validated during root opening, captured in PreparedTool, shown by root tool show"
       },
-      "confidence": "high"
+      "confidence": "high",
+      "ended": {
+        "seq": 237,
+        "how": "replaced",
+        "by": "0028.25"
+      }
     },
     {
       "id": "0028.12",
@@ -605,6 +610,319 @@
         }
       ],
       "confidence": "high"
+    },
+    {
+      "id": "0028.24",
+      "seq": 218,
+      "pr": 281,
+      "summary": "Derive Agentic contracts in ordinary GHC guest modules",
+      "detail": "Use the upstream Generic contract vocabulary in the defining module.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Keep one schema authority and preserve Judgement semantics"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 220,
+        "evidence": "PR #283: The installed host captures a locked flake, builds its GHC guest, reads its checked description and invokes the same executable. The change removes the MicroHs runtime."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0028.25",
+      "seq": 237,
+      "pr": 319,
+      "summary": "Declare optional model configuration in the KB manifest",
+      "detail": "Explicit provider, model and credential names belong in kb.dhall while secret values stay external.",
+      "kind": "replace",
+      "supersedes": [
+        "0028.11"
+      ],
+      "sections": [
+        "Decision / The host provides a turn, not a provider SDK to the guest"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 237,
+        "evidence": "PR #319: Root opening reads the required optional model field from kb.dhall and resolves credentials separately."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0028.26",
+      "seq": 250,
+      "pr": 335,
+      "summary": "Record recipe executions locally with graph identity and observations",
+      "detail": "Record the immutable graph and timed observations independently of retained proposals.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Describe the method and test execution honestly",
+        "Decision / Record recipe execution for live viewing and playback"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 253,
+        "evidence": "PR #338: The host persists captured graphs and observations, links resulting drafts and exposes local run list, show and clear."
+      },
+      "confidence": "high",
+      "deliveries": [
+        {
+          "seq": 251,
+          "evidence": "PR #336: Adopt Agentic observation API and revise recipe run contract"
+        },
+        {
+          "seq": 252,
+          "evidence": "PR #337: The guest captures the upstream graph, lifts observation through ExceptT and sends summaries using the library-value codec."
+        }
+      ]
+    },
+    {
+      "id": "0028.27",
+      "seq": 250,
+      "pr": 335,
+      "summary": "Use one observation sequence for live viewing and playback",
+      "detail": "The browser follows recorded events and can replay them after the run ends.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Describe the method and test execution honestly",
+        "Decision / Record recipe execution for live viewing and playback"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 255,
+        "evidence": "PR #339: The native Web viewer plays stored Mermaid and event data and follows a running invocation without compiling the guest."
+      },
+      "confidence": "high",
+      "deliveries": [
+        {
+          "seq": 252,
+          "evidence": "PR #337: The guest captures the upstream graph, lifts observation through ExceptT and sends summaries using the library-value codec."
+        }
+      ]
+    },
+    {
+      "id": "0028.28",
+      "seq": 251,
+      "pr": 336,
+      "summary": "Use upstream graph identities and observation encoding",
+      "detail": "Addresses and graph bodies come from Agentic rather than a second Kyyn encoder.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Record recipe execution for live viewing and playback"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 252,
+        "evidence": "PR #337: The guest captures the upstream graph, lifts observation through ExceptT and sends summaries using the library-value codec."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0028.29",
+      "seq": 252,
+      "pr": 337,
+      "summary": "Transport graph values through the tagged Agentic value codec",
+      "detail": "Preserve upstream numbers and nulls on the restricted host/guest wire.",
+      "kind": "refine",
+      "supersedes": [
+        "0028.28"
+      ],
+      "sections": [
+        "Decision / Record recipe execution for live viewing and playback"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 252,
+        "evidence": "PR #337: The guest captures the upstream graph, lifts observation through ExceptT and sends summaries using the library-value codec."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0028.30",
+      "seq": 253,
+      "pr": 338,
+      "summary": "Persist upstream graph JSON separately from host metadata",
+      "detail": "Host recording fields follow the exact host wire conventions.",
+      "kind": "refine",
+      "supersedes": [
+        "0028.29"
+      ],
+      "sections": [
+        "Decision / Record recipe execution for live viewing and playback"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 253,
+        "evidence": "PR #338: The host persists captured graphs and observations, links resulting drafts and exposes local run list, show and clear."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0028.31",
+      "seq": 255,
+      "pr": 339,
+      "summary": "Record upstream Mermaid with the graph for browser rendering",
+      "detail": "Map rendered nodes to the captured graph without reconstructing its semantics.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Record recipe execution for live viewing and playback"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 255,
+        "evidence": "PR #339: The native Web viewer plays stored Mermaid and event data and follows a running invocation without compiling the guest."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0028.32",
+      "seq": 258,
+      "pr": 346,
+      "summary": "Allow durable interactive flows alongside closed recipe execution",
+      "detail": "A long-lived instance resumes from durable waits and effects, independently of proposal state.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / A flow belongs to the KB, not to an autonomous kernel",
+        "Decision / Describe the method and test execution honestly"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "unrealised",
+        "seq": null,
+        "evidence": "Design introduced here. ADR 0030 took ownership before the implementation slices landed."
+      },
+      "confidence": "medium",
+      "ended": {
+        "seq": 260,
+        "how": "replaced",
+        "by": "0028.35"
+      }
+    },
+    {
+      "id": "0028.33",
+      "seq": 258,
+      "pr": 346,
+      "summary": "Let authored parents coordinate children without imposing a join",
+      "detail": "Parentage persists separately from child lifetime. Authors choose whether to wait or to consume outcomes.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / A flow belongs to the KB, not to an autonomous kernel",
+        "Decision / Describe the method and test execution honestly"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "unrealised",
+        "seq": null,
+        "evidence": "Design introduced here. ADR 0030 took ownership before the implementation slices landed."
+      },
+      "confidence": "medium",
+      "ended": {
+        "seq": 260,
+        "how": "replaced",
+        "by": "0028.35"
+      }
+    },
+    {
+      "id": "0028.34",
+      "seq": 258,
+      "pr": 346,
+      "summary": "Keep interactive proposals separate from conversation progress",
+      "detail": "Select an accepted snapshot and explicitly prepare a reviewable proposal. Completing a conversation never implicitly accepts it.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / A flow belongs to the KB, not to an autonomous kernel",
+        "Decision / Describe the method and test execution honestly"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "unrealised",
+        "seq": null,
+        "evidence": "Design introduced here. ADR 0030 took ownership before the implementation slices landed."
+      },
+      "confidence": "medium",
+      "ended": {
+        "seq": 260,
+        "how": "replaced",
+        "by": "0028.35"
+      }
+    },
+    {
+      "id": "0028.35",
+      "seq": 260,
+      "pr": 348,
+      "summary": "Separate closed execution from ADR 0030 interactive instances",
+      "detail": "Closed recipes keep their caller-bound lifetime. The interactive contract moves to its own ADR.",
+      "kind": "replace",
+      "supersedes": [
+        "0028.32",
+        "0028.33",
+        "0028.34"
+      ],
+      "sections": [
+        "Decision / A flow belongs to the KB, not to an autonomous kernel",
+        "Decision / Describe the method and test execution honestly"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 269,
+        "evidence": "PR #357: The CLI starts and inspects instances and drives the foreground worker, manual replies, cancellation and explicit retry."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0028.36",
+      "seq": 268,
+      "pr": 356,
+      "summary": "Record each interactive resume attempt against its instance",
+      "detail": "Distinguish suspension from return without embedding private result or reply values.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Record recipe execution for live viewing and playback"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 268,
+        "evidence": "PR #356: Worker attempts validate replies, restore completed effects and persist waiting or terminal outcomes alongside per-attempt recordings."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0028.37",
+      "seq": 287,
+      "pr": 376,
+      "summary": "Attach canonical operation identity to execution observations",
+      "detail": "Use upstream journal keys to join executing and restored operations across attempts.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Record recipe execution for live viewing and playback"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 287,
+        "evidence": "PR #376: The guest emits canonical operation keys; the viewer projects attempts into one logical history while retaining gaps and separate execution episodes."
+      },
+      "confidence": "high"
     }
   ],
   "editorial": [
@@ -629,5 +947,5 @@
       "note": "Wording cleanup removing residual pending-batch phrasing after the 0028.21 redesign"
     }
   ],
-  "notes": "Born mid-history at seq 122 (PR #159) as a design-only ADR for issue #158; the founding version split into 9 decisions, one per Decision subsection except 'Keep one schema authority and preserve Judgement semantics', which was split because codec generation (.03) and Jev-semantics preservation (.04) are independent and had different fates. Spec ran ahead of code only briefly: a dense run of PRs #160-#168 (seq 123-131) implemented nearly every founding node within a day, and each design PR (#173, #180, #206) was implemented by the next PR(s). Two reversals: (1) seq 132 abandoned the founding promise to keep ADR 0027's Kyyn-owned Judgement semantics and adopted upstream Agentic types wholesale (0028.04 -> .15), in lockstep with 0027's rewrite; (2) seq 158 tore out the whole pending-evidence/acknowledgement curation model that .06/.13/.14/.17 had refined over five steps (incl. the multi-instance CLI and producer Reconciliation shipped only ~3 days earlier) and replaced it with typed per-recipe state (.21-.23), implemented at seq 162. The seq 143 reconciliation is treated as fully editorial for this lane because the code (Flow over ExceptT FetchError Tool, proposeFromRecipe, liftTool) already existed from seq 128/131 and nodes .01/.02/.08 cover those commitments; it notably deleted the in-ADR compatibility proof. 0028.09 (describe + replay testing) is a judgement call: replay tests landed at 127/128 but the describe projection only at 140 under the refined node .18. 0028.05 (ClosedAgent reference) survives seq 158 in substance even though the ClosedAgent identifier left this ADR; 0028.20 (Probability) is a thin pointer to ADR 0005 and could arguably be editorial."
+  "notes": "Closed recipes gained execution recordings and playback. ADR 0030 took ownership of durable instances at step 260. Shared graph identities and attempt observations remain here."
 }

@@ -1,7 +1,7 @@
 {
   "adr": "0002",
-  "title": "Native Haskell kernel and bundled MicroHs execution",
-  "cursor": 214,
+  "title": "Native host and KB-owned Nix guest builds",
+  "cursor": 298,
   "nodes": [
     {
       "id": "0002.01",
@@ -221,7 +221,12 @@
         "seq": 8,
         "evidence": "PR #8 compiles captured sources to .comb and executes with the bundled evaluator"
       },
-      "confidence": "high"
+      "confidence": "high",
+      "ended": {
+        "seq": 218,
+        "how": "replaced",
+        "by": "0002.20"
+      }
     },
     {
       "id": "0002.10",
@@ -246,7 +251,12 @@
         "seq": 8,
         "evidence": "PR #8 captures SDK/library sources with authored modules; BuildOptions removed"
       },
-      "confidence": "high"
+      "confidence": "high",
+      "ended": {
+        "seq": 218,
+        "how": "replaced",
+        "by": "0002.21"
+      }
     },
     {
       "id": "0002.11",
@@ -339,7 +349,12 @@
         "seq": 43,
         "evidence": "PR #44 stages gmhs under bin/mhs with a bytecode parity fixture"
       },
-      "confidence": "high"
+      "confidence": "high",
+      "ended": {
+        "seq": 218,
+        "how": "replaced",
+        "by": "0002.20"
+      }
     },
     {
       "id": "0002.15",
@@ -412,7 +427,12 @@
         "seq": 104,
         "evidence": "PR #132 implements the cache with compilation-cache tests"
       },
-      "confidence": "high"
+      "confidence": "high",
+      "ended": {
+        "seq": 218,
+        "how": "replaced",
+        "by": "0002.21"
+      }
     },
     {
       "id": "0002.18",
@@ -451,6 +471,149 @@
         "evidence": "PR #136 caches native inspection results across CLI invocations"
       },
       "confidence": "high"
+    },
+    {
+      "id": "0002.20",
+      "seq": 218,
+      "pr": 281,
+      "summary": "Build each KB's guest through its locked Nix flake",
+      "detail": "Resolve kyyn-guest for the execution platform and invoke the resulting native executable.",
+      "kind": "replace",
+      "supersedes": [
+        "0002.09",
+        "0002.14"
+      ],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 220,
+        "evidence": "PR #283: The installed host captures a locked flake, builds its GHC guest, reads its checked description and invokes the same executable. The change removes the MicroHs runtime."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0002.21",
+      "seq": 218,
+      "pr": 281,
+      "summary": "Capture locked build inputs and retain immutable guest outputs",
+      "detail": "The capture excludes runtime data and credentials. Retention protects selected store paths while they are in use.",
+      "kind": "replace",
+      "supersedes": [
+        "0002.10",
+        "0002.17"
+      ],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 220,
+        "evidence": "PR #283: The installed host captures a locked flake, builds its GHC guest, reads its checked description and invokes the same executable. The change removes the MicroHs runtime."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0002.22",
+      "seq": 218,
+      "pr": 281,
+      "summary": "Describe and invoke entries from one immutable guest build",
+      "detail": "The host consumes contracts and API exports from the same executable that runs the selected entry.",
+      "kind": "refine",
+      "supersedes": [
+        "0002.16"
+      ],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 220,
+        "evidence": "PR #283: The installed host captures a locked flake, builds its GHC guest, reads its checked description and invokes the same executable. The change removes the MicroHs runtime."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0002.23",
+      "seq": 220,
+      "pr": 283,
+      "summary": "Prepare a described entry with its immutable program",
+      "detail": "Selection pairs the entry identity with its compiled program for later invocation.",
+      "kind": "refine",
+      "supersedes": [
+        "0002.22"
+      ],
+      "sections": [
+        "Decision / Describe and invoke the same build"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 220,
+        "evidence": "PR #283: The installed host captures a locked flake, builds its GHC guest, reads its checked description and invokes the same executable. The change removes the MicroHs runtime."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0002.24",
+      "seq": 221,
+      "pr": 293,
+      "summary": "Reuse retained guest builds by capture digest and platform",
+      "detail": "Require both the executable and its retained output before reusing a successful build.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Capture and build"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 221,
+        "evidence": "PR #293: The compilation interpreter checks the locally retained executable and build result before skipping Nix evaluation."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0002.25",
+      "seq": 223,
+      "pr": 296,
+      "summary": "Build the target application without compiling historical Before code",
+      "detail": "Evolution selection supplies stored input and the target's own generated bindings.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Capture and build"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 224,
+        "evidence": "PR #297: The evolution journey migrates a stored snapshot with one compiled target, including fact membership, residual fields and recipe states. Old application code is never built."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0002.26",
+      "seq": 249,
+      "pr": 333,
+      "summary": "Report protocol decode failures against the current description",
+      "detail": "The host requires a decodable guest entry and message rather than matching historical version metadata.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Describe and invoke the same build"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 249,
+        "evidence": "PR #333: Examples, state and archived values are decoded against current types. Historical contract-hash gates and protocol version checks are removed."
+      },
+      "confidence": "high"
     }
   ],
   "editorial": [
@@ -480,5 +643,5 @@
       "note": "Desired-state reconcile: drops status/date/basis, removes measurement prose, delegates pin identity to vendor/README; no architectural change"
     }
   ],
-  "notes": "This lane tracked its code closely: almost every refinement (seq 7, 8, 45, 83, 104) was written by the PR that implemented it, so the spec rarely ran ahead. The compiled-artifact shape was rewritten twice: CompiledEntry with a launch description and withCompiledEntry (seq 8) became a pure domain CompiledProgram plus ExecuteCompiled (seq 45), and execution then moved out into its own GuestExecution effect (seq 83) once plugins needed conversational host calls. The founding speculative BuildOptions type was dropped at seq 8 ('no options type before a second mode'), and the founding 'no persistent cache' line was later reversed by the per-KB bytecode cache (seq 104), which I treated as a refine of build identity because the identity rule is unchanged. The seq 142 'Development diagnostics' section is not Context/Consequences, so I recorded two code_first nodes for it. Pin bumps (seq 88, 117) sit in Consequences and are editorial. The founding production release gates (cancellation, clean-install, heterogeneous-root tests) live in Consequences and produce no nodes. Guest execution on pinned MicroHs and its managed child process were built in parts (seqs 6-8) before the bundled runtime (seq 43) and conversational protocol (seq 78)."
+  "notes": "The MicroHs bytecode and bundled compiler era ends at step 218. Step 220 ships the locked native GHC guest, and step 221 adds retained-build reuse."
 }

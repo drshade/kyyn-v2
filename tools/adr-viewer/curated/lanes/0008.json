@@ -1,7 +1,7 @@
 {
   "adr": "0008",
   "title": "Domain authors write typed functions, not adapters",
-  "cursor": 214,
+  "cursor": 298,
   "nodes": [
     {
       "id": "0008.01",
@@ -514,7 +514,12 @@
         "seq": 34,
         "evidence": "Evolution execution was only ever Program NoRequests from PR #35 (cf. 0010.51)"
       },
-      "confidence": "medium"
+      "confidence": "medium",
+      "ended": {
+        "seq": 223,
+        "how": "replaced",
+        "by": "0008.28"
+      }
     },
     {
       "id": "0008.22",
@@ -613,6 +618,90 @@
         }
       ],
       "confidence": "medium"
+    },
+    {
+      "id": "0008.26",
+      "seq": 218,
+      "pr": 281,
+      "summary": "Let KB authors select libraries through the locked guest environment",
+      "detail": "Use ordinary Haskell dependencies and one package set for the application.",
+      "kind": "refine",
+      "supersedes": [
+        "0008.10"
+      ],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 220,
+        "evidence": "PR #283: The installed host captures a locked flake, builds its GHC guest, reads its checked description and invokes the same executable. The change removes the MicroHs runtime."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0008.27",
+      "seq": 218,
+      "pr": 281,
+      "summary": "Check registered implementations before publishing generated adapters",
+      "detail": "The guest build checks authored exports under their selected dependencies without requiring authors to import private adapters.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 220,
+        "evidence": "PR #283: The installed host captures a locked flake, builds its GHC guest, reads its checked description and invokes the same executable. The change removes the MicroHs runtime."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0008.28",
+      "seq": 223,
+      "pr": 296,
+      "summary": "Author migrations against stored inputs and stable target modules",
+      "detail": "Prepare the target shape before typed edits instead of compiling old and new applications together.",
+      "kind": "replace",
+      "supersedes": [
+        "0008.21"
+      ],
+      "sections": [
+        "Decision / Migration authoring",
+        "Decision / Shared authoring vocabulary"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 224,
+        "evidence": "PR #297: The evolution journey migrates a stored snapshot with one compiled target, including fact membership, residual fields and recipe states. Old application code is never built."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0008.29",
+      "seq": 227,
+      "pr": 303,
+      "summary": "Author KB domain views as registered HTML and JavaScript",
+      "detail": "Use named read-only queries to supply application data.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Domain-view authoring",
+        "Decision / Shared authoring vocabulary"
+      ],
+      "anchors": [
+        "JavaScript"
+      ],
+      "realised": {
+        "how": "later_step",
+        "seq": 228,
+        "evidence": "PR #305: The installed Web journey serves registered KB views, named queries and live draft assets; host-owned inspection pages come later."
+      },
+      "confidence": "high"
     }
   ],
   "editorial": [
@@ -630,7 +719,12 @@
       "seq": 177,
       "pr": 226,
       "note": "Restates ADR 0017's output registration: an output names a registered query and renderer is that query's role. The decision is recorded in the 0017 lane (0017.12); 0008.03's commitment still holds."
+    },
+    {
+      "seq": 238,
+      "pr": 320,
+      "note": "Distinguishes generic inspection pages from authored views after ADR 0023 changes the browser's role."
     }
   ],
-  "notes": "Two founding guest APIs were never built yet are still in the ADR: the generated Method handle with registerMethod/RegisteredMethod (0008.07) and the host MethodDescriptor/MethodIdentity (half of 0008.08). Tools ended up registered in kb.dhall (seq 87) and plugins through signature-derived registration (seq 116), so the ADR text describes a registration API the code never used. The output/renderer commitment (0008.03) stayed unbuilt until seq 180 (PR #229), after seq 177 had made the renderer a registered query rather than a separate export; that seq 177 rewording is editorial here because ADR 0017 owns output registration. The plugin-authoring route went round in a circle: seq 78 introduced generated per-entry KyynPluginBindings, seq 83 tightened them, then code moved to a hand-written Kyyn.Plugin.Host with signature-derived contracts (seq 112-116) and the ADR caught up only in the seq 143 reconcile. The KB-tool entry kind (seq 76) contradicts the founding 'three entry kinds, no fourth model' wording; I recorded it as a refine of 0008.02 instead of a replace because the other three kinds remain. Seq 97 (pure evolution) is treated as code_first because evolution execution was never effectful. Several decisions arrived in parts: entry kinds one by one (validation 24, queries 26, evolutions 34)."
+  "notes": "Target-owned evolutions and generated guest adapters replace the former compiler workflow. Signature checking exists; the separately sketched registerMethod API remains outstanding."
 }

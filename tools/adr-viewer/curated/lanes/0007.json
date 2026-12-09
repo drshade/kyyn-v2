@@ -1,7 +1,7 @@
 {
   "adr": "0007",
   "title": "Library-backed JSON hidden behind typed adapters",
-  "cursor": 214,
+  "cursor": 298,
   "nodes": [
     {
       "id": "0007.01",
@@ -258,7 +258,12 @@
         "seq": 6,
         "evidence": "PR #5 only probed; PR #6 vendors pinned upstream sources and uses them in the guest runtime"
       },
-      "confidence": "high"
+      "confidence": "high",
+      "ended": {
+        "seq": 218,
+        "how": "replaced",
+        "by": "0007.24"
+      }
     },
     {
       "id": "0007.12",
@@ -319,7 +324,12 @@
         "seq": 6,
         "evidence": "firstKeys normalisation in guest Json.hs from the PR #6 runtime"
       },
-      "confidence": "medium"
+      "confidence": "medium",
+      "ended": {
+        "seq": 236,
+        "how": "replaced",
+        "by": "0007.26"
+      }
     },
     {
       "id": "0007.15",
@@ -499,9 +509,9 @@
         "ResponsePart"
       ],
       "realised": {
-        "how": "unrealised",
-        "seq": null,
-        "evidence": "PR #274 is a docs-only design; the implementation (#272, #273) has not merged"
+        "how": "later_step",
+        "seq": 216,
+        "evidence": "PR #275: Framing tests exercise empty, malformed and nested batches before continuations run."
       },
       "confidence": "high"
     },
@@ -520,11 +530,91 @@
       ],
       "anchors": [],
       "realised": {
-        "how": "unrealised",
-        "seq": null,
-        "evidence": "The lockstep, no-negotiation core has held since seq 78 (0007.09); batch exchanges are unbuilt because PR #274 is a docs-only design; the implementation (#272, #273) has not merged"
+        "how": "later_step",
+        "seq": 216,
+        "evidence": "PR #275: The guest schedules a fair batch frontier and checks reply order before resuming the lockstep exchange."
       },
-      "confidence": "medium"
+      "confidence": "high"
+    },
+    {
+      "id": "0007.24",
+      "seq": 218,
+      "pr": 281,
+      "summary": "Use maintained JSON libraries on both sides of the guest boundary",
+      "detail": "The move to GHC permits replacing the MicroHs JSON runtime.",
+      "kind": "replace",
+      "supersedes": [
+        "0007.11"
+      ],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 236,
+        "evidence": "PR #317: Both host and guest use Aeson and reject duplicate keys, invalid Unicode and forbidden raw numeric values."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0007.25",
+      "seq": 218,
+      "pr": 281,
+      "summary": "Describe a built guest before invoking its entries",
+      "detail": "The host checks the immutable guest's advertised entry contracts.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 220,
+        "evidence": "PR #283: The installed host captures a locked flake, builds its GHC guest, reads its checked description and invokes the same executable. The change removes the MicroHs runtime."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0007.26",
+      "seq": 236,
+      "pr": 317,
+      "summary": "Reject duplicate JSON object keys on both peers",
+      "detail": "The shared Aeson profile also checks scalar strings and preserves exact numeric encoding.",
+      "kind": "replace",
+      "supersedes": [
+        "0007.14"
+      ],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 236,
+        "evidence": "PR #317: Both host and guest use Aeson and reject duplicate keys, invalid Unicode and forbidden raw numeric values."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0007.27",
+      "seq": 249,
+      "pr": 333,
+      "summary": "Decode protocol messages against the current wire types",
+      "detail": "An incompatible message fails at decoding rather than at a version gate.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision / Description before invocation"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "same_step",
+        "seq": 249,
+        "evidence": "PR #333: Examples, state and archived values are decoded against current types. Historical contract-hash gates and protocol version checks are removed."
+      },
+      "confidence": "high"
     }
   ],
   "editorial": [
@@ -557,7 +647,12 @@
       "seq": 185,
       "pr": 236,
       "note": "Context now points Dhall storage at the sealed-tool/KB principle (one current persisted format, no compatibility paths); Context produces no nodes, and the persisted-record versioning it concerns is owned by ADR 0010. The guest catalogue version check removed in the same PR was never a 0007 commitment (0007.09 already rules out version negotiation)."
+    },
+    {
+      "seq": 258,
+      "pr": 346,
+      "note": "Removes an issue-number reference from the framing benchmark; the measured trade-off is unchanged."
     }
   ],
-  "notes": "Founding decision had no ### subsections; it was split by commitment across 'Decision proposed', 'Proposed value profile' and 'Protocol boundary' (10 nodes). The lane is short and stable: the only real reversal is framing, where LF-terminated JSON lines (seq 1, used from seq 78) were replaced by chunk-framed binary sections with raw HTTP bodies (seq 154) after a measured throughput problem (issue #199), implemented the next step (seq 155). Seq 5 is where the proposal became concrete: library choice plus decoded-value checks that were added to work around json-0.11 surrogate/leading-zero bugs rather than patching the library. Seq 1's verification and protocol-boundary text promised nested plugin-call cancellation; I found only indirect evidence (per-call method guests in KB tools, PR #107), so 0007.10 is low confidence. Platform portability of binary handles (0007.19) is explicitly a requirement whose macOS/WSL verification is not asserted. Seq 167 (PR #215) extended the raw body to blob-download requests and successful blob-read responses (0007.21 refines 0007.18), so ADR 0029's byte reads no longer need a binary-to-text codec; the matching 0029 wording change is editorial in that lane. Generated adapters grew case by case: ADT codecs (#6), validator (#25), queries (#27). Seq 185 (PR #236) only re-pointed the Context paragraph at the new sealed-tool/KB principle; editorial here, with the format-versioning removal recorded in ADR 0010's lane. Seq 214 (PR #274, docs-only) added bounded batch frames (0007.22) and replaced the one-outstanding-request rule with one outstanding frame exchange (0007.23 replaces 0007.09, medium: its surviving lockstep core was already built, but the node shows unrealised until batches exist). The protocol's 'synchronous' to 'request/response' rewording is part of the same change."
+  "notes": "Bounded acquisition shipped at step 216. Both peers subsequently adopted Aeson and reject duplicate keys; the current wire types govern decoding."
 }

@@ -1,7 +1,7 @@
 {
   "adr": "0025",
   "title": "Agent-driven setup and per-KB execution",
-  "cursor": 214,
+  "cursor": 298,
   "nodes": [
     {
       "id": "0025.01",
@@ -17,7 +17,7 @@
       "anchors": [],
       "realised": {
         "how": "unrealised",
-        "evidence": "Only a developer install script (tools/install-cli.sh, PR #49) and kb init (PR #54) exist; no readiness check command or Web interface to launch"
+        "evidence": "The flake-based installation and local Web serve path exist. The full readiness and surface journey remains incomplete."
       },
       "deliveries": [
         {
@@ -27,6 +27,14 @@
         {
           "seq": 50,
           "evidence": "PR #54 adds kb init to create a KB; readiness check and Web launch still missing"
+        },
+        {
+          "seq": 219,
+          "evidence": "PR #282: The repository flake builds the host and provides the contributor shell. Per-KB guest builds follow separately."
+        },
+        {
+          "seq": 228,
+          "evidence": "PR #305: The installed Web journey serves registered KB views, named queries and live draft assets; host-owned inspection pages come later."
         }
       ],
       "confidence": "medium"
@@ -83,9 +91,15 @@
       "anchors": [],
       "realised": {
         "how": "unrealised",
-        "evidence": "The CLI has no web, mcp or serve command at end of history; no server code in host/"
+        "evidence": "The flake-based installation and local Web serve path exist. The full readiness and surface journey remains incomplete."
       },
-      "confidence": "high"
+      "confidence": "high",
+      "deliveries": [
+        {
+          "seq": 228,
+          "evidence": "PR #305: The installed Web journey serves registered KB views, named queries and live draft assets; host-owned inspection pages come later."
+        }
+      ]
     },
     {
       "id": "0025.05",
@@ -200,6 +214,46 @@
         "evidence": "PR #229 adds root output publish NAME with typed --input/options, needing no preview; it renders via the prepared output and explicitly invokes the sink, mapping Uncertain to an Incomplete exit, so it composes after a scripted evolution accept that exits non-zero on failure"
       },
       "confidence": "medium"
+    },
+    {
+      "id": "0025.10",
+      "seq": 218,
+      "pr": 281,
+      "summary": "Keep Nix outputs through checkout-local retention roots",
+      "detail": "Cheap metadata commands stay independent of guest provisioning.",
+      "kind": "refine",
+      "supersedes": [
+        "0025.06"
+      ],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 220,
+        "evidence": "PR #283: The installed host captures a locked flake, builds its GHC guest, reads its checked description and invokes the same executable. The change removes the MicroHs runtime."
+      },
+      "confidence": "high"
+    },
+    {
+      "id": "0025.11",
+      "seq": 258,
+      "pr": 346,
+      "summary": "Run interactive execution in an explicitly launched KB worker",
+      "detail": "A foreground process advances queued instances and remains separate from browser inspection.",
+      "kind": "new",
+      "supersedes": [],
+      "sections": [
+        "Decision"
+      ],
+      "anchors": [],
+      "realised": {
+        "how": "later_step",
+        "seq": 269,
+        "evidence": "PR #357: The CLI starts and inspects instances and drives the foreground worker, manual replies, cancellation and explicit retry."
+      },
+      "confidence": "high"
     }
   ],
   "editorial": [
@@ -212,7 +266,12 @@
       "seq": 143,
       "pr": 186,
       "note": "Metadata reconciliation only: frontmatter id/title, drops Status/Basis, renames 'Decision proposed' to 'Decision'"
+    },
+    {
+      "seq": 260,
+      "pr": 348,
+      "note": "Points worker cancellation and lifecycle ownership to ADR 0030."
     }
   ],
-  "notes": "Founding ADR with no ### subsections; 'Decision proposed' plus 'Automation is ordinary CLI scripting' were split into 9 commitments. 'First useful journey' was treated like Verification (a target end-to-end scenario spanning ADR 0021 slices 3-4) and produced no node. This lane never made a substantive decision after seq 1: its two later touches are editorial, so it is a fossil of the original product vision. That vision is half built: the CLI-shaped parts (one-shot commands with --kb, lazy compiler-free metadata ops, checkout-local secrets, scriptable accept with honest exits) were realised around seq 42-43 and 98, but everything server- or setup-shaped (agent bootstrap/readiness, per-KB Web and MCP processes, output publish in the automation script) is unrealised at end of history, so the ADR's headline 'agent installs Kyyn and opens the KB in a browser' journey remains white. 0025.05 (no registry/broker) is a negative constraint marked same_step only because nothing contrary was ever built; 0025.07 (closing) is low confidence since there are no servers to close."
+  "notes": "The flake installs the host and Web serves one KB. The interactive worker is explicitly started; setup reporting and the full Web/MCP pairing remain incomplete."
 }
