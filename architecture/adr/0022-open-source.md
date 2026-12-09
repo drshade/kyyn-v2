@@ -58,8 +58,10 @@ compatibility lock follow from it.
 
 ## Outside contributions
 
-Under Apache-2.0 section 5, a contribution submitted to the project arrives under
-Apache-2.0 and its author keeps the copyright. The owner wants to keep the option
+Under Apache-2.0 section 5, a contribution intentionally submitted for inclusion
+is by default under Apache-2.0, unless it states other terms or a separate
+agreement applies. Submitting a contribution does not itself transfer copyright.
+The owner wants to keep the option
 of changing the licence later. When the first pull request from outside the
 project's team is reviewed, consider whether a contributor licence agreement is
 appropriate to preserve that option.
