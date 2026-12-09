@@ -50,7 +50,7 @@ main = do
     [selected] -> canonicalizePath selected
     _ -> fail "Expected a Nix-built plugin-only executable"
   let path = either error id . relativePath
-      fixture = "tools/fixtures/captured-plugin/"
+      fixture = "tests/integration/fixtures/captured-plugin/"
   package <- mapM (\name -> (,) (path name) <$> Bytes.readFile (fixture ++ name))
     ["kyyn-plugin.dhall","src/Fixture/Plugin.hs"] >>= right . fileTree
   reordered <- right (fileTree (reverse (files package)))

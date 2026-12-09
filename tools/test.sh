@@ -17,7 +17,7 @@ fi
 node -e 'if (Number(process.versions.node.split(".")[0]) < 22) { console.error("Node.js 22+ is required for the development gate."); process.exit(1); }'
 
 for script in tools/test.sh tools/test-guest.sh tools/test-installed.sh; do bash -n "$script"; done
-for script in tools/test-*.mjs tools/checks/*.mjs; do node --check "$script"; done
+for script in tests/integration/test-*.mjs tools/checks/*.mjs; do node --check "$script"; done
 node tools/checks/check-docs.test.mjs
 node tools/checks/check-docs.mjs
 node tools/checks/check-plugin-catalogue.mjs
@@ -32,12 +32,12 @@ cabal test sync-timings cli-arguments cli-adapters guest-catalogue \
   description-storage guest-compilation-cache inspection captured-bindings edit-bindings source-inventory recipe-bindings \
   wire-contracts guest-protocol capabilities guest-scheduler \
   --test-show-details=direct
-cabal exec -- runghc -package=kyyn-guest-build tools/test-plugin-source.hs
-node tools/test-run-viewer.mjs
-node tools/test-flow-projection.mjs
-node tools/test-inspection-flow.mjs
-node tools/test-framing.mjs
-node tools/test-cli-selection.mjs "$(cabal list-bin exe:kyyn-v2)"
+cabal exec -- runghc -package=kyyn-guest-build tests/integration/test-plugin-source.hs
+node tests/integration/test-run-viewer.mjs
+node tests/integration/test-flow-projection.mjs
+node tests/integration/test-inspection-flow.mjs
+node tests/integration/test-framing.mjs
+node tests/integration/test-cli-selection.mjs "$(cabal list-bin exe:kyyn-v2)"
 if [[ "${1:-}" == --full ]]; then
   bash tools/test-guest.sh
   bash tools/test-installed.sh

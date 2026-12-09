@@ -191,7 +191,8 @@ When their implementations exist, use these explicit build/test entry points:
 | --- | --- |
 | `tools/test.sh` | Coordinate native tests and the applicable guest, integration and Web checks; do not equate host-only success with a complete test run |
 | `tools/test-guest.sh` | Compile and exercise shared types, SDK and private guest runtime through the selected Nix guest environment |
-| `tests/integration/guest/` | Guest build/execution fixtures, first-party plugins through normal vendoring, and example KBs instantiated into isolated repositories |
+| `tests/integration/` | Integration test scripts that drive the built host and guest: first-party plugins through normal vendoring, and example KBs instantiated into isolated repositories |
+| `tests/integration/fixtures/` | Guest build/execution and plugin fixtures those tests use |
 | `flake.nix` | Build the host package and expose the guest SDK, KB build helper and contributor development shell |
 
 These are the intended locations, not scripts claimed to exist already. Package-local
