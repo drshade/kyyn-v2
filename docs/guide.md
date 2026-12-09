@@ -569,7 +569,7 @@ draft evolution on success. Preparation errors do not create recordings.
 
 ```sh
 kyyn-v2 run list
-kyyn-v2 run list --recipe beeWeek
+kyyn-v2 run list --recipe weeklyReport
 kyyn-v2 --json run show RUN_ID
 kyyn-v2 run clear RUN_ID
 ```
