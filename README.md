@@ -47,7 +47,7 @@ If you want to see how that works in practice:
 - [Project practices](docs/PROJECT-PRACTICES.md) - the rules of engagement
 - [The SDLC](docs/SDLC.md) and [the team](docs/TEAM.md) - the development process, and the role each agent plays in it
 - [Architectural principles](architecture/principles.md) - opinionated design rules
-- [The ADRs](architecture/README.md) - every design decision down to the technical specification (they read more like a 'to be' spec than a decision log)
+- [The ADRs](architecture/README.md) - significant design decisions down to the technical specification (they read more like a 'to be' spec than a decision log)
 - [The development history](https://drshade.github.io/kyyn-v2/) - each decision against what has actually been built
 
 ## Licence
