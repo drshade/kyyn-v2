@@ -18,7 +18,7 @@ import Kyyn.Domain.EvidenceIndex (EvidenceIndex(..), indexBlobs)
 import Kyyn.Porcelain.Capability.EvidenceStore (EvidenceStore, readCapturedEvidence)
 import qualified Kyyn.Plumbing.Capability.BlobStorage as Blobs
 import Kyyn.Domain.Failure (OperationalFailure(..), ProcessDiagnostic(..), ProcessOperation(..))
-import Kyyn.Domain.Path (DirectoryScope, scopePath, directoryScope, relativePath, relativeName)
+import Kyyn.Domain.Path (DirectoryScope, scopePath, directoryScope, sourcePath, sourceName)
 import Kyyn.Domain.Value (CheckedValue(..))
 import Kyyn.Types.Plugin (FetchError(..))
 import Kyyn.Plumbing.Capability.ConcurrentExecution (ConcurrentExecution, concurrentlyBounded)
@@ -37,8 +37,8 @@ answerAcquisition :: (EvidenceStore :> es, Failure :> es, Files.FileAcquisition 
 answerAcquisition base prior call = case call of
   ListFiles directory recursive -> case directoryScope (scopePath base </> directory) of
     Left message -> pure (failure message)
-    Right scope -> either failure (success . toJSON . map relativeName) <$> Files.listSourceFiles scope recursive
-  ReadText path -> case (,) <$> directoryScope (scopePath base </> takeDirectory path) <*> relativePath (takeFileName path) of
+    Right scope -> either failure (success . toJSON . map sourceName) <$> Files.listSourceFiles scope recursive
+  ReadText path -> case (,) <$> directoryScope (scopePath base </> takeDirectory path) <*> sourcePath (takeFileName path) of
     Left message -> pure (failure message)
     Right (scope,name) -> either failure (\(Files.CapturedText contents (Files.EvidenceFingerprint fingerprint) resolved) ->
       success (object ["contents" .= contents,"fingerprint" .= fingerprint,"path" .= resolved])) <$> Files.readSourceText scope name

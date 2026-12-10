@@ -1,5 +1,6 @@
 // Installed acquisition: typed configuration, independent instances, latest payloads,
-// one latest-fetch summary, refresh/removal, clear/refetch and failed-fetch preservation.
+// one latest-fetch summary, refresh/removal, unusual source file names, clear/refetch and
+// failed-fetch preservation.
 // Bulk inspection checks payloads, deterministic ordering, capture preconditions and no KB mutation.
 // Fetches also check opt-in sync timings preserve JSON and expose acquisition/publication.
 // --options-smoke covers option contracts; --read-smoke covers captured methods;
@@ -348,8 +349,20 @@ bulk ids = do
   assert.deepEqual(counts(listedSecond.latest), [1, 1, 1]);
   assert.equal(current('support').selection.fetch, other);
   assert(!JSON.stringify(listedSecond).includes('sales evidence'));
-  const third = fetch('sales');
+  fetch('sales');
   assert.deepEqual(counts(current('sales').latest), [0, 0, 0]);
+  // A source folder may hold names that KB paths refuse (Issue #405).
+  const unusual = 'api/init(id:name:)/back\\slash.txt';
+  fs.mkdirSync(path.join(sales, path.dirname(unusual)), { recursive: true });
+  fs.writeFileSync(path.join(sales, unusual), 'Unusual name evidence');
+  fetch('sales');
+  assert.deepEqual(counts(current('sales').latest), [1, 0, 0]);
+  assert(current('sales').items.some(item => item.id === unusual));
+  assert.deepEqual(cli(['evidence', 'show', 'local-file', 'sales', unusual]).result.externalReferences,
+    [path.join(sales, unusual)]);
+  fs.rmSync(path.join(sales, 'api'), { recursive: true });
+  const third = fetch('sales');
+  assert.deepEqual(counts(current('sales').latest), [0, 0, 1]);
   fs.renameSync(sales, sales + '-offline');
   assert.equal(cli(['evidence', 'fetch', 'local-file', 'sales'], 1).diagnostics[0].code, 'plugin.fetch-failed');
   assert.equal(current('sales').selection.fetch, third);
