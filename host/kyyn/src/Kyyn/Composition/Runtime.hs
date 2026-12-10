@@ -4,6 +4,7 @@ module Kyyn.Composition.Runtime (Base, Runtime, runBase, runRuntime, withRuntime
 import Effectful (Eff, IOE, runEff)
 import System.Directory (findExecutable, canonicalizePath)
 import qualified Data.ByteString.Char8 as Bytes
+import qualified Kyyn.Build as Build
 import Kyyn.Configuration (Host(..))
 import Kyyn.Composition.Timings
 import Kyyn.Domain.Diagnostic (errorDiagnostic)
@@ -67,5 +68,5 @@ withRuntimeResult host@(Host _ _ temp override cache environment _) action = do
       case result of
         Left failure -> pure (Left (operationalFailure failure))
         Right (output,Process.ProcessExit 0 _) | not (Bytes.null output) ->
-          Right <$> action (GuestBuildEnvironment executable (Bytes.unpack output) environment cache)
+          Right <$> action (GuestBuildEnvironment executable (Bytes.unpack output) environment cache Build.hostRevision)
         Right (_,Process.ProcessExit _ errors) -> pure (Left (refusal [errorDiagnostic "setup.nix" (Bytes.unpack errors)]))

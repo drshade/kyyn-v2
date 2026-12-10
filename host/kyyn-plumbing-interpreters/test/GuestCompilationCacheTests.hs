@@ -1,5 +1,6 @@
 -- Retained guest reuse across interpreter instances, exact input/platform keys,
--- cache removal/corruption and failed-build retry. A local Nix stand-in counts
+-- cache removal/corruption, failed-build retry and the pinned/host revision line
+-- on failure. A local Nix stand-in counts
 -- process launches; nix-guest-build separately verifies real store retention.
 {-# LANGUAGE OverloadedStrings, OverloadedRecordDot #-}
 module Main (main) where
@@ -9,6 +10,8 @@ import Data.Aeson (encode, object, (.=))
 import qualified Data.ByteString as Bytes
 import qualified Data.ByteString.Lazy as Lazy
 import Data.Either (isLeft)
+import Data.List (isInfixOf)
+import qualified Data.Text.Encoding as Text
 import Effectful (runEff)
 import System.Directory (createDirectoryIfMissing, setPermissions, getPermissions, removeFile, createFileLink)
 import qualified System.Directory as Directory
@@ -48,6 +51,7 @@ main = withSystemTempDirectory "kyyn-compile-cache" $ \directory -> do
   setPermissions stub permissions { Directory.executable = True }
   let settings = GuestBuildEnvironment stub "test-system"
         ([ ("KYYN_TEST_CALLS",calls), ("KYYN_TEST_OUTPUT",output), ("KYYN_TEST_RESPONSE",response)] ++ environment) cache
+        (Just "hostrevision")
       build config sources = runEff . runFailure . runProcessExecutionIO . runFileSystemIO scope
         . runGuestCompilation config $ compileGuest sources
       expectCalls count = do
@@ -64,7 +68,7 @@ main = withSystemTempDirectory "kyyn-compile-cache" $ \directory -> do
   _ <- build settings changed >>= right >>= right
   selected <- source (DiscoveryEntries RootSchema) "original"
   _ <- build settings selected >>= right >>= right
-  _ <- build (GuestBuildEnvironment stub "other-system" settings.environment cache) base >>= right >>= right
+  _ <- build (GuestBuildEnvironment stub "other-system" settings.environment cache (Just "hostrevision")) base >>= right >>= right
   expectCalls 4
   let changedFile name = right (guestSources RootEntries
         [(p,if relativeName p == name then bytes <> " changed" else bytes)
@@ -93,7 +97,22 @@ main = withSystemTempDirectory "kyyn-compile-cache" $ \directory -> do
   unless (isLeft rejected) (fail "Failed build succeeded")
   _ <- build settings fresh >>= right >>= right
   expectCalls 13
-  putStrLn "Guest cache reuse, invalidation, retention recovery and retry checks passed."
+  let failing = settings { environment = ("KYYN_TEST_FAIL","1") : settings.environment }
+      locked revision = right (guestSources RootEntries
+        [(path "flake.nix","locked flake"), (path "src/Main.hs","pinned " <> revision), (path "flake.lock",Lazy.toStrict (encode (object
+          ["root" .= ("root" :: String), "nodes" .= object
+            ["root" .= object ["inputs" .= object ["kyyn" .= ("kyyn" :: String)]]
+            ,"kyyn" .= object ["locked" .= object ["rev" .= Text.decodeUtf8 revision]]]])))])
+      mentions text = either (any (\diagnostic -> text `isInfixOf` show diagnostic)) (const False)
+  behind <- locked "pinnedrevision" >>= build failing >>= right
+  unless (mentions "builds with Kyyn revision pinnedrevision; the installed host is revision hostrevision" behind)
+    (fail "A failed build did not name the differing pinned and host revisions")
+  level <- locked "hostrevision" >>= build failing >>= right
+  unless (isLeft level && not (mentions "builds with Kyyn revision" level)) (fail "Matching revisions were reported")
+  unless (isLeft rejected && not (mentions "builds with Kyyn revision" rejected)) (fail "An unreadable lock produced a revision line")
+  unpinned <- locked "pinnedrevision" >>= build failing { hostRevision = Nothing } >>= right
+  unless (isLeft unpinned && not (mentions "builds with Kyyn revision" unpinned)) (fail "A host without a revision reported one")
+  putStrLn "Guest cache reuse, invalidation, retention recovery, retry and revision reporting checks passed."
   where
     path = either error id . relativePath
 

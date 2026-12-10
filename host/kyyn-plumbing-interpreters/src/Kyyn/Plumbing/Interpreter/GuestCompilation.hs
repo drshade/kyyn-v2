@@ -3,6 +3,7 @@ module Kyyn.Plumbing.Interpreter.GuestCompilation (GuestBuildEnvironment(..), ru
 
 import Control.Monad (forM_)
 import Data.Aeson (eitherDecodeStrict', withObject, (.:), Value)
+import qualified Data.Aeson.Key as Key
 import Data.Aeson.Types (Parser, parseEither)
 import qualified Data.ByteString as Bytes
 import qualified Data.Text as Text
@@ -19,9 +20,11 @@ import qualified Kyyn.Plumbing.Capability.ProcessExecution as Process
 
 -- The composition root resolves Nix and the execution platform once. The cache
 -- owns normal Nix out-links, retaining outputs across describe/invoke calls.
+-- hostRevision is the Git revision the host was built from, when it has one.
 data GuestBuildEnvironment = GuestBuildEnvironment
   { nixExecutable :: FilePath, targetSystem :: String
   , environment :: [(String,String)], cache :: DirectoryScope
+  , hostRevision :: Maybe String
   }
 
 runGuestCompilation :: (FileSystem :> es, Process.ProcessExecution :> es)
@@ -63,7 +66,8 @@ runGuestCompilation settings = interpret $ \_ (CompileGuest sources) -> do
           output <- Process.collectStdout
           exit <- Process.awaitExit
           pure (output,exit)
-      if status /= 0 then pure (problem "guest.build" ("Nix guest build failed:\n" ++ diagnosticText (stderr <> stdout)))
+      if status /= 0 then pure (problem "guest.build" ("Nix guest build failed:\n" ++ diagnosticText (stderr <> stdout)
+        ++ revisions (pinnedRevision (sourceFiles sources)) settings.hostRevision))
       else case eitherDecodeStrict' stdout >>= parseEither parseOutput of
         Left message -> pure (problem "guest.build-output" ("Invalid Nix build response: " ++ message))
         Right _ -> do
@@ -78,6 +82,25 @@ runGuestCompilation settings = interpret $ \_ (CompileGuest sources) -> do
     checkedPath = either error id . relativePath
     problem code message = Left [errorDiagnostic code message]
     diagnosticText = Text.unpack . Text.decodeUtf8With lenientDecode
+    -- Upgrading the host leaves a KB on the revision it pins, so a fix in the
+    -- SDK or build tooling may not have reached this build. Only the facts are
+    -- stated; whether the pin is the cause is for the reader.
+    revisions (Just pinned) (Just host) | pinned /= host =
+      "\nThis knowledge base builds with Kyyn revision " ++ pinned ++ "; the installed host is revision " ++ host
+      ++ ". Upgrading the host does not change the revision a knowledge base builds with: see \"Update\" in `kyyn-v2 guide`."
+    revisions _ _ = ""
+
+-- The revision locked for the flake's own `kyyn` input, when the lock names one.
+pinnedRevision :: [(RelativePath,Bytes.ByteString)] -> Maybe String
+pinnedRevision files = do
+  bytes <- lookup "flake.lock" [(relativeName path,contents) | (path,contents) <- files]
+  either (const Nothing) Just (eitherDecodeStrict' bytes >>= parseEither (withObject "flake lock" (\lock -> do
+    root <- lock .: "root"
+    nodes <- lock .: "nodes"
+    node <- withObject "lock nodes" (.: Key.fromString root) nodes >>= withObject "root node" (.: "inputs")
+      >>= withObject "root inputs" (.: "kyyn")
+    withObject "lock nodes" (.: Key.fromString node) nodes >>= withObject "kyyn node" (.: "locked")
+      >>= withObject "locked input" (.: "rev"))))
 
 parseOutput :: [Value] -> Parser (FilePath,FilePath)
 parseOutput [value] = withObject "Nix build result" (\result -> do

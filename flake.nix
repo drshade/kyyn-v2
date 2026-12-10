@@ -120,7 +120,8 @@
                     doCheck = false;
                   } // pkgs.lib.optionalAttrs (name == "kyyn") {
                     preBuild = ''export KYYN_WEB_VENDOR_DIR=${webVendor}'';
-                    configureFlags = [ ''--ghc-option=-DKYYN_TEMPLATE_DIRECTORY="${template}"'' ];
+                    configureFlags = [ ''--ghc-option=-DKYYN_TEMPLATE_DIRECTORY="${template}"'' ]
+                      ++ pkgs.lib.optional (self ? rev) ''--ghc-option=-DKYYN_REVISION="${self.rev}"'';
                   } // pkgs.lib.optionalAttrs (name == "kyyn-guest-build" && pkgs.stdenv.hostPlatform.isDarwin) {
                     # Template Haskell in generated modules runs inside this
                     # executable. A dynamically linked one loads packages through

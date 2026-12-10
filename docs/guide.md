@@ -1090,8 +1090,14 @@ nix profile upgrade kyyn-v2 --refresh
 revision now installed. On supported systems, Nix downloads available outputs
 from the configured cache and builds missing outputs locally.
 
-Each KB stays on the SDK revision it pins. Move a KB's pin when you want the
-newer SDK, or when the host reports that the guest's messages do not decode.
+Updating the host does not update existing KBs. Each KB stays on the Kyyn
+revision it pins, which supplies its SDK and guest build tooling, so a fix in
+either reaches an existing KB only when its pin moves. A KB created after the
+update pins the new revision. When a guest build fails and the KB's pinned
+revision differs from the installed host's, the diagnostic names both.
+
+Move a KB's pin when you want the newer SDK, when a fix you need is in a newer
+revision, or when the host reports that the guest's messages do not decode.
 Do it as an evolution:
 
 ```sh
