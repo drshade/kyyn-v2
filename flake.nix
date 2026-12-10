@@ -121,6 +121,12 @@
                   } // pkgs.lib.optionalAttrs (name == "kyyn") {
                     preBuild = ''export KYYN_WEB_VENDOR_DIR=${webVendor}'';
                     configureFlags = [ ''--ghc-option=-DKYYN_TEMPLATE_DIRECTORY="${template}"'' ];
+                  } // pkgs.lib.optionalAttrs (name == "kyyn-guest-build" && pkgs.stdenv.hostPlatform.isDarwin) {
+                    # Template Haskell in generated modules runs inside this
+                    # executable. A dynamically linked one loads packages through
+                    # the system loader; GHC's own loader for static archives
+                    # crashes on aarch64-darwin (Issue #403).
+                    enableSharedExecutables = true;
                   })) localPackages;
           };
         in {
