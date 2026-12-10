@@ -2,7 +2,7 @@
 module Kyyn.Plumbing.Interpreter.GuestCompilation (GuestBuildEnvironment(..), runGuestCompilation) where
 
 import Control.Monad (forM_)
-import Data.Aeson (eitherDecodeStrict', withObject, (.:), Value)
+import Data.Aeson (eitherDecodeStrict', parseJSON, withObject, (.:), Value(String))
 import qualified Data.Aeson.Key as Key
 import Data.Aeson.Types (Parser, parseEither)
 import qualified Data.ByteString as Bytes
@@ -91,14 +91,26 @@ runGuestCompilation settings = interpret $ \_ (CompileGuest sources) -> do
     revisions _ _ = ""
 
 -- The revision locked for the flake's own `kyyn` input, when the lock names one.
+-- An input is either a node name or a `follows` path of input names from the
+-- root. A lock that does not resolve gives no revision; it is never an error here.
 pinnedRevision :: [(RelativePath,Bytes.ByteString)] -> Maybe String
 pinnedRevision files = do
   bytes <- lookup "flake.lock" [(relativeName path,contents) | (path,contents) <- files]
   either (const Nothing) Just (eitherDecodeStrict' bytes >>= parseEither (withObject "flake lock" (\lock -> do
     root <- lock .: "root"
     nodes <- lock .: "nodes"
-    node <- withObject "lock nodes" (.: Key.fromString root) nodes >>= withObject "root node" (.: "inputs")
-      >>= withObject "root inputs" (.: "kyyn")
+    let inputOf node name = withObject "lock nodes" (.: Key.fromString node) nodes
+          >>= withObject "lock node" (.: "inputs") >>= withObject "node inputs" (.: Key.fromString name)
+        -- Fuel bounds a lock whose follows paths refer to each other.
+        resolve :: Int -> Value -> Parser String
+        resolve fuel reference
+          | fuel <= 0 = fail "flake lock follows paths do not resolve"
+          | otherwise = case reference of
+              String name -> pure (Text.unpack name)
+              _ -> parseJSON reference >>= follow fuel root
+        follow _ node [] = pure node
+        follow fuel node (name:rest) = inputOf node name >>= resolve (fuel - 1) >>= \next -> follow (fuel - 1) next rest
+    node <- inputOf root "kyyn" >>= resolve (32 :: Int)
     withObject "lock nodes" (.: Key.fromString node) nodes >>= withObject "kyyn node" (.: "locked")
       >>= withObject "locked input" (.: "rev"))))
 

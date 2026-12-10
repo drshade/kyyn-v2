@@ -98,11 +98,12 @@ main = withSystemTempDirectory "kyyn-compile-cache" $ \directory -> do
   _ <- build settings fresh >>= right >>= right
   expectCalls 13
   let failing = settings { environment = ("KYYN_TEST_FAIL","1") : settings.environment }
-      locked revision = right (guestSources RootEntries
-        [(path "flake.nix","locked flake"), (path "src/Main.hs","pinned " <> revision), (path "flake.lock",Lazy.toStrict (encode (object
-          ["root" .= ("root" :: String), "nodes" .= object
-            ["root" .= object ["inputs" .= object ["kyyn" .= ("kyyn" :: String)]]
-            ,"kyyn" .= object ["locked" .= object ["rev" .= Text.decodeUtf8 revision]]]])))])
+      lockedWith label nodes = right (guestSources RootEntries
+        [(path "flake.nix","locked flake"), (path "src/Main.hs",label), (path "flake.lock",Lazy.toStrict (encode (object
+          ["root" .= ("root" :: String), "nodes" .= object nodes])))])
+      pinned revision = object ["locked" .= object ["rev" .= Text.decodeUtf8 revision]]
+      locked revision = lockedWith ("pinned " <> revision)
+        ["root" .= object ["inputs" .= object ["kyyn" .= ("kyyn" :: String)]], "kyyn" .= pinned revision]
       mentions text = either (any (\diagnostic -> text `isInfixOf` show diagnostic)) (const False)
   behind <- locked "pinnedrevision" >>= build failing >>= right
   unless (mentions "builds with Kyyn revision pinnedrevision; the installed host is revision hostrevision" behind)
@@ -110,6 +111,20 @@ main = withSystemTempDirectory "kyyn-compile-cache" $ \directory -> do
   level <- locked "hostrevision" >>= build failing >>= right
   unless (isLeft level && not (mentions "builds with Kyyn revision" level)) (fail "Matching revisions were reported")
   unless (isLeft rejected && not (mentions "builds with Kyyn revision" rejected)) (fail "An unreadable lock produced a revision line")
+  -- `inputs.kyyn.follows = "sdk"` locks the input as a path, here through a nested input.
+  followed <- lockedWith "follows"
+    ["root" .= object ["inputs" .= object ["kyyn" .= [("wrapper" :: String),"sdk"], "wrapper" .= ("wrapper" :: String)]]
+    ,"wrapper" .= object ["inputs" .= object ["sdk" .= ("sdk-node" :: String)]], "sdk-node" .= pinned "followedrevision"]
+    >>= build failing >>= right
+  unless (mentions "builds with Kyyn revision followedrevision; the installed host is revision hostrevision" followed)
+    (fail "A followed kyyn input did not resolve to its locked revision")
+  circular <- lockedWith "circular"
+    ["root" .= object ["inputs" .= object ["kyyn" .= [("other" :: String)], "other" .= [("kyyn" :: String)]]]]
+    >>= build failing >>= right
+  dangling <- lockedWith "dangling" ["root" .= object ["inputs" .= object ["kyyn" .= [("missing" :: String)]]]]
+    >>= build failing >>= right
+  mapM_ (\result -> unless (isLeft result && not (mentions "builds with Kyyn revision" result))
+    (fail "An unresolved follows path produced a revision line")) [circular,dangling]
   unpinned <- locked "pinnedrevision" >>= build failing { hostRevision = Nothing } >>= right
   unless (isLeft unpinned && not (mentions "builds with Kyyn revision" unpinned)) (fail "A host without a revision reported one")
   putStrLn "Guest cache reuse, invalidation, retention recovery, retry and revision reporting checks passed."
