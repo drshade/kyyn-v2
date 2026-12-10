@@ -31,9 +31,13 @@ jobs:
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
       # Build from the published revision, as an installation does, so the
       # cached outputs are the ones clients ask for. The fixture guest brings
-      # in the standard guest environment every KB builds with.
+      # in the standard guest environment every KB builds with. The evolution
+      # fixture builds generated Template Haskell modules, which the plain
+      # fixture does not; this job is the only one that builds on macOS
+      # (Issue #403).
       - name: Build the host and the standard guest environment
         run: |
           flake="github:${{ github.repository }}/${{ github.sha }}"
           nix build --no-link --print-build-logs \
-            "$flake#kyyn" "$flake#checks.${{ matrix.system }}.guest"
+            "$flake#kyyn" "$flake#checks.${{ matrix.system }}.guest" \
+            "$flake#checks.${{ matrix.system }}.guest-recipe-evolution"

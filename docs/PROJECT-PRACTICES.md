@@ -102,8 +102,10 @@ selected run still builds and tests its current inputs.
 `.github/workflows/cache.yml` runs on every push to `main`. It builds that revision
 and pushes it to the project's binary cache under
 [ADR 0020](../architecture/adr/0020-distribution.md#public-binary-cache). It runs
-no tests and is not a merge requirement; a failed run only means that revision
-installs by building from source.
+no tests and is not a merge requirement; a failed run usually only means that
+revision installs by building from source. It is also the only build on macOS,
+and it builds an evolution guest fixture as well as the plain one, so read a
+failed macOS job before assuming that.
 
 ## Review and merge
 

@@ -121,6 +121,12 @@
                   } // pkgs.lib.optionalAttrs (name == "kyyn") {
                     preBuild = ''export KYYN_WEB_VENDOR_DIR=${webVendor}'';
                     configureFlags = [ ''--ghc-option=-DKYYN_TEMPLATE_DIRECTORY="${template}"'' ];
+                  } // pkgs.lib.optionalAttrs (name == "kyyn-guest-build" && pkgs.stdenv.hostPlatform.isDarwin) {
+                    # Template Haskell in generated modules runs inside this
+                    # executable. A dynamically linked one loads packages through
+                    # the system loader; GHC's own loader for static archives
+                    # crashes on aarch64-darwin (Issue #403).
+                    enableSharedExecutables = true;
                   })) localPackages;
           };
         in {
@@ -270,7 +276,13 @@
           buildPhase = ''
             runHook preBuild
             mkdir -p "$out/bin"
-            kyyn-guest-build ${compiler}/bin/ghc . "$out/bin/kyyn-guest"
+            status=0
+            kyyn-guest-build ${compiler}/bin/ghc . "$out/bin/kyyn-guest" || status=$?
+            # Offer reporting guidance for high exit statuses while preserving the original status.
+            if [ "$status" -ge 128 ]; then
+              echo "kyyn-guest-build stopped abnormally (exit $status). If the output above shows a GHC internal error, or this recurs unexpectedly, please report the exit status and build output: https://github.com/drshade/kyyn-v2/issues" >&2
+            fi
+            [ "$status" -eq 0 ] || exit "$status"
             runHook postBuild
           '';
         };
