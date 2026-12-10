@@ -7,6 +7,7 @@ module Main (main) where
 
 import Control.Monad (unless)
 import Data.Aeson (encode, object, (.=))
+import qualified Data.Aeson.Key as Key
 import qualified Data.ByteString as Bytes
 import qualified Data.ByteString.Lazy as Lazy
 import Data.Either (isLeft)
@@ -118,6 +119,16 @@ main = withSystemTempDirectory "kyyn-compile-cache" $ \directory -> do
     >>= build failing >>= right
   unless (mentions "builds with Kyyn revision followedrevision; the installed host is revision hostrevision" followed)
     (fail "A followed kyyn input did not resolve to its locked revision")
+  -- A long chain of follows is valid; only a path back to an input being resolved is a cycle.
+  let link index = "link" ++ show (index :: Int)
+  chained <- lockedWith "chained"
+    ["root" .= object ["inputs" .= object (["kyyn" .= [link 1]]
+      ++ [Key.fromString (link index) .= [link (index + 1)] | index <- [1 .. 63]]
+      ++ [Key.fromString (link 64) .= ("sdk-node" :: String)])]
+    ,"sdk-node" .= pinned "chainedrevision"]
+    >>= build failing >>= right
+  unless (mentions "builds with Kyyn revision chainedrevision; the installed host is revision hostrevision" chained)
+    (fail "A long chain of followed inputs did not resolve to its locked revision")
   circular <- lockedWith "circular"
     ["root" .= object ["inputs" .= object ["kyyn" .= [("other" :: String)], "other" .= [("kyyn" :: String)]]]]
     >>= build failing >>= right

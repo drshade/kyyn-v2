@@ -101,16 +101,17 @@ pinnedRevision files = do
     nodes <- lock .: "nodes"
     let inputOf node name = withObject "lock nodes" (.: Key.fromString node) nodes
           >>= withObject "lock node" (.: "inputs") >>= withObject "node inputs" (.: Key.fromString name)
-        -- Fuel bounds a lock whose follows paths refer to each other.
-        resolve :: Int -> Value -> Parser String
-        resolve fuel reference
-          | fuel <= 0 = fail "flake lock follows paths do not resolve"
-          | otherwise = case reference of
-              String name -> pure (Text.unpack name)
-              _ -> parseJSON reference >>= follow fuel root
+        -- `active` holds the inputs being resolved, so a path that leads back
+        -- to one of them is a cycle. Chains of any length resolve.
+        resolve :: [(String,String)] -> String -> String -> Parser String
+        resolve active node name
+          | (node,name) `elem` active = fail "flake lock follows paths form a cycle"
+          | otherwise = inputOf node name >>= \reference -> case reference of
+              String target -> pure (Text.unpack target)
+              _ -> parseJSON reference >>= follow ((node,name) : active) root
         follow _ node [] = pure node
-        follow fuel node (name:rest) = inputOf node name >>= resolve (fuel - 1) >>= \next -> follow (fuel - 1) next rest
-    node <- inputOf root "kyyn" >>= resolve (32 :: Int)
+        follow active node (name:rest) = resolve active node name >>= \next -> follow active next rest
+    node <- resolve [] root "kyyn"
     withObject "lock nodes" (.: Key.fromString node) nodes >>= withObject "kyyn node" (.: "locked")
       >>= withObject "locked input" (.: "rev"))))
 
