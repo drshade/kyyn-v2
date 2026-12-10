@@ -22,9 +22,9 @@ runFileAcquisitionIO :: IOE :> es => Eff (FileAcquisition : es) a -> Eff es a
 runFileAcquisitionIO = interpret $ \_ -> \case
   ListSourceFiles scope recursive -> native $ do
     names <- enumerate (scopePath scope) recursive ""
-    traverse (either (ioError . userError) pure . relativePath) names
+    traverse (either (ioError . userError) pure . sourcePath) names
   ReadSourceText scope path -> native $ do
-    let source = scopedPath scope path
+    let source = scopedSourcePath scope path
     refuseLink source
     bytes <- Bytes.readFile source
     contents <- either (ioError . userError . show) pure (Text.decodeUtf8' bytes)

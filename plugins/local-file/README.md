@@ -24,7 +24,10 @@ ordinary file-creation permissions subject to umask. Empty paths are rejected.
 The `Folder` source connector captures regular UTF-8 text files. Configure an
 KB-relative or absolute `directory` and whether to read child directories with `recursive`.
 Relative paths are resolved against the KB directory, not the shell's working directory.
-Symbolic links and non-UTF-8 files are unsupported; a failed fetch publishes no batch.
+File and directory names may contain any characters the file system allows,
+including `:` and `\`, provided the name is valid UTF-8.
+Symbolic links, non-UTF-8 files and names that are not valid UTF-8 are unsupported;
+a failed fetch publishes no batch.
 
 Evidence IDs are relative paths. Changing a file produces an update; adding or
 removing a path produces an addition or removal. Unchanged files are omitted.
