@@ -46,7 +46,7 @@ main = do
     captured <- runEff . runFailure . runFileSystemIO scope $ FileSystem.readTree fixture
     tree <- right captured
     sources <- right (guestSources RootEntries (files tree))
-    let settings = GuestBuildEnvironment nix system environment cache
+    let settings = GuestBuildEnvironment nix system environment cache Nothing
         runWith config action = runEff . runFailure . runProcessExecutionIO . runFileSystemIO scope
           . runGuestExecution environment . runGuestInspection . runGuestCompilation config . runSchemaInspection . runApiInspection $ action
         run action = runWith settings action
