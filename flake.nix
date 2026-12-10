@@ -276,7 +276,13 @@
           buildPhase = ''
             runHook preBuild
             mkdir -p "$out/bin"
-            kyyn-guest-build ${compiler}/bin/ghc . "$out/bin/kyyn-guest"
+            status=0
+            kyyn-guest-build ${compiler}/bin/ghc . "$out/bin/kyyn-guest" || status=$?
+            # A signal or runtime abort is never caused by authored source.
+            if [ "$status" -ge 128 ]; then
+              echo "kyyn-guest-build stopped abnormally (exit $status). This is a fault in Kyyn's build tooling, not in this knowledge base's source. Please report it: https://github.com/drshade/kyyn-v2/issues" >&2
+            fi
+            [ "$status" -eq 0 ] || exit "$status"
             runHook postBuild
           '';
         };
