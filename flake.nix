@@ -278,11 +278,9 @@
             mkdir -p "$out/bin"
             status=0
             kyyn-guest-build ${compiler}/bin/ghc . "$out/bin/kyyn-guest" || status=$?
-            # 128 and above is a signal or runtime abort. That can be the tool
-            # itself or an outside interruption, so the line says what to do
-            # and does not name a cause.
+            # Offer reporting guidance for high exit statuses while preserving the original status.
             if [ "$status" -ge 128 ]; then
-              echo "kyyn-guest-build stopped abnormally (exit $status) and did not report a source error. If the output above shows a GHC internal error, or this happens again on a rerun, the fault is probably in Kyyn's build tooling and not in this knowledge base's source. Please report it with this output: https://github.com/drshade/kyyn-v2/issues" >&2
+              echo "kyyn-guest-build stopped abnormally (exit $status). If the output above shows a GHC internal error, or this recurs unexpectedly, please report the exit status and build output: https://github.com/drshade/kyyn-v2/issues" >&2
             fi
             [ "$status" -eq 0 ] || exit "$status"
             runHook postBuild
