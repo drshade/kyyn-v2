@@ -1,4 +1,4 @@
-module Kyyn.Porcelain.Capability.Root
+module Kyyn.Porcelain.Operation.Root
   ( checkRootAt, inspectRootAt, sourceCodeAt, sourceRootAt, listRootTools, selectRootTool
   , selectSchemaType, selectCollection, prepareRootAt ) where
 
@@ -21,7 +21,7 @@ import Kyyn.Porcelain.Capability.RootOpening (RootOpening, loadRootAt, loadSourc
 import qualified Kyyn.Porcelain.Capability.EvolutionStore as Evolution
 import Kyyn.Porcelain.Capability.RootExecution (RootExecution, PreparedRoot, prepareRoot)
 import Kyyn.Porcelain.Capability.RootStore (RootStore, rootLocation, loadRootValueForChecking)
-import Kyyn.Porcelain.Capability.Validation (checkRoot)
+import Kyyn.Porcelain.Operation.Validation (checkRoot)
 import Kyyn.Porcelain.Validated (Validated, validatedValue)
 
 sourceRootAt :: (RootOpening :> es, Evolution.EvolutionStore :> es)

@@ -10,7 +10,7 @@ test('CLI adapters cannot acquire native IO or interpreter dependencies', () => 
   assert.deepEqual(checkImports('kyyn-surfaces', 'import Options.Applicative'), []);
   for (const name of ['System.IO', 'System.Directory', 'Kyyn.Plumbing.Capability.Git',
     'Kyyn.Porcelain.Interpreter.EvolutionStore', 'Kyyn.Build.Inspection',
-    'Kyyn.Porcelain.Capability.Validation', 'Kyyn.Porcelain.Capability.RootOpening',
+    'Kyyn.Porcelain.Operation.Validation', 'Kyyn.Porcelain.Capability.RootOpening',
     'Kyyn.Porcelain.Capability.EvolutionExecution', 'Effectful']) {
     assert.deepEqual(checkImports('kyyn-surfaces', `import ${name}`), [name]);
   }
@@ -64,7 +64,7 @@ test('evidence semantics cannot acquire IO and document persistence cannot know 
 });
 test('publication cannot import validation, source loading or native effects', () => {
   const header = 'module Kyyn.Porcelain.Interpreter.RootPublication where\n';
-  for (const name of ['Kyyn.Porcelain.Capability.Validation', 'Kyyn.Porcelain.Capability.RootOpening',
+  for (const name of ['Kyyn.Porcelain.Operation.Validation', 'Kyyn.Porcelain.Capability.RootOpening',
     'Kyyn.Porcelain.Capability.RootExecution', 'Kyyn.Porcelain.Capability.EvolutionExecution',
     'Kyyn.Plumbing.Capability.FileSystem', 'Effectful.Error.Static', 'System.IO']) {
     assert.deepEqual(checkImports('kyyn-porcelain-interpreters', header + `import ${name}`), [name]);
@@ -85,7 +85,7 @@ test('domain cannot depend on effects or higher layers', () => {
 test('only validation can import the private Validated constructor', () => {
   const privateImport = 'import Kyyn.Porcelain.Validation.Types';
   assert.deepEqual(checkImports('kyyn-porcelain',
-    'module Kyyn.Porcelain.Capability.Validation where\n' + privateImport), []);
+    'module Kyyn.Porcelain.Operation.Validation where\n' + privateImport), []);
   for (const pkg of ['kyyn-domain', 'kyyn-porcelain', 'kyyn-porcelain-interpreters']) {
     assert.deepEqual(checkImports(pkg, 'module Other where\n' + privateImport), ['Kyyn.Porcelain.Validation.Types']);
   }

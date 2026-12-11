@@ -14,7 +14,7 @@ import Kyyn.Domain.Git (Repository(..))
 import Kyyn.Domain.Path (scopedPath)
 import Kyyn.Porcelain.Capability.EvolutionStore (workspaceLocation)
 import Kyyn.Plumbing.Interpreter.DocumentPersistence (runDocumentPersistenceIO)
-import Kyyn.Porcelain.Capability.Recipe (findRecipeAt, proposeFromRecipe)
+import Kyyn.Porcelain.Operation.Recipe (findRecipeAt, proposeFromRecipe)
 import qualified Data.Text as Text
 import Kyyn.Plumbing.Interpreter.SecretStore (runSecretStoreIO)
 import Kyyn.Plumbing.Interpreter.Judgement (runJudgementIO)

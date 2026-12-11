@@ -9,7 +9,7 @@ import Kyyn.Domain.DataType (shapeOf)
 import Kyyn.Domain.Diagnostic
 import Kyyn.Domain.Root (Root(..), SourceRoot(..))
 import Kyyn.Plumbing.Capability.DhallHandling (renderType, encodeValue)
-import qualified Kyyn.Porcelain.Capability.Root as Root
+import qualified Kyyn.Porcelain.Operation.Root as Root
 import Kyyn.Porcelain.Capability.RootStore (readCollection)
 import Kyyn.Porcelain.Interpreter.RootOpening (runRootOpening)
 import Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore)

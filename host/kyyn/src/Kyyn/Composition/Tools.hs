@@ -19,7 +19,7 @@ import Kyyn.Plumbing.Interpreter.SecretStore (runSecretStoreIO)
 import Kyyn.Plumbing.Interpreter.Judgement (runJudgementIO)
 import Kyyn.Plumbing.Interpreter.ModelTurn (runModelTurnIO)
 import Kyyn.Porcelain.Capability.Tool
-import Kyyn.Porcelain.Capability.Root (listRootTools, selectRootTool)
+import Kyyn.Porcelain.Operation.Root (listRootTools, selectRootTool)
 import Kyyn.Porcelain.Capability.PluginPreparation (PluginPreparation)
 import Kyyn.Porcelain.Capability.EvolutionStore (EvolutionStore)
 import Kyyn.Porcelain.Capability.WorkspaceStore (WorkspaceStore)

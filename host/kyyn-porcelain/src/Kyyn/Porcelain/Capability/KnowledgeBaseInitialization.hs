@@ -15,7 +15,7 @@ import Kyyn.Porcelain.Validated (Validated)
 import Kyyn.Porcelain.Capability.RootOpening (RootOpening, openCapturedRoot)
 import Kyyn.Porcelain.Capability.RootExecution (RootExecution)
 import Kyyn.Porcelain.Capability.RootStore (RootStore)
-import Kyyn.Porcelain.Capability.Validation (checkRoot)
+import Kyyn.Porcelain.Operation.Validation (checkRoot)
 
 data KnowledgeBaseInitialization :: Effect where
   PrepareKnowledgeBase :: DirectoryScope -> KnowledgeBaseInitialization m (Either [Diagnostic] InitializationTarget)

@@ -38,8 +38,8 @@ import Kyyn.Porcelain.Capability.RootOpening
 import Kyyn.Porcelain.Capability.RootExecution
 import Kyyn.Porcelain.RootExecution.Types (PreparedRoot(..))
 import Kyyn.Porcelain.Capability.RootStore
-import Kyyn.Porcelain.Capability.Root (inspectRootAt, checkRootAt)
-import Kyyn.Porcelain.Capability.Evolution (checkSavedCandidate)
+import Kyyn.Porcelain.Operation.Root (inspectRootAt, checkRootAt)
+import Kyyn.Porcelain.Operation.Evolution (checkSavedCandidate)
 import Kyyn.Surfaces.Cli (RootCommand(..))
 import Kyyn.Surfaces.Result
 import qualified Kyyn.Surfaces.GuestApi as GuestApi

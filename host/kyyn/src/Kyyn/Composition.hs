@@ -51,8 +51,8 @@ import Kyyn.Plumbing.Interpreter.Failure (runFailure)
 import Kyyn.Plumbing.Interpreter.FileSystem (runFileSystemIO)
 import Kyyn.Plumbing.Interpreter.Git (runGit)
 import Kyyn.Plumbing.Interpreter.ProcessExecution (runProcessExecutionIO)
-import Kyyn.Porcelain.Capability.Evolution (acceptStoredEvolution, checkEvolution)
-import qualified Kyyn.Porcelain.Capability.Root as Root
+import Kyyn.Porcelain.Operation.Evolution (acceptStoredEvolution, checkEvolution)
+import qualified Kyyn.Porcelain.Operation.Root as Root
 import qualified Kyyn.Porcelain.Capability.KnowledgeBaseInitialization as Initialization
 import Kyyn.Porcelain.Interpreter.KnowledgeBaseInitialization (runKnowledgeBaseInitialization)
 import qualified Kyyn.Porcelain.Capability.PluginInstallation as Plugin

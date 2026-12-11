@@ -50,7 +50,7 @@ import Kyyn.Plumbing.Interpreter.ProcessExecution (runProcessExecutionIO)
 import Kyyn.Plumbing.Protocol.SnapshotArchive (decodeSnapshotArchive)
 import Kyyn.Domain.SnapshotReport
 import Kyyn.Porcelain.Protocol.StoredSnapshot (readStoredSnapshot)
-import Kyyn.Porcelain.Capability.Evolution (applyEvolution, acceptStoredEvolution)
+import Kyyn.Porcelain.Operation.Evolution (applyEvolution, acceptStoredEvolution)
 import Kyyn.Porcelain.Capability.EvidenceStore (EvidenceStore)
 import Kyyn.Porcelain.Capability.EvolutionExecution
 import Kyyn.Porcelain.Capability.EvolutionStore
@@ -60,7 +60,7 @@ import Kyyn.Porcelain.RootExecution.Types (PreparedRoot(..))
 import Kyyn.Porcelain.Capability.RootOpening
 import Kyyn.Porcelain.Capability.RootPublication
 import Kyyn.Porcelain.Capability.RootStore
-import Kyyn.Porcelain.Capability.Validation (checkCandidate)
+import Kyyn.Porcelain.Operation.Validation (checkCandidate)
 import Kyyn.Porcelain.Capability.WorkspaceStore
 import Kyyn.Porcelain.Interpreter.EvolutionStore (runEvolutionStore)
 import Kyyn.Porcelain.Interpreter.EvolutionAuthoring (runEvolutionAuthoring)

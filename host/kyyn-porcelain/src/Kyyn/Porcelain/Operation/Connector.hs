@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings, DataKinds #-}
-module Kyyn.Porcelain.Capability.Connector
+module Kyyn.Porcelain.Operation.Connector
   ( listConfiguredConnectors, connectorConfigurationSchema, fetchConfiguredConnector, loginConfiguredConnector
   , connectorCurrentEvidence, clearConnectorEvidence
   , connectorFetchOptions, listConnectorMethods, selectLiveQuery, selectConnectorMethod, selectConnectorEvidence ) where
@@ -26,10 +26,10 @@ import Kyyn.Porcelain.Capability.PluginPreparation
 import Kyyn.Porcelain.Capability.PluginLogin (PluginLogin, loginPlugin)
 import qualified Kyyn.Porcelain.Capability.EvolutionStore as Evolution
 import Kyyn.Porcelain.Capability.RootOpening (RootOpening, loadRootAt)
-import Kyyn.Porcelain.Capability.Root (sourceCodeAt)
+import Kyyn.Porcelain.Operation.Root (sourceCodeAt)
 import Kyyn.Porcelain.Capability.RootStore (RootStore, rootLocation)
 import Kyyn.Porcelain.Capability.RootExecution (RootExecution, prepareRoot, preparedPlugins)
-import Kyyn.Porcelain.Capability.Validation (checkPreparedRoot)
+import Kyyn.Porcelain.Operation.Validation (checkPreparedRoot)
 
 clearConnectorEvidence :: Store.EvidenceStore :> es => PluginName -> ConnectorName -> Eff es Bool
 clearConnectorEvidence plugin name = Store.clearEvidence (ConnectorInstanceRef plugin (coerce name))

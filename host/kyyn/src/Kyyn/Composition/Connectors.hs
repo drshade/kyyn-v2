@@ -11,7 +11,7 @@ import Kyyn.Composition.SyncTimings
 import Kyyn.Composition.Runtime
 import Kyyn.Domain.Diagnostic (Diagnostic, ValidationReport(..), errorDiagnostic)
 import Kyyn.Domain.Failure (OperationalFailure)
-import Kyyn.Porcelain.Capability.Connector
+import Kyyn.Porcelain.Operation.Connector
 import Kyyn.Porcelain.Capability.RootOpening (RootOpening)
 import Kyyn.Domain.Contract (contractShape)
 import Kyyn.Domain.Value (CheckedValue(..))
