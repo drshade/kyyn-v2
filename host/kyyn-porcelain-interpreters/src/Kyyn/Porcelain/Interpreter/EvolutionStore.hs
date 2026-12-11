@@ -32,12 +32,12 @@ import Kyyn.Plumbing.Capability.Failure (Failure, raiseFailure)
 import qualified Kyyn.Plumbing.Capability.DhallHandling as DhallHandling
 import Kyyn.Types.Fact (Fact(..), FactId(..))
 import Kyyn.Porcelain.Capability.EvolutionStore (EvolutionStore(..), StoredCandidate(..), workspaceLocation)
-import qualified Kyyn.Porcelain.Capability.WorkspaceStore as WorkspaceStore
+import qualified Kyyn.Porcelain.Capability.WorkspaceSnapshotCodec as WorkspaceSnapshotCodec
 import qualified Kyyn.Porcelain.Capability.RootStore as RootStore
 import Kyyn.Porcelain.Validated (validatedValue)
 
 runEvolutionStore
-  :: (FileSystem.FileSystem :> es, WorkspaceStore.WorkspaceStore :> es,
+  :: (FileSystem.FileSystem :> es, WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es,
       RootStore.RootStore :> es, DhallHandling.DhallHandling :> es, Failure :> es)
   => Eff (EvolutionStore : es) a -> Eff es a
 runEvolutionStore = interpret $ \_ -> \case
@@ -82,7 +82,7 @@ runEvolutionStore = interpret $ \_ -> \case
   LoadCheckedCandidate workspace -> loadCandidateAt "checked" workspace
 
 -- The retained workspace an accepting commit stores, with the report archived as result.dhall.
-acceptedWorkspace :: (FileSystem.FileSystem :> es, WorkspaceStore.WorkspaceStore :> es, DhallHandling.DhallHandling :> es)
+acceptedWorkspace :: (FileSystem.FileSystem :> es, WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es, DhallHandling.DhallHandling :> es)
   => Candidate Root -> ExceptT [Diagnostic] (Eff es) (TreePath, FileTree)
 acceptedWorkspace (Candidate (EvolutionContext kb@(KnowledgeBase (Repository scope) _) identity selectedBefore
     (WorkspaceSnapshot (WorkspaceManifest selected name explanation _ kind) target change _)) report root) = do
@@ -96,7 +96,7 @@ acceptedWorkspace (Candidate (EvolutionContext kb@(KnowledgeBase (Repository sco
   notes <- case present of
     Nothing -> checked (fileTree [])
     Just _ -> ExceptT (Right <$> FileSystem.readTree notesScope)
-  encoded <- ExceptT (WorkspaceStore.encodeWorkspaceSnapshot
+  encoded <- ExceptT (WorkspaceSnapshotCodec.encodeWorkspaceSnapshot
     (WorkspaceSnapshot (WorkspaceManifest revision name explanation Accepted kind) target change notes))
   resultPath <- checked (relativePath "result.dhall")
   document <- ExceptT (encodeReport identity selectedBefore after report)
@@ -104,7 +104,7 @@ acceptedWorkspace (Candidate (EvolutionContext kb@(KnowledgeBase (Repository sco
   destination <- checked (workspaceLocation (EvolutionWorkspace kb identity))
   pure (Subtree destination, archive)
 
-storeCandidate :: (FileSystem.FileSystem :> es, WorkspaceStore.WorkspaceStore :> es, RootStore.RootStore :> es, DhallHandling.DhallHandling :> es, Failure :> es) => String -> Candidate Root -> Eff es StoredCandidate
+storeCandidate :: (FileSystem.FileSystem :> es, WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es, RootStore.RootStore :> es, DhallHandling.DhallHandling :> es, Failure :> es) => String -> Candidate Root -> Eff es StoredCandidate
 storeCandidate prefix (Candidate (EvolutionContext kb identity selectedBefore
       snapshot@(WorkspaceSnapshot (WorkspaceManifest selected _ _ _ _) target _ _)) report root@(Root after facts code recipes)) = do
     parent <- candidateScope kb
@@ -113,7 +113,7 @@ storeCandidate prefix (Candidate (EvolutionContext kb identity selectedBefore
       (storageFailure WriteFile "candidate.dhall" "Candidate disagrees with its captured Before or target")
     _ <- RootStore.loadRootValueForChecking root >>= stored WriteFile "root"
     checkSavedReport WriteFile report
-    capture <- WorkspaceStore.encodeWorkspaceSnapshot snapshot >>= stored WriteFile "capture"
+    capture <- WorkspaceSnapshotCodec.encodeWorkspaceSnapshot snapshot >>= stored WriteFile "capture"
     recipeFiles <- RootStore.encodeRootRecipes recipes >>= stored WriteFile "recipes.dhall"
     tree <- stored WriteFile "root" (fileTree (files recipeFiles ++ files facts ++ files code))
     let KnowledgeBase (Repository repositoryScope) _ = kb
@@ -133,7 +133,7 @@ storeCandidate prefix (Candidate (EvolutionContext kb identity selectedBefore
     FileSystem.replaceBytes parent pointer (Bytes.pack (relativeName allocated))
     pure (StoredCandidate allocated)
 
-loadCandidateAt :: (FileSystem.FileSystem :> es, WorkspaceStore.WorkspaceStore :> es, RootStore.RootStore :> es, DhallHandling.DhallHandling :> es, Failure :> es) => String -> EvolutionWorkspace -> Eff es (Either [Diagnostic] (Maybe (Candidate Root)))
+loadCandidateAt :: (FileSystem.FileSystem :> es, WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es, RootStore.RootStore :> es, DhallHandling.DhallHandling :> es, Failure :> es) => String -> EvolutionWorkspace -> Eff es (Either [Diagnostic] (Maybe (Candidate Root)))
 loadCandidateAt prefix (EvolutionWorkspace kb identity) = do
     parent <- candidateScope kb
     pointer <- stored ReadFile "latest" (relativePath (prefix ++ "/" ++ evolutionIdName identity))
@@ -149,7 +149,7 @@ loadCandidateAt prefix (EvolutionWorkspace kb identity) = do
           Just metadata -> do
             decoded <- decodeReport metadata >>= stored ReadFile "candidate.dhall"
             capture <- stored ReadFile "capture" (subtree "capture/" tree)
-            captured <- WorkspaceStore.readWorkspaceSnapshot capture
+            captured <- WorkspaceSnapshotCodec.readWorkspaceSnapshot capture
             case captured of
               Right snapshot@(WorkspaceSnapshot (WorkspaceManifest revision _ _ _ _) target _ _) -> do
                 let (owner,after,report) = decoded
@@ -175,20 +175,20 @@ loadCandidateAt prefix (EvolutionWorkspace kb identity) = do
               Left diagnostics -> pure (Left diagnostics)
           Nothing -> storageFailure ReadFile "candidate.dhall" "Missing candidate record"
 
-workspaceSummary :: (WorkspaceStore.WorkspaceStore :> es, FileSystem.FileSystem :> es)
+workspaceSummary :: (WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es, FileSystem.FileSystem :> es)
   => KnowledgeBase -> EvolutionId -> ExceptT [Diagnostic] (Eff es) (Maybe EvolutionSummary)
 workspaceSummary kb identity = do
   let workspace = EvolutionWorkspace kb identity
   manifest <- localManifest workspace
   pure (fmap (\(WorkspaceManifest _ name _ state _) -> EvolutionSummary workspace (EvolutionName name) state) manifest)
 
-setState :: (WorkspaceStore.WorkspaceStore :> es, FileSystem.FileSystem :> es)
+setState :: (WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es, FileSystem.FileSystem :> es)
   => EvolutionWorkspace -> Workspace.EvolutionState -> ExceptT [Diagnostic] (Eff es) ()
 setState workspace@(EvolutionWorkspace (KnowledgeBase (Repository scope) _) _) state = do
   WorkspaceManifest before name explanation current kind <- localManifest workspace >>= requireWorkspace
   unless (current /= Accepted) (throwE [errorDiagnostic "evolution.already-accepted" "This evolution is already Accepted"])
   empty <- checked (fileTree [])
-  encoded <- ExceptT (WorkspaceStore.encodeWorkspaceSnapshot
+  encoded <- ExceptT (WorkspaceSnapshotCodec.encodeWorkspaceSnapshot
     (WorkspaceSnapshot (WorkspaceManifest before name explanation state kind) empty empty empty))
   path <- manifestPath workspace
   source <- checked $ maybe (Left "Missing encoded manifest") Right
@@ -199,19 +199,19 @@ manifestPath :: EvolutionWorkspace -> ExceptT [Diagnostic] (Eff es) RelativePath
 manifestPath workspace = checked
   (workspaceLocation workspace >>= \p -> relativePath (relativeName p ++ "/manifest.dhall"))
 
-localManifest :: (FileSystem.FileSystem :> es, WorkspaceStore.WorkspaceStore :> es)
+localManifest :: (FileSystem.FileSystem :> es, WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es)
   => EvolutionWorkspace -> ExceptT [Diagnostic] (Eff es) (Maybe WorkspaceManifest)
 localManifest workspace@(EvolutionWorkspace (KnowledgeBase (Repository scope) _) _) = do
   path <- manifestPath workspace
   bytes <- ExceptT (Right <$> FileSystem.readOptionalBytes scope path)
   traverse decodeManifest bytes
 
-decodeManifest :: WorkspaceStore.WorkspaceStore :> es
+decodeManifest :: WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es
   => Bytes.ByteString -> ExceptT [Diagnostic] (Eff es) WorkspaceManifest
 decodeManifest bytes = do
   path <- checked (relativePath "manifest.dhall")
   tree <- checked (fileTree [(path,bytes)])
-  WorkspaceSnapshot manifest _ _ _ <- ExceptT (WorkspaceStore.readWorkspaceSnapshot tree)
+  WorkspaceSnapshot manifest _ _ _ <- ExceptT (WorkspaceSnapshotCodec.readWorkspaceSnapshot tree)
   pure manifest
 
 requireWorkspace :: Maybe a -> ExceptT [Diagnostic] (Eff es) a
@@ -259,13 +259,13 @@ storageFailure :: Failure :> es => StorageOperation -> FilePath -> String -> Eff
 storageFailure operation path = raiseFailure . StorageUnavailable . StorageDiagnostic operation path
 
 readWorkspace
-  :: (FileSystem.FileSystem :> es, WorkspaceStore.WorkspaceStore :> es)
+  :: (FileSystem.FileSystem :> es, WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es)
   => EvolutionWorkspace -> ExceptT [Diagnostic] (Eff es) WorkspaceSnapshot
 readWorkspace (EvolutionWorkspace kb@(KnowledgeBase (Repository scope) _) identity) = do
   path <- checked (workspaceLocation (EvolutionWorkspace kb identity))
   location <- checked (directoryScope (scopedPath scope path))
   tree <- ExceptT (Right <$> FileSystem.readTree location)
-  ExceptT (WorkspaceStore.readWorkspaceSnapshot tree)
+  ExceptT (WorkspaceSnapshotCodec.readWorkspaceSnapshot tree)
 
 checked :: Either String a -> ExceptT [Diagnostic] (Eff es) a
 checked = either (throwE . pure . errorDiagnostic "evolution.capture") pure

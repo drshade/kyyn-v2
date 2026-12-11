@@ -22,10 +22,10 @@ import Kyyn.Porcelain.Capability.Tool
 import Kyyn.Porcelain.Operation.Root (listRootTools, selectRootTool)
 import Kyyn.Porcelain.Capability.PluginPreparation (PluginPreparation)
 import Kyyn.Porcelain.Capability.EvolutionStore (EvolutionStore)
-import Kyyn.Porcelain.Capability.WorkspaceStore (WorkspaceStore)
+import Kyyn.Porcelain.Capability.WorkspaceSnapshotCodec (WorkspaceSnapshotCodec)
 import Kyyn.Porcelain.Capability.RootOpening (RootOpening)
 import Kyyn.Porcelain.Interpreter.RootOpening (runRootOpening)
-import Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore)
+import Kyyn.Porcelain.Interpreter.WorkspaceSnapshotCodec (runWorkspaceSnapshotCodec)
 import Kyyn.Porcelain.Interpreter.EvolutionStore (runEvolutionStore)
 import Kyyn.Porcelain.Interpreter.PluginPreparation (runPluginPreparation)
 import Kyyn.Porcelain.Interpreter.PluginRead (runPluginRead)
@@ -38,11 +38,11 @@ import Kyyn.Surfaces.Connectors (methodOutputResult)
 import Kyyn.Surfaces.Tools (toolListResult, toolResult)
 import Kyyn.Surfaces.Result (Response, refusal)
 
-type Discovery = EvolutionStore ': WorkspaceStore ': RootOpening ': ToolPreparation ': PluginPreparation ': Runtime
+type Discovery = EvolutionStore ': WorkspaceSnapshotCodec ': RootOpening ': ToolPreparation ': PluginPreparation ': Runtime
 
 runDiscovery :: Host -> GuestBuildEnvironment -> Eff Discovery a -> IO (Either OperationalFailure a)
 runDiscovery host settings = runRuntime host settings . runPluginPreparation . runToolPreparation
-  . runRootOpening . runWorkspaceStore . runEvolutionStore
+  . runRootOpening . runWorkspaceSnapshotCodec . runEvolutionStore
 
 dispatchTools :: Host -> Cli.ToolCommand -> SelectedKb -> IO Response
 dispatchTools host command (SelectedKb kb revision _) = withRuntime host $ \settings -> case command of
@@ -59,7 +59,7 @@ dispatchTools host command (SelectedKb kb revision _) = withRuntime host $ \sett
     Right scope -> finish $ fmap (fmap (either refusal id)) $
       runRuntime host settings . runSecretStoreIO scope . runJudgementIO . runModelTurnIO
         . runDocumentPersistenceIO . (runBlobStorageIO scope . runEvidenceStore scope) . runPluginRead
-        . runPluginPreparation . runToolPreparation . runRootOpening . runWorkspaceStore . runEvolutionStore . runToolExecution $ runExceptT $ do
+        . runPluginPreparation . runToolPreparation . runRootOpening . runWorkspaceSnapshotCodec . runEvolutionStore . runToolExecution $ runExceptT $ do
           selected@(PreparedTool (ToolDescriptor _ _ input output) _ _ _) <- ExceptT (selectRootTool kb revision Nothing name)
           value <- ExceptT (decodeValue (contractShape input) (Text.pack arguments))
           (CheckedValue _ result,blobs) <- ExceptT (executeTool selected value)

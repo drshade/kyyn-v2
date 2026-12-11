@@ -38,17 +38,17 @@ import Kyyn.Plumbing.Interpreter.FileSystem (runFileSystemIO)
 import Kyyn.Porcelain.Capability.EvolutionStore
 import Kyyn.Porcelain.Capability.EvolutionAuthoring
 import Kyyn.Porcelain.Capability.RootOpening (RootOpening(..))
-import Kyyn.Porcelain.Capability.WorkspaceStore (WorkspaceStore)
+import Kyyn.Porcelain.Capability.WorkspaceSnapshotCodec (WorkspaceSnapshotCodec)
 import Kyyn.Porcelain.Interpreter.EvolutionStore (runEvolutionStore)
 import Kyyn.Porcelain.Interpreter.EvolutionAuthoring (runEvolutionAuthoring)
-import Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore)
+import Kyyn.Porcelain.Interpreter.WorkspaceSnapshotCodec (runWorkspaceSnapshotCodec)
 import Kyyn.Porcelain.Capability.RootStore (RootStore)
 import Kyyn.Porcelain.Interpreter.RootStore (runRootStore)
 import System.Directory (createDirectoryIfMissing, listDirectory)
 import System.FilePath ((</>), takeDirectory)
 import System.IO.Temp (withSystemTempDirectory)
 
-type TestEffects = '[EvolutionAuthoring, EvolutionStore, RootOpening, GuestCompilation, GuestInspection, Git.Git, WorkspaceStore, RootStore, DhallHandling, FileSystem, Failure, IOE]
+type TestEffects = '[EvolutionAuthoring, EvolutionStore, RootOpening, GuestCompilation, GuestInspection, Git.Git, WorkspaceSnapshotCodec, RootStore, DhallHandling, FileSystem, Failure, IOE]
 
 evolutionCaptureTests :: RootContract -> IO ()
 evolutionCaptureTests contract = withSystemTempDirectory "kyyn-evolution-capture" $ \directory -> do
@@ -98,7 +98,7 @@ evolutionCaptureTests contract = withSystemTempDirectory "kyyn-evolution-capture
         execute selected answer action = do
           count <- newIORef 0
           result <- runEff . runFailure . runFileSystemIO (case repo of Repository scope -> scope)
-            . runDhallHandling . runRootStore . runWorkspaceStore . captureGit repo selected rootPath answer . inspected . compiled . openingMock count repo selected rootPath answer
+            . runDhallHandling . runRootStore . runWorkspaceSnapshotCodec . captureGit repo selected rootPath answer . inspected . compiled . openingMock count repo selected rootPath answer
             . runEvolutionStore . runEvolutionAuthoring $ action
           opens <- readIORef count
           unless (opens <= 1) (fail "Capture reopened Before within one operation")
@@ -182,11 +182,11 @@ evolutionCaptureTests contract = withSystemTempDirectory "kyyn-evolution-capture
   let failure = StorageUnavailable (StorageDiagnostic WriteFile "fixture" "write failed")
   rootPath <- Subtree <$> right (relativePath "root")
   count <- newIORef 0
-  failedWrite <- runEff . runFailure . creationFiles True failure . runDhallHandling . runRootStore . runWorkspaceStore . captureGit repo revision rootPath (Right (Right source))
+  failedWrite <- runEff . runFailure . creationFiles True failure . runDhallHandling . runRootStore . runWorkspaceSnapshotCodec . captureGit repo revision rootPath (Right (Right source))
     . noGuest . openingMock count repo revision rootPath (Right (Right source)) . runEvolutionStore . runEvolutionAuthoring $
       createEvolution (KnowledgeBase repo WholeTree) (EvolutionName "Write failure") revision AdHoc
   unless (failedWrite == Left failure) (fail "Failed creation write returned a successful workspace")
-  collided <- runEff . runFailure . creationFiles False failure . runDhallHandling . runRootStore . runWorkspaceStore . captureGit repo revision rootPath (Right (Right source))
+  collided <- runEff . runFailure . creationFiles False failure . runDhallHandling . runRootStore . runWorkspaceSnapshotCodec . captureGit repo revision rootPath (Right (Right source))
     . noGuest . openingMock count repo revision rootPath (Right (Right source)) . runEvolutionStore . runEvolutionAuthoring $
       createEvolution (KnowledgeBase repo WholeTree) (EvolutionName "Collision") revision AdHoc
   case collided of

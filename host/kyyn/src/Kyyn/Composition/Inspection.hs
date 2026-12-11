@@ -22,16 +22,16 @@ import Kyyn.Porcelain.Interpreter.EvidenceStore (runEvidenceStore)
 import Kyyn.Porcelain.Interpreter.EvidenceInspection (runEvidenceInspection)
 import Kyyn.Domain.Workspace (WorkspaceManifest(..), EvolutionState(..))
 import Kyyn.Domain.Path (DirectoryScope)
-import Kyyn.Porcelain.Capability.Inspection
+import Kyyn.Porcelain.Capability.KnowledgeBaseInspection
 import qualified Kyyn.Porcelain.Capability.EvolutionStore as Store
 import Kyyn.Porcelain.Interpreter.RootExecution (runRootExecution)
 import Kyyn.Porcelain.Interpreter.RecipeInspection (runRecipeInspection)
-import Kyyn.Porcelain.Interpreter.Inspection (runInspection)
+import Kyyn.Porcelain.Interpreter.KnowledgeBaseInspection (runKnowledgeBaseInspection)
 import Kyyn.Porcelain.Interpreter.RootOpening (runRootOpening)
 import Kyyn.Porcelain.Interpreter.PluginPreparation (runPluginPreparation)
 import Kyyn.Porcelain.Interpreter.ToolPreparation (runToolPreparation)
 import Kyyn.Porcelain.Interpreter.EvolutionStore (runEvolutionStore)
-import Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore)
+import Kyyn.Porcelain.Interpreter.WorkspaceSnapshotCodec (runWorkspaceSnapshotCodec)
 import Kyyn.Surfaces.Result (Response(..), refusal, operationalFailure)
 import Kyyn.Surfaces.Web.Inspection
 
@@ -48,7 +48,7 @@ inspectPage host scope path parameters = case selection of
         Right kbScope -> do
           result <- withRuntimeResult host $ \settings -> runRuntime host settings . runDocumentPersistenceIO . runBlobStorageIO kbScope . runEvidenceStore kbScope
             . runEvidenceInspection . runPluginPreparation . runToolPreparation
-            . runRootOpening . runWorkspaceStore . runEvolutionStore . runRootExecution . runRecipeInspection . runInspection $ runExceptT $ do
+            . runRootOpening . runWorkspaceSnapshotCodec . runEvolutionStore . runRootExecution . runRecipeInspection . runKnowledgeBaseInspection $ runExceptT $ do
               details <- case route of
                 EvolutionPage identity -> Just <$> ExceptT (inspectEvolutionSource (EvolutionWorkspace kb identity))
                 _ -> pure Nothing

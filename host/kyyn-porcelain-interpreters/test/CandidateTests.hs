@@ -55,16 +55,16 @@ import Kyyn.Porcelain.Capability.RootExecution (RootExecution(..), preparedRoot)
 import Kyyn.Porcelain.RootExecution.Types (PreparedRoot(..))
 import Kyyn.Porcelain.Capability.RootStore
 import Kyyn.Porcelain.Operation.Validation (checkCandidate)
-import Kyyn.Porcelain.Capability.WorkspaceStore (WorkspaceStore, readWorkspaceSnapshot)
+import Kyyn.Porcelain.Capability.WorkspaceSnapshotCodec (WorkspaceSnapshotCodec, readWorkspaceSnapshot)
 import Kyyn.Porcelain.Interpreter.EvolutionStore (runEvolutionStore)
 import Kyyn.Porcelain.Interpreter.RootStore (runRootStore)
-import Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore)
+import Kyyn.Porcelain.Interpreter.WorkspaceSnapshotCodec (runWorkspaceSnapshotCodec)
 import Kyyn.Porcelain.Validated (validatedValue)
 import System.Directory (listDirectory, removeFile, createDirectoryIfMissing, doesDirectoryExist)
 import System.FilePath ((</>))
 import System.IO.Temp (withSystemTempDirectory)
 
-type StoreEffects = '[EvidenceStore, EvolutionStore, Git.Git, WorkspaceStore, RootStore, DhallHandling, FileSystem, Failure, IOE]
+type StoreEffects = '[EvidenceStore, EvolutionStore, Git.Git, WorkspaceSnapshotCodec, RootStore, DhallHandling, FileSystem, Failure, IOE]
 
 candidateTests :: RootContract -> FileTree -> IO ()
 candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \directory -> do
@@ -92,7 +92,7 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
       candidate = Candidate context report root
       execute :: Eff StoreEffects a -> IO (Either OperationalFailure a)
       execute = runEff . runFailure . runFileSystemIO scope . runDhallHandling . runRootStore
-        . runWorkspaceStore . noGit . runEvolutionStore . noEvidence
+        . runWorkspaceSnapshotCodec . noGit . runEvolutionStore . noEvidence
       candidateDir = directory </> "nested/kb/.kyyn/candidates"
       cache = directory </> "nested/kb/.kyyn"
       ignoreFile = cache </> ".gitignore"
@@ -190,7 +190,7 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
     other -> fail ("Invalid materialization returned a candidate: " ++ show other)
   let failure = StorageUnavailable (StorageDiagnostic ReplaceFile "latest/e001" "Cannot publish")
   failed <- runEff . runFailure . runFileSystemIO scope . failPublication failure . runDhallHandling
-    . runRootStore . runWorkspaceStore . noGit . runEvolutionStore . noEvidence $
+    . runRootStore . runWorkspaceSnapshotCodec . noGit . runEvolutionStore . noEvidence $
       evaluationMock captured (Right evaluated) (applyEvolution captured)
   unless (failed == Left failure) (fail "Failed save returned a successful candidate")
   afterFailure <- Char8.readFile pointer
@@ -220,7 +220,7 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
       let EvolutionReport plugins steps = report
       unless (decoded == (identity,schema,plugins,steps)) (fail "Archive changed contract identities, step report or rationale")
       workspaceFiles <- right (fileTree [(p,b) | (p,b) <- files exported, relativeName p /= "result.dhall"])
-      archived <- runEff . runDhallHandling . runWorkspaceStore $ readWorkspaceSnapshot workspaceFiles
+      archived <- runEff . runDhallHandling . runWorkspaceSnapshotCodec $ readWorkspaceSnapshot workspaceFiles
       currentNotes <- right (fileTree [(either error id (relativePath "new.md"),noteBytes)])
       unless (archived == Right (WorkspaceSnapshot
           (WorkspaceManifest revision "Review λ" "Explain this" Accepted AdHoc) code changeFiles currentNotes))

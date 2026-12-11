@@ -23,7 +23,7 @@ import qualified Kyyn.Plumbing.Capability.Git as Git
 import qualified Kyyn.Porcelain.Capability.EvolutionStore as Store
 import Kyyn.Porcelain.Capability.RootStore (rootLocation)
 import Kyyn.Porcelain.Interpreter.EvolutionStore (runEvolutionStore)
-import Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore)
+import Kyyn.Porcelain.Interpreter.WorkspaceSnapshotCodec (runWorkspaceSnapshotCodec)
 import Kyyn.Domain.Query (QueryDescriptor(..), QueryResult(..))
 import Kyyn.Domain.Value (CheckedValue(..))
 import Kyyn.Plumbing.Capability.DhallHandling (renderType, decodeValue, encodeValue)
@@ -42,7 +42,7 @@ dispatchQueries :: Host -> Cli.QueryCommand -> SelectedKb -> IO Response
 dispatchQueries host command (SelectedKb kb@(KnowledgeBase repository _) revision _) = withRuntime host $ \settings -> finish $
   fmap (fmap (either refusal id)) $
   runRuntime host settings . runPluginPreparation . runToolPreparation . runRootOpening
-    . runWorkspaceStore . runEvolutionStore . runRootExecution $ runExceptT $ do
+    . runWorkspaceSnapshotCodec . runEvolutionStore . runRootExecution $ runExceptT $ do
     (base,prepared,notices) <- case draft of
       Nothing -> do
         prepared <- ExceptT (Root.prepareRootAt kb revision)

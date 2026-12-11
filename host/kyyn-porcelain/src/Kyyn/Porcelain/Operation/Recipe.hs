@@ -22,10 +22,10 @@ import Kyyn.Domain.Evolution (EvolutionName(..), EvolutionWorkspace(..))
 import Kyyn.Porcelain.Capability.RecipeExecution (RecipeExecution, PreparedRecipe(..), prepareRecipeFlow, executeRecipeFlow)
 import Kyyn.Porcelain.Capability.EvolutionAuthoring (EvolutionAuthoring, createFactProposal)
 import Kyyn.Porcelain.Capability.RootStore (rootLocation)
-import Kyyn.Porcelain.Capability.RecipeStore (RecipeStore, loadRecipesAt)
+import Kyyn.Porcelain.Capability.RecipeCatalogue (RecipeCatalogue, loadRecipesAt)
 import Kyyn.Porcelain.Capability.RootOpening (RootOpening, loadRootAt)
 
-findRecipeAt :: RecipeStore :> es => KnowledgeBase -> GitRevision -> RecipeId
+findRecipeAt :: RecipeCatalogue :> es => KnowledgeBase -> GitRevision -> RecipeId
   -> Eff es (Either [Diagnostic] (Fact RecipeDefinition))
 findRecipeAt kb revision (RecipeId name) = runExceptT $ do
   recipes <- ExceptT (loadRecipesAt kb revision)

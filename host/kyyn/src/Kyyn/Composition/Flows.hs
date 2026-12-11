@@ -43,13 +43,13 @@ import Kyyn.Plumbing.Interpreter.ModelTurn (runModelTurnIO)
 import Kyyn.Plumbing.Interpreter.SecretStore (runSecretStoreIO)
 import Kyyn.Plumbing.Protocol.Interactive (describeWait)
 import Kyyn.Porcelain.Capability.EvidenceStore (EvidenceStore)
-import Kyyn.Porcelain.Capability.Flow (startFlowAt, flowProblem)
+import Kyyn.Porcelain.Capability.FlowStart (startFlowAt, flowProblem)
 import Kyyn.Porcelain.Capability.FlowStore
 import Kyyn.Porcelain.Capability.FlowWorker
 import Kyyn.Porcelain.Capability.PluginRead (PluginRead)
 import Kyyn.Porcelain.Capability.RecipeRunStore (RecipeRunStore)
 import Kyyn.Porcelain.Interpreter.EvidenceStore (runEvidenceStore)
-import Kyyn.Porcelain.Interpreter.Flow (runFlow)
+import Kyyn.Porcelain.Interpreter.FlowStart (runFlowStart)
 import Kyyn.Porcelain.Interpreter.FlowPreparation (runFlowPreparation)
 import Kyyn.Porcelain.Interpreter.FlowStore (runFlowStore)
 import Kyyn.Porcelain.Capability.FlowEvents (FlowEvents, EventVisit(..), serviceEvents)
@@ -87,7 +87,7 @@ dispatchFlows host command (SelectedKb kb revision _) = case knowledgeBaseScope 
   Left problem -> pure (refusal [errorDiagnostic "kb.path" problem])
   Right scope -> case command of
     Cli.StartFlow recipe key request -> withRuntime host $ \settings -> finish $
-      runRuntime host settings . runDocumentPersistenceIO . runFlowStore kb . runPluginPreparation . runFlowPreparation . runFlow $
+      runRuntime host settings . runDocumentPersistenceIO . runFlowStore kb . runPluginPreparation . runFlowPreparation . runFlowStart $
         startFlowAt kb revision recipe (Text.pack <$> key) (Text.pack <$> request) >>= either (pure . refusal) (present False)
     Cli.WorkFlows once -> worker scope once Nothing
     Cli.AwaitFlow identity -> await scope identity

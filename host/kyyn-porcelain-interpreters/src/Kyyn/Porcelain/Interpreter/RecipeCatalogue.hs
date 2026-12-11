@@ -1,5 +1,5 @@
 {-# LANGUAGE GADTs #-}
-module Kyyn.Porcelain.Interpreter.RecipeStore (runRecipeStore) where
+module Kyyn.Porcelain.Interpreter.RecipeCatalogue (runRecipeCatalogue) where
 
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import Effectful (Eff, (:>))
@@ -10,11 +10,11 @@ import Kyyn.Domain.Git (GitRevision)
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..), knowledgeBasePath)
 import Kyyn.Domain.Path (relativePath)
 import Kyyn.Plumbing.Capability.Git (Git, readFileAt)
-import Kyyn.Porcelain.Capability.RecipeStore
+import Kyyn.Porcelain.Capability.RecipeCatalogue
 import Kyyn.Porcelain.Capability.RootStore (RootStore, readRootRecipes)
 
-runRecipeStore :: (Git :> es, RootStore :> es) => Eff (RecipeStore : es) a -> Eff es a
-runRecipeStore = interpret $ \_ request -> case request of
+runRecipeCatalogue :: (Git :> es, RootStore :> es) => Eff (RecipeCatalogue : es) a -> Eff es a
+runRecipeCatalogue = interpret $ \_ request -> case request of
   LoadRecipesAt kb revision -> runExceptT $ do
     material <- readDocument kb revision "recipes.dhall"
     ExceptT (readRootRecipes material)

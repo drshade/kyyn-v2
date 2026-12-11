@@ -21,7 +21,7 @@ import Kyyn.Domain.Value (CheckedValue(..))
 import Kyyn.Domain.Workspace (WorkspaceSnapshot(..), WorkspaceManifest(..), EvolutionState(..))
 import qualified Kyyn.Plumbing.Capability.Git as Git
 import qualified Kyyn.Plumbing.Capability.FileSystem as FileSystem
-import qualified Kyyn.Porcelain.Capability.WorkspaceStore as WorkspaceStore
+import qualified Kyyn.Porcelain.Capability.WorkspaceSnapshotCodec as WorkspaceSnapshotCodec
 import Kyyn.Plumbing.Capability.DhallHandling (encodeValue)
 import qualified Kyyn.Porcelain.Capability.EvolutionStore as Store
 import qualified Kyyn.Porcelain.Capability.RootStore as RootStore
@@ -32,7 +32,7 @@ import Kyyn.Porcelain.Interpreter.RootOpening (runRootOpening)
 import Kyyn.Porcelain.Interpreter.PluginPreparation (runPluginPreparation)
 import Kyyn.Porcelain.Interpreter.ToolPreparation (runToolPreparation)
 import Kyyn.Porcelain.Interpreter.EvolutionStore (runEvolutionStore)
-import Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore)
+import Kyyn.Porcelain.Interpreter.WorkspaceSnapshotCodec (runWorkspaceSnapshotCodec)
 import Kyyn.Surfaces.Result
 import Kyyn.Composition.FlowViewing (viewFlow)
 import Kyyn.Web (runServer, ViewSource(..))
@@ -51,7 +51,7 @@ serveWeb host scope port draft
       case selected of
         Left failure -> pure (Left failure)
         Right (SelectedKb kb@(KnowledgeBase repository _) revision _) -> do
-          result <- runBase host . runWorkspaceStore . runEvolutionStore $ runExceptT $ do
+          result <- runBase host . runWorkspaceSnapshotCodec . runEvolutionStore $ runExceptT $ do
             (base,tree) <- case draft of
               Nothing -> do
                 path <- checked (RootStore.rootLocation kb)
@@ -74,7 +74,7 @@ serveWeb host scope port draft
                 captured <- ExceptT (Right <$> FileSystem.readSelectedTree scope' [manifestPath,pageManifest,viewPath])
                 local <- rebase (relativeName path ++ "/") captured
                 WorkspaceSnapshot (WorkspaceManifest base _ _ state _) tree _ _ <-
-                  ExceptT (WorkspaceStore.readWorkspaceSnapshot local)
+                  ExceptT (WorkspaceSnapshotCodec.readWorkspaceSnapshot local)
                 when (state == Accepted) (throwE [errorDiagnostic "web.accepted" "Restart without --evolution to browse the accepted root"])
                 pure (base,tree)
             views <- ExceptT (RootStore.readViews tree)
@@ -97,7 +97,7 @@ serveWeb host scope port draft
         Left failure -> pure (Null,failure)
         Right (SelectedKb kb revision _) -> do
           result <- withRuntimeResult host $ \settings -> runRuntime host settings . runPluginPreparation . runToolPreparation
-            . runRootOpening . runWorkspaceStore . runEvolutionStore . runRootExecution $ runExceptT $ do
+            . runRootOpening . runWorkspaceSnapshotCodec . runEvolutionStore . runRootExecution $ runExceptT $ do
               (base,prepared) <- case draft of
                 Nothing -> (revision,) <$> ExceptT (Root.prepareRootAt kb revision)
                 Just identity -> do

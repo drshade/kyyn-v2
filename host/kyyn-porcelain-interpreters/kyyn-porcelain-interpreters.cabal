@@ -11,7 +11,7 @@ library
     Kyyn.Porcelain.Protocol.CapturedBlobs
     Kyyn.Porcelain.Protocol.EventBindings Kyyn.Porcelain.Protocol.PluginDescription
   exposed-modules: Kyyn.Porcelain.Protocol.PluginEvent
-    Kyyn.Porcelain.Interpreter.Inspection
+    Kyyn.Porcelain.Interpreter.KnowledgeBaseInspection
     Kyyn.Porcelain.Interpreter.RootStore
     Kyyn.Porcelain.Interpreter.PluginInstallation
     Kyyn.Porcelain.Interpreter.InstalledPlugins
@@ -44,12 +44,12 @@ library
     Kyyn.Porcelain.Interpreter.RootOpening
     Kyyn.Porcelain.Interpreter.WorkspaceApi
     Kyyn.Porcelain.Interpreter.RootPublication
-    Kyyn.Porcelain.Interpreter.WorkspaceStore
+    Kyyn.Porcelain.Interpreter.WorkspaceSnapshotCodec
     Kyyn.Porcelain.Interpreter.EvolutionStore
-    Kyyn.Porcelain.Interpreter.RecipeStore
+    Kyyn.Porcelain.Interpreter.RecipeCatalogue
     Kyyn.Porcelain.Interpreter.RecipeRunStore
     Kyyn.Porcelain.Interpreter.FlowControl Kyyn.Porcelain.Interpreter.FlowEvents Kyyn.Porcelain.Interpreter.FlowWorker
-    Kyyn.Porcelain.Interpreter.Flow Kyyn.Porcelain.Interpreter.FlowStore
+    Kyyn.Porcelain.Interpreter.FlowStart Kyyn.Porcelain.Interpreter.FlowStore
     Kyyn.Porcelain.Interpreter.FlowPreparation
     Kyyn.Porcelain.Protocol.FlowCatalog
     Kyyn.Porcelain.Protocol.FlowBundle

@@ -61,20 +61,20 @@ import Kyyn.Porcelain.Capability.RootOpening
 import Kyyn.Porcelain.Capability.RootPublication
 import Kyyn.Porcelain.Capability.RootStore
 import Kyyn.Porcelain.Operation.Validation (checkCandidate)
-import Kyyn.Porcelain.Capability.WorkspaceStore
+import Kyyn.Porcelain.Capability.WorkspaceSnapshotCodec
 import Kyyn.Porcelain.Interpreter.EvolutionStore (runEvolutionStore)
 import Kyyn.Porcelain.Interpreter.EvolutionAuthoring (runEvolutionAuthoring)
 import Kyyn.Porcelain.Interpreter.RootOpening (runRootOpening)
 import Kyyn.Porcelain.Interpreter.RootPublication (runRootPublication)
 import Kyyn.Porcelain.Interpreter.RootStore (runRootStore)
-import Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore)
+import Kyyn.Porcelain.Interpreter.WorkspaceSnapshotCodec (runWorkspaceSnapshotCodec)
 import Kyyn.Porcelain.Validated (Validated, validatedValue)
 import System.Directory (createDirectoryIfMissing, findExecutable, removeFile, doesPathExist, getPermissions, setPermissions, setOwnerExecutable)
 import System.FilePath ((</>), takeDirectory)
 import System.IO.Temp (withSystemTempDirectory)
 
 type Effects = '[EvidenceStore, RootPublication, RootExecution, EvolutionExecution, EvolutionAuthoring, EvolutionStore,
-  RootOpening, GuestCompilation, GuestInspection, Schema.SchemaInspection, WorkspaceStore, RootStore, DhallHandling,
+  RootOpening, GuestCompilation, GuestInspection, Schema.SchemaInspection, WorkspaceSnapshotCodec, RootStore, DhallHandling,
   Git.Git, Git.Git, Process.ProcessExecution, FileSystem, Failure, IOE]
 
 publicationTests :: Root -> IO ()
@@ -124,7 +124,7 @@ publicationTests (Root contract facts _ _) = forM_ [False, True] $ \interrupt ->
         run opening validation hook action = do
           result <- runEff . runFailure . runFileSystemIO scope . runProcessExecutionIO
             . runGit executable [] . gitHook hook . runDhallHandling . runRootStore
-            . runWorkspaceStore . schemaMock contract
+            . runWorkspaceSnapshotCodec . schemaMock contract
             . inspected . compiled . (if opening then runRootOpening else noOpening)
             . runEvolutionStore . runEvolutionAuthoring . evaluationMock contract output . validationMock validation
             . runRootPublication . noEvidence $ action

@@ -37,12 +37,12 @@ import Kyyn.Porcelain.Interpreter.PluginLive (runPluginLive)
 import Kyyn.Porcelain.Capability.PluginRead (callCapturedMethod)
 import Kyyn.Porcelain.Interpreter.PluginRead (runPluginRead)
 import qualified Kyyn.Porcelain.Capability.EvolutionStore as Evolution
-import Kyyn.Porcelain.Capability.WorkspaceStore (WorkspaceStore)
+import Kyyn.Porcelain.Capability.WorkspaceSnapshotCodec (WorkspaceSnapshotCodec)
 import Kyyn.Porcelain.Interpreter.EvidenceAcquisition (runEvidenceAcquisition)
 import Kyyn.Porcelain.Interpreter.EvidenceInspection (runEvidenceInspection)
 import Kyyn.Porcelain.Interpreter.PluginPreparation (runPluginPreparation)
 import Kyyn.Porcelain.Interpreter.EvolutionStore (runEvolutionStore)
-import Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore)
+import Kyyn.Porcelain.Interpreter.WorkspaceSnapshotCodec (runWorkspaceSnapshotCodec)
 import Kyyn.Porcelain.Interpreter.RootOpening (runRootOpening)
 import Kyyn.Porcelain.Interpreter.RootExecution (runRootExecution)
 import Kyyn.Porcelain.Interpreter.ToolPreparation (runToolPreparation)
@@ -51,11 +51,11 @@ import qualified Kyyn.Surfaces.Cli as Cli
 import Kyyn.Surfaces.Connectors
 import Kyyn.Surfaces.Result (Response(..), refusal)
 
-type Discovery = Evolution.EvolutionStore ': WorkspaceStore ': RootOpening ': ToolPreparation ': PluginPreparation ': Runtime
+type Discovery = Evolution.EvolutionStore ': WorkspaceSnapshotCodec ': RootOpening ': ToolPreparation ': PluginPreparation ': Runtime
 
 runDiscovery :: Host -> GuestBuildEnvironment -> Eff Discovery a -> IO (Either OperationalFailure a)
 runDiscovery host settings = runRuntime host settings . runPluginPreparation . runToolPreparation
-  . runRootOpening . runWorkspaceStore . runEvolutionStore
+  . runRootOpening . runWorkspaceSnapshotCodec . runEvolutionStore
 
 dispatchConnectors :: Host -> Cli.ConnectorCommand -> SelectedKb -> IO Response
 dispatchConnectors host command (SelectedKb kb revision _) = withRuntime host $ \settings -> case command of
@@ -63,7 +63,7 @@ dispatchConnectors host command (SelectedKb kb revision _) = withRuntime host $ 
     Left message -> pure (refusal [errorDiagnostic "kb.path" message])
     Right scope -> respond $ runRuntime host settings . runHttpTransportIO . runSecretStoreIO scope
       . runWaitingIO . runLoginInteractionIO . runPluginPreparation . runToolPreparation
-      . runRootOpening . runWorkspaceStore . runEvolutionStore . runPluginLogin $ runExceptT $ do
+      . runRootOpening . runWorkspaceSnapshotCodec . runEvolutionStore . runPluginLogin $ runExceptT $ do
         ValidationReport warnings <- ExceptT (loginConfiguredConnector kb revision plugin name)
         let Response outcome result humanLines diagnostics context = loginResult plugin name
         pure (Response outcome result humanLines (warnings ++ diagnostics) context)
@@ -93,7 +93,7 @@ dispatchConnectors host command (SelectedKb kb revision _) = withRuntime host $ 
     Left message -> pure (refusal [errorDiagnostic "kb.path" message])
     Right scope -> respond $ runRuntime host settings . runHttpTransportIO . runSecretStoreIO scope
       . runWaitingIO . runDeadlineIO . runPluginPreparation . runToolPreparation
-      . runRootOpening . runWorkspaceStore . runEvolutionStore . runPluginLive $ runExceptT $ do
+      . runRootOpening . runWorkspaceSnapshotCodec . runEvolutionStore . runPluginLive $ runExceptT $ do
         (config,selected@(PreparedMethod _ _ input output _)) <- ExceptT (selectLiveQuery kb revision plugin name method)
         value <- ExceptT (decodeValue (contractShape input) (Text.pack inputText))
         response <- ExceptT (executeLiveQuery config selected value)
@@ -103,7 +103,7 @@ dispatchConnectors host command (SelectedKb kb revision _) = withRuntime host $ 
   Cli.ExecuteConnectorMethod plugin name method inputText -> case knowledgeBaseScope kb of
     Left message -> pure (refusal [errorDiagnostic "kb.path" message])
     Right scope -> respond $ runRuntime host settings . runDocumentPersistenceIO . (runBlobStorageIO scope . runEvidenceStore scope)
-      . runPluginPreparation . runToolPreparation . runRootOpening . runWorkspaceStore . runEvolutionStore . runPluginRead $ runExceptT $ do
+      . runPluginPreparation . runToolPreparation . runRootOpening . runWorkspaceSnapshotCodec . runEvolutionStore . runPluginRead $ runExceptT $ do
         (selection,payload,selected@(PreparedMethod _ _ input output _)) <-
           ExceptT (selectConnectorMethod kb revision Nothing plugin name method)
         value <- ExceptT (decodeValue (contractShape input) (Text.pack inputText))

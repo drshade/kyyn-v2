@@ -13,7 +13,7 @@ import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..))
 import Kyyn.Domain.Recipe (DescriptionFormat, RecipeDefinition(..))
 import Kyyn.Domain.Root (SourceRoot)
 import Kyyn.Porcelain.Operation.Recipe (findRecipeAt)
-import Kyyn.Porcelain.Capability.RecipeStore (RecipeStore)
+import Kyyn.Porcelain.Capability.RecipeCatalogue (RecipeCatalogue)
 import Kyyn.Porcelain.Capability.RootOpening (RootOpening, loadSourceAt)
 import Kyyn.Porcelain.Capability.RootStore (rootLocation)
 import Kyyn.Types.Fact (Fact(..))
@@ -28,7 +28,7 @@ describeRecipe :: RecipeInspection :> es => SourceRoot -> Lifetime -> FlowEntryR
   -> Eff es (Either [Diagnostic] Text)
 describeRecipe source lifetime entry = send . DescribeRecipe source lifetime entry
 
-describeRecipeAt :: (RecipeInspection :> es, RecipeStore :> es, RootOpening :> es)
+describeRecipeAt :: (RecipeInspection :> es, RecipeCatalogue :> es, RootOpening :> es)
   => KnowledgeBase -> GitRevision -> RecipeId -> DescriptionFormat
   -> Eff es (Either [Diagnostic] (Lifetime, FlowEntryRef, Text))
 describeRecipeAt kb@(KnowledgeBase repository _) revision recipe format = runExceptT $ do
