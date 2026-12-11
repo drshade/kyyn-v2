@@ -248,4 +248,10 @@ test('primed IO names are refused and line comments are not read as code', () =>
     refusal('Data.ByteString.readFile'));
   assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes\nx = a --> Bytes.readFile path'),
     refusal('Data.ByteString.readFile'));
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes\nx = a ---> Bytes.readFile path'),
+    refusal('Data.ByteString.readFile'));
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes\nx = a ----|> Bytes.readFile path'),
+    refusal('Data.ByteString.readFile'));
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes\nx = Bytes.length --- not Bytes.readFile'), []);
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes --- strict'), []);
 });

@@ -27,7 +27,7 @@ const ioName = /^(h(Get|Put)\w*|get\w+|put\w*|interact|\w*File\w*|\w*CString\w*|
 // A line without its trailing line comment. A line holding a string literal is
 // left whole, so text after a quoted "--" is still scanned.
 const uncommented = line => line.includes('"') ? line :
-  line.replace(/(^|[\s\w)\]'])-{2,}(?![!#$%&*+.\/<=>?@\\^|~:]).*$/, '$1');
+  line.replace(/(^|[\s\w)\]'])-{2,}(?![-!#$%&*+.\/<=>?@\\^|~:]).*$/, '$1');
 
 
 // Effect declaration and handler APIs. They grant no IO by themselves; the
