@@ -23,7 +23,7 @@ import Kyyn.Plumbing.Capability.Failure (Failure)
 import Kyyn.Plumbing.Protocol.Interactive (eventWaitRequest)
 import Kyyn.Porcelain.Capability.FlowEvents
 import Kyyn.Porcelain.Capability.FlowWorker (WorkerVisit(..), combineVisits)
-import Kyyn.Porcelain.Capability.FlowStore
+import Kyyn.Porcelain.Capability.FlowEventStore
 import Kyyn.Porcelain.Capability.FlowPreparation (FlowBundle(..), PreparedFlowEntry(..))
 import Kyyn.Domain.PreparedPlugin (PreparedEvent(..), ConfiguredConnector(..))
 import Kyyn.Porcelain.Capability.PluginEvent (PluginEvent, dispatchEvent, pollEvent)
@@ -34,29 +34,29 @@ import Kyyn.Types.KnowledgeBase (InteractionBindings(..))
 
 -- Adapter ownership never nests a journal lock. Results are committed before
 -- ownership is released, including when cancellation closes the wait in-flight.
-runFlowEvents :: (FlowStore :> es, PluginEvent :> es, DocumentPersistence :> es,
+runFlowEvents :: (FlowEventStore :> es, PluginEvent :> es, DocumentPersistence :> es,
   DhallHandling :> es, Failure :> es, Clock :> es) => KnowledgeBase -> Eff (FlowEvents : es) a -> Eff es a
 runFlowEvents kb = interpret $ \_ (ServiceEvents identity) -> do
   now <- currentTime
-  readInstance identity >>= \case
+  readEventInstance identity >>= \case
     Just current | serviceable current && any (eventDue now) current.waits ->
       maybe (EventVisit WriterBusy False) id <$> tryFlowAdapterLock kb identity (raise (visit identity))
     _ -> pure (EventVisit NoWork False)
   where
     visit identity = do
       now <- currentTime
-      readInstance identity >>= \case
+      readEventInstance identity >>= \case
         Just current | serviceable current -> do
           outcomes <- forM [wait.waitId | wait <- current.waits, eventDue now wait] (service identity)
           pure (EventVisit (combineVisits (map (.activity) outcomes)) (any (.received) outcomes))
         _ -> pure (EventVisit NoWork False)
     service identity key = do
       now <- currentTime
-      readInstance identity >>= \case
+      readEventInstance identity >>= \case
         Just current | serviceable current -> case find ((== key) . (.waitId)) current.waits of
           Just wait | eventDue now wait, EventWait reference <- wait.kind ->
             case current.launch.owner of
-              Hosted bundleId recipe -> readExecutionBundle bundleId >>= \case
+              Hosted bundleId recipe -> readEventBundle bundleId >>= \case
                 Left problems -> block identity key problems
                 Right bundle -> case [entry | entry <- bundle.closure, entry.declaration.recipe == recipe] of
                   [entry] -> case do
@@ -119,7 +119,7 @@ runFlowEvents kb = interpret $ \_ (ServiceEvents identity) -> do
       Right () -> pure (EventVisit Blocked False)
     pollFailure identity key problems = do
       _ <- failPoll identity key problems
-      current <- readInstance identity
+      current <- readEventInstance identity
       let due = do
             item <- current
             wait <- find ((== key) . (.waitId)) item.waits

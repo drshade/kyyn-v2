@@ -1,5 +1,5 @@
 {-# LANGUAGE DataKinds, GADTs, LambdaCase, OverloadedRecordDot, ScopedTypeVariables #-}
-module Kyyn.Porcelain.Interpreter.FlowStore (runFlowStore) where
+module Kyyn.Porcelain.Interpreter.FlowStore (runFlowStore, runFlowEventStore) where
 
 import Agentic.Aeson (fromAeson, toAeson)
 import qualified Kyyn.Types.FlowStatus as View
@@ -37,6 +37,8 @@ import Kyyn.Plumbing.Capability.DocumentPersistence
 import Kyyn.Plumbing.Capability.Failure (Failure, raiseFailure)
 import qualified Kyyn.Plumbing.Capability.FileSystem as FileSystem
 import Kyyn.Porcelain.Capability.FlowStore
+import Kyyn.Porcelain.Capability.FlowEventStore (FlowEventStore(..))
+import Kyyn.Domain.Path (DirectoryScope)
 import Kyyn.Porcelain.Protocol.FlowCatalog (catalogValue, parseCatalog)
 import System.FilePath ((</>))
 
@@ -84,19 +86,9 @@ runFlowStore kb = interpret $ \_ operation -> do
         pure result
       pure (join nested)
     transaction :: FlowStore m b -> Eff es b
-    transaction operation = do
-      base <- checked (knowledgeBaseScope kb)
-      scope <- checked (directoryScope (scopePath base </> ".kyyn/flows/catalog"))
-      file <- checked (relativePath "instances.json")
-      ignored <- checked (relativePath ".kyyn")
-      FileSystem.ensureIgnoredDirectory base ignored
-      withLockedDocument scope file $ do
-        catalog <- readCurrent >>= maybe (pure []) (checked . (>>= parseEither parseCatalog) . eitherDecodeStrict')
-        let persist next = if next == catalog then pure () else replaceCurrent (Lazy.toStrict (encode (catalogValue next)))
-            commit :: Either FlowStoreProblem (b,[FlowInstance]) -> Eff (DocumentAccess : es) (Either FlowStoreProblem b)
-            commit result = case result of
-              Left refused -> pure (Left refused)
-              Right (value,next) -> persist next >> pure (Right value)
+    transaction operation = withCatalog kb $ \base catalog persist -> do
+        let commit :: Either FlowStoreProblem (c,[FlowInstance]) -> Eff (DocumentAccess : es) (Either FlowStoreProblem c)
+            commit = commitCatalog persist
             change identity f = do
               current <- maybe (Left MissingInstance) Right (find ((== identity) . (.instanceId)) catalog)
               updated <- f current
@@ -122,36 +114,6 @@ runFlowStore kb = interpret $ \_ operation -> do
                   let item = FlowInstance identity parent key launch Runnable [] False False [] [] []
                   commit (Right (item,catalog ++ [item]))
         case operation of
-          BeginDispatch identity key -> case find ((== identity) . (.instanceId)) catalog of
-            Nothing -> pure (Right False)
-            Just current -> commit $ do
-              (started,updated) <- Dispatch.beginDispatch key current
-              pure (started,replace updated catalog)
-          CompleteDispatch identity key value -> case find ((== identity) . (.instanceId)) catalog of
-            Nothing -> pure (Right ())
-            Just current -> commit $ do
-              updated <- Dispatch.completeDispatch key value current
-              pure ((),replace updated catalog)
-          BlockDispatch identity key problems -> case find ((== identity) . (.instanceId)) catalog of
-            Nothing -> pure (Right ())
-            Just current -> commit $ do
-              updated <- Dispatch.blockDispatch key problems current
-              pure ((),replace updated catalog)
-          BeginPoll identity key now interval -> case find ((== identity) . (.instanceId)) catalog of
-            Nothing -> pure (Right False)
-            Just current -> commit $ do
-              (started,updated) <- Polling.beginPoll now interval key current
-              pure (started,replace updated catalog)
-          CompletePoll identity key arrivals cursor -> case find ((== identity) . (.instanceId)) catalog of
-            Nothing -> pure (Right False)
-            Just current -> commit $ do
-              (queued,updated) <- Polling.completePoll key arrivals cursor current
-              pure (queued,replace updated catalog)
-          FailPoll identity key problems -> case find ((== identity) . (.instanceId)) catalog of
-            Nothing -> pure (Right ())
-            Just current -> commit $ do
-              updated <- Polling.failPoll key problems current
-              pure ((),replace updated catalog)
           ListInstances -> pure catalog
           ReadDescendant caller target -> pure (Lifecycle.requireDescendant caller target catalog)
           CancelDescendant caller target selected -> commit $ do
@@ -198,21 +160,8 @@ runFlowStore kb = interpret $ \_ operation -> do
                   Nothing -> FileSystem.replaceBytes base path bytes
                   Just previous | previous == bytes -> pure ()
                                 | otherwise -> problemAt (scopePath base </> relativeName path) "Execution bundle contents do not match their identity"
-          ReadBundleDescription identity -> loadBundle base identity
-          ReadExecutionBundle identity -> loadBundle base identity >>= \case
-                Left problems -> pure (Left problems)
-                Right bundle -> do
-                  output <- checked (directoryScope bundle.program.identity.outputPath)
-                  retained <- checked (directoryScope bundle.program.retentionRoot)
-                  executable <- checked (relativePath "bin/kyyn-guest")
-                  size <- FileSystem.fileSize output executable
-                  retainedSize <- FileSystem.fileSize retained executable
-                  resolved <- FileSystem.resolveDirectory retained
-                  pure $ if size == Nothing || retainedSize == Nothing
-                    then bundleProblem "flow.build-unavailable" "The captured guest build or its retention link is missing"
-                    else if resolved /= Just output
-                      then bundleProblem "flow.build-mismatch" "The retention link does not resolve to the captured guest output"
-                      else Right bundle
+          ReadBundleDescription identity -> loadBundle kb base identity
+          ReadExecutionBundle identity -> executionBundle kb base identity
           ClearInstances requested -> case Lifecycle.clearFinished requested catalog of
             Left refused -> pure (Left refused)
             Right (removed,remaining) -> do
@@ -232,7 +181,7 @@ runFlowStore kb = interpret $ \_ operation -> do
           BeginAttempt identity -> commit (change identity Lifecycle.begin)
           ReportFrontier identity reached -> do
             captured <- case find ((== identity) . (.instanceId)) catalog of
-              Just current | Hosted bundleId recipe <- current.launch.owner -> loadBundle base bundleId >>= \case
+              Just current | Hosted bundleId recipe <- current.launch.owner -> loadBundle kb base bundleId >>= \case
                 Left problems -> pure (Left (InvalidTransition (Text.intercalate "; " (map (.message) problems))))
                 Right bundle -> pure $ case [entry | entry <- bundle.closure, entry.declaration.recipe == recipe] of
                   [entry] -> Right (bundleId,bundle,entry)
@@ -289,15 +238,6 @@ runFlowStore kb = interpret $ \_ operation -> do
       Completed value -> View.Completed value
       Failed problems -> View.Failed problems
       Cancelled -> View.Cancelled))
-    loadBundle base identity = do
-      path <- checked (relativePath (".kyyn/flows/bundles/" ++ flowBundleIdText identity ++ ".json"))
-      stored <- FileSystem.readOptionalBytes base path
-      case stored of
-        Nothing -> pure (bundleProblem "flow.bundle-missing" "Captured execution bundle is missing")
-        Just bytes | identifyBundle bytes /= identity -> pure (bundleProblem "flow.bundle-identity" "Captured execution bundle identity differs from its contents")
-        Just bytes -> case eitherDecodeStrict' bytes >>= parseEither parseBundle of
-          Left message -> pure (bundleProblem "flow.bundle-invalid" message)
-          Right bundle -> pure (Right bundle)
     -- Lock order matches the worker: journal first, then the short catalog lock.
     -- Recheck catalog membership under that lock before deleting an orphan.
     sweepJournals = do
@@ -320,10 +260,107 @@ runFlowStore kb = interpret $ \_ operation -> do
               catalog <- readCurrent >>= maybe (pure []) (checked . (>>= parseEither parseCatalog) . eitherDecodeStrict')
               when (all ((/= identity) . (.instanceId)) catalog)
                 (void (raise (clearCurrent :: Eff (DocumentAccess : es) Bool)))
-    bundleProblem code message = Left [errorDiagnostic code message]
     problemAt :: Failure :> effects => FilePath -> String -> Eff effects b
     problemAt path message = raiseFailure (Failure.StorageUnavailable (Failure.StorageDiagnostic Failure.InspectEntry path message))
     checked :: Failure :> effects => Either String b -> Eff effects b
-    checked = either (\message -> raiseFailure (Failure.StorageUnavailable (Failure.StorageDiagnostic Failure.InspectEntry
-      (either id scopePath (knowledgeBaseScope kb) </> ".kyyn/flows/catalog/instances.json") message))) pure
-    replace updated = map (\old -> if old.instanceId == updated.instanceId then updated else old)
+    checked = checkedAt kb
+    replace = replaceInstance
+
+-- The same catalog transaction as runFlowStore, for the operations event
+-- servicing may use. The caller owns the adapter lock for the transitions; the
+-- reads may run before it is taken.
+runFlowEventStore :: forall es a. (DocumentPersistence :> es, FileSystem.FileSystem :> es, Failure :> es)
+  => KnowledgeBase -> Eff (FlowEventStore : es) a -> Eff es a
+runFlowEventStore kb = interpret $ \_ operation -> withCatalog kb $ \base catalog persist -> do
+  let commit :: Either FlowStoreProblem (c,[FlowInstance]) -> Eff (DocumentAccess : es) (Either FlowStoreProblem c)
+      commit = commitCatalog persist
+      replace = replaceInstance
+  case operation of
+    ReadEventInstance identity -> pure (find ((== identity) . (.instanceId)) catalog)
+    ReadEventBundle identity -> executionBundle kb base identity
+    BeginDispatch identity key -> case find ((== identity) . (.instanceId)) catalog of
+      Nothing -> pure (Right False)
+      Just current -> commit $ do
+        (started,updated) <- Dispatch.beginDispatch key current
+        pure (started,replace updated catalog)
+    CompleteDispatch identity key value -> case find ((== identity) . (.instanceId)) catalog of
+      Nothing -> pure (Right ())
+      Just current -> commit $ do
+        updated <- Dispatch.completeDispatch key value current
+        pure ((),replace updated catalog)
+    BlockDispatch identity key problems -> case find ((== identity) . (.instanceId)) catalog of
+      Nothing -> pure (Right ())
+      Just current -> commit $ do
+        updated <- Dispatch.blockDispatch key problems current
+        pure ((),replace updated catalog)
+    BeginPoll identity key now interval -> case find ((== identity) . (.instanceId)) catalog of
+      Nothing -> pure (Right False)
+      Just current -> commit $ do
+        (started,updated) <- Polling.beginPoll now interval key current
+        pure (started,replace updated catalog)
+    CompletePoll identity key arrivals cursor -> case find ((== identity) . (.instanceId)) catalog of
+      Nothing -> pure (Right False)
+      Just current -> commit $ do
+        (queued,updated) <- Polling.completePoll key arrivals cursor current
+        pure (queued,replace updated catalog)
+    FailPoll identity key problems -> case find ((== identity) . (.instanceId)) catalog of
+      Nothing -> pure (Right ())
+      Just current -> commit $ do
+        updated <- Polling.failPoll key problems current
+        pure ((),replace updated catalog)
+
+withCatalog :: (DocumentPersistence :> es, FileSystem.FileSystem :> es, Failure :> es)
+  => KnowledgeBase
+  -> (DirectoryScope -> [FlowInstance] -> ([FlowInstance] -> Eff (DocumentAccess : es) ()) -> Eff (DocumentAccess : es) b)
+  -> Eff es b
+withCatalog kb use = do
+  base <- checkedAt kb (knowledgeBaseScope kb)
+  scope <- checkedAt kb (directoryScope (scopePath base </> ".kyyn/flows/catalog"))
+  file <- checkedAt kb (relativePath "instances.json")
+  ignored <- checkedAt kb (relativePath ".kyyn")
+  FileSystem.ensureIgnoredDirectory base ignored
+  withLockedDocument scope file $ do
+    catalog <- readCurrent >>= maybe (pure []) (checkedAt kb . (>>= parseEither parseCatalog) . eitherDecodeStrict')
+    use base catalog (\next -> if next == catalog then pure () else replaceCurrent (Lazy.toStrict (encode (catalogValue next))))
+
+commitCatalog :: Applicative f => ([FlowInstance] -> f ()) -> Either FlowStoreProblem (b,[FlowInstance]) -> f (Either FlowStoreProblem b)
+commitCatalog persist result = case result of
+  Left refused -> pure (Left refused)
+  Right (value,next) -> persist next *> pure (Right value)
+
+loadBundle :: (FileSystem.FileSystem :> es, Failure :> es) => KnowledgeBase -> DirectoryScope -> FlowBundleId -> Eff es (Either [Diagnostic] FlowBundle)
+loadBundle kb base identity = do
+  path <- checkedAt kb (relativePath (".kyyn/flows/bundles/" ++ flowBundleIdText identity ++ ".json"))
+  stored <- FileSystem.readOptionalBytes base path
+  case stored of
+    Nothing -> pure (bundleProblem "flow.bundle-missing" "Captured execution bundle is missing")
+    Just bytes | identifyBundle bytes /= identity -> pure (bundleProblem "flow.bundle-identity" "Captured execution bundle identity differs from its contents")
+    Just bytes -> case eitherDecodeStrict' bytes >>= parseEither parseBundle of
+      Left message -> pure (bundleProblem "flow.bundle-invalid" message)
+      Right bundle -> pure (Right bundle)
+
+executionBundle :: (FileSystem.FileSystem :> es, Failure :> es) => KnowledgeBase -> DirectoryScope -> FlowBundleId -> Eff es (Either [Diagnostic] FlowBundle)
+executionBundle kb base identity = loadBundle kb base identity >>= \case
+  Left problems -> pure (Left problems)
+  Right bundle -> do
+    output <- checkedAt kb (directoryScope bundle.program.identity.outputPath)
+    retained <- checkedAt kb (directoryScope bundle.program.retentionRoot)
+    executable <- checkedAt kb (relativePath "bin/kyyn-guest")
+    size <- FileSystem.fileSize output executable
+    retainedSize <- FileSystem.fileSize retained executable
+    resolved <- FileSystem.resolveDirectory retained
+    pure $ if size == Nothing || retainedSize == Nothing
+      then bundleProblem "flow.build-unavailable" "The captured guest build or its retention link is missing"
+      else if resolved /= Just output
+        then bundleProblem "flow.build-mismatch" "The retention link does not resolve to the captured guest output"
+        else Right bundle
+
+bundleProblem :: String -> String -> Either [Diagnostic] b
+bundleProblem code message = Left [errorDiagnostic code message]
+
+checkedAt :: Failure :> es => KnowledgeBase -> Either String b -> Eff es b
+checkedAt kb = either (\message -> raiseFailure (Failure.StorageUnavailable (Failure.StorageDiagnostic Failure.InspectEntry
+  (either id scopePath (knowledgeBaseScope kb) </> ".kyyn/flows/catalog/instances.json") message))) pure
+
+replaceInstance :: FlowInstance -> [FlowInstance] -> [FlowInstance]
+replaceInstance updated = map (\old -> if old.instanceId == updated.instanceId then updated else old)

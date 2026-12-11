@@ -53,8 +53,9 @@ import Kyyn.Plumbing.Interpreter.DocumentPersistence (runDocumentPersistenceIO)
 import Kyyn.Plumbing.Interpreter.FileSystem (runFileSystemIO)
 import Kyyn.Plumbing.Interpreter.Failure (runFailure)
 import Kyyn.Porcelain.Capability.FlowStore
+import Kyyn.Porcelain.Capability.FlowEventStore (completePoll)
 import Kyyn.Porcelain.Capability.FlowJournal (FlowJournalIdentity(FlowJournalIdentity), saveCompletion)
-import Kyyn.Porcelain.Interpreter.FlowStore (runFlowStore)
+import Kyyn.Porcelain.Interpreter.FlowStore (runFlowStore, runFlowEventStore)
 import Kyyn.Porcelain.Interpreter.FlowLocks (tryFlowAdapterLock)
 import Kyyn.Porcelain.Interpreter.FlowJournal (runFlowJournal)
 
@@ -371,7 +372,7 @@ main = withSystemTempDirectory "kyyn-flow-store" $ \directory -> do
     assert (not (fst denied)) "Unready or blocked instance polled"
   atomicResult <- runEff . runFailure . runFileSystemIO scope
     . State.runState @CollisionRecord (Just (Lazy.toStrict (encode (catalogValue [pollingEvent]))),0)
-    . recordingDocuments . runFlowStore kb $
+    . recordingDocuments . runFlowEventStore kb $
       completePoll pollingEvent.instanceId "event" [(EventIdentity "atomic",String "reply")] (String "cursor")
   (queuedAtomic,(savedAtomic,writes)) <- right atomicResult
   assert (queuedAtomic == Right True && writes == 1) "Poll arrivals and cursor required more than one catalog write"

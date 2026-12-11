@@ -37,7 +37,7 @@ library
     Kyyn.Porcelain.Operation.Recipe
     Kyyn.Porcelain.Capability.RecipeRunStore
     Kyyn.Porcelain.Capability.FlowEvents Kyyn.Porcelain.Capability.FlowWorker
-    Kyyn.Porcelain.Capability.FlowStart Kyyn.Porcelain.Capability.FlowStore
+    Kyyn.Porcelain.Capability.FlowEventStore Kyyn.Porcelain.Capability.FlowStart Kyyn.Porcelain.Capability.FlowStore
     Kyyn.Porcelain.Capability.FlowPreparation
     Kyyn.Porcelain.Capability.FlowJournal
     Kyyn.Porcelain.Capability.RecipeExecution
