@@ -228,3 +228,24 @@ test('fixed-contract semantic interpreters hold only their named plumbing capabi
       [`Kyyn.Plumbing.Capability.${name}`]);
   }
 });
+
+test('primed IO names are refused and line comments are not read as code', () => {
+  const domain = 'module Kyyn.Domain.GuestApi where\n';
+  const refusal = name => [`${name}: IO is not available in this layer`];
+  assert.deepEqual(checkImports('kyyn-domain', domain + "import Data.Aeson (decodeFileStrict')"), refusal("Data.Aeson.decodeFileStrict'"));
+  assert.deepEqual(checkImports('kyyn-domain', domain + "import qualified Data.Aeson as Json\nx = Json.decodeFileStrict' path"),
+    refusal("Data.Aeson.decodeFileStrict'"));
+  assert.deepEqual(checkImports('kyyn-domain', domain + "import qualified Data.Aeson as Json\nx = Json.eitherDecodeFileStrict' path"),
+    refusal("Data.Aeson.eitherDecodeFileStrict'"));
+  assert.deepEqual(checkImports('kyyn-domain', domain + "import Data.Aeson (encode, eitherDecodeStrict')"), []);
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import Data.ByteString (ByteString) -- bytes as stored'), []);
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes -- strict'), []);
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes\n-- The caller uses Bytes.readFile.\nx = Bytes.length -- not Bytes.hPut'), []);
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes\n  -- | Unlike Bytes.readFile, this is pure.'), []);
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes\nx = Bytes.readFile path -- load'),
+    refusal('Data.ByteString.readFile'));
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes\nx = f " -- " (Bytes.readFile path)'),
+    refusal('Data.ByteString.readFile'));
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes\nx = a --> Bytes.readFile path'),
+    refusal('Data.ByteString.readFile'));
+});

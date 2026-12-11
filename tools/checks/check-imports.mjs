@@ -22,7 +22,13 @@ const mixed = ['Data.Aeson', 'Data.ByteString', 'Data.ByteString.Builder', 'Data
 
 // The IO these libraries export: handle and file access, standard streams,
 // C strings, the clock and time zone, and decoders that throw.
-const ioName = /^(h(Get|Put)\w*|get\w+|put\w*|interact|\w*File\w*|\w*CString\w*|throwDecode\w*|utcToLocalZonedTime)$/;
+const ioName = /^(h(Get|Put)\w*|get\w+|put\w*|interact|\w*File\w*|\w*CString\w*|throwDecode\w*|utcToLocalZonedTime)'*$/;
+
+// A line without its trailing line comment. A line holding a string literal is
+// left whole, so text after a quoted "--" is still scanned.
+const uncommented = line => line.includes('"') ? line :
+  line.replace(/(^|[\s\w)\]'])-{2,}(?![!#$%&*+.\/<=>?@\\^|~:]).*$/, '$1');
+
 
 // Effect declaration and handler APIs. They grant no IO by themselves; the
 // import form is restricted further below.
@@ -316,11 +322,11 @@ export function checkImports(packageName, source) {
     if (!permitted(match[1])) return [match[1]];
     const nativeModule = packageName === 'kyyn' || (packageName === 'kyyn-plumbing-interpreters' && !lowered.includes(moduleName));
     if (hostPackages[packageName] && !nativeModule && mixed.includes(match[1])) {
-      const form = /^\s*import\s+(qualified\s+)?[\w.]+(\s+qualified)?(?:\s+as\s+([\w.]+))?\s*(?:\((.*)\))?\s*$/.exec(line);
+      const form = /^\s*import\s+(qualified\s+)?[\w.]+(\s+qualified)?(?:\s+as\s+([\w.]+))?\s*(?:\((.*)\))?\s*$/.exec(uncommented(line));
       const listed = form?.[4]?.split(',').map(name => name.trim().replace(/\(\.\.\)$/, ''));
       const alias = form && (form[1] || form[2]) ? form[3] || match[1] : undefined;
       if (!form || (!listed && !alias)) return [`${match[1]}: import by name or qualified`];
-      const used = listed || [...source.matchAll(new RegExp(`\\b${alias.replaceAll('.', '\\.')}\\.([a-z_][\\w']*)`, 'g'))].map(use => use[1]);
+      const used = listed || [...source.split('\n').map(uncommented).join('\n').matchAll(new RegExp(`\\b${alias.replaceAll('.', '\\.')}\\.([a-z_][\\w']*)`, 'g'))].map(use => use[1]);
       const io = used.find(name => ioName.test(name));
       if (io) return [`${match[1]}.${io}: IO is not available in this layer`];
     }
