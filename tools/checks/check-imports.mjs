@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 // modules its package names. Authority boundaries are stated once, below, as
 // exceptions to those defaults. Guest packages keep explicit lists.
 
-// Libraries with no IO and no effects. Any host package may import them.
+// Libraries any host package may import. Those in `mixed` also export IO;
+// below the native layer only their pure names may be used (see ioName).
 const pure = ['Control.Applicative', 'Control.Monad', 'Control.Monad.Trans.Class', 'Control.Monad.Trans.Except',
   'Control.Monad.Trans.State.Strict', 'Data.Aeson', 'Data.Aeson.Key', 'Data.Aeson.KeyMap', 'Data.Aeson.Types',
   'Data.Bifunctor', 'Data.ByteString', 'Data.ByteString.Builder', 'Data.ByteString.Char8', 'Data.ByteString.Lazy',
@@ -15,6 +16,13 @@ const pure = ['Control.Applicative', 'Control.Monad', 'Control.Monad.Trans.Class
   'Data.Sequence', 'Data.Set', 'Data.String', 'Data.Text', 'Data.Text.Encoding', 'Data.Text.Encoding.Error',
   'Data.Time', 'Data.Time.Clock', 'Data.Time.Format.ISO8601', 'Data.Void', 'Data.Word', 'GHC.Records', 'Numeric',
   'Numeric.Natural', 'System.FilePath'];
+
+const mixed = ['Data.Aeson', 'Data.ByteString', 'Data.ByteString.Builder', 'Data.ByteString.Char8',
+  'Data.ByteString.Lazy', 'Data.Time', 'Data.Time.Clock'];
+
+// The IO these libraries export: handle and file access, standard streams,
+// C strings, the clock and time zone, and decoders that throw.
+const ioName = /^(h(Get|Put)\w*|get\w+|put\w*|interact|\w*File\w*|\w*CString\w*|throwDecode\w*|utcToLocalZonedTime)$/;
 
 // Effect declaration and handler APIs. They grant no IO by themselves; the
 // import form is restricted further below.
@@ -100,8 +108,17 @@ const refused = {
     'Kyyn.Plumbing.Capability.FileSystem', 'Effectful.Error.Static'].includes(name),
 };
 
+// Semantic interpreters with a fixed contract hold exactly these plumbing capabilities.
+const plumbingAuthority = {
+  // Publication writes a fixed tree through Git and nothing else.
+  'Kyyn.Porcelain.Interpreter.RootPublication': ['Git'],
+  // A captured read runs the guest over stored blobs; it has no network, secret or interaction authority.
+  'Kyyn.Porcelain.Interpreter.PluginRead': ['BlobStorage', 'DhallHandling', 'Failure', 'GuestExecution'],
+};
+
 // Native interpreters that must reach the world through other capabilities:
-// they get the pure libraries, the effect APIs and Kyyn layers, and no IO library.
+// they get the pure libraries, the effect APIs, and the domain, capability and
+// protocol layers. They get no IO library and no other native interpreter.
 const lowered = ['Kyyn.Plumbing.Interpreter.Git', 'Kyyn.Plumbing.Interpreter.GuestCompilation',
   'Kyyn.Plumbing.Interpreter.GuestExecution'];
 
@@ -278,7 +295,9 @@ function hostPermitted(packageName, moduleName) {
     const owner = reserved.find(entry => entry.match(name));
     if (owner) return owner.importers.includes(moduleName);
     if (refused[moduleName]?.(name)) return false;
-    if (lowered.includes(moduleName) && native(name)) return false;
+    if (lowered.includes(moduleName) && (native(name) || name.startsWith('Kyyn.Plumbing.Interpreter.'))) return false;
+    const held = plumbingAuthority[moduleName];
+    if (held && name.startsWith('Kyyn.Plumbing.Capability.') && !held.includes(name.slice(25))) return false;
     return base(name) || extra(name);
   };
 }
@@ -295,6 +314,16 @@ export function checkImports(packageName, source) {
     const match = /^\s*import\s+(?:qualified\s+)?([A-Z][\w.]*)(?:\s|$)/.exec(line);
     if (!match) return ['unsupported import syntax; use a plain single-line module import'];
     if (!permitted(match[1])) return [match[1]];
+    const nativeModule = packageName === 'kyyn' || (packageName === 'kyyn-plumbing-interpreters' && !lowered.includes(moduleName));
+    if (hostPackages[packageName] && !nativeModule && mixed.includes(match[1])) {
+      const form = /^\s*import\s+(qualified\s+)?[\w.]+(\s+qualified)?(?:\s+as\s+([\w.]+))?\s*(?:\((.*)\))?\s*$/.exec(line);
+      const listed = form?.[4]?.split(',').map(name => name.trim().replace(/\(\.\.\)$/, ''));
+      const alias = form && (form[1] || form[2]) ? form[3] || match[1] : undefined;
+      if (!form || (!listed && !alias)) return [`${match[1]}: import by name or qualified`];
+      const used = listed || [...source.matchAll(new RegExp(`\\b${alias.replaceAll('.', '\\.')}\\.([a-z_][\\w']*)`, 'g'))].map(use => use[1]);
+      const io = used.find(name => ioName.test(name));
+      if (io) return [`${match[1]}.${io}: IO is not available in this layer`];
+    }
     if (moduleName === 'Kyyn.Porcelain.Validated' && match[1] === 'Kyyn.Porcelain.Validation.Types' &&
         line.trim() !== 'import Kyyn.Porcelain.Validation.Types (Validated, validatedValue)') {
       return ['Validated facade must import only the abstract type and accessor'];
