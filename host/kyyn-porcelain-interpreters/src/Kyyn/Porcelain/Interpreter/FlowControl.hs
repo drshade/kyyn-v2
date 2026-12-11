@@ -16,7 +16,7 @@ import Kyyn.Plumbing.Capability.Failure (Failure)
 import Kyyn.Plumbing.Capability.GuestExecution (GuestExecution, executeEntry)
 import Kyyn.Plumbing.Protocol.PluginMessages (parseResult, success, failure)
 import Kyyn.Plumbing.Protocol.Tool (FlowControlCall(..))
-import Kyyn.Porcelain.Capability.Flow (flowProblem)
+import Kyyn.Porcelain.Capability.FlowStart (flowProblem)
 import Kyyn.Porcelain.Capability.FlowPreparation (FlowBundle(..), PreparedFlow(..), PreparedFlowEntry(..))
 import Kyyn.Porcelain.Capability.FlowStore
 import Kyyn.Types.KnowledgeBase (RecipeId(..))

@@ -19,7 +19,7 @@ import Kyyn.Plumbing.Protocol.PluginHost (decodePluginHostCall)
 import Kyyn.Porcelain.Protocol.PluginHost (adapterDeadlineMicroseconds, decodeHostFrame, answerNetwork)
 import Kyyn.Porcelain.Protocol.PluginBroker (conversationWithBody)
 import Kyyn.Porcelain.Capability.PluginLive
-import Kyyn.Porcelain.Capability.PluginPreparation (PreparedMethod(..))
+import Kyyn.Domain.PreparedPlugin (PreparedMethod(..))
 
 runPluginLive :: (GuestExecution :> es, HttpTransport :> es, SecretStore :> es,
   Waiting :> es, Failure :> es, Deadline :> es, DhallHandling :> es)

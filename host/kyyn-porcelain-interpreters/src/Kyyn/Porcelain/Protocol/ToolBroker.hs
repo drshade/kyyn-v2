@@ -33,7 +33,7 @@ import Kyyn.Plumbing.Protocol.PluginMessages (PluginCall(..), success, failure)
 import Kyyn.Plumbing.Protocol.Tool (ToolCall(..), JournalCall(..), FlowControlCall, encodeJournalLookup, decodeToolFrame)
 import Kyyn.Porcelain.Capability.PluginLive (PluginLive, executeLiveQuery)
 import Kyyn.Domain.Contract (descriptionOf)
-import Kyyn.Porcelain.Capability.PluginPreparation
+import Kyyn.Domain.PreparedPlugin
 import Kyyn.Porcelain.Capability.PluginRead (PluginRead, loadCapturedInput, executeCapturedMethod)
 import Kyyn.Porcelain.Protocol.PluginBroker (conversation, protocolFailure, answerEvidence)
 

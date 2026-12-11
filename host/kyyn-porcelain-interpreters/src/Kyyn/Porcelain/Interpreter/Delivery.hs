@@ -28,7 +28,7 @@ import Kyyn.Plumbing.Protocol.Frame (Frame(..), jsonFrame)
 import Kyyn.Plumbing.Protocol.PluginMessages (PluginFrame(..), decodeFrameWith, encodeResponse, success)
 import Kyyn.Plumbing.Protocol.Sink (decodeSinkCall, parseSinkResult, sinkRejection)
 import Kyyn.Porcelain.Capability.Delivery
-import Kyyn.Porcelain.Capability.PluginPreparation (ConfiguredConnector(..), PreparedConnector(..))
+import Kyyn.Domain.PreparedPlugin (ConfiguredConnector(..), PreparedConnector(..))
 
 runDelivery :: (GuestExecution :> es, FileSystem :> es, DhallHandling :> es, Failure :> es)
   => DirectoryScope -> Eff (Delivery : es) a -> Eff es a

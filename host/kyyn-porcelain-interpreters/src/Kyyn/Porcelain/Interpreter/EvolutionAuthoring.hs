@@ -31,12 +31,12 @@ import Kyyn.Porcelain.Capability.RootStore (RootStore, rootLocation, readRootDef
 import Kyyn.Plumbing.Capability.Git (Git)
 import qualified Kyyn.Plumbing.Capability.Git as Git
 import Kyyn.Porcelain.Protocol.StoredSnapshot (readStoredSnapshot)
-import qualified Kyyn.Porcelain.Capability.WorkspaceStore as WorkspaceStore
+import qualified Kyyn.Porcelain.Capability.WorkspaceSnapshotCodec as WorkspaceSnapshotCodec
 
 runEvolutionAuthoring
   :: (RootStore :> es, Git :> es,
       EvolutionStore.EvolutionStore :> es, RootOpening.RootOpening :> es,
-      WorkspaceStore.WorkspaceStore :> es, FileSystem.FileSystem :> es, DhallHandling :> es)
+      WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es, FileSystem.FileSystem :> es, DhallHandling :> es)
   => Eff (EvolutionAuthoring : es) a -> Eff es a
 runEvolutionAuthoring = interpret $ \_ -> \case
   CreateEvolution kb name revision kind inputTypes -> create kb name revision kind Nothing inputTypes
@@ -53,7 +53,7 @@ runEvolutionAuthoring = interpret $ \_ -> \case
         "Recipe-based evolutions preserve source and configuration; use an ad hoc evolution to change them"])
     pure (CapturedEvolution (EvolutionContext kb identity (Before revision) snapshot) stored code)
 
-create :: (RootOpening.RootOpening :> es, RootStore :> es, Git :> es, WorkspaceStore.WorkspaceStore :> es,
+create :: (RootOpening.RootOpening :> es, RootStore :> es, Git :> es, WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es,
     FileSystem.FileSystem :> es, DhallHandling :> es)
   => KnowledgeBase -> EvolutionName -> GitRevision -> EvolutionKind -> Maybe FactProposal -> Bool
   -> Eff es (Either [Diagnostic] EvolutionWorkspace)
@@ -84,7 +84,7 @@ create kb@(KnowledgeBase repository@(Repository scope) _) (EvolutionName name) r
           Nothing -> checked (fileTree [(entryPath,identityRecipeEvolutionSource selected)])
           Just value -> ExceptT (proposalChange contract state value)
         pure (code,change)
-    tree <- ExceptT (WorkspaceStore.encodeWorkspaceSnapshot
+    tree <- ExceptT (WorkspaceSnapshotCodec.encodeWorkspaceSnapshot
       (WorkspaceSnapshot (WorkspaceManifest revision name "" Draft kind) code change empty))
     parentPath <- checked (relativePath "evolutions" >>= knowledgeBasePath kb)
     parent <- checked (directoryScope (scopedPath scope parentPath))

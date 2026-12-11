@@ -31,15 +31,15 @@ import Kyyn.Plumbing.Interpreter.ProcessExecution
 import Kyyn.Plumbing.Protocol.SnapshotArchive (encodeSnapshotArchive)
 import Kyyn.Porcelain.Capability.EvolutionStore
 import Kyyn.Porcelain.Capability.RootStore (RootStore)
-import Kyyn.Porcelain.Capability.WorkspaceStore
+import Kyyn.Porcelain.Capability.WorkspaceSnapshotCodec
 import Kyyn.Porcelain.Interpreter.EvolutionStore
 import Kyyn.Porcelain.Interpreter.RootStore
-import Kyyn.Porcelain.Interpreter.WorkspaceStore
+import Kyyn.Porcelain.Interpreter.WorkspaceSnapshotCodec
 import System.Directory (findExecutable, createDirectoryIfMissing, removeFile, doesPathExist)
 import System.FilePath ((</>), takeDirectory)
 import System.IO.Temp (withSystemTempDirectory)
 
-type LifecycleEffects = '[EvolutionStore, WorkspaceStore, RootStore, DhallHandling,
+type LifecycleEffects = '[EvolutionStore, WorkspaceSnapshotCodec, RootStore, DhallHandling,
   FileSystem, FileSystem, Failure, IOE]
 
 evolutionMetadataTests :: RootContract -> IO ()
@@ -68,7 +68,7 @@ evolutionMetadataTests contract = withSystemTempDirectory "kyyn-evolution-metada
           _ -> fail (show result)
       lifecycle :: Maybe OperationalFailure -> Eff LifecycleEffects a -> IO (Either OperationalFailure a)
       lifecycle failure action = runEff . runFailure . runFileSystemIO scope
-        . shallowFiles failure . runDhallHandling . runRootStore . runWorkspaceStore . runEvolutionStore $ action
+        . shallowFiles failure . runDhallHandling . runRootStore . runWorkspaceSnapshotCodec . runEvolutionStore $ action
       runLifecycle :: Eff LifecycleEffects a -> IO a
       runLifecycle action = lifecycle Nothing action >>= right
       expectDiagnostic :: Eff LifecycleEffects (Either [Diagnostic] a) -> IO ()
@@ -76,7 +76,7 @@ evolutionMetadataTests contract = withSystemTempDirectory "kyyn-evolution-metada
         Left _ -> pure ()
         Right _ -> fail "Expected lifecycle diagnostic"
       writeWorkspace key snapshot = do
-        encoded <- right $ runPureEff . runDhallHandling . runWorkspaceStore $ encodeWorkspaceSnapshot snapshot
+        encoded <- right $ runPureEff . runDhallHandling . runWorkspaceSnapshotCodec $ encodeWorkspaceSnapshot snapshot
         forM_ (files encoded) $ \(p,b) -> do
           let destination = directory </> "nested/kb/evolutions" </> key </> relativeName p
           createDirectoryIfMissing True (takeDirectory destination)
@@ -110,7 +110,7 @@ evolutionMetadataTests contract = withSystemTempDirectory "kyyn-evolution-metada
   assert "Resolve returned another workspace" (resolved == workspace)
   liveScope <- right (directoryScope (takeDirectory livePath))
   currentTree <- runEff (runFailure (runFileSystemIO scope (FS.readTree liveScope))) >>= right
-  current <- right $ runPureEff . runDhallHandling . runWorkspaceStore $ readWorkspaceSnapshot currentTree
+  current <- right $ runPureEff . runDhallHandling . runWorkspaceSnapshotCodec $ readWorkspaceSnapshot currentTree
   assert "State transition altered captured inputs" (Workspace.matchesCapturedInputs initialSnapshot current)
   let WorkspaceSnapshot _ t c ns = initialSnapshot
       WorkspaceSnapshot _ t' c' ns' = current

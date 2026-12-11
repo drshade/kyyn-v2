@@ -9,14 +9,14 @@ import Kyyn.Domain.Git (gitRevision)
 import Kyyn.Domain.Path (relativePath)
 import Kyyn.Domain.Workspace
 import Kyyn.Plumbing.Interpreter.DhallHandling (runDhallHandling)
-import Kyyn.Porcelain.Capability.WorkspaceStore (readWorkspaceSnapshot, encodeWorkspaceSnapshot)
-import Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore)
+import Kyyn.Porcelain.Capability.WorkspaceSnapshotCodec (readWorkspaceSnapshot, encodeWorkspaceSnapshot)
+import Kyyn.Porcelain.Interpreter.WorkspaceSnapshotCodec (runWorkspaceSnapshotCodec)
 
 workspaceTests :: IO ()
 workspaceTests = do
   initial <- tree entries
   snapshot <- right (readSnapshot initial)
-  encoded <- right (runPureEff (runDhallHandling (runWorkspaceStore (encodeWorkspaceSnapshot snapshot))))
+  encoded <- right (runPureEff (runDhallHandling (runWorkspaceSnapshotCodec (encodeWorkspaceSnapshot snapshot))))
   reopened <- right (readSnapshot encoded)
   unless (reopened == snapshot) (fail "Workspace encoding did not preserve projected data")
   stale <- tree [(name, if name == "manifest.dhall" then
@@ -43,7 +43,7 @@ workspaceTests = do
     ") // { kind = < AdHoc | RecipeBased : Text >.RecipeBased \"mail\" }")) False
   recipeSnapshot <- tree (replace "manifest.dhall" ("(" <> manifest "a" "Draft" "September" "Import sales" <>
     ") // { kind = < AdHoc | RecipeBased : Text >.RecipeBased \"mail\" }")) >>= right . readSnapshot
-  recipeEncoded <- right (runPureEff (runDhallHandling (runWorkspaceStore (encodeWorkspaceSnapshot recipeSnapshot))))
+  recipeEncoded <- right (runPureEff (runDhallHandling (runWorkspaceSnapshotCodec (encodeWorkspaceSnapshot recipeSnapshot))))
   recipeReopened <- right (readSnapshot recipeEncoded)
   unless (recipeSnapshot == recipeReopened) (fail "Recipe selection was lost on workspace roundtrip")
   tree (replace "manifest.dhall" ("(" <> manifest "a" "Draft" "September" "Import sales" <>
@@ -77,11 +77,11 @@ workspaceTests = do
   _ <- right (readSnapshot draft)
   illegalTarget <- tree [("facts/root.dhall", "parallel facts")]
   let WorkspaceSnapshot definition _ changeFiles noteFiles = snapshot
-  rejected (runPureEff (runDhallHandling (runWorkspaceStore
+  rejected (runPureEff (runDhallHandling (runWorkspaceSnapshotCodec
     (encodeWorkspaceSnapshot (WorkspaceSnapshot definition illegalTarget changeFiles noteFiles)))))
   putStrLn "Workspace manifest, projection and captured-input matching checks passed."
   where
-    readSnapshot = runPureEff . runDhallHandling . runWorkspaceStore . readWorkspaceSnapshot
+    readSnapshot = runPureEff . runDhallHandling . runWorkspaceSnapshotCodec . readWorkspaceSnapshot
     replace path bytes = [(p, if p == path then bytes else b) | (p,b) <- entries]
 
 entries :: [(FilePath, Bytes.ByteString)]

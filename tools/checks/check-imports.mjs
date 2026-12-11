@@ -131,8 +131,7 @@ const lowered = ['Kyyn.Plumbing.Interpreter.Git', 'Kyyn.Plumbing.Interpreter.Gue
 // In kyyn-plumbing only capability and protocol modules may declare or use
 // effects. Pure helpers below a capability, and anything unnamed, may not.
 function plumbingPermitted(moduleName) {
-  const declaresEffects = /^Kyyn\.Plumbing\.(Capability\.\w+|Protocol\.[\w.]+)$/.test(moduleName || '') ||
-    moduleName === 'Kyyn.Plumbing.Capability.SchemaInspection.Metadata';
+  const declaresEffects = /^Kyyn\.Plumbing\.(Capability\.\w+|Protocol\.[\w.]+)$/.test(moduleName || '');
   return name => declaresEffects && (effects.includes(name) || name.startsWith('Kyyn.Plumbing.Capability.'));
 }
 

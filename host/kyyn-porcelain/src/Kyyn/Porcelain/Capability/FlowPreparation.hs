@@ -18,7 +18,7 @@ import Kyyn.Domain.Model (ModelConfiguration)
 import Kyyn.Domain.Recipe (RecipeDefinition)
 import Kyyn.Types.Fact (Fact)
 import Kyyn.Types.KnowledgeBase (RecipeId)
-import Kyyn.Porcelain.Capability.PluginPreparation (PreparedPlugin)
+import Kyyn.Domain.PreparedPlugin (PreparedPlugin)
 
 -- All entries come from the same retained executable and selected source tree.
 -- This is preparation only: it neither starts an instance nor performs actions.

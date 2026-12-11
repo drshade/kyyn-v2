@@ -66,7 +66,7 @@ import Kyyn.Porcelain.Capability.RootOpening (RootOpening)
 import Kyyn.Porcelain.Capability.RootStore (rootLocation)
 import Kyyn.Domain.Root (factsLocation, recipesLocation, recipeStatesLocation)
 import Kyyn.Domain.Workspace (WorkspaceSnapshot(..))
-import Kyyn.Porcelain.Capability.WorkspaceStore (WorkspaceStore)
+import Kyyn.Porcelain.Capability.WorkspaceSnapshotCodec (WorkspaceSnapshotCodec)
 import Kyyn.Porcelain.Interpreter.EvolutionAuthoring (runEvolutionAuthoring)
 import Kyyn.Porcelain.Interpreter.EvolutionExecution (runEvolutionExecution)
 import Kyyn.Porcelain.Interpreter.EvolutionStore (runEvolutionStore)
@@ -79,7 +79,7 @@ import Kyyn.Porcelain.Interpreter.RootPublication (runRootPublication)
 import Kyyn.Porcelain.Capability.RootPublication (previewAcceptance)
 import Kyyn.Porcelain.Validated (validatedValue)
 import Kyyn.Porcelain.Interpreter.RootStore (runRootStore)
-import Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore)
+import Kyyn.Porcelain.Interpreter.WorkspaceSnapshotCodec (runWorkspaceSnapshotCodec)
 import Kyyn.Porcelain.Interpreter.WorkspaceApi (runWorkspaceApi)
 import qualified Kyyn.Porcelain.Capability.WorkspaceApi as WorkspaceApi
 import qualified Kyyn.Domain.GuestApi as Api
@@ -88,24 +88,24 @@ import qualified Kyyn.Surfaces.Cli as Cli
 import Kyyn.Surfaces.Result
 import System.Directory (getCurrentDirectory)
 
-type Metadata = Store.EvolutionStore ': WorkspaceStore ': Base
-type Authoring = Authoring.EvolutionAuthoring ': Store.EvolutionStore ': WorkspaceStore ': RootOpening ': ToolPreparation ': PluginPreparation ': Runtime
-type Evaluation = EvolutionExecution ': Authoring.EvolutionAuthoring ': Store.EvolutionStore ': WorkspaceStore ': RootOpening ': ToolPreparation ': PluginPreparation ': EvidenceStore ': BlobStorage ': DocumentPersistence ': Runtime
-type Checking = RootExecution ': ToolPreparation ': PluginPreparation ': Store.EvolutionStore ': WorkspaceStore ': Runtime
+type Metadata = Store.EvolutionStore ': WorkspaceSnapshotCodec ': Base
+type Authoring = Authoring.EvolutionAuthoring ': Store.EvolutionStore ': WorkspaceSnapshotCodec ': RootOpening ': ToolPreparation ': PluginPreparation ': Runtime
+type Evaluation = EvolutionExecution ': Authoring.EvolutionAuthoring ': Store.EvolutionStore ': WorkspaceSnapshotCodec ': RootOpening ': ToolPreparation ': PluginPreparation ': EvidenceStore ': BlobStorage ': DocumentPersistence ': Runtime
+type Checking = RootExecution ': ToolPreparation ': PluginPreparation ': Store.EvolutionStore ': WorkspaceSnapshotCodec ': Runtime
 
 runMetadata :: Host -> Eff Metadata a -> IO (Either OperationalFailure a)
-runMetadata host = runBase host . runWorkspaceStore . runEvolutionStore
+runMetadata host = runBase host . runWorkspaceSnapshotCodec . runEvolutionStore
 
 runAuthoring :: Host -> GuestBuildEnvironment -> Eff Authoring a -> IO (Either OperationalFailure a)
 runAuthoring host settings = runRuntime host settings . runPluginPreparation . runToolPreparation . runRootOpening
-  . runWorkspaceStore . runEvolutionStore . runEvolutionAuthoring
+  . runWorkspaceSnapshotCodec . runEvolutionStore . runEvolutionAuthoring
 
 runEvaluation :: Host -> GuestBuildEnvironment -> DirectoryScope -> Eff Evaluation a -> IO (Either OperationalFailure a)
 runEvaluation host settings scope = runRuntime host settings . runDocumentPersistenceIO . (runBlobStorageIO scope . runEvidenceStore scope)
-  . runPluginPreparation . runToolPreparation . runRootOpening . runWorkspaceStore . runEvolutionStore . runEvolutionAuthoring . runEvolutionExecution
+  . runPluginPreparation . runToolPreparation . runRootOpening . runWorkspaceSnapshotCodec . runEvolutionStore . runEvolutionAuthoring . runEvolutionExecution
 
 runChecking :: Host -> GuestBuildEnvironment -> Eff Checking a -> IO (Either OperationalFailure a)
-runChecking host settings = runRuntime host settings . runWorkspaceStore . runEvolutionStore . runPluginPreparation . runToolPreparation . runRootExecution
+runChecking host settings = runRuntime host settings . runWorkspaceSnapshotCodec . runEvolutionStore . runPluginPreparation . runToolPreparation . runRootExecution
 
 execute :: Cli.Invocation -> IO Response
 execute (Cli.Invocation _ _ Cli.Guide) = pure guideResponse
@@ -150,7 +150,7 @@ dispatchPlugin host (Cli.ReadPluginGuide (Cli.AvailableGuide tap name) evolution
   Just _ -> pure (refusal [errorDiagnostic "plugin.guide-selection" "Use an installed plugin name with --evolution, or omit --evolution for a tap guide"])
 dispatchPlugin (Host executable environment temp _ _ _ _) (Cli.InstallAvailablePlugin identity tap name) (SelectedKb kb _ _) =
   finish $ runEff . runFailure . runProcessExecutionIO . runFileSystemIO temp
-    . runGit executable environment . runDhallHandling . runRootStore . runWorkspaceStore . runEvolutionStore
+    . runGit executable environment . runDhallHandling . runRootStore . runWorkspaceSnapshotCodec . runEvolutionStore
     . runPluginInstallation . runAvailablePlugins $ do
       resolved <- Available.resolvePlugin kb tap name
       case resolved of
@@ -185,7 +185,7 @@ dispatchPlugin (Host executable environment temp _ _ _ _) (Cli.InstallPlugin ide
   case selected of
     Left diagnostic -> pure (refusal [diagnostic])
     Right value -> finish $ runEff . runFailure . runProcessExecutionIO . runFileSystemIO temp
-      . runGit executable environment . runDhallHandling . runRootStore . runWorkspaceStore . runEvolutionStore . runPluginInstallation $
+      . runGit executable environment . runDhallHandling . runRootStore . runWorkspaceSnapshotCodec . runEvolutionStore . runPluginInstallation $
         either refusal (pluginResult identity) <$> Plugin.installPlugin (EvolutionWorkspace kb identity) value
 
 guestResult :: [Api.ApiModule] -> Cli.GuestCommand -> Response
@@ -202,11 +202,11 @@ apiSelection (Cli.ShowGuestSymbol name) = InspectApiSymbol name
 catalogueResult :: Cli.GuestCommand -> [ApiEntry] -> Response
 catalogueResult request entries = ApiResult.withOrigins entries (guestResult [m | ApiEntry _ m <- entries] request)
 
-type Discovery = WorkspaceApi.WorkspaceApi ': Store.EvolutionStore ': WorkspaceStore ': Runtime
+type Discovery = WorkspaceApi.WorkspaceApi ': Store.EvolutionStore ': WorkspaceSnapshotCodec ': Runtime
 
 runDiscovery :: Host -> GuestBuildEnvironment -> Eff Discovery a -> IO (Either OperationalFailure a)
 runDiscovery host settings = runRuntime host settings
-  . runWorkspaceStore . runEvolutionStore . runWorkspaceApi
+  . runWorkspaceSnapshotCodec . runEvolutionStore . runWorkspaceApi
 
 dispatchRootApi :: Host -> Cli.GuestCommand -> SelectedKb -> IO Response
 dispatchRootApi host request (SelectedKb kb@(KnowledgeBase repository _) revision _) = withRuntime host $ \settings ->
@@ -260,7 +260,7 @@ initializeWithTemplate host scope template = do
         Left response -> pure response
         Right commit -> withRuntime host $ \settings -> finish $
           runRuntime host settings . runPluginPreparation . runToolPreparation . runRootOpening . runRootExecution . runKnowledgeBaseInitialization $
-            initializationResult <$> Initialization.initializeKnowledgeBase template target commit
+            initializationResult <$> Root.initializeKnowledgeBase template target commit
 
 dispatchRoot :: Host -> Cli.RootCommand -> SelectedKb -> IO Response
 dispatchRoot host request selected@(SelectedKb kb revision _) = case request of

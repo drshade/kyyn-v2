@@ -1,5 +1,5 @@
 {-# LANGUAGE GADTs, LambdaCase, OverloadedStrings, OverloadedRecordDot #-}
-module Kyyn.Porcelain.Interpreter.Inspection (runInspection) where
+module Kyyn.Porcelain.Interpreter.KnowledgeBaseInspection (runKnowledgeBaseInspection) where
 
 import Control.Monad (forM)
 import Kyyn.Domain.Evidence
@@ -8,6 +8,7 @@ import Kyyn.Types.Evidence (EvidenceRef(..))
 import qualified Kyyn.Porcelain.Capability.EvidenceStore as EvidenceStore
 import qualified Kyyn.Porcelain.Capability.EvidenceInspection as EvidenceRead
 import qualified Kyyn.Porcelain.Capability.PluginPreparation as Plugins
+import qualified Kyyn.Domain.PreparedPlugin as Plugins
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import Data.List (nub, sort, isSuffixOf, stripPrefix)
 import qualified Data.Text as Text
@@ -38,16 +39,16 @@ import qualified Kyyn.Plumbing.Capability.DhallHandling as Dhall
 import qualified Kyyn.Porcelain.Capability.RootExecution as Query
 import qualified Kyyn.Porcelain.Capability.Tool as Tool
 import qualified Kyyn.Porcelain.Capability.RecipeInspection as Recipe
-import Kyyn.Porcelain.Capability.Inspection
+import Kyyn.Porcelain.Capability.KnowledgeBaseInspection
 import qualified Kyyn.Porcelain.Capability.EvolutionStore as Store
 import Kyyn.Porcelain.Capability.RootOpening (RootOpening, loadRootAt)
 import Kyyn.Porcelain.Capability.RootStore (RootStore, rootLocation, loadRootValueForChecking, readRootDefinition)
 
-runInspection :: (RootOpening :> es, RootStore :> es, Store.EvolutionStore :> es, Git.Git :> es,
+runKnowledgeBaseInspection :: (RootOpening :> es, RootStore :> es, Store.EvolutionStore :> es, Git.Git :> es,
   Plugins.PluginPreparation :> es, EvidenceStore.EvidenceStore :> es, EvidenceRead.EvidenceInspection :> es,
   Query.RootExecution :> es, Tool.ToolPreparation :> es, Recipe.RecipeInspection :> es, Dhall.DhallHandling :> es)
-  => Eff (Inspection : es) a -> Eff es a
-runInspection = interpret $ \_ -> \case
+  => Eff (KnowledgeBaseInspection : es) a -> Eff es a
+runKnowledgeBaseInspection = interpret $ \_ -> \case
   InspectConfiguration (SnapshotInspection _ _ (Root _ _ code _) _ _) -> runExceptT $ do
     origins <- inspectOrigins code
     pure (ConfigurationInspection origins)

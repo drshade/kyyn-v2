@@ -12,7 +12,7 @@ import Kyyn.Plumbing.Capability.DhallHandling (renderType, encodeValue)
 import qualified Kyyn.Porcelain.Operation.Root as Root
 import Kyyn.Porcelain.Capability.RootStore (readCollection)
 import Kyyn.Porcelain.Interpreter.RootOpening (runRootOpening)
-import Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore)
+import Kyyn.Porcelain.Interpreter.WorkspaceSnapshotCodec (runWorkspaceSnapshotCodec)
 import Kyyn.Porcelain.Interpreter.EvolutionStore (runEvolutionStore)
 import Kyyn.Porcelain.Interpreter.PluginPreparation (runPluginPreparation)
 import Kyyn.Porcelain.Interpreter.ToolPreparation (runToolPreparation)
@@ -27,7 +27,7 @@ dispatchSchema :: Host -> Cli.SchemaCommand -> SelectedKb -> IO Response
 dispatchSchema host command (SelectedKb kb revision _) = withRuntime host $ \settings -> finish $
   fmap (fmap (either refusal (browsingContext revision workspace))) $
     runRuntime host settings . runPluginPreparation . runToolPreparation
-      . runRootOpening . runWorkspaceStore . runEvolutionStore $ runExceptT $ do
+      . runRootOpening . runWorkspaceSnapshotCodec . runEvolutionStore $ runExceptT $ do
       SourceRoot contract _ _ _ <- ExceptT (Root.sourceRootAt kb revision workspace)
       case command of
         Cli.ListSchemas _ -> pure (schemaListResult contract)
@@ -42,7 +42,7 @@ dispatchCollection :: Host -> Cli.CollectionCommand -> SelectedKb -> IO Response
 dispatchCollection host command (SelectedKb kb revision _) = withRuntime host $ \settings -> finish $
   fmap (fmap (either refusal (browsingContext revision workspace))) $
     runRuntime host settings . runPluginPreparation . runToolPreparation
-      . runRootOpening . runWorkspaceStore . runEvolutionStore $ runExceptT $ do
+      . runRootOpening . runWorkspaceSnapshotCodec . runEvolutionStore $ runExceptT $ do
       SourceRoot contract _ _ _ <- ExceptT (Root.sourceRootAt kb revision workspace)
       case command of
         Cli.ListCollections _ -> pure (collectionListResult contract)

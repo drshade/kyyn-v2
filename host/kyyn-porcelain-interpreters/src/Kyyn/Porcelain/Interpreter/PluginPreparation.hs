@@ -33,6 +33,7 @@ import Kyyn.Plumbing.Protocol.Plugin (decodeManifest)
 import Kyyn.Plumbing.Protocol.Validation (decodeReport)
 import Kyyn.Porcelain.Protocol.PluginDescription (connectorDescription)
 import Kyyn.Porcelain.Capability.PluginPreparation
+import Kyyn.Domain.PreparedPlugin
 
 runPluginPreparation :: (GuestCompilation :> es, GuestInspection :> es, GuestExecution :> es, DhallHandling :> es, Failure :> es)
   => Eff (PluginPreparation : es) a -> Eff es a

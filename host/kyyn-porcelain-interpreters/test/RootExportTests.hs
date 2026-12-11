@@ -37,7 +37,7 @@ import Kyyn.Porcelain.RootExecution.Types (PreparedRoot(..))
 import Kyyn.Porcelain.Capability.RootOpening (openCapturedRoot)
 import Kyyn.Porcelain.Capability.EvolutionStore (exportAcceptedWorkspace)
 import Kyyn.Porcelain.Interpreter.EvolutionStore (runEvolutionStore)
-import Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore)
+import Kyyn.Porcelain.Interpreter.WorkspaceSnapshotCodec (runWorkspaceSnapshotCodec)
 import Kyyn.Porcelain.Capability.RootStore
 import Kyyn.Porcelain.Operation.Validation (checkRoot)
 import Kyyn.Porcelain.Interpreter.RootStore
@@ -98,7 +98,7 @@ rootExportTests original@(Root contract facts code _) = withSystemTempDirectory 
   createDirectoryIfMissing True (directory </> "kb/evolutions/e001/notes")
   Bytes.writeFile (directory </> "kb/evolutions/e001/notes/review.md") "later review note"
   archiveResult <- runEff . runFailure . runFileSystemIO scope . noGitExport
-    . runDhallHandling . runRootStore . runWorkspaceStore . runEvolutionStore $
+    . runDhallHandling . runRootStore . runWorkspaceSnapshotCodec . runEvolutionStore $
       exportAcceptedWorkspace candidate
   archiveReplacement@(archivePrefix,archiveFiles) <- either (fail . show) pure archiveResult >>= either (fail . show) pure
   unless (archivePrefix == Subtree (path "kb/evolutions/e001")) (fail "Archive export returned wrong replacement prefix")

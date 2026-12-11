@@ -7,7 +7,7 @@ build-type: Simple
 
 library
   hs-source-dirs: src
-  exposed-modules: Kyyn.Porcelain.Capability.Inspection
+  exposed-modules: Kyyn.Porcelain.Capability.KnowledgeBaseInspection
     Kyyn.Porcelain.Capability.RootStore
     Kyyn.Porcelain.Capability.EvidenceAcquisition
     Kyyn.Porcelain.Capability.EvidenceInspection
@@ -27,17 +27,17 @@ library
     Kyyn.Porcelain.Capability.WorkspaceApi
     Kyyn.Porcelain.Capability.RootOpening
     Kyyn.Porcelain.Capability.RootPublication
-    Kyyn.Porcelain.Capability.WorkspaceStore
+    Kyyn.Porcelain.Capability.WorkspaceSnapshotCodec
     Kyyn.Porcelain.Capability.EvolutionStore
     Kyyn.Porcelain.Capability.EvolutionAuthoring
 
     Kyyn.Porcelain.Capability.EvolutionExecution
     Kyyn.Porcelain.Operation.Evolution
-    Kyyn.Porcelain.Capability.RecipeStore
+    Kyyn.Porcelain.Capability.RecipeCatalogue
     Kyyn.Porcelain.Operation.Recipe
     Kyyn.Porcelain.Capability.RecipeRunStore
     Kyyn.Porcelain.Capability.FlowEvents Kyyn.Porcelain.Capability.FlowWorker
-    Kyyn.Porcelain.Capability.Flow Kyyn.Porcelain.Capability.FlowStore
+    Kyyn.Porcelain.Capability.FlowStart Kyyn.Porcelain.Capability.FlowStore
     Kyyn.Porcelain.Capability.FlowPreparation
     Kyyn.Porcelain.Capability.FlowJournal
     Kyyn.Porcelain.Capability.RecipeExecution

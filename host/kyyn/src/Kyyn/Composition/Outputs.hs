@@ -20,7 +20,7 @@ import Kyyn.Plumbing.Capability.DhallHandling (DhallHandling, renderType, decode
 import Kyyn.Porcelain.Capability.Delivery (invokeSink)
 import qualified Kyyn.Porcelain.Operation.Root as Root
 import Kyyn.Porcelain.Capability.RootExecution (RootExecution, PreparedRoot, PreparedOutput(..), preparedOutputs, queryRoot)
-import Kyyn.Porcelain.Capability.PluginPreparation (ConfiguredConnector(..), PreparedConnector(..))
+import Kyyn.Domain.PreparedPlugin (ConfiguredConnector(..), PreparedConnector(..))
 import Kyyn.Porcelain.Interpreter.RootOpening (runRootOpening)
 import Kyyn.Porcelain.Interpreter.PluginPreparation (runPluginPreparation)
 import Kyyn.Porcelain.Interpreter.ToolPreparation (runToolPreparation)

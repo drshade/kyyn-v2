@@ -5,7 +5,7 @@ import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Domain.Output (OutputDefinition(..), SinkReference(..))
 import Kyyn.Domain.Plugin (MethodName(..))
 import Kyyn.Domain.Query (QueryDescriptor(..))
-import Kyyn.Porcelain.Capability.PluginPreparation
+import Kyyn.Domain.PreparedPlugin
 import Kyyn.Porcelain.RootExecution.Types (PreparedQuery(..), PreparedOutput(..))
 
 -- The same Root guest has already typechecked query result against sink input.

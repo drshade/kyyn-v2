@@ -13,7 +13,7 @@ import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Domain.EvidenceIndex (EvidenceSelection, EvidenceIndex)
 import Kyyn.Types.Plugin (FetchError(..))
 import Kyyn.Domain.Value (CheckedValue(..))
-import Kyyn.Porcelain.Capability.PluginPreparation (PreparedMethod(..))
+import Kyyn.Domain.PreparedPlugin (PreparedMethod(..))
 
 data PluginRead :: Effect where
   LoadCapturedInput :: EvidenceSelection -> CheckedContract

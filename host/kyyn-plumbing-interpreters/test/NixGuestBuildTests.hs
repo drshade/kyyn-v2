@@ -15,7 +15,7 @@ import System.Directory (doesPathExist)
 import System.IO.Temp (withSystemTempDirectory)
 import Kyyn.Domain.Path
 import Kyyn.Domain.FileTree (files, fileTree)
-import Kyyn.Domain.Guest (checkedEntries)
+import Kyyn.Domain.Guest (checkedEntries, checkedModules)
 import qualified Kyyn.Types.Guest as G
 import qualified Kyyn.Plumbing.Capability.FileSystem as FileSystem
 import Kyyn.Plumbing.Capability.GuestCompilation
@@ -25,8 +25,6 @@ import qualified Kyyn.Plumbing.Capability.SchemaInspection as Schema
 import Kyyn.Plumbing.Interpreter.GuestCompilation
 import Kyyn.Plumbing.Interpreter.GuestExecution
 import Kyyn.Plumbing.Interpreter.GuestInspection
-import Kyyn.Plumbing.Capability.ApiInspection (inspectApiModules)
-import Kyyn.Plumbing.Interpreter.ApiInspection
 import Kyyn.Plumbing.Interpreter.SchemaInspection
 import Kyyn.Plumbing.Interpreter.FileSystem
 import Kyyn.Plumbing.Interpreter.ProcessExecution
@@ -48,7 +46,7 @@ main = do
     sources <- right (guestSources RootEntries (files tree))
     let settings = GuestBuildEnvironment nix system environment cache Nothing
         runWith config action = runEff . runFailure . runProcessExecutionIO . runFileSystemIO scope
-          . runGuestExecution environment . runGuestInspection . runGuestCompilation config . runSchemaInspection . runApiInspection $ action
+          . runGuestExecution environment . runGuestInspection . runGuestCompilation config . runSchemaInspection $ action
         run action = runWith settings action
     result <- run $ runExceptT $ do
       program <- ExceptT (compileGuest sources)
@@ -74,12 +72,18 @@ main = do
     schema <- run (Schema.inspectSchema schemaSelection) >>= right >>= right
     unless (map relativeName schema.loadedSources == ["src/LanguageDefaults.hs","src/Main.hs"])
       (fail "Host schema inspection included metadata-only or unfinished sources")
-    api <- run (inspectApiModules tree ["Queries","KyynQueryBindings","Data.Maybe"]) >>= right >>= right
+    -- Module-export discovery: exactly the selected modules, without the Root's entries.
+    let moduleExports code names = do
+          selected <- right (guestSources (DiscoveryEntries (ModuleExports names)) (files code))
+          described <- run (runExceptT (ExceptT (compileGuest selected) >>= ExceptT . describeGuest)) >>= right >>= right
+          unless (null (checkedEntries described)) (fail "Module-export discovery returned Root entries")
+          pure (checkedModules described)
+    api <- moduleExports tree ["Queries","KyynQueryBindings","Data.Maybe"]
     unless (map G.moduleName api == ["Queries","KyynQueryBindings","Data.Maybe"])
       (fail "Host API inspection changed selected modules")
     unfinished <- right (fileTree [(p,if relativeName p `elem` ["kb.dhall","src/Main.hs"]
       then "unfinished" else bytes) | (p,bytes) <- files tree])
-    independent <- run (inspectApiModules unfinished ["Data.Maybe"]) >>= right >>= right
+    independent <- moduleExports unfinished ["Data.Maybe"]
     unless (map G.moduleName independent == ["Data.Maybe"])
       (fail "Unrelated broken Root blocked library discovery")
     incomplete <- right (guestSources RootEntries [(p,if relativeName p == "flake.lock"

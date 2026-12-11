@@ -5,7 +5,7 @@ import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
 import Effectful.Dispatch.Dynamic (send)
 import Kyyn.Domain.Value (CheckedValue)
 import Kyyn.Domain.Output (PublicationOutcome)
-import Kyyn.Porcelain.Capability.PluginPreparation (ConfiguredConnector)
+import Kyyn.Domain.PreparedPlugin (ConfiguredConnector)
 
 data Delivery :: Effect where
   InvokeSink :: ConfiguredConnector -> CheckedValue -> CheckedValue -> Delivery m PublicationOutcome

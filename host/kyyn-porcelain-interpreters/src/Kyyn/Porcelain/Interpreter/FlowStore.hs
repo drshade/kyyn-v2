@@ -6,7 +6,7 @@ import qualified Kyyn.Types.FlowStatus as View
 import Kyyn.Domain.Contract (descriptionOf)
 import Kyyn.Domain.Diagnostic (Diagnostic(..))
 import Kyyn.Porcelain.Protocol.EventBindings (resolveEventBinding)
-import Kyyn.Porcelain.Capability.PluginPreparation (PreparedEvent(..))
+import Kyyn.Domain.PreparedPlugin (PreparedEvent(..))
 import Data.Aeson (encode, eitherDecodeStrict')
 import Control.Monad (forM, forM_, void, when, unless, join)
 import Data.Aeson.Types (parseEither)

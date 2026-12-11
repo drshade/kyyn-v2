@@ -7,7 +7,7 @@ import Data.Aeson (Value)
 import Kyyn.Domain.Diagnostic (Diagnostic)
 import Kyyn.Domain.Value (CheckedValue)
 import Kyyn.Types.Plugin (FetchError)
-import Kyyn.Porcelain.Capability.PluginPreparation (PreparedMethod)
+import Kyyn.Domain.PreparedPlugin (PreparedMethod)
 
 data PluginLive :: Effect where
   ExecuteLiveQuery :: CheckedValue -> PreparedMethod -> Value

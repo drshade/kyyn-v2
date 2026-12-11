@@ -1,6 +1,6 @@
 module Kyyn.Porcelain.Operation.Root
   ( checkRootAt, inspectRootAt, sourceCodeAt, sourceRootAt, listRootTools, selectRootTool
-  , selectSchemaType, selectCollection, prepareRootAt ) where
+  , selectSchemaType, selectCollection, prepareRootAt, initializeKnowledgeBase ) where
 
 import Effectful (Eff, (:>))
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
@@ -14,10 +14,12 @@ import Kyyn.Domain.Evolution (EvolutionId, EvolutionWorkspace(..))
 import Kyyn.Domain.FileTree (FileTree)
 import Kyyn.Domain.Workspace (WorkspaceSnapshot(..))
 import Kyyn.Domain.Diagnostic
-import Kyyn.Domain.Git (GitRevision, TreePath(..))
+import Kyyn.Domain.Git (GitRevision, TreePath(..), CommitMetadata)
+import Kyyn.Domain.Publication (InitializationTarget, InitializationResult)
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..))
 import Kyyn.Domain.Root (Root, CheckedValue, SourceRoot(..))
-import Kyyn.Porcelain.Capability.RootOpening (RootOpening, loadRootAt, loadSourceAt, openCapturedSource)
+import Kyyn.Porcelain.Capability.KnowledgeBaseInitialization (KnowledgeBaseInitialization, publishInitialRoot)
+import Kyyn.Porcelain.Capability.RootOpening (RootOpening, loadRootAt, loadSourceAt, openCapturedSource, openCapturedRoot)
 import qualified Kyyn.Porcelain.Capability.EvolutionStore as Evolution
 import Kyyn.Porcelain.Capability.RootExecution (RootExecution, PreparedRoot, prepareRoot)
 import Kyyn.Porcelain.Capability.RootStore (RootStore, rootLocation, loadRootValueForChecking)
@@ -97,3 +99,18 @@ inspectRootAt kb revision = do
       pure $ case value of
         Left diagnostics -> Rejected (ValidationReport (warnings ++ diagnostics))
         Right facts -> Passed (root,facts) (ValidationReport warnings)
+
+-- Open the scaffold, validate it, and publish only a validated root.
+initializeKnowledgeBase :: (KnowledgeBaseInitialization :> es, RootOpening :> es, RootExecution :> es, RootStore :> es)
+  => FileTree -> InitializationTarget -> CommitMetadata -> Eff es (CheckResult InitializationResult)
+initializeKnowledgeBase template target metadata = do
+  opened <- openCapturedRoot template
+  case opened of
+    Left diagnostics -> pure (Rejected (ValidationReport diagnostics))
+    Right root -> do
+      checked <- checkRoot root
+      case checked of
+        Rejected report -> pure (Rejected report)
+        Passed validated report@(ValidationReport warnings) -> do
+          published <- publishInitialRoot target metadata validated
+          pure $ either (Rejected . ValidationReport . (warnings ++)) (`Passed` report) published

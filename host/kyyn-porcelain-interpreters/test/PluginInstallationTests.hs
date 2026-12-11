@@ -32,7 +32,7 @@ import Kyyn.Porcelain.Capability.PluginInstallation
 import Kyyn.Porcelain.Interpreter.PluginInstallation
 import qualified Kyyn.Porcelain.Capability.EvolutionStore as Evolution
 import Kyyn.Porcelain.Interpreter.EvolutionStore (runEvolutionStore)
-import Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore)
+import Kyyn.Porcelain.Interpreter.WorkspaceSnapshotCodec (runWorkspaceSnapshotCodec)
 import Kyyn.Porcelain.Interpreter.RootStore (runRootStore)
 import System.Directory (createDirectory, createDirectoryIfMissing, createFileLink, createDirectoryLink, findExecutable)
 import System.FilePath ((</>))
@@ -131,7 +131,7 @@ integrationTests = withSystemTempDirectory "kyyn-plugin-install-" $ \directory -
   _ <- gitAction (synchronizeCheckout kbRepository kbBranch kbCommit [path "work", path "unrelated"]) >>= right
   let kb = KnowledgeBase kbRepository (Subtree (path "work/kb"))
       install selected = runEff (runFailure (runProcessExecutionIO (runGit executable []
-        (runFileSystemIO (scope directory) (runDhallHandling (runRootStore (runWorkspaceStore (runEvolutionStore
+        (runFileSystemIO (scope directory) (runDhallHandling (runRootStore (runWorkspaceSnapshotCodec (runEvolutionStore
           (runPluginInstallation (installPlugin (workspace kb) selected)))))))))) >>= right
       targetRoot = kbDirectory </> "work/kb/evolutions/000001-install/target"
   createDirectoryIfMissing True targetRoot

@@ -23,6 +23,7 @@ import Kyyn.Domain.EvidenceIndex (EvidenceSelection(EvidenceSelection))
 import Kyyn.Porcelain.Capability.EvidenceInspection (EvidenceInspection, currentEvidence, selectEvidence)
 import qualified Kyyn.Porcelain.Capability.EvidenceStore as Store
 import Kyyn.Porcelain.Capability.PluginPreparation
+import Kyyn.Domain.PreparedPlugin
 import Kyyn.Porcelain.Capability.PluginLogin (PluginLogin, loginPlugin)
 import qualified Kyyn.Porcelain.Capability.EvolutionStore as Evolution
 import Kyyn.Porcelain.Capability.RootOpening (RootOpening, loadRootAt)

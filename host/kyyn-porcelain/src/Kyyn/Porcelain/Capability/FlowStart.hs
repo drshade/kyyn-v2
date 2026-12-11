@@ -1,5 +1,5 @@
 {-# LANGUAGE DataKinds, GADTs, TypeFamilies, OverloadedStrings #-}
-module Kyyn.Porcelain.Capability.Flow (Flow(..), startFlowAt, flowProblem) where
+module Kyyn.Porcelain.Capability.FlowStart (FlowStart(..), startFlowAt, flowProblem) where
 
 import Data.Text (Text)
 import qualified Data.Text as Text
@@ -11,12 +11,12 @@ import Kyyn.Domain.Git (GitRevision)
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase)
 import Kyyn.Domain.Recipe (RecipeId)
 
-data Flow :: Effect where
+data FlowStart :: Effect where
   StartFlowAt :: KnowledgeBase -> GitRevision -> RecipeId -> Maybe Text -> Maybe Text
-    -> Flow m (Either [Diagnostic] FlowInstance)
-type instance DispatchOf Flow = Dynamic
+    -> FlowStart m (Either [Diagnostic] FlowInstance)
+type instance DispatchOf FlowStart = Dynamic
 
-startFlowAt :: Flow :> es => KnowledgeBase -> GitRevision -> RecipeId -> Maybe Text -> Maybe Text
+startFlowAt :: FlowStart :> es => KnowledgeBase -> GitRevision -> RecipeId -> Maybe Text -> Maybe Text
   -> Eff es (Either [Diagnostic] FlowInstance)
 startFlowAt kb revision recipe key = send . StartFlowAt kb revision recipe key
 

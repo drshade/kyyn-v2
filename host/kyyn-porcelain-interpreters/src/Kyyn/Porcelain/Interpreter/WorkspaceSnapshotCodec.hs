@@ -1,5 +1,5 @@
 {-# LANGUAGE GADTs, LambdaCase #-}
-module Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore) where
+module Kyyn.Porcelain.Interpreter.WorkspaceSnapshotCodec (runWorkspaceSnapshotCodec) where
 
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import Data.Aeson (Value(..), object, (.=))
@@ -16,10 +16,10 @@ import Kyyn.Domain.Path (relativePath, relativeName)
 import Kyyn.Domain.Workspace
 import Kyyn.Domain.Recipe (recipeId, RecipeId(..))
 import qualified Kyyn.Plumbing.Capability.DhallHandling as Dhall
-import Kyyn.Porcelain.Capability.WorkspaceStore (WorkspaceStore(..))
+import Kyyn.Porcelain.Capability.WorkspaceSnapshotCodec (WorkspaceSnapshotCodec(..))
 
-runWorkspaceStore :: Dhall.DhallHandling :> es => Eff (WorkspaceStore : es) a -> Eff es a
-runWorkspaceStore = interpret $ \_ -> \case
+runWorkspaceSnapshotCodec :: Dhall.DhallHandling :> es => Eff (WorkspaceSnapshotCodec : es) a -> Eff es a
+runWorkspaceSnapshotCodec = interpret $ \_ -> \case
   ReadWorkspaceSnapshot tree -> runExceptT $ do
     path <- checked (relativePath "manifest.dhall")
     bytes <- checked (maybe (Left "Missing manifest.dhall") Right (lookup path (files tree)))

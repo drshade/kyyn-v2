@@ -8,7 +8,7 @@ import Kyyn.Domain.Diagnostic (Diagnostic, ValidationReport, errorDiagnostic)
 import Kyyn.Domain.Root (Root, CheckedValue)
 import Kyyn.Domain.Query (QueryDescriptor(..), QueryResult)
 import Kyyn.Porcelain.RootExecution.Types (PreparedRoot(..), PreparedQuery(..), PreparedOutput(..))
-import Kyyn.Porcelain.Capability.PluginPreparation (PreparedPlugin)
+import Kyyn.Domain.PreparedPlugin (PreparedPlugin)
 
 data RootExecution :: Effect where
   PrepareRoot :: Root -> RootExecution m (Either [Diagnostic] PreparedRoot)

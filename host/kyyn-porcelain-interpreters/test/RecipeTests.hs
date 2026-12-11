@@ -19,9 +19,9 @@ import Kyyn.Plumbing.Capability.DhallHandling (DhallHandling)
 import Kyyn.Plumbing.Interpreter.DhallHandling (runDhallHandling)
 import Kyyn.Porcelain.Operation.Recipe (findRecipeAt)
 import Kyyn.Porcelain.Protocol.RecipePersistence (decodeRecipes)
-import Kyyn.Porcelain.Capability.RecipeStore
+import Kyyn.Porcelain.Capability.RecipeCatalogue
 import Kyyn.Porcelain.Capability.RootStore (RootStore)
-import Kyyn.Porcelain.Interpreter.RecipeStore (runRecipeStore)
+import Kyyn.Porcelain.Interpreter.RecipeCatalogue (runRecipeCatalogue)
 import Kyyn.Porcelain.Interpreter.RootStore (runRootStore)
 
 recipeTests :: IO ()
@@ -31,8 +31,8 @@ recipeTests = do
       kb = KnowledgeBase repository (Subtree (either error id (relativePath "nested/kb")))
       at = either error id (gitRevision (replicate 40 'a'))
       current = either error id (gitRevision (replicate 40 'b'))
-      run :: Eff '[RecipeStore,RootStore,DhallHandling,Git] a -> a
-      run = runPureEff . recording at . runDhallHandling . runRootStore . runRecipeStore
+      run :: Eff '[RecipeCatalogue,RootStore,DhallHandling,Git] a -> a
+      run = runPureEff . recording at . runDhallHandling . runRootStore . runRecipeCatalogue
   check "Selected revision's recipes not returned" (run (loadRecipesAt kb at) == Right [recipe])
   check "Recipe instructions lost" (run (findRecipeAt kb at (RecipeId "syncTodos")) == Right recipe)
   check "Empty recipe list became an error" (run (loadRecipesAt kb current) == Right [])
