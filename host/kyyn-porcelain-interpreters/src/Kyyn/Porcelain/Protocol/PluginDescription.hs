@@ -13,7 +13,7 @@ import Kyyn.Domain.Guest (InspectedSchema(..))
 import Kyyn.Domain.Plugin (connectorTypeName, methodName)
 import Kyyn.Domain.Value (CheckedValue(..))
 import qualified Kyyn.Types.Guest as G
-import Kyyn.Porcelain.Capability.PluginPreparation
+import Kyyn.Domain.PreparedPlugin
 
 -- Sink defaults are captured once during preparation, never recomputed on reopen.
 -- The caller checks their value against the options contract before dispatch.

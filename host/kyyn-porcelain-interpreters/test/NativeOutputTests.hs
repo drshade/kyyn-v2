@@ -33,7 +33,7 @@ import Kyyn.Plumbing.Interpreter.GuestInspection (runGuestInspection)
 import Kyyn.Plumbing.Interpreter.FileSystem (runFileSystemIO)
 import Kyyn.Plumbing.Interpreter.ProcessExecution (runProcessExecutionIO)
 import Kyyn.Plumbing.Interpreter.Failure (runFailure)
-import Kyyn.Porcelain.Capability.PluginPreparation
+import Kyyn.Domain.PreparedPlugin
 import Kyyn.Porcelain.Capability.Delivery (invokeSink)
 import Kyyn.Porcelain.Interpreter.Delivery (runDelivery)
 import Kyyn.Porcelain.Interpreter.PluginPreparation (runPluginPreparation)

@@ -25,7 +25,7 @@ import Kyyn.Porcelain.Capability.FlowEvents
 import Kyyn.Porcelain.Capability.FlowWorker (WorkerVisit(..), combineVisits)
 import Kyyn.Porcelain.Capability.FlowStore
 import Kyyn.Porcelain.Capability.FlowPreparation (FlowBundle(..), PreparedFlowEntry(..))
-import Kyyn.Porcelain.Capability.PluginPreparation (PreparedEvent(..), ConfiguredConnector(..))
+import Kyyn.Domain.PreparedPlugin (PreparedEvent(..), ConfiguredConnector(..))
 import Kyyn.Porcelain.Capability.PluginEvent (PluginEvent, dispatchEvent, pollEvent)
 import Kyyn.Porcelain.Interpreter.FlowLocks (tryFlowAdapterLock)
 import Kyyn.Porcelain.Protocol.EventBindings (checkEventWait, resolveEventInstance)

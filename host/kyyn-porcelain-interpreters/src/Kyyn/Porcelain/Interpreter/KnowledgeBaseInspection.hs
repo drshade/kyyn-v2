@@ -8,6 +8,7 @@ import Kyyn.Types.Evidence (EvidenceRef(..))
 import qualified Kyyn.Porcelain.Capability.EvidenceStore as EvidenceStore
 import qualified Kyyn.Porcelain.Capability.EvidenceInspection as EvidenceRead
 import qualified Kyyn.Porcelain.Capability.PluginPreparation as Plugins
+import qualified Kyyn.Domain.PreparedPlugin as Plugins
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import Data.List (nub, sort, isSuffixOf, stripPrefix)
 import qualified Data.Text as Text

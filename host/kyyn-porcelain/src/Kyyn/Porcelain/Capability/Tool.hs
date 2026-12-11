@@ -14,7 +14,7 @@ import Kyyn.Domain.Model (ModelConfiguration)
 import Kyyn.Domain.Tool (ToolDescriptor(..))
 import Kyyn.Domain.Value (CheckedValue)
 import Kyyn.Domain.Blob (ResolvedBlob)
-import Kyyn.Porcelain.Capability.PluginPreparation (PreparedPlugin)
+import Kyyn.Domain.PreparedPlugin (PreparedPlugin)
 
 data PreparedTool = PreparedTool ToolDescriptor CompiledEntry [PreparedPlugin] (Maybe ModelConfiguration) deriving (Eq, Show)
 

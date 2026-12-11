@@ -23,7 +23,7 @@ import Kyyn.Plumbing.Protocol.Frame (Frame, jsonFrame)
 import Kyyn.Plumbing.Interpreter.DhallHandling (runDhallHandling)
 import Kyyn.Plumbing.Interpreter.Failure (runFailure)
 import Kyyn.Porcelain.Capability.Delivery (invokeSink)
-import Kyyn.Porcelain.Capability.PluginPreparation
+import Kyyn.Domain.PreparedPlugin
 import Kyyn.Porcelain.Interpreter.Delivery (runDelivery)
 
 deliveryTests :: IO ()

@@ -111,7 +111,8 @@ import Kyyn.Plumbing.Interpreter.ProcessExecution (runProcessExecutionIO)
 import Kyyn.Plumbing.Interpreter.Failure (runFailure)
 import Kyyn.Porcelain.Capability.EvidenceStore (EvidenceStore(..))
 import Kyyn.Porcelain.Capability.PluginPreparation
-import qualified Kyyn.Porcelain.Capability.PluginPreparation as PluginPreparation
+import Kyyn.Domain.PreparedPlugin
+import qualified Kyyn.Domain.PreparedPlugin as PluginPreparation
 import Kyyn.Porcelain.Capability.RootStore (readRootDefinition, materializeRoot)
 import Kyyn.Porcelain.Capability.RecipeExecution (PreparedRecipe(..), prepareRecipeFlow, executeRecipeFlow)
 import Kyyn.Porcelain.Capability.RecipeInspection (describeRecipe)

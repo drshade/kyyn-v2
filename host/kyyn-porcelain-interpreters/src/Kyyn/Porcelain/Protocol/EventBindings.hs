@@ -8,7 +8,7 @@ import qualified Data.Text as Text
 import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Domain.Plugin (pluginName, connectorName, ConnectorTypeName(..), MethodName(..))
 import Kyyn.Types.KnowledgeBase (EventReference(..))
-import Kyyn.Porcelain.Capability.PluginPreparation
+import Kyyn.Domain.PreparedPlugin
 
 checkEventBindings :: [EventReference] -> [PreparedPlugin] -> Either [Diagnostic] ()
 checkEventBindings refs plugins = forM_ refs (\ref -> void (resolveEventBinding ref plugins))

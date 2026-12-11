@@ -30,7 +30,7 @@ import qualified Kyyn.Types.Guest as G
 import Kyyn.Types.KnowledgeBase (RecipeId(..), FlowEntryRef(..), Lifetime(..), InteractionBindings(..))
 import Kyyn.Plumbing.Protocol.ModelConfiguration (decodeConfiguration)
 import Kyyn.Porcelain.Capability.FlowPreparation
-import Kyyn.Porcelain.Capability.PluginPreparation
+import Kyyn.Domain.PreparedPlugin
 import Kyyn.Porcelain.Protocol.EventBindings (checkEventBindings)
 import Kyyn.Porcelain.Protocol.PluginDescription (connectorDescription)
 

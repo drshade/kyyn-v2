@@ -16,7 +16,7 @@ import Kyyn.Plumbing.Capability.Failure (Failure)
 import Kyyn.Plumbing.Capability.GuestExecution (GuestExecution)
 import Kyyn.Plumbing.Capability.BlobStorage (BlobStorage)
 import Kyyn.Porcelain.Capability.PluginRead
-import Kyyn.Porcelain.Capability.PluginPreparation (PreparedMethod(..))
+import Kyyn.Domain.PreparedPlugin (PreparedMethod(..))
 import qualified Kyyn.Porcelain.Capability.EvidenceStore as Store
 import Kyyn.Porcelain.Protocol.CapturedBlobs (resolveBlobs)
 import Kyyn.Porcelain.Protocol.PluginBroker (executeCapturedRead)

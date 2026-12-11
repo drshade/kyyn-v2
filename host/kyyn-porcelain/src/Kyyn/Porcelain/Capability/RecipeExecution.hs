@@ -15,7 +15,7 @@ import Kyyn.Domain.CompiledEntry (CompiledEntry)
 import Kyyn.Domain.Model (ModelConfiguration)
 import Kyyn.Types.KnowledgeBase (FlowEntryRef)
 import Kyyn.Porcelain.Capability.RecipeRunStore (RecipeRunWriter)
-import Kyyn.Porcelain.Capability.PluginPreparation (PreparedPlugin)
+import Kyyn.Domain.PreparedPlugin (PreparedPlugin)
 
 -- Preparation captures and validates every input before publishing a recording.
 -- Execution uses the same immutable guest executable that supplied the graph.

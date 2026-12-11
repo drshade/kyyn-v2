@@ -7,7 +7,7 @@ import Agentic.Aeson (fromAeson, toAeson)
 import qualified Kyyn.Types.EventWait as Event
 import Kyyn.Types.KnowledgeBase (InteractionBindings(..))
 import Kyyn.Porcelain.Protocol.EventBindings (checkEventWait, resolveEventBinding)
-import Kyyn.Porcelain.Capability.PluginPreparation (PreparedEvent(..))
+import Kyyn.Domain.PreparedPlugin (PreparedEvent(..))
 import Data.List (find)
 import Data.Maybe (isNothing)
 import qualified Data.Text as Text
