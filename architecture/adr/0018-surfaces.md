@@ -317,7 +317,7 @@ Outside a KB, the host may show its bundled reference SDK catalogue, clearly
 identified as reference documentation rather than the selected KB's environment.
 Within a KB/workspace, authoritative discovery uses the selected flake's SDK and
 captured source through the description protocol. The guest build tools generate
-the catalogue from compiler-checked public exports. ApiInspection consumes that
+the catalogue from compiler-checked public exports. `WorkspaceApi` consumes that
 build-derived catalogue; the host does not link a compiler frontend. Missing
 provisioned inputs produce setup diagnostics, not a fallback to the reference SDK.
 
@@ -447,11 +447,6 @@ data WorkspaceCatalogue = WorkspaceCatalogue
   , beforeRevision :: GitRevision
   , modules        :: [ApiModule]
   }
-
-data ApiInspection :: Effect where
-  InspectApiModules
-    :: FileTree -> [String]
-    -> ApiInspection m (Either [Diagnostic] [ApiModule])
 ```
 
 `WorkspaceApi` is porcelain. Discovery and evolution preparation share capture of
@@ -466,7 +461,7 @@ Reuse the target binding generator used by evolution execution. The compiler
 source set consists of the required target schema closures, target-locked SDK
 dependencies and those generated bindings; it has no Before source namespace. No new
 hand-maintained signatures, metadata inventory or discovery-specific combinator
-generator is introduced. ApiInspection obtains compiler-derived exports through
+generator is introduced. `WorkspaceApi` obtains compiler-derived exports through
 the guest description protocol; guest build tooling owns generation and inspection.
 Only the three selected public generated modules enter the workspace catalogue;
 codecs, entry adapters and private root bindings remain absent.
