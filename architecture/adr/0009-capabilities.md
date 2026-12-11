@@ -458,7 +458,7 @@ it dispatches, not GuestCompilation. For example:
 
 ```haskell
 executeAcquisition
-  :: (GuestExecution :> es, EvidenceStore :> es, ContentDigest :> es,
+  :: (GuestExecution :> es, EvidenceStore :> es,
       FileAcquisition :> es, HttpTransport :> es, BlobStorage :> es,
       SecretStore :> es, Waiting :> es, Failure :> es)
   => CompiledEntry -> Value -> Maybe EvidenceIndex

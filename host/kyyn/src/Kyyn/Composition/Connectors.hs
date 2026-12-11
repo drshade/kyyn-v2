@@ -24,7 +24,6 @@ import Kyyn.Plumbing.Capability.DhallHandling (renderType, decodeValue, encodeVa
 import Kyyn.Plumbing.Interpreter.DocumentPersistence (runDocumentPersistenceIO)
 import Kyyn.Porcelain.Interpreter.EvidenceStore (runEvidenceStore)
 import Kyyn.Plumbing.Interpreter.BlobStorage (runBlobStorageIO)
-import Kyyn.Plumbing.Interpreter.ContentDigest (runContentDigest)
 import Kyyn.Plumbing.Interpreter.FileAcquisition (runFileAcquisitionIO)
 import Kyyn.Plumbing.Interpreter.HttpTransport (runHttpTransportIO)
 import Kyyn.Plumbing.Interpreter.SecretStore (runSecretStoreIO)
@@ -130,7 +129,7 @@ dispatchEvidence host@(Host _ _ _ _ _ _ timings) command (SelectedKb kb revision
           Right scope -> respond $ runRuntime host settings . runDocumentPersistenceIO
             . runBlobStorageIO scope . observeBlobs sync . runEvidenceStore scope . observeEvidence sync . runFileAcquisitionIO
             . runHttpTransportIO . observeHttp sync . runSecretStoreIO scope . runWaitingIO . observeWaiting sync
-            . runContentDigest . runConcurrentExecutionObserved width (observeConcurrent sync) . runPluginPreparation . runToolPreparation . runRootOpening . runRootExecution
+            . runConcurrentExecutionObserved width (observeConcurrent sync) . runPluginPreparation . runToolPreparation . runRootOpening . runRootExecution
             . runEvidenceAcquisition scope . observeAcquisition sync $ runExceptT $ do
               (snapshot,ValidationReport warnings) <- ExceptT (fetchConfiguredConnector kb revision plugin name options mode)
               let Response outcome result humanLines diagnostics context = fetchResult snapshot

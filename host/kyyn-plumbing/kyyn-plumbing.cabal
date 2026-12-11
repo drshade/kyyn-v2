@@ -14,7 +14,6 @@ library
 
     Kyyn.Plumbing.Capability.BlobStorage
     Kyyn.Plumbing.Capability.ConcurrentExecution
-    Kyyn.Plumbing.Capability.ContentDigest
     Kyyn.Plumbing.Protocol.Blob
     Kyyn.Plumbing.Capability.Failure Kyyn.Plumbing.Capability.ProcessExecution
     Kyyn.Plumbing.Capability.FileSystem Kyyn.Plumbing.Capability.GuestCompilation

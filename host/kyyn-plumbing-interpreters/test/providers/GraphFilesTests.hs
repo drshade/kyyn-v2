@@ -14,9 +14,7 @@ import qualified Data.ByteString as Bytes
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Encoding
 import Data.IORef
-import Effectful (runPureEff)
-import qualified Kyyn.Plumbing.Capability.ContentDigest as Digest
-import Kyyn.Plumbing.Interpreter.ContentDigest (runContentDigest)
+import qualified Kyyn.Domain.ContentDigest as Digest
 import Kyyn.Plumbing.Protocol.Blob (downloadResult)
 import Kyyn.Types.Blob (BlobRef(..), BlobResponse(..))
 import System.Exit (ExitCode(..))
@@ -126,7 +124,7 @@ provider old scenario = do
   trace <- newIORef []
   let respond _ capability method args = case (capability,method) of
         ("secrets","get") -> pure (tagged "Right" (text "secret-value"),Bytes.empty)
-        ("digest","text") -> do values <- right (parseEither parseJSON args); pure (toJSON (runPureEff (runContentDigest (Digest.digestText values))),Bytes.empty)
+        ("digest","text") -> do values <- right (parseEither parseJSON args); pure (toJSON (Digest.digestText values),Bytes.empty)
         ("evidence","list") -> pure (tagged "Right" (toJSON (reverse (map fst old))),Bytes.empty)
         ("evidence","read") -> do key <- get "id" args; pure (tagged "Right" (maybe none (tagged "Some") (lookup key old)),Bytes.empty)
         ("blobs","store") -> do

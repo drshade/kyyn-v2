@@ -16,9 +16,7 @@ import qualified Data.ByteString as Bytes
 import qualified Data.ByteString.Lazy as Lazy
 import qualified Data.Text as Text
 import Data.IORef (IORef, newIORef, readIORef, modifyIORef')
-import Effectful (runPureEff)
-import qualified Kyyn.Plumbing.Capability.ContentDigest as Digest
-import Kyyn.Plumbing.Interpreter.ContentDigest (runContentDigest)
+import qualified Kyyn.Domain.ContentDigest as Digest
 import Kyyn.Plumbing.Protocol.Blob (downloadResult)
 import Kyyn.Types.Blob (BlobRef(..), BlobResponse(..))
 import System.Environment (lookupEnv)
@@ -28,7 +26,7 @@ import System.Exit (ExitCode(..))
 main :: IO ()
 main = do
   assert "native UTF-8 content digests differ from SHA-256 vectors"
-    (runPureEff (runContentDigest (Digest.digestText ["", "abc"])) ==
+    (Digest.digestText ["", "abc"] ==
       ["e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"])
   programs <- (:[]) <$> nativeSource "microsoft-graph" "Mail"
@@ -131,7 +129,7 @@ provider old failing = do
         ("waiting","seconds") -> pure (object [],Bytes.empty)
         ("digest","text") -> do
           values <- right (parseEither parseJSON args)
-          pure (toJSON (runPureEff (runContentDigest (Digest.digestText values))),Bytes.empty)
+          pure (toJSON (Digest.digestText values),Bytes.empty)
         ("evidence","list") -> pure (tagged "Right" (toJSON (["message-1" :: String | Just _ <- [old]])),Bytes.empty)
         ("evidence","read") -> pure (tagged "Right" (maybe (object ["tag" .= text "None"]) (tagged "Some") old),Bytes.empty)
         ("blobs","store") -> do

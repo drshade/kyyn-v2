@@ -17,9 +17,7 @@ import qualified Data.ByteString as Bytes
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Encoding
 import Data.IORef
-import Effectful (runPureEff)
-import qualified Kyyn.Plumbing.Capability.ContentDigest as Digest
-import Kyyn.Plumbing.Interpreter.ContentDigest (runContentDigest)
+import qualified Kyyn.Domain.ContentDigest as Digest
 import System.Exit (ExitCode(..))
 
 main :: IO ()
@@ -143,7 +141,7 @@ provider old scenario = do
         ("secrets","put") -> do value <- get "value" args; modifyIORef' trace (("put:" <> value):); pure (object [],Bytes.empty)
         ("waiting","seconds") -> do seconds <- get "seconds" args; modifyIORef' trace (("wait:" <> seconds):); pure (object [],Bytes.empty)
         ("login","display") -> pure (object [],Bytes.empty)
-        ("digest","text") -> do values <- right (parseEither parseJSON args); pure (toJSON (runPureEff (runContentDigest (Digest.digestText values))),Bytes.empty)
+        ("digest","text") -> do values <- right (parseEither parseJSON args); pure (toJSON (Digest.digestText values),Bytes.empty)
         ("evidence","list") -> pure (tagged "Right" (toJSON (map fst old)),Bytes.empty)
         ("evidence","read") -> do key <- get "id" args; pure (tagged "Right" (maybe none (tagged "Some") (Map.lookup (Key.fromText key) oldMap)),Bytes.empty)
         ("http","send") -> do
