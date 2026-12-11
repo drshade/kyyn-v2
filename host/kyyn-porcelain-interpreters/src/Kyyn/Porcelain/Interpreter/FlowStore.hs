@@ -267,7 +267,8 @@ runFlowStore kb = interpret $ \_ operation -> do
     replace = replaceInstance
 
 -- The same catalog transaction as runFlowStore, for the operations event
--- servicing may use. The caller owns the adapter lock.
+-- servicing may use. The caller owns the adapter lock for the transitions; the
+-- reads may run before it is taken.
 runFlowEventStore :: forall es a. (DocumentPersistence :> es, FileSystem.FileSystem :> es, Failure :> es)
   => KnowledgeBase -> Eff (FlowEventStore : es) a -> Eff es a
 runFlowEventStore kb = interpret $ \_ operation -> withCatalog kb $ \base catalog persist -> do
