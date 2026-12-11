@@ -18,6 +18,7 @@ import Kyyn.Domain.Publication
 import Kyyn.Domain.Root (Root)
 import Kyyn.Types.SchemaMetadata
 import Kyyn.Porcelain.Capability.KnowledgeBaseInitialization
+import Kyyn.Porcelain.Operation.Root (initializeKnowledgeBase)
 import Kyyn.Porcelain.Capability.RootOpening
 import Kyyn.Porcelain.Capability.RootExecution
 import Kyyn.Porcelain.Capability.RootStore

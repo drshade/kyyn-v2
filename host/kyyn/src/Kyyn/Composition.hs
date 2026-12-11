@@ -260,7 +260,7 @@ initializeWithTemplate host scope template = do
         Left response -> pure response
         Right commit -> withRuntime host $ \settings -> finish $
           runRuntime host settings . runPluginPreparation . runToolPreparation . runRootOpening . runRootExecution . runKnowledgeBaseInitialization $
-            initializationResult <$> Initialization.initializeKnowledgeBase template target commit
+            initializationResult <$> Root.initializeKnowledgeBase template target commit
 
 dispatchRoot :: Host -> Cli.RootCommand -> SelectedKb -> IO Response
 dispatchRoot host request selected@(SelectedKb kb revision _) = case request of
