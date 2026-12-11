@@ -14,8 +14,8 @@ library
     Kyyn.Porcelain.Interpreter.Inspection
     Kyyn.Porcelain.Interpreter.RootStore
     Kyyn.Porcelain.Interpreter.PluginInstallation
-    Kyyn.Porcelain.Interpreter.PluginDocumentation
-    Kyyn.Porcelain.Interpreter.PluginDiscovery
+    Kyyn.Porcelain.Interpreter.InstalledPlugins
+    Kyyn.Porcelain.Interpreter.AvailablePlugins
     Kyyn.Porcelain.Interpreter.EvidenceAcquisition
     Kyyn.Porcelain.Interpreter.EvidenceInspection
     Kyyn.Porcelain.Interpreter.EvidenceStore

@@ -20,8 +20,8 @@ library
     Kyyn.Porcelain.Capability.PluginEvent Kyyn.Porcelain.Capability.PluginRead
     Kyyn.Porcelain.Capability.Tool
     Kyyn.Porcelain.Capability.PluginInstallation
-    Kyyn.Porcelain.Capability.PluginDocumentation
-    Kyyn.Porcelain.Capability.PluginDiscovery
+    Kyyn.Porcelain.Capability.InstalledPlugins
+    Kyyn.Porcelain.Capability.AvailablePlugins
     Kyyn.Porcelain.Capability.KnowledgeBaseInitialization
     Kyyn.Porcelain.Capability.Root
     Kyyn.Porcelain.Capability.WorkspaceApi

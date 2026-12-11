@@ -19,6 +19,7 @@ import Kyyn.Plumbing.Capability.DhallHandling (DhallHandling)
 import qualified Kyyn.Plumbing.Capability.FileSystem as FS
 import qualified Kyyn.Plumbing.Capability.Git as Git
 import qualified Kyyn.Plumbing.Protocol.Plugin as Protocol
+import Kyyn.Domain.PluginPackage (installedPackageTree)
 import Kyyn.Porcelain.Capability.PluginInstallation
 import qualified Kyyn.Porcelain.Capability.EvolutionStore as Evolution
 
@@ -48,7 +49,7 @@ runPluginInstallation = interpret $ \_ -> \case
           let origin = PluginOrigin originRepository selected revision
               name = manifestName manifest
           originBytes <- ExceptT (Protocol.encodeOrigin origin)
-          payload <- checked (preparePlugin manifest tree originBytes)
+          payload <- checked (installedPackageTree manifest tree originBytes)
           parentPath <- pathChecked (relativePath (relativeName rootPath ++ "/" ++ relativeName pluginPackagesLocation))
           parent <- pathChecked (directoryScope (scopedPath destination parentPath))
           namePath <- pathChecked (relativePath (pluginNameText name))

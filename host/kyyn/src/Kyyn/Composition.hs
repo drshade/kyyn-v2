@@ -16,11 +16,11 @@ import Kyyn.Composition.Flows (dispatchFlows)
 import Kyyn.Composition.Runs (dispatchRuns)
 import Kyyn.Composition.Secrets (executeSecrets)
 import Kyyn.Composition.Taps (dispatchTaps, searchAvailablePlugins, availableGuide)
-import qualified Kyyn.Porcelain.Capability.PluginDiscovery as Discovery
-import Kyyn.Porcelain.Interpreter.PluginDiscovery (runPluginDiscovery)
+import qualified Kyyn.Porcelain.Capability.AvailablePlugins as Available
+import Kyyn.Porcelain.Interpreter.AvailablePlugins (runAvailablePlugins)
 import Kyyn.Domain.Tap (AvailablePlugin(..), CatalogueEntry(..))
-import qualified Kyyn.Porcelain.Capability.PluginDocumentation as Documentation
-import Kyyn.Porcelain.Interpreter.PluginDocumentation (runPluginDocumentation)
+import qualified Kyyn.Porcelain.Capability.InstalledPlugins as Installed
+import Kyyn.Porcelain.Interpreter.InstalledPlugins (runInstalledPlugins)
 import Kyyn.Surfaces.Plugins (pluginListResult, pluginDescriptionResult, pluginGuideResult)
 import Kyyn.Configuration
 import Kyyn.Guide (guideResponse)
@@ -151,30 +151,30 @@ dispatchPlugin host (Cli.ReadPluginGuide (Cli.AvailableGuide tap name) evolution
 dispatchPlugin (Host executable environment temp _ _ _ _) (Cli.InstallAvailablePlugin identity tap name) (SelectedKb kb _ _) =
   finish $ runEff . runFailure . runProcessExecutionIO . runFileSystemIO temp
     . runGit executable environment . runDhallHandling . runRootStore . runWorkspaceStore . runEvolutionStore
-    . runPluginInstallation . runPluginDiscovery $ do
-      resolved <- Discovery.resolvePlugin kb tap name
+    . runPluginInstallation . runAvailablePlugins $ do
+      resolved <- Available.resolvePlugin kb tap name
       case resolved of
         Left diagnostics -> pure (refusal diagnostics)
         Right (AvailablePlugin _ _ (CatalogueEntry _ _ source path)) ->
           either refusal (pluginResult identity) <$> Plugin.installNamedPlugin (EvolutionWorkspace kb identity) name (GitPackage source (Subtree path))
 dispatchPlugin (Host executable environment temp _ _ _ _) (Cli.ListPlugins evolution) (SelectedKb kb revision _) =
   finish $ runEff . runFailure . runProcessExecutionIO . runFileSystemIO temp
-    . runGit executable environment . runDhallHandling . runPluginDocumentation $
-      either refusal pluginListResult <$> Documentation.listPlugins
-        (maybe (Documentation.AcceptedPlugins kb revision)
-          (Documentation.EvolutionPlugins . EvolutionWorkspace kb) evolution)
+    . runGit executable environment . runDhallHandling . runInstalledPlugins $
+      either refusal pluginListResult <$> Installed.listPlugins
+        (maybe (Installed.AcceptedPlugins kb revision)
+          (Installed.EvolutionPlugins . EvolutionWorkspace kb) evolution)
 dispatchPlugin (Host executable environment temp _ _ _ _) (Cli.ShowPlugin name evolution) (SelectedKb kb revision _) =
   finish $ runEff . runFailure . runProcessExecutionIO . runFileSystemIO temp
-    . runGit executable environment . runDhallHandling . runPluginDocumentation $
-      either refusal (pluginDescriptionResult evolution (Just revision)) <$> Documentation.describePlugin
-        (maybe (Documentation.AcceptedPlugins kb revision)
-          (Documentation.EvolutionPlugins . EvolutionWorkspace kb) evolution) name
+    . runGit executable environment . runDhallHandling . runInstalledPlugins $
+      either refusal (pluginDescriptionResult evolution (Just revision)) <$> Installed.describePlugin
+        (maybe (Installed.AcceptedPlugins kb revision)
+          (Installed.EvolutionPlugins . EvolutionWorkspace kb) evolution) name
 dispatchPlugin (Host executable environment temp _ _ _ _) (Cli.ReadPluginGuide (Cli.InstalledGuide name) evolution) (SelectedKb kb revision _) =
   finish $ runEff . runFailure . runProcessExecutionIO . runFileSystemIO temp
-    . runGit executable environment . runDhallHandling . runPluginDocumentation $
-      either refusal (pluginGuideResult evolution (Just revision)) <$> Documentation.readPluginGuide
-        (maybe (Documentation.AcceptedPlugins kb revision)
-          (Documentation.EvolutionPlugins . EvolutionWorkspace kb) evolution) name
+    . runGit executable environment . runDhallHandling . runInstalledPlugins $
+      either refusal (pluginGuideResult evolution (Just revision)) <$> Installed.readPluginGuide
+        (maybe (Installed.AcceptedPlugins kb revision)
+          (Installed.EvolutionPlugins . EvolutionWorkspace kb) evolution) name
 dispatchPlugin (Host executable environment temp _ _ _ _) (Cli.InstallPlugin identity source subdirectory) (SelectedKb kb _ _) = do
   cwd <- getCurrentDirectory
   let selected = do

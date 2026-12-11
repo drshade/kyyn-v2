@@ -274,11 +274,11 @@ data PluginLocation
   | EvolutionPlugins EvolutionWorkspace
 
 readPluginGuide
-  :: PluginDocumentation :> es
+  :: InstalledPlugins :> es
   => PluginLocation -> PluginName -> Eff es (Either [Diagnostic] PluginGuide)
 
 readAvailableGuide
-  :: PluginDiscovery :> es
+  :: AvailablePlugins :> es
   => KnowledgeBase -> TapName -> PluginName
   -> Eff es (Either [Diagnostic] PluginGuide)
 ```
