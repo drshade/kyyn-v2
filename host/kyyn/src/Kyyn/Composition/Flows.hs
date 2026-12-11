@@ -13,7 +13,7 @@ import Kyyn.Plumbing.Interpreter.Clock (runClockIO)
 import Data.Aeson (Value(..), object, (.=), eitherDecodeStrict')
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text
-import Effectful (Eff, liftIO, (:>))
+import Effectful (Eff, inject, liftIO, (:>))
 import Kyyn.Plumbing.Capability.Failure (Failure)
 import Kyyn.Plumbing.Capability.DhallHandling (DhallHandling)
 import Effectful.Error.Static (catchError)
@@ -51,7 +51,7 @@ import Kyyn.Porcelain.Capability.RecipeRunStore (RecipeRunStore)
 import Kyyn.Porcelain.Interpreter.EvidenceStore (runEvidenceStore)
 import Kyyn.Porcelain.Interpreter.FlowStart (runFlowStart)
 import Kyyn.Porcelain.Interpreter.FlowPreparation (runFlowPreparation)
-import Kyyn.Porcelain.Interpreter.FlowStore (runFlowStore)
+import Kyyn.Porcelain.Interpreter.FlowStore (runFlowStore, runFlowEventStore)
 import Kyyn.Porcelain.Capability.FlowEvents (FlowEvents, EventVisit(..), serviceEvents)
 import Kyyn.Porcelain.Capability.PluginLive (PluginLive)
 import Kyyn.Porcelain.Interpreter.PluginLive (runPluginLive)
@@ -79,7 +79,7 @@ runPinned :: Host -> KnowledgeBase -> DirectoryScope -> Eff Pinned a -> IO (Eith
 runPinned host kb scope = runBase host . runGuestExecution host.runtimeEnvironment
   . runSecretStoreIO scope . runJudgementIO . runModelTurnIO . runWaitingIO . runHttpTransportIO . runClockIO . runDeadlineIO . runDocumentPersistenceIO
   . runBlobStorageIO scope . runEvidenceStore scope . runPluginRead . runFlowStore kb
-  . runAppendJournalIO . runRecipeRunStore announce . runPluginLive . runFlowWorker kb . runPluginEvent . runFlowEvents kb
+  . runAppendJournalIO . runRecipeRunStore announce . runPluginLive . runFlowWorker kb . runPluginEvent . runFlowEventStore kb . runFlowEvents kb . inject
   where announce header = liftIO (hPutStrLn stderr ("Attempt " ++ runIdText header.runId ++ ": /runs/" ++ runIdText header.runId))
 
 dispatchFlows :: Host -> Cli.FlowCommand -> SelectedKb -> IO Response

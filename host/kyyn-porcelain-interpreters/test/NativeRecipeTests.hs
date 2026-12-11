@@ -61,7 +61,8 @@ import Kyyn.Porcelain.Interpreter.FlowPreparation (runFlowPreparation)
 import qualified Kyyn.Domain.FlowInstance as Instance
 import Kyyn.Domain.FlowBundleId (flowBundleIdText)
 import Kyyn.Porcelain.Capability.FlowStore
-import Kyyn.Porcelain.Interpreter.FlowStore (runFlowStore)
+import Kyyn.Porcelain.Capability.FlowEventStore
+import Kyyn.Porcelain.Interpreter.FlowStore (runFlowStore, runFlowEventStore)
 import Kyyn.Domain.RecipeRun (PreparedRecipeRun(..))
 import qualified Kyyn.Domain.RecipeRun as Run
 import Kyyn.Porcelain.Capability.FlowWorker
@@ -238,8 +239,8 @@ main = do
       ConfiguredConnector _ _ PreparedEventConnector{} (CheckedValue _ (String "10")) <- instances] == 1)
       (fail "Bundle lost configured event instance")
     let kbForCapture = KnowledgeBase (Repository scope) WholeTree
-        store :: Eff '[FlowStore, DocumentPersistence, FileSystem, Failure, IOE] result -> IO (Either OperationalFailure result)
-        store action = runEff . runFailure . runFileSystemIO scope . runDocumentPersistenceIO . runFlowStore kbForCapture $ action
+        store :: Eff '[FlowEventStore, FlowStore, DocumentPersistence, FileSystem, Failure, IOE] result -> IO (Either OperationalFailure result)
+        store action = runEff . runFailure . runFileSystemIO scope . runDocumentPersistenceIO . runFlowStore kbForCapture . runFlowEventStore kbForCapture $ action
     parent <- store (startPreparedInstance Nothing "parent-start" (PreparedFlow (R.RecipeId "parent") (String "1") capturedBundle)) >>= right >>= right
     parentBundleId <- case parent.launch.owner of Instance.Hosted identity _ -> pure identity; _ -> fail "Parent is not hosted"
     reopenedForChild <- store (readExecutionBundle parentBundleId) >>= right >>= right
@@ -400,7 +401,7 @@ main = do
     let adapterPass safety fault selectedIdentity = fmap (fmap (.activity)) (eventPassAt 0 safety fault selectedIdentity)
         eventPassAt seconds safety fault selectedIdentity = runEff . runFailure . runFileSystemIO scope
           . fixedClock (addUTCTime seconds fixtureTime)
-          . runDhallHandling . runDocumentPersistenceIO . runFlowStore kb
+          . runDhallHandling . runDocumentPersistenceIO . runFlowStore kb . runFlowEventStore kb
           . dispatchMetadata safety fault . syntheticDispatch fault selectedIdentity . runFlowEvents kb $
             serviceEvents selectedIdentity
         newEvent key = do
@@ -529,7 +530,7 @@ main = do
           . runDeadlineIO . shortDeadlines . runWaitingIO . unexpected @SecretStore
           . runHttpTransportWith (\_ -> putMVar httpEntered () >> takeMVar httpBlocked)
           . runGuestExecution [("LC_ALL","C.UTF-8")] . rerouteGuest timedIdentity childPath
-          . runDhallHandling . fixedClock fixtureTime . runDocumentPersistenceIO . runFlowStore kb
+          . runDhallHandling . fixedClock fixtureTime . runDocumentPersistenceIO . runFlowStore kb . runFlowEventStore kb
           . dispatchMetadata RequireExplicitRetry "success" . runPluginEvent . runFlowEvents kb $
             forM [timedIdentity,followingIdentity] serviceEvents
         reachedHttp <- not <$> isEmptyMVar httpEntered
@@ -821,22 +822,17 @@ forgedControlGuest frame = interpret $ \env operation -> case operation of
 
 -- Override only provider metadata/faults: native preparation and the durable
 -- store remain real. No external provider or poll is available in this harness.
-dispatchMetadata :: FlowStore :> es => RepeatSafety -> String -> Eff es a -> Eff es a
+dispatchMetadata :: FlowEventStore :> es => RepeatSafety -> String -> Eff es a -> Eff es a
 dispatchMetadata safety fault = interpose $ \_ operation -> case operation of
-  ReadExecutionBundle identity -> fmap (fmap (\bundle -> bundle {FlowPreparation.plugins = map plugin bundle.plugins})) (readExecutionBundle identity)
+  ReadEventBundle identity -> fmap (fmap (\bundle -> bundle {FlowPreparation.plugins = map plugin bundle.plugins})) (readEventBundle identity)
   CompleteDispatch _ _ _ | fault == "commit" -> pure (Left (Instance.InvalidTransition "injected completion failure"))
   BeginPoll identity key now interval -> beginPoll identity key now interval
   CompletePoll identity key arrivals cursor -> completePoll identity key arrivals cursor
   FailPoll identity key problems -> failPoll identity key problems
-  ReadInstance identity -> readInstance identity
+  ReadEventInstance identity -> readEventInstance identity
   BeginDispatch identity key -> beginDispatch identity key
   CompleteDispatch identity key value -> completeDispatch identity key value
   BlockDispatch identity key problems -> blockDispatch identity key problems
-  CancelInstance identity extent -> cancelInstance identity extent
-  QueueDelivery identity (Just delivery) key origin value -> queueDelivery identity delivery key origin value
-  QueueDelivery identity Nothing key origin value -> queueNewDelivery identity key origin value
-  ResolveDelivery identity delivery outcome -> resolveDelivery identity delivery outcome
-  _ -> error "Unexpected adapter store operation"
   where
     plugin (PreparedPlugin (PreparedPackage name identity connectors) instances) =
       PreparedPlugin (PreparedPackage name identity (map connector connectors)) (map configured instances)
