@@ -1,7 +1,7 @@
 {-# LANGUAGE DataKinds, TypeApplications, TypeOperators #-}
 module Kyyn.Composition (execute) where
 
-import Effectful (Eff, runEff, (:>))
+import Effectful (Eff, runEff)
 import Effectful.Error.Static (catchError)
 import qualified Data.Text as Text
 import Kyyn.Composition.Web (serveWeb)
@@ -80,10 +80,9 @@ import Kyyn.Porcelain.Capability.RootPublication (previewAcceptance)
 import Kyyn.Porcelain.Validated (validatedValue)
 import Kyyn.Porcelain.Interpreter.RootStore (runRootStore)
 import Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore)
-import Kyyn.Porcelain.Interpreter.GuestApi (runGuestApiFromCatalogue)
 import Kyyn.Porcelain.Interpreter.WorkspaceApi (runWorkspaceApi)
 import qualified Kyyn.Porcelain.Capability.WorkspaceApi as WorkspaceApi
-import qualified Kyyn.Porcelain.Capability.GuestApi as Api
+import qualified Kyyn.Domain.GuestApi as Api
 import qualified Kyyn.Surfaces.GuestApi as ApiResult
 import qualified Kyyn.Surfaces.Cli as Cli
 import Kyyn.Surfaces.Result
@@ -189,20 +188,19 @@ dispatchPlugin (Host executable environment temp _ _ _ _) (Cli.InstallPlugin ide
       . runGit executable environment . runDhallHandling . runRootStore . runWorkspaceStore . runEvolutionStore . runPluginInstallation $
         either refusal (pluginResult identity) <$> Plugin.installPlugin (EvolutionWorkspace kb identity) value
 
-guestResult :: Api.GuestApi :> es => Cli.GuestCommand -> Eff es Response
-guestResult request = case request of
-  Cli.ListGuestModules -> ApiResult.modulesResult <$> Api.listModules
-  Cli.ShowGuestModule name -> ApiResult.moduleResult <$> Api.findModule name
-  Cli.ShowGuestSymbol name -> ApiResult.symbolResult <$> Api.findSymbol name
+guestResult :: [Api.ApiModule] -> Cli.GuestCommand -> Response
+guestResult catalogue request = case request of
+  Cli.ListGuestModules -> ApiResult.modulesResult (Right (Api.listModules catalogue))
+  Cli.ShowGuestModule name -> ApiResult.moduleResult (Api.findModule catalogue name)
+  Cli.ShowGuestSymbol name -> ApiResult.symbolResult (Api.findSymbol catalogue name)
 
 apiSelection :: Cli.GuestCommand -> ApiSelection
 apiSelection Cli.ListGuestModules = ListApiModules
 apiSelection (Cli.ShowGuestModule name) = InspectApiModule name
 apiSelection (Cli.ShowGuestSymbol name) = InspectApiSymbol name
 
-catalogueResult :: Cli.GuestCommand -> [ApiEntry] -> Eff es Response
-catalogueResult request entries = ApiResult.withOrigins entries <$>
-  runGuestApiFromCatalogue (Right [m | ApiEntry _ m <- entries]) (guestResult request)
+catalogueResult :: Cli.GuestCommand -> [ApiEntry] -> Response
+catalogueResult request entries = ApiResult.withOrigins entries (guestResult [m | ApiEntry _ m <- entries] request)
 
 type Discovery = WorkspaceApi.WorkspaceApi ': Store.EvolutionStore ': WorkspaceStore ': Runtime
 
@@ -217,7 +215,7 @@ dispatchRootApi host request (SelectedKb kb@(KnowledgeBase repository _) revisio
       Left message -> pure (Left [errorDiagnostic "kb.path" message])
       Right location -> Git.readTreeExcluding repository revision (Subtree location) [factsLocation, recipesLocation, recipeStatesLocation]
     generated <- either (pure . Left) (\code -> WorkspaceApi.inspectRootApi code (apiSelection request)) source
-    either (pure . refusal) (fmap (browsingContext revision Nothing) . catalogueResult request) generated
+    pure (either refusal (browsingContext revision Nothing . catalogueResult request) generated)
 
 dispatchWorkspaceApi :: Host -> EvolutionWorkspace -> Cli.GuestCommand -> IO Response
 dispatchWorkspaceApi host workspace request = withRuntime host $ \settings ->
@@ -231,11 +229,11 @@ dispatchWorkspaceApi host workspace request = withRuntime host $ \settings ->
           tools <- either (pure . Left) (\(WorkspaceSnapshot _ code _ _) -> WorkspaceApi.inspectRootApi code ListApiModules) source
           case tools of
             Left diagnostics -> pure (refusal diagnostics)
-            Right bindings -> ApiResult.workspaceResult context <$>
+            Right bindings -> pure . ApiResult.workspaceResult context $
               catalogueResult request (map (ApiEntry GeneratedOrigin) generated ++
                 [entry | entry@(ApiEntry _ selected) <- bindings, moduleName selected `notElem` map moduleName generated,
                   not (Text.pack "Kyyn.Workspace." `Text.isPrefixOf` moduleName selected)])
-        _ -> ApiResult.workspaceResult context <$> catalogueResult request [ApiEntry (origin entry) entry | entry <- generated]
+        _ -> pure . ApiResult.workspaceResult context $ catalogueResult request [ApiEntry (origin entry) entry | entry <- generated]
   where
     origin entry
       | Text.null (moduleSource entry) = SdkOrigin
