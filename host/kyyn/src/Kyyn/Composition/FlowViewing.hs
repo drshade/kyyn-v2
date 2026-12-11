@@ -19,7 +19,7 @@ import Kyyn.Porcelain.Capability.FlowStore (listInstances)
 import Kyyn.Porcelain.Interpreter.FlowStore (runFlowStore)
 import Kyyn.Porcelain.Interpreter.FlowJournal (tryFlowWriterLock)
 import Kyyn.Surfaces.Result (Response, refusal, operationalFailure)
-import Kyyn.Web.Flows (flowIndex, flowPage)
+import Kyyn.Surfaces.Web.Flows (flowIndex, flowPage)
 
 -- Catalog, captured contract metadata and try-lock reads only: no current
 -- root source, guest executable or secrets.

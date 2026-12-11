@@ -9,11 +9,12 @@ library
   hs-source-dirs: src
   exposed-modules: Kyyn.Surfaces.Cli Kyyn.Surfaces.Result Kyyn.Surfaces.GuestApi Kyyn.Surfaces.Connectors
     Kyyn.Surfaces.Flows Kyyn.Surfaces.Tools Kyyn.Surfaces.Queries Kyyn.Surfaces.Recipes Kyyn.Surfaces.Plugins Kyyn.Surfaces.RootBrowsing
+    Kyyn.Surfaces.Web.Inspection Kyyn.Surfaces.Web.Flows Kyyn.Surfaces.Web.Runs
   default-language: GHC2021
   default-extensions: NoFieldSelectors
   ghc-options: -Wall -Werror
   build-depends: time, base >=4.22 && <4.23, kyyn-domain, kyyn-types, kyyn-porcelain,
-    aeson, bytestring, text, optparse-applicative >=0.18.1 && <0.20
+    aeson, bytestring, text, optparse-applicative >=0.18.1 && <0.20, http-types, lucid, Diff, containers
 
 test-suite cli-arguments
   type: exitcode-stdio-1.0

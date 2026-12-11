@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedRecordDot, OverloadedStrings #-}
-module Kyyn.Web.Runs (RunContent(..), runIndex, runPage) where
+module Kyyn.Surfaces.Web.Runs (RunContent(..), runIndex, runPage) where
 
 import Control.Monad (forM_)
 import Data.Aeson (Value, encode)
@@ -14,9 +14,8 @@ import Kyyn.Domain.Diagnostic (Diagnostic(..))
 import Kyyn.Domain.FlowInstance (flowInstanceIdText)
 import Kyyn.Domain.RecipeRun
 import Kyyn.Domain.Evolution (evolutionIdName)
-import Kyyn.Plumbing.Protocol.RecipeRun (summaryValue)
-import Kyyn.Web.Flows (flowLink)
-import Kyyn.Web.Inspection (pageDocument)
+import Kyyn.Surfaces.Web.Flows (flowLink)
+import Kyyn.Surfaces.Web.Inspection (pageDocument)
 import Kyyn.Types.KnowledgeBase (FlowEntryRef(..))
 import Kyyn.Domain.Git (revisionName)
 import Kyyn.Domain.CompiledProgram (BuildIdentity(..))
@@ -45,14 +44,15 @@ runIndex selected listing = document "Recipe runs" $ do
         Completed draft -> a_ [href_ ("/evolutions/" <> Text.pack (evolutionIdName draft))] (toHtml (evolutionIdName draft))
         _ -> "—"
 
-runPage :: RecipeRunSummary -> Html ()
-runPage run = document name $ do
+-- The second argument is the summary's JSON form, embedded for the viewer script.
+runPage :: RecipeRunSummary -> Value -> Html ()
+runPage run summary = document name $ do
   p_ [class_ "muted"] $ do
     toHtml (Text.pack (runIdText run.header.runId) <> " · " <> run.header.startedAt <> " · ")
     a_ [href_ ("/runs?recipe=" <> Text.decodeUtf8 (urlEncode True (Text.encodeUtf8 name)))] "Matching runs"
   forM_ run.header.instanceId $ \identity -> p_ $ "Interactive instance: " >> a_ [href_ (flowLink identity)] (toHtml (flowInstanceIdText identity))
   textarea_ [id_ "run-data", style_ "display:none", makeAttribute "aria-hidden" "true"]
-    (toHtml (Text.decodeUtf8 (Bytes.toStrict (encode (summaryValue run)))))
+    (toHtml (Text.decodeUtf8 (Bytes.toStrict (encode summary))))
   div_ [id_ "run-viewer"] $ do
     p_ [id_ "run-message", role_ "status"] "Loading recorded events…"
     div_ [class_ "toolbar"] $ do

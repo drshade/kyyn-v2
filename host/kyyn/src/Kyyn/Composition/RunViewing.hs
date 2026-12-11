@@ -16,11 +16,11 @@ import Kyyn.Domain.RecipeRun (RecipeRunPage(..), recipeRunId, runIdText)
 import Kyyn.Domain.Diagnostic (errorDiagnostic)
 import Kyyn.Plumbing.Capability.FileSystem (entryExists)
 import Kyyn.Plumbing.Interpreter.AppendJournal (runAppendJournalIO)
-import Kyyn.Plumbing.Protocol.RecipeRun (pageValue)
+import Kyyn.Plumbing.Protocol.RecipeRun (pageValue, summaryValue)
 import Kyyn.Porcelain.Capability.RecipeRunStore
 import Kyyn.Porcelain.Interpreter.RecipeRunStore (runRecipeRunStore)
 import Kyyn.Surfaces.Result (Response, refusal, operationalFailure)
-import Kyyn.Web.Runs
+import Kyyn.Surfaces.Web.Runs
 
 viewRun :: Host -> DirectoryScope -> [Text] -> [(Bytes.ByteString, Maybe Bytes.ByteString)]
   -> IO (Either Response RunContent)
@@ -50,7 +50,7 @@ viewRun host scope route query = do
             limit <- maybe 200 id <$> optional "limit" canonicalNatural
             if limit >= 1 && limit <= 1000 then pure () else throwE (refusal [errorDiagnostic "run.request" "limit must be between 1 and 1000"])
             page <- ExceptT (Right <$> readRecipeRun kb identity after (if null rest then 0 else limit))
-            pure (if null rest then RunHtml (runPage page.summary) else RunJson (pageValue page))
+            pure (if null rest then RunHtml (runPage page.summary (summaryValue page.summary)) else RunJson (pageValue page))
           _ -> throwE (refusal [errorDiagnostic "run.unknown" "Unknown run route"])
       case result of
         Right value -> pure value

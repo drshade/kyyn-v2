@@ -24,9 +24,9 @@ import System.IO (hFlush, stdout)
 import Kyyn.Domain.Diagnostic (Diagnostic(..), errorDiagnostic)
 import Kyyn.Domain.FileTree (FileTree, files)
 import Kyyn.Domain.Path (relativeName, relativePath)
-import Kyyn.Web.Runs (RunContent(..))
+import Kyyn.Surfaces.Web.Runs (RunContent(..))
 import Kyyn.Web.Assets (inspectionAsset)
-import Kyyn.Web.Inspection (renderInspectionError)
+import Kyyn.Surfaces.Web.Inspection (renderInspectionError)
 import Kyyn.Domain.View (ViewDefinition(..))
 import qualified Kyyn.Surfaces.Result as Result
 
