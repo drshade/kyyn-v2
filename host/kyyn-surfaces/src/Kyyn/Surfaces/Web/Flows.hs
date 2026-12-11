@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedRecordDot, OverloadedStrings #-}
-module Kyyn.Web.Flows (flowIndex, flowPage, flowLink) where
+module Kyyn.Surfaces.Web.Flows (flowIndex, flowPage, flowLink) where
 
 import Data.Time.Format.ISO8601 (iso8601Show)
 import Control.Monad (when, forM_)
@@ -16,7 +16,7 @@ import Kyyn.Domain.RecipeRunId (runIdText)
 import Kyyn.Types.KnowledgeBase (RecipeId(..), EventReference(..))
 import Kyyn.Types.EventIdentity (EventIdentity(..))
 import Kyyn.Surfaces.Flows (FlowValues(..), statusText, deliveryOutcomeText, waitLabel, dispatchText)
-import Kyyn.Web.Inspection (pageDocument)
+import Kyyn.Surfaces.Web.Inspection (pageDocument)
 
 flowLink :: FlowInstanceId -> Text.Text
 flowLink identity = "/flows/" <> flowInstanceIdText identity

@@ -1,7 +1,7 @@
 {-# LANGUAGE DataKinds, TypeApplications, TypeOperators #-}
 module Kyyn.Composition (execute) where
 
-import Effectful (Eff, runEff, (:>))
+import Effectful (Eff, runEff)
 import Effectful.Error.Static (catchError)
 import qualified Data.Text as Text
 import Kyyn.Composition.Web (serveWeb)
@@ -16,11 +16,11 @@ import Kyyn.Composition.Flows (dispatchFlows)
 import Kyyn.Composition.Runs (dispatchRuns)
 import Kyyn.Composition.Secrets (executeSecrets)
 import Kyyn.Composition.Taps (dispatchTaps, searchAvailablePlugins, availableGuide)
-import qualified Kyyn.Porcelain.Capability.PluginDiscovery as Discovery
-import Kyyn.Porcelain.Interpreter.PluginDiscovery (runPluginDiscovery)
+import qualified Kyyn.Porcelain.Capability.AvailablePlugins as Available
+import Kyyn.Porcelain.Interpreter.AvailablePlugins (runAvailablePlugins)
 import Kyyn.Domain.Tap (AvailablePlugin(..), CatalogueEntry(..))
-import qualified Kyyn.Porcelain.Capability.PluginDocumentation as Documentation
-import Kyyn.Porcelain.Interpreter.PluginDocumentation (runPluginDocumentation)
+import qualified Kyyn.Porcelain.Capability.InstalledPlugins as Installed
+import Kyyn.Porcelain.Interpreter.InstalledPlugins (runInstalledPlugins)
 import Kyyn.Surfaces.Plugins (pluginListResult, pluginDescriptionResult, pluginGuideResult)
 import Kyyn.Configuration
 import Kyyn.Guide (guideResponse)
@@ -51,8 +51,8 @@ import Kyyn.Plumbing.Interpreter.Failure (runFailure)
 import Kyyn.Plumbing.Interpreter.FileSystem (runFileSystemIO)
 import Kyyn.Plumbing.Interpreter.Git (runGit)
 import Kyyn.Plumbing.Interpreter.ProcessExecution (runProcessExecutionIO)
-import Kyyn.Porcelain.Capability.Evolution (acceptStoredEvolution, checkEvolution)
-import qualified Kyyn.Porcelain.Capability.Root as Root
+import Kyyn.Porcelain.Operation.Evolution (acceptStoredEvolution, checkEvolution)
+import qualified Kyyn.Porcelain.Operation.Root as Root
 import qualified Kyyn.Porcelain.Capability.KnowledgeBaseInitialization as Initialization
 import Kyyn.Porcelain.Interpreter.KnowledgeBaseInitialization (runKnowledgeBaseInitialization)
 import qualified Kyyn.Porcelain.Capability.PluginInstallation as Plugin
@@ -80,10 +80,9 @@ import Kyyn.Porcelain.Capability.RootPublication (previewAcceptance)
 import Kyyn.Porcelain.Validated (validatedValue)
 import Kyyn.Porcelain.Interpreter.RootStore (runRootStore)
 import Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore)
-import Kyyn.Porcelain.Interpreter.GuestApi (runGuestApiFromCatalogue)
 import Kyyn.Porcelain.Interpreter.WorkspaceApi (runWorkspaceApi)
 import qualified Kyyn.Porcelain.Capability.WorkspaceApi as WorkspaceApi
-import qualified Kyyn.Porcelain.Capability.GuestApi as Api
+import qualified Kyyn.Domain.GuestApi as Api
 import qualified Kyyn.Surfaces.GuestApi as ApiResult
 import qualified Kyyn.Surfaces.Cli as Cli
 import Kyyn.Surfaces.Result
@@ -152,30 +151,30 @@ dispatchPlugin host (Cli.ReadPluginGuide (Cli.AvailableGuide tap name) evolution
 dispatchPlugin (Host executable environment temp _ _ _ _) (Cli.InstallAvailablePlugin identity tap name) (SelectedKb kb _ _) =
   finish $ runEff . runFailure . runProcessExecutionIO . runFileSystemIO temp
     . runGit executable environment . runDhallHandling . runRootStore . runWorkspaceStore . runEvolutionStore
-    . runPluginInstallation . runPluginDiscovery $ do
-      resolved <- Discovery.resolvePlugin kb tap name
+    . runPluginInstallation . runAvailablePlugins $ do
+      resolved <- Available.resolvePlugin kb tap name
       case resolved of
         Left diagnostics -> pure (refusal diagnostics)
         Right (AvailablePlugin _ _ (CatalogueEntry _ _ source path)) ->
           either refusal (pluginResult identity) <$> Plugin.installNamedPlugin (EvolutionWorkspace kb identity) name (GitPackage source (Subtree path))
 dispatchPlugin (Host executable environment temp _ _ _ _) (Cli.ListPlugins evolution) (SelectedKb kb revision _) =
   finish $ runEff . runFailure . runProcessExecutionIO . runFileSystemIO temp
-    . runGit executable environment . runDhallHandling . runPluginDocumentation $
-      either refusal pluginListResult <$> Documentation.listPlugins
-        (maybe (Documentation.AcceptedPlugins kb revision)
-          (Documentation.EvolutionPlugins . EvolutionWorkspace kb) evolution)
+    . runGit executable environment . runDhallHandling . runInstalledPlugins $
+      either refusal pluginListResult <$> Installed.listPlugins
+        (maybe (Installed.AcceptedPlugins kb revision)
+          (Installed.EvolutionPlugins . EvolutionWorkspace kb) evolution)
 dispatchPlugin (Host executable environment temp _ _ _ _) (Cli.ShowPlugin name evolution) (SelectedKb kb revision _) =
   finish $ runEff . runFailure . runProcessExecutionIO . runFileSystemIO temp
-    . runGit executable environment . runDhallHandling . runPluginDocumentation $
-      either refusal (pluginDescriptionResult evolution (Just revision)) <$> Documentation.describePlugin
-        (maybe (Documentation.AcceptedPlugins kb revision)
-          (Documentation.EvolutionPlugins . EvolutionWorkspace kb) evolution) name
+    . runGit executable environment . runDhallHandling . runInstalledPlugins $
+      either refusal (pluginDescriptionResult evolution (Just revision)) <$> Installed.describePlugin
+        (maybe (Installed.AcceptedPlugins kb revision)
+          (Installed.EvolutionPlugins . EvolutionWorkspace kb) evolution) name
 dispatchPlugin (Host executable environment temp _ _ _ _) (Cli.ReadPluginGuide (Cli.InstalledGuide name) evolution) (SelectedKb kb revision _) =
   finish $ runEff . runFailure . runProcessExecutionIO . runFileSystemIO temp
-    . runGit executable environment . runDhallHandling . runPluginDocumentation $
-      either refusal (pluginGuideResult evolution (Just revision)) <$> Documentation.readPluginGuide
-        (maybe (Documentation.AcceptedPlugins kb revision)
-          (Documentation.EvolutionPlugins . EvolutionWorkspace kb) evolution) name
+    . runGit executable environment . runDhallHandling . runInstalledPlugins $
+      either refusal (pluginGuideResult evolution (Just revision)) <$> Installed.readPluginGuide
+        (maybe (Installed.AcceptedPlugins kb revision)
+          (Installed.EvolutionPlugins . EvolutionWorkspace kb) evolution) name
 dispatchPlugin (Host executable environment temp _ _ _ _) (Cli.InstallPlugin identity source subdirectory) (SelectedKb kb _ _) = do
   cwd <- getCurrentDirectory
   let selected = do
@@ -189,20 +188,19 @@ dispatchPlugin (Host executable environment temp _ _ _ _) (Cli.InstallPlugin ide
       . runGit executable environment . runDhallHandling . runRootStore . runWorkspaceStore . runEvolutionStore . runPluginInstallation $
         either refusal (pluginResult identity) <$> Plugin.installPlugin (EvolutionWorkspace kb identity) value
 
-guestResult :: Api.GuestApi :> es => Cli.GuestCommand -> Eff es Response
-guestResult request = case request of
-  Cli.ListGuestModules -> ApiResult.modulesResult <$> Api.listModules
-  Cli.ShowGuestModule name -> ApiResult.moduleResult <$> Api.findModule name
-  Cli.ShowGuestSymbol name -> ApiResult.symbolResult <$> Api.findSymbol name
+guestResult :: [Api.ApiModule] -> Cli.GuestCommand -> Response
+guestResult catalogue request = case request of
+  Cli.ListGuestModules -> ApiResult.modulesResult (Right (Api.listModules catalogue))
+  Cli.ShowGuestModule name -> ApiResult.moduleResult (Api.findModule catalogue name)
+  Cli.ShowGuestSymbol name -> ApiResult.symbolResult (Api.findSymbol catalogue name)
 
 apiSelection :: Cli.GuestCommand -> ApiSelection
 apiSelection Cli.ListGuestModules = ListApiModules
 apiSelection (Cli.ShowGuestModule name) = InspectApiModule name
 apiSelection (Cli.ShowGuestSymbol name) = InspectApiSymbol name
 
-catalogueResult :: Cli.GuestCommand -> [ApiEntry] -> Eff es Response
-catalogueResult request entries = ApiResult.withOrigins entries <$>
-  runGuestApiFromCatalogue (Right [m | ApiEntry _ m <- entries]) (guestResult request)
+catalogueResult :: Cli.GuestCommand -> [ApiEntry] -> Response
+catalogueResult request entries = ApiResult.withOrigins entries (guestResult [m | ApiEntry _ m <- entries] request)
 
 type Discovery = WorkspaceApi.WorkspaceApi ': Store.EvolutionStore ': WorkspaceStore ': Runtime
 
@@ -217,7 +215,7 @@ dispatchRootApi host request (SelectedKb kb@(KnowledgeBase repository _) revisio
       Left message -> pure (Left [errorDiagnostic "kb.path" message])
       Right location -> Git.readTreeExcluding repository revision (Subtree location) [factsLocation, recipesLocation, recipeStatesLocation]
     generated <- either (pure . Left) (\code -> WorkspaceApi.inspectRootApi code (apiSelection request)) source
-    either (pure . refusal) (fmap (browsingContext revision Nothing) . catalogueResult request) generated
+    pure (either refusal (browsingContext revision Nothing . catalogueResult request) generated)
 
 dispatchWorkspaceApi :: Host -> EvolutionWorkspace -> Cli.GuestCommand -> IO Response
 dispatchWorkspaceApi host workspace request = withRuntime host $ \settings ->
@@ -231,11 +229,11 @@ dispatchWorkspaceApi host workspace request = withRuntime host $ \settings ->
           tools <- either (pure . Left) (\(WorkspaceSnapshot _ code _ _) -> WorkspaceApi.inspectRootApi code ListApiModules) source
           case tools of
             Left diagnostics -> pure (refusal diagnostics)
-            Right bindings -> ApiResult.workspaceResult context <$>
+            Right bindings -> pure . ApiResult.workspaceResult context $
               catalogueResult request (map (ApiEntry GeneratedOrigin) generated ++
                 [entry | entry@(ApiEntry _ selected) <- bindings, moduleName selected `notElem` map moduleName generated,
                   not (Text.pack "Kyyn.Workspace." `Text.isPrefixOf` moduleName selected)])
-        _ -> ApiResult.workspaceResult context <$> catalogueResult request [ApiEntry (origin entry) entry | entry <- generated]
+        _ -> pure . ApiResult.workspaceResult context $ catalogueResult request [ApiEntry (origin entry) entry | entry <- generated]
   where
     origin entry
       | Text.null (moduleSource entry) = SdkOrigin

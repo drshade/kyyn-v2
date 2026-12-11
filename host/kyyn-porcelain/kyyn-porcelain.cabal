@@ -12,7 +12,7 @@ library
     Kyyn.Porcelain.Capability.EvidenceAcquisition
     Kyyn.Porcelain.Capability.EvidenceInspection
     Kyyn.Porcelain.Capability.EvidenceStore
-    Kyyn.Porcelain.Capability.Connector
+    Kyyn.Porcelain.Operation.Connector
     Kyyn.Porcelain.Capability.PluginPreparation
     Kyyn.Porcelain.Capability.PluginLogin
     Kyyn.Porcelain.Capability.Delivery
@@ -20,11 +20,10 @@ library
     Kyyn.Porcelain.Capability.PluginEvent Kyyn.Porcelain.Capability.PluginRead
     Kyyn.Porcelain.Capability.Tool
     Kyyn.Porcelain.Capability.PluginInstallation
-    Kyyn.Porcelain.Capability.PluginDocumentation
-    Kyyn.Porcelain.Capability.PluginDiscovery
+    Kyyn.Porcelain.Capability.InstalledPlugins
+    Kyyn.Porcelain.Capability.AvailablePlugins
     Kyyn.Porcelain.Capability.KnowledgeBaseInitialization
-    Kyyn.Porcelain.Capability.Root
-    Kyyn.Porcelain.Capability.GuestApi
+    Kyyn.Porcelain.Operation.Root
     Kyyn.Porcelain.Capability.WorkspaceApi
     Kyyn.Porcelain.Capability.RootOpening
     Kyyn.Porcelain.Capability.RootPublication
@@ -33,9 +32,9 @@ library
     Kyyn.Porcelain.Capability.EvolutionAuthoring
 
     Kyyn.Porcelain.Capability.EvolutionExecution
-    Kyyn.Porcelain.Capability.Evolution
+    Kyyn.Porcelain.Operation.Evolution
     Kyyn.Porcelain.Capability.RecipeStore
-    Kyyn.Porcelain.Capability.Recipe
+    Kyyn.Porcelain.Operation.Recipe
     Kyyn.Porcelain.Capability.RecipeRunStore
     Kyyn.Porcelain.Capability.FlowEvents Kyyn.Porcelain.Capability.FlowWorker
     Kyyn.Porcelain.Capability.Flow Kyyn.Porcelain.Capability.FlowStore
@@ -44,7 +43,7 @@ library
     Kyyn.Porcelain.Capability.RecipeExecution
     Kyyn.Porcelain.Capability.RecipeInspection
     Kyyn.Porcelain.Capability.RootExecution
-    Kyyn.Porcelain.Capability.Validation
+    Kyyn.Porcelain.Operation.Validation
     Kyyn.Porcelain.Validated
     Kyyn.Porcelain.RootExecution.Types
   other-modules: Kyyn.Porcelain.Validation.Types

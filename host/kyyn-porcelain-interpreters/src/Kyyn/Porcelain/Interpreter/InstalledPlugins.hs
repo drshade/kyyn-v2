@@ -1,5 +1,5 @@
 {-# LANGUAGE GADTs, LambdaCase #-}
-module Kyyn.Porcelain.Interpreter.PluginDocumentation (runPluginDocumentation) where
+module Kyyn.Porcelain.Interpreter.InstalledPlugins (runInstalledPlugins) where
 
 import Control.Monad (unless)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
@@ -19,12 +19,12 @@ import Kyyn.Plumbing.Capability.DhallHandling (DhallHandling)
 import qualified Kyyn.Plumbing.Capability.FileSystem as FS
 import qualified Kyyn.Plumbing.Capability.Git as Git
 import qualified Kyyn.Plumbing.Protocol.Plugin as Protocol
-import Kyyn.Porcelain.Capability.PluginDocumentation
+import Kyyn.Porcelain.Capability.InstalledPlugins
 import Kyyn.Porcelain.Capability.EvolutionStore (workspaceLocation)
 
-runPluginDocumentation :: (FS.FileSystem :> es, Git.Git :> es, DhallHandling :> es)
-  => Eff (PluginDocumentation : es) a -> Eff es a
-runPluginDocumentation = interpret $ \_ -> \case
+runInstalledPlugins :: (FS.FileSystem :> es, Git.Git :> es, DhallHandling :> es)
+  => Eff (InstalledPlugins : es) a -> Eff es a
+runInstalledPlugins = interpret $ \_ -> \case
   ListPlugins selected -> runExceptT $ do
     names <- case selected of
       AcceptedPlugins kb@(KnowledgeBase repository _) revision -> do

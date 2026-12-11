@@ -102,8 +102,8 @@ digestText :: [Text] -> Acquisition payload [Text]
 The host returns lowercase hexadecimal SHA-256 of each input's exact UTF-8 bytes,
 in order, in one request. The connector owns the representation; nested attachment
 BlobRef hashes participate in it. This does not grant hashing or downloading to
-captured readers. The host implementation is a pure interpreter of `ContentDigest`;
-it uses the same native SHA implementation as blob storage.
+captured readers. The host implementation is a pure function, not a host
+effect; it uses the same native SHA implementation as blob storage.
 
 ### Reads belong to one captured invocation
 

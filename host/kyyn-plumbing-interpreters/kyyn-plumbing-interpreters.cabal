@@ -25,7 +25,6 @@ library
     Kyyn.Plumbing.Interpreter.HttpTransport
     Kyyn.Plumbing.Interpreter.BlobStorage
     Kyyn.Plumbing.Interpreter.ConcurrentExecution
-    Kyyn.Plumbing.Interpreter.ContentDigest
     Kyyn.Plumbing.Interpreter.PluginInteraction
     Kyyn.Plumbing.Interpreter.Judgement
     Kyyn.Plumbing.Interpreter.ModelTurn
@@ -208,7 +207,7 @@ test-suite graph-directory
   other-modules: ProviderBroker
   default-language: GHC2021
   ghc-options: -Wall -Werror -threaded
-  build-depends: base >=4.22 && <4.23, kyyn-types, kyyn-plumbing, kyyn-plumbing-interpreters,
+  build-depends: base >=4.22 && <4.23, kyyn-domain, kyyn-types, kyyn-plumbing, kyyn-plumbing-interpreters,
     aeson, bytestring, text, process, effectful-core ==2.6.1.0
 
 test-suite graph-teams
@@ -228,7 +227,7 @@ test-suite graph-files
   other-modules: ProviderBroker
   default-language: GHC2021
   ghc-options: -Wall -Werror -threaded
-  build-depends: base >=4.22 && <4.23, kyyn-types, kyyn-plumbing, kyyn-plumbing-interpreters,
+  build-depends: base >=4.22 && <4.23, kyyn-domain, kyyn-types, kyyn-plumbing, kyyn-plumbing-interpreters,
     aeson, bytestring, text, process, containers, effectful-core ==2.6.1.0
 
 test-suite salesforce-query
@@ -238,7 +237,7 @@ test-suite salesforce-query
   other-modules: ProviderBroker
   default-language: GHC2021
   ghc-options: -Wall -Werror -threaded
-  build-depends: base >=4.22 && <4.23, kyyn-types, kyyn-plumbing, kyyn-plumbing-interpreters,
+  build-depends: base >=4.22 && <4.23, kyyn-domain, kyyn-types, kyyn-plumbing, kyyn-plumbing-interpreters,
     aeson, bytestring, text, process, containers, effectful-core ==2.6.1.0
 
 test-suite github
@@ -248,7 +247,7 @@ test-suite github
   other-modules: ProviderBroker
   default-language: GHC2021
   ghc-options: -Wall -Werror -threaded
-  build-depends: base >=4.22 && <4.23, kyyn-types, kyyn-plumbing, kyyn-plumbing-interpreters,
+  build-depends: base >=4.22 && <4.23, kyyn-domain, kyyn-types, kyyn-plumbing, kyyn-plumbing-interpreters,
     aeson, bytestring, text, process, containers, effectful-core ==2.6.1.0
 
 test-suite graph-mail
@@ -258,7 +257,7 @@ test-suite graph-mail
   other-modules: ProviderBroker
   default-language: GHC2021
   ghc-options: -Wall -Werror -threaded
-  build-depends: base >=4.22 && <4.23, kyyn-types, kyyn-plumbing, kyyn-plumbing-interpreters,
+  build-depends: base >=4.22 && <4.23, kyyn-domain, kyyn-types, kyyn-plumbing, kyyn-plumbing-interpreters,
     aeson, bytestring, text, process, containers, effectful-core ==2.6.1.0
 
 test-suite graph-meetings
@@ -268,7 +267,7 @@ test-suite graph-meetings
   other-modules: ProviderBroker
   default-language: GHC2021
   ghc-options: -Wall -Werror -threaded
-  build-depends: base >=4.22 && <4.23, kyyn-types, kyyn-plumbing, kyyn-plumbing-interpreters,
+  build-depends: base >=4.22 && <4.23, kyyn-domain, kyyn-types, kyyn-plumbing, kyyn-plumbing-interpreters,
     aeson, bytestring, text, process, containers, effectful-core ==2.6.1.0
 
 test-suite graph-calendar

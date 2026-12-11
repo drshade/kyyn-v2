@@ -1,5 +1,5 @@
 {-# LANGUAGE GADTs, LambdaCase #-}
-module Kyyn.Porcelain.Interpreter.PluginDiscovery (runPluginDiscovery) where
+module Kyyn.Porcelain.Interpreter.AvailablePlugins (runAvailablePlugins) where
 
 import Control.Monad (unless, when)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
@@ -22,11 +22,11 @@ import qualified Kyyn.Plumbing.Capability.FileSystem as FS
 import qualified Kyyn.Plumbing.Capability.Git as Git
 import qualified Kyyn.Plumbing.Protocol.Tap as Protocol
 import qualified Kyyn.Plumbing.Protocol.Plugin as Plugin
-import Kyyn.Porcelain.Capability.PluginDiscovery
+import Kyyn.Porcelain.Capability.AvailablePlugins
 
-runPluginDiscovery :: (FS.FileSystem :> es, Git.Git :> es, DhallHandling :> es)
-  => Eff (PluginDiscovery : es) a -> Eff es a
-runPluginDiscovery = interpret $ \_ -> \case
+runAvailablePlugins :: (FS.FileSystem :> es, Git.Git :> es, DhallHandling :> es)
+  => Eff (AvailablePlugins : es) a -> Eff es a
+runAvailablePlugins = interpret $ \_ -> \case
   ListTaps kb -> runExceptT $ readTaps kb >>= traverse (\tap -> (tap,) <$> syncedRevision kb tap)
   AddTap kb tap@(Tap name _) -> runExceptT $ do
     taps <- readTaps kb

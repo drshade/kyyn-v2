@@ -24,7 +24,7 @@ import Kyyn.Plumbing.Interpreter.Failure (runFailure)
 import Kyyn.Porcelain.Capability.RootExecution
 import Kyyn.Porcelain.RootExecution.Types (PreparedRoot(..), PreparedQuery(..))
 import Kyyn.Porcelain.Capability.RootStore
-import Kyyn.Porcelain.Capability.Validation
+import Kyyn.Porcelain.Operation.Validation
 import Kyyn.Porcelain.Validated (validatedValue)
 import Kyyn.Porcelain.Interpreter.RootStore
 

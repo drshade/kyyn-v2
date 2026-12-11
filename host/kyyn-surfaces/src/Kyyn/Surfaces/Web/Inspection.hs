@@ -1,5 +1,5 @@
-{-# LANGUAGE OverloadedRecordDot #-}
-module Kyyn.Web.Inspection
+{-# LANGUAGE OverloadedRecordDot, OverloadedStrings #-}
+module Kyyn.Surfaces.Web.Inspection
   ( InspectionRoute(..), renderInspection, renderInspectionError, pageDocument, inspectionLink, connectorFor, localRoute ) where
 
 import qualified Data.Map.Strict as Map

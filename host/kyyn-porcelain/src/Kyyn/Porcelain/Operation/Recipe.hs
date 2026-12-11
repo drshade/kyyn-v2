@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedRecordDot #-}
-module Kyyn.Porcelain.Capability.Recipe (findRecipeAt, proposeFromRecipe) where
+module Kyyn.Porcelain.Operation.Recipe (findRecipeAt, proposeFromRecipe) where
 
 import Control.Monad (void)
 import Control.Monad.Trans.Class (lift)

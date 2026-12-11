@@ -1,4 +1,4 @@
-module Kyyn.Porcelain.Capability.Validation (checkRoot, checkPreparedRoot, checkCandidate, checkExample) where
+module Kyyn.Porcelain.Operation.Validation (checkRoot, checkPreparedRoot, checkCandidate, checkExample) where
 
 import qualified Data.Text as Text
 import Effectful (Eff, (:>))

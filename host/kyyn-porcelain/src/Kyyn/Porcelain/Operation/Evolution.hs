@@ -1,4 +1,4 @@
-module Kyyn.Porcelain.Capability.Evolution (applyEvolution, evaluateWorkspace, checkEvolution, checkSavedCandidate, acceptStoredEvolution) where
+module Kyyn.Porcelain.Operation.Evolution (applyEvolution, evaluateWorkspace, checkEvolution, checkSavedCandidate, acceptStoredEvolution) where
 
 import Effectful (Eff, (:>))
 import Kyyn.Domain.Evolution
@@ -12,7 +12,7 @@ import Kyyn.Porcelain.Capability.EvolutionStore (EvolutionStore, StoredCandidate
 import Kyyn.Porcelain.Capability.EvolutionAuthoring (EvolutionAuthoring, captureEvolution)
 import Kyyn.Porcelain.Capability.RootPublication (RootPublication, acceptEvolution)
 import Kyyn.Porcelain.Capability.RootExecution (RootExecution)
-import Kyyn.Porcelain.Capability.Validation (checkCandidate)
+import Kyyn.Porcelain.Operation.Validation (checkCandidate)
 import Kyyn.Porcelain.Capability.RootStore (RootStore, materializeRoot)
 import Kyyn.Porcelain.Validated (Validated)
 

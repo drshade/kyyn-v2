@@ -33,7 +33,7 @@ import Kyyn.Porcelain.Interpreter.ToolPreparation (runToolPreparation)
 import Kyyn.Porcelain.Interpreter.EvolutionStore (runEvolutionStore)
 import Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore)
 import Kyyn.Surfaces.Result (Response(..), refusal, operationalFailure)
-import Kyyn.Web.Inspection
+import Kyyn.Surfaces.Web.Inspection
 
 inspectPage :: Host -> DirectoryScope -> [Text] -> [(ByteString,Maybe ByteString)]
   -> IO (Either (Response,Html ()) (Html ()))

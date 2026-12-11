@@ -19,9 +19,7 @@ import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text
 import Data.IORef
 import Data.List (nub)
-import Effectful (runPureEff)
-import qualified Kyyn.Plumbing.Capability.ContentDigest as Digest
-import Kyyn.Plumbing.Interpreter.ContentDigest (runContentDigest)
+import qualified Kyyn.Domain.ContentDigest as Digest
 import Kyyn.Plumbing.Protocol.Blob (downloadResult)
 import Kyyn.Types.Blob (BlobRef(..), BlobResponse(..))
 import System.Exit (ExitCode(..))
@@ -272,7 +270,7 @@ provider old scenario = do
         ("waiting","seconds") -> modifyIORef' trace ("wait":) >> pure (object [],Bytes.empty)
         ("digest","text") -> do
           values <- right (parseEither parseJSON args)
-          pure (toJSON (runPureEff (runContentDigest (Digest.digestText values))),Bytes.empty)
+          pure (toJSON (Digest.digestText values),Bytes.empty)
         ("evidence","list") -> pure (tagged "Right" (toJSON (map fst old)),Bytes.empty)
         ("evidence","read") -> do
           key <- get "id" args

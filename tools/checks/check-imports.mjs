@@ -2,430 +2,341 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const allowed = {
-  'kyyn-guest-build': ['Kyyn.Types.LiveQuery', 'Kyyn.Types.FlowObservation', 'Kyyn.Types.FlowControl', 'Kyyn.Types.FlowJournal', 'Kyyn.Build.Language', 'GHC.Tc.Types', 'Kyyn.Build.FrozenProposal', 'Data.Text.Encoding', 'Kyyn.Build.RecipeHandles', 'Agentic', 'Data.ByteString.Lazy', 'Kyyn.Build.Sources', 'GHC.Platform', 'GHC.Driver.Session', 'GHC.Types.Error', 'GHC.Parser.Header', 'GHC.Driver.Config.Parser', 'GHC.Data.StringBuffer', 'Kyyn.Build.Reification', 'Kyyn.Build.RecipeBindings', 'GHC.Generics', 'Kyyn.Types.Fact', 'Kyyn.Build.OutputBindings', 'GHC.Driver.Make', 'Kyyn.Build.ToolBindings', 'Agentic.Questions', 'Agentic.Runtime', 'Kyyn.Types.Evidence', 'Kyyn.Build.Plugins', 'Language.Haskell.TH', 'Agentic.Contract', 'Kyyn.Types.Program', 'Kyyn.Types.Plugin', 'Kyyn.Types.Blob', 'Kyyn.Types.GuestBuild', 'GHC.Driver.Env', 'GHC.Core.InstEnv', 'GHC.Unit.External', 'GHC.Unit.State', 'GHC.Unit.Info', 'GHC.Unit.Types', 'Data.Aeson', 'Data.ByteString', 'Data.Text.IO', 'System.Process', 'Kyyn.Build.Inspection', 'Kyyn.Build.Manifest', 'Kyyn.Types.SchemaMetadata', 'Data.Bifunctor', 'Data.Char', 'Data.Foldable', 'Data.Void', 'Dhall.Core', 'Dhall.Map', 'Dhall.Parser', 'Dhall.TypeCheck', 'Control.Monad', 'Control.Monad.IO.Class', 'Data.List', 'Data.Maybe', 'Data.Text', 'GHC', 'GHC.Iface.Type', 'GHC.Types.Name', 'GHC.Types.Name.Ppr', 'GHC.Utils.Outputable', 'GHC.Types.TyThing.Ppr', 'GHC.Driver.Ppr', 'System.FilePath', 'System.Directory', 'Kyyn.Types.Guest'],
-  'kyyn-surfaces': ['Data.Time.Format.ISO8601', 'Kyyn.Types.EventIdentity', 'Data.Aeson.KeyMap','Kyyn.Domain.FlowInstance', 'Kyyn.Domain.FlowBundleId', 'Kyyn.Domain.RecipeRunId', 'Kyyn.Domain.RecipeRun', 'Kyyn.Domain.SnapshotReport', 'Kyyn.Domain.StoredSnapshot', 'Data.Foldable', 'Data.Aeson.Types', 'Kyyn.Domain.Query', 'Kyyn.Domain.Blob', 'Kyyn.Domain.Model', 'Kyyn.Types.KnowledgeBase', 'Kyyn.Domain.Recipe', 'Kyyn.Types.KnowledgeBase', 'Kyyn.Domain.Evolution', 'Kyyn.Domain.Git', 'Options.Applicative',
-    'Data.Coerce', 'Kyyn.Domain.Evidence', 'Kyyn.Domain.Value', 'Kyyn.Domain.Tool', 'Kyyn.Domain.Secret',
-    'Kyyn.Domain.Plugin', 'Kyyn.Domain.Tap',
-    'Kyyn.Domain.GuestApi', 'Kyyn.Surfaces.Result', 'Data.Char', 'Data.List', 'Data.Aeson.KeyMap',
-    'Kyyn.Domain.KnowledgeBase', 'Kyyn.Domain.DataType', 'Kyyn.Types.SchemaMetadata', 'Data.Aeson.Key', 'Kyyn.Domain.Recipe',
-    'Data.Aeson', 'Data.ByteString.Lazy', 'Data.Text', 'Data.Text.Encoding', 'Kyyn.Domain.Contract', 'Kyyn.Domain.Diagnostic',
-    'Kyyn.Domain.EvolutionReport', 'Kyyn.Domain.Failure', 'Kyyn.Domain.Path', 'Kyyn.Domain.Publication',
-    'Kyyn.Domain.Root', 'Kyyn.Domain.Workspace', 'Kyyn.Types.Evolution', 'Kyyn.Types.Evidence', 'Kyyn.Types.Fact',
-    'Kyyn.Porcelain.Validated'],
-  'kyyn': ['Kyyn.Porcelain.Interpreter.PluginLive', 'Kyyn.Porcelain.Capability.PluginLive', 'Kyyn.Types.Plugin', 'Kyyn.Plumbing.Capability.Deadline', 'Kyyn.Plumbing.Interpreter.Deadline','Data.Time.Format.ISO8601', 'Data.Time', 'Kyyn.Plumbing.Capability.Clock', 'Kyyn.Plumbing.Interpreter.Clock', 'Kyyn.Porcelain.Capability.FlowEvents', 'Kyyn.Porcelain.Capability.PluginEvent', 'Kyyn.Porcelain.Interpreter.FlowEvents', 'Kyyn.Porcelain.Interpreter.PluginEvent', 'Kyyn.Types.EventIdentity', 'Kyyn.Plumbing.Protocol.Interactive', 'Kyyn.Domain.FlowBundleId','Kyyn.Composition.FlowValues','Kyyn.Domain.RecipeRunId','Kyyn.Web.Flows', 'Kyyn.Composition.FlowViewing', 'Kyyn.Porcelain.Interpreter.FlowJournal','Kyyn.Domain.FlowClosure', 'Kyyn.Porcelain.Capability.FlowPreparation', 'Control.Concurrent', 'Data.Aeson.Types', 'Effectful.Error.Static', 'Kyyn.Plumbing.Capability.AppendJournal', 'Kyyn.Plumbing.Capability.Judgement', 'Kyyn.Plumbing.Capability.ModelTurn', 'Kyyn.Plumbing.Protocol.Tool', 'Kyyn.Porcelain.Capability.Flow', 'Kyyn.Porcelain.Capability.FlowStore', 'Kyyn.Porcelain.Capability.FlowWorker', 'Kyyn.Porcelain.Interpreter.Flow', 'Kyyn.Porcelain.Interpreter.FlowPreparation', 'Kyyn.Porcelain.Interpreter.FlowStore', 'Kyyn.Porcelain.Interpreter.FlowWorker', 'Kyyn.Surfaces.Flows', 'Kyyn.Composition.Flows', 'Kyyn.Plumbing.Protocol.Validation', 'Kyyn.Domain.FlowInstance', 'Lucid.Base', 'Numeric.Natural', 'Kyyn.Web.Runs', 'Kyyn.Composition.RunViewing', 'Kyyn.Domain.RecipeRun', 'Kyyn.Plumbing.Interpreter.AppendJournal', 'Kyyn.Porcelain.Interpreter.RecipeRunStore', 'Kyyn.Porcelain.Capability.RecipeRunStore', 'Kyyn.Plumbing.Protocol.RecipeRun', 'Kyyn.Composition.Runs', 'Kyyn.Domain.Blob', 'Data.Map.Strict', 'Kyyn.Domain.EvidenceIndex', 'Data.FileEmbed', 'Kyyn.Web.Assets', 'Kyyn.Domain.Model', 'Kyyn.Domain.Recipe', 'Kyyn.Types.Evidence', 'Data.Algorithm.Diff', 'Kyyn.Types.KnowledgeBase', 'Lucid', 'Data.Aeson.Key', 'Data.Foldable', 'Data.Text.Encoding.Error', 'Kyyn.Domain.Inspection', 'Kyyn.Domain.EvolutionReport', 'Kyyn.Domain.SnapshotReport', 'Kyyn.Domain.StoredSnapshot', 'Kyyn.Types.Contract', 'Kyyn.Types.Evolution', 'Kyyn.Types.SchemaMetadata', 'Kyyn.Porcelain.Capability.Inspection', 'Kyyn.Porcelain.Interpreter.Inspection', 'Kyyn.Web.Inspection', 'Kyyn.Composition.Inspection', 'Control.Monad', 'Kyyn.Web', 'Kyyn.Composition.Web', 'Data.Aeson.KeyMap', 'Data.ByteString.Lazy', 'Network.HTTP.Types.Header', 'Network.HTTP.Types', 'Network.Mime', 'Network.Socket', 'Network.Wai', 'Network.Wai.Handler.Warp', 'Kyyn.Domain.View', 'Kyyn.Plumbing.Interpreter.GuestCompilation', 'Kyyn.Plumbing.Interpreter.GuestExecution', 'Kyyn.Plumbing.Interpreter.SchemaInspection', 'Kyyn.Plumbing.Interpreter.GuestInspection', 'Kyyn.Plumbing.Capability.GuestInspection', 'Kyyn.Composition.Timing', 'Kyyn.Plumbing.Interpreter.ConcurrentExecution', 'Data.Maybe', 'Data.Word', 'Text.Printf', 'Kyyn.Composition.SyncTimings',
-    'Kyyn.Plumbing.Capability.HttpTransport', 'Kyyn.Plumbing.Capability.PluginInteraction',
-    'Kyyn.Porcelain.Capability.EvidenceAcquisition', 'Kyyn.Types.Blob', 'Kyyn.Domain.Output', 'Kyyn.Porcelain.Capability.Delivery', 'Kyyn.Porcelain.Interpreter.Delivery', 'Kyyn.Composition.Outputs', 'Kyyn.Domain.Query', 'Kyyn.Composition.Queries', 'Kyyn.Surfaces.Queries', 'Kyyn.Porcelain.Capability.Validation', 'Kyyn.Plumbing.Interpreter.ContentDigest', 'Kyyn.Plumbing.Interpreter.BlobStorage', 'Kyyn.Plumbing.Capability.BlobStorage', 'Kyyn.Plumbing.Interpreter.ModelTurn', 'Kyyn.Composition.Recipes', 'Kyyn.Surfaces.Recipes', 'Kyyn.Porcelain.Capability.Recipe', 'Kyyn.Porcelain.Capability.RecipeStore', 'Kyyn.Porcelain.Interpreter.RecipeStore', 'Kyyn.Plumbing.Capability.DocumentPersistence', 'Kyyn.Porcelain.Capability.EvidenceStore', 'Kyyn.Plumbing.Interpreter.DocumentPersistence','Control.Applicative', 'Control.Monad.Trans.Except', 'Control.Monad.IO.Class',
-    'Kyyn.Build', 'Kyyn.Guide', 'Language.Haskell.TH.Syntax', 'Data.ByteString', 'Kyyn.Composition.Timings', 'Data.IORef', 'GHC.Clock', 'Effectful.Dispatch.Dynamic', 'Effectful.Exception', 'Kyyn.Domain.CompiledProgram',
-    'Kyyn.Composition.Secrets', 'Kyyn.Domain.Secret', 'Kyyn.Plumbing.Capability.SecretStore',
-    'Kyyn.Plumbing.Interpreter.SecretStore', 'Kyyn.Plumbing.Interpreter.HttpTransport', 'Kyyn.Plumbing.Interpreter.PluginInteraction', 'Kyyn.Porcelain.Interpreter.PluginLogin', 'Kyyn.Plumbing.Interpreter.Judgement', 'Control.Exception', 'Data.Aeson', 'Data.ByteString.Char8', 'Data.Text.Encoding', 'System.IO',
-    'Data.Coerce', 'Data.Text', 'Kyyn.Domain.Value', 'Kyyn.Composition.Runtime', 'Kyyn.Composition.Connectors',
-    'Kyyn.Composition.Tools', 'Kyyn.Domain.Tool', 'Kyyn.Porcelain.Capability.Tool',
-    'Kyyn.Composition.RootBrowsing', 'Kyyn.Surfaces.RootBrowsing', 'Kyyn.Domain.DataType',
-    'Kyyn.Porcelain.Capability.RecipeInspection', 'Kyyn.Porcelain.Interpreter.RecipeInspection',
-    'Kyyn.Domain.Root', 'Kyyn.Porcelain.Validated', 'Kyyn.Types.Fact',
-    'Kyyn.Porcelain.Interpreter.RecipeExecution', 'Kyyn.Porcelain.Interpreter.ToolPreparation', 'Kyyn.Porcelain.Interpreter.ToolExecution', 'Kyyn.Surfaces.Tools',
-    'Kyyn.Porcelain.Capability.PluginRead', 'Kyyn.Porcelain.Interpreter.PluginRead',
-    'Kyyn.Domain.Contract', 'Kyyn.Domain.Evidence', 'Kyyn.Porcelain.Capability.Connector',
-    'Kyyn.Plumbing.Interpreter.GuestExecution', 'Kyyn.Porcelain.Interpreter.EvidenceStore',
-    'Kyyn.Plumbing.Interpreter.FileAcquisition',
-    'Kyyn.Porcelain.Capability.EvidenceInspection', 'Kyyn.Porcelain.Interpreter.EvidenceInspection',
-    'Kyyn.Porcelain.Interpreter.EvidenceAcquisition', 'Kyyn.Surfaces.Connectors',
-    'Kyyn.Porcelain.Capability.PluginPreparation', 'Kyyn.Porcelain.Interpreter.PluginPreparation',
-    'Kyyn.Domain.Plugin', 'Kyyn.Porcelain.Capability.PluginInstallation', 'Kyyn.Porcelain.Interpreter.PluginInstallation',
-    'Kyyn.Porcelain.Capability.PluginDocumentation', 'Kyyn.Porcelain.Interpreter.PluginDocumentation', 'Kyyn.Surfaces.Plugins',
-    'Kyyn.Domain.Tap', 'Kyyn.Composition.Taps', 'Kyyn.Porcelain.Capability.PluginDiscovery', 'Kyyn.Porcelain.Interpreter.PluginDiscovery',
-    'Kyyn.Domain.GuestApi', 'Kyyn.Plumbing.Capability.ApiInspection',
-    'Kyyn.Porcelain.Interpreter.WorkspaceApi', 'Kyyn.Porcelain.Capability.WorkspaceApi',
-    'Kyyn.Porcelain.Capability.GuestApi', 'Kyyn.Porcelain.Interpreter.GuestApi', 'Kyyn.Surfaces.GuestApi',
-    'Kyyn.Domain.Publication', 'Kyyn.Porcelain.Capability.KnowledgeBaseInitialization',
-    'Kyyn.Porcelain.Interpreter.KnowledgeBaseInitialization',
-    'Data.Time.Clock.POSIX', 'Data.List', 'Effectful', 'Kyyn.Configuration', 'Kyyn.Domain.Diagnostic',
-    'Kyyn.Domain.Evolution', 'Kyyn.Domain.Failure', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.Git',
-    'Kyyn.Domain.KnowledgeBase', 'Kyyn.Domain.Path', 'Kyyn.Domain.Workspace',
-    'Kyyn.Plumbing.Interpreter.GuestCompilation', 'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Plumbing.Capability.Failure',
-    'Kyyn.Plumbing.Capability.FileSystem', 'Kyyn.Plumbing.Capability.Git',
-    'Kyyn.Plumbing.Capability.GuestCompilation', 'Kyyn.Plumbing.Capability.GuestExecution', 'Kyyn.Plumbing.Capability.ProcessExecution',
-    'Kyyn.Plumbing.Capability.SchemaInspection', 'Kyyn.Plumbing.Interpreter.DhallHandling',
-    'Kyyn.Plumbing.Interpreter.Failure', 'Kyyn.Plumbing.Interpreter.FileSystem',
-    'Kyyn.Plumbing.Interpreter.Git', 'Kyyn.Plumbing.Interpreter.ProcessExecution',
-    'Kyyn.Porcelain.Capability.Root', 'Kyyn.Porcelain.Capability.Evolution', 'Kyyn.Porcelain.Capability.EvolutionAuthoring',
-    'Kyyn.Porcelain.Capability.EvolutionExecution', 'Kyyn.Porcelain.Capability.EvolutionStore',
-    'Kyyn.Porcelain.Capability.RootExecution', 'Kyyn.Porcelain.Capability.RootOpening',
-    'Kyyn.Porcelain.Capability.RootPublication', 'Kyyn.Porcelain.Capability.RootStore',
-    'Kyyn.Porcelain.Capability.WorkspaceStore', 'Kyyn.Porcelain.Interpreter.EvolutionAuthoring',
-    'Kyyn.Porcelain.Interpreter.EvolutionExecution', 'Kyyn.Porcelain.Interpreter.EvolutionStore',
-    'Kyyn.Porcelain.Interpreter.RootExecution', 'Kyyn.Porcelain.Interpreter.RootOpening',
-    'Kyyn.Porcelain.Interpreter.RootPublication', 'Kyyn.Porcelain.Interpreter.RootStore',
-    'Kyyn.Porcelain.Interpreter.WorkspaceStore', 'Kyyn.Surfaces.Cli',
-    'Kyyn.Surfaces.Result', 'System.Directory', 'System.Environment', 'System.FilePath'],
-  'kyyn-types': ['Kyyn.Types.EventIdentity', 'Data.Text.Encoding','Kyyn.Types.FlowStatus', 'Kyyn.Types.KnowledgeBase', 'Agentic.Journal', 'Data.Aeson.Parser', 'Data.Attoparsec.ByteString.Char8', 'Kyyn.Types.StoredShape', 'Kyyn.Types.GuestBuild', 'Data.Aeson.Types', 'Kyyn.Types.Contract', 'Kyyn.Types.Contract.ScalarKind', 'Kyyn.Types.Json', 'Agentic.Questions', 'Data.Fixed', 'Data.Proxy', 'Data.Time', 'Numeric.Natural', 'Control.DeepSeq', 'Agentic.Contract', 'Agentic.Codec', 'Agentic.Schema', 'Agentic.Value', 'Control.Monad', 'Crypto.Hash.SHA256', 'Data.Aeson', 'Data.Aeson.Key', 'Data.Aeson.KeyMap', 'Data.ByteString.Lazy', 'Data.Foldable', 'GHC.Generics', 'Numeric', 'Text.Read', 'Type.Reflection', 'Kyyn.Types.Scalar', 'Kyyn.Types.SchemaMetadata', 'Kyyn.Types.Plugin', 'Kyyn.Types.PluginHost', 'Data.ByteString', 'Data.Text', 'Data.List', 'Kyyn.Types.Fact', 'Kyyn.Types.Program', 'Kyyn.Types.Diagnostic', 'Kyyn.Types.Evidence'],
-  'kyyn-sdk': ['Kyyn.Interactive.Query', 'Kyyn.Types.LiveQuery', 'Kyyn.Plugin.Live', 'Data.ByteString.Lazy', 'Kyyn.Types.EventIdentity', 'Kyyn.Types.EventWait', 'Kyyn.Types.ChildWait','Kyyn.Types.FlowStatus', 'Agentic', 'Control.Monad.Trans.Except', 'Kyyn.Types.FlowControl', 'Kyyn.Interactive.Control', 'Kyyn.Interactive.Event', 'Kyyn.Plugin.Event', 'Kyyn.Interactive.Internal', 'Kyyn.Evolution', 'Agentic.Aeson', 'Data.Aeson.KeyMap', 'Data.Aeson.Key', 'Data.Foldable', 'Kyyn.Evolution.Target', 'Kyyn.Recipe.Evolution', 'Control.Monad.Trans.Class', 'Kyyn.Contract.Wire', 'Kyyn.Evolution.Stored', 'Kyyn.Evolution.Preparation', 'Kyyn.Types.StoredShape', 'GHC.Generics', 'Control.Lens', 'Data.Generics.Product.Fields', 'Agentic.Contract', 'Agentic.Codec', 'Agentic.Schema', 'Agentic.Value', 'Agentic.Questions', 'Control.Monad', 'Data.Kind', 'Data.Fixed', 'Data.Proxy', 'Data.Time', 'Numeric.Natural', 'Text.Read', 'Type.Reflection', 'Kyyn.Contract', 'Kyyn.Contract.Scalars', 'Kyyn.Types.Contract', 'Kyyn.Types.Scalar', 'Kyyn.Types.Sink', 'Kyyn.Types.Blob', 'Data.ByteString', 'Data.Text.Encoding', 'Data.Text', 'Data.List', 'Kyyn.Recipe.Edit', 'Kyyn.Evolution.Proposal', 'Kyyn.Types.KnowledgeBase', 'Kyyn.Evolution.KnowledgeBase', 'Kyyn.Types.KnowledgeBase', 'Kyyn.Types.Evolution', 'Kyyn.Types.Evidence', 'Data.Aeson',
-    'Kyyn.Recipe.Internal', 'Kyyn.Types.Plugin', 'Kyyn.Types.PluginHost', 'Kyyn.Types.Program',
-    'Kyyn.Types.SchemaMetadata', 'Kyyn.Types.Query',
-    'Kyyn.Edit', 'Kyyn.Edit.Internal', 'Kyyn.Optics', 'Kyyn.Types.Diagnostic', 'Kyyn.Types.Fact',
-    'Control.Monad.Trans.State.Strict', 'Control.Monad.Trans.Reader', 'Data.Functor.Identity', 'Data.Functor.Const'],
-  'kyyn-porcelain': ['Kyyn.Types.Plugin', 'Data.Time', 'Kyyn.Types.EventIdentity', 'Kyyn.Porcelain.Capability.FlowWorker', 'Kyyn.Domain.RecipeRunId', 'Kyyn.Domain.FlowBundleId', 'Kyyn.Porcelain.Capability.FlowPreparation', 'Kyyn.Domain.FlowClosure', 'Kyyn.Domain.FlowInstance', 'Control.Monad.Trans.Class', 'Kyyn.Domain.RecipeRun', 'Kyyn.Porcelain.Capability.RecipeRunStore', 'Numeric.Natural', 'Kyyn.Types.Evidence', 'Kyyn.Domain.Inspection', 'Kyyn.Domain.View', 'Kyyn.Domain.Guest', 'Kyyn.Domain.CompiledEntry', 'GHC.Records', 'Kyyn.Domain.Output', 'Kyyn.Domain.EvidenceIndex', 'Kyyn.Domain.Blob', 'Kyyn.Porcelain.Capability.RecipeExecution', 'Kyyn.Porcelain.Capability.PluginRead', 'Kyyn.Domain.Model', 'Kyyn.Types.KnowledgeBase', 'Control.Monad', 'Control.Monad.Trans.Except', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Aeson.Key', 'Data.Foldable', 'Data.List', 'Data.Coerce', 'Effectful', 'Effectful.Dispatch.Dynamic',
-    'Kyyn.Domain.Recipe', 'Kyyn.Types.KnowledgeBase', 'Kyyn.Porcelain.Capability.Connector', 'Kyyn.Porcelain.Capability.RecipeStore',
-    'Kyyn.Domain.Tool', 'Kyyn.Types.Plugin', 'Kyyn.Porcelain.Capability.Root', 'Kyyn.Porcelain.Capability.Tool',
-    'Kyyn.Porcelain.Capability.EvidenceAcquisition', 'Kyyn.Porcelain.Capability.EvidenceInspection', 'Kyyn.Porcelain.Capability.EvidenceStore', 'Kyyn.Domain.DataType',
-    'Kyyn.Porcelain.Capability.PluginPreparation', 'Kyyn.Porcelain.Capability.PluginLogin',
-    'Data.ByteString', 'Kyyn.Domain.Plugin', 'Kyyn.Domain.CompiledProgram', 'Kyyn.Domain.Evidence', 'Kyyn.Domain.Value',
-    'Kyyn.Domain.GuestApi', 'Kyyn.Domain.Tap', 'Kyyn.Domain.Recipe', 'Data.Text', 'Kyyn.Porcelain.Capability.Recipe',
-    'Kyyn.Porcelain.Capability.RootOpening',
-    'Kyyn.Domain.Publication', 'Kyyn.Domain.Path', 'Kyyn.Porcelain.Capability.RootPublication', 'Kyyn.Porcelain.Capability.Validation',
-    'Kyyn.Porcelain.Capability.EvolutionExecution', 'Kyyn.Porcelain.Capability.EvolutionStore', 'Kyyn.Porcelain.Capability.EvolutionAuthoring',
-    'Kyyn.Domain.EvolutionReport', 'Kyyn.Types.Fact',
-    'Kyyn.Domain.FactProposal', 'Kyyn.Domain.Workspace', 'Kyyn.Domain.Evolution', 'Kyyn.Domain.KnowledgeBase',
-    'Kyyn.Domain.Contract', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Root', 'Kyyn.Domain.Query', 'Kyyn.Domain.Example', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.Git',
-    'Kyyn.Porcelain.Capability.RootExecution', 'Kyyn.Porcelain.Capability.RootStore', 'Kyyn.Porcelain.Validated'],
-  'kyyn-porcelain-interpreters': ['Kyyn.Porcelain.Protocol.PluginDescription', 'Kyyn.Domain.FlowClosure', 'Kyyn.Porcelain.Capability.FlowPreparation', 'Kyyn.Domain.Evidence', 'Kyyn.Domain.EvidenceIndex', 'Kyyn.Porcelain.Capability.EvidenceStore', 'Kyyn.Porcelain.Capability.EvidenceInspection', 'Kyyn.Porcelain.Capability.RecipeInspection', 'Kyyn.Domain.Inspection', 'Kyyn.Porcelain.Capability.Inspection', 'Kyyn.Types.Wire', 'Kyyn.Domain.View', 'Kyyn.Porcelain.Protocol.Views', 'Kyyn.Porcelain.Protocol.InputTypes', 'Kyyn.Porcelain.Protocol.StoredEvolution', 'Kyyn.Plumbing.Protocol.SnapshotArchive', 'Kyyn.Domain.CompiledProgram', 'Kyyn.Types.Diagnostic', 'Kyyn.Types.Evidence', 'Kyyn.Domain.SnapshotReport', 'Kyyn.Porcelain.Protocol.SnapshotWire', 'Control.Monad.Trans.State.Strict', 'Control.Monad.Trans.Class', 'Data.Char', 'Kyyn.Types.SnapshotWire', 'Kyyn.Porcelain.Protocol.StoredSnapshot', 'Kyyn.Domain.StoragePath', 'Kyyn.Domain.StoredSnapshot', 'Kyyn.Plumbing.Protocol.EvolutionSources', 'Kyyn.Types.Contract', 'Kyyn.Domain.CompiledEntry', 'Kyyn.Domain.Guest', 'Kyyn.Types.Guest', 'Kyyn.Plumbing.Capability.GuestInspection', 'Kyyn.Domain.Output', 'Kyyn.Porcelain.Protocol.ModelConfiguration', 'Data.Bifunctor', 'Kyyn.Types.KnowledgeBase', 'Kyyn.Plumbing.Protocol.Recipes', 'Kyyn.Porcelain.Protocol.RecipePersistence', 'Control.Monad', 'Control.Monad.Trans.Except',
-    'Kyyn.Porcelain.Protocol.RecipeBindings', 'Kyyn.Porcelain.Protocol.RecipeContracts',
-    'Kyyn.Plumbing.Protocol.RecipeTypes', 'Kyyn.Plumbing.Protocol.RecipeEvolution', 'Kyyn.Types.KnowledgeBase', 'Kyyn.Domain.Value', 'Kyyn.Domain.Recipe',
-    'Kyyn.Types.SchemaMetadata', 'Kyyn.Plumbing.Protocol.EvolutionRecord.Contract',
-    'Kyyn.Domain.FactProposal', 'Kyyn.Plumbing.Protocol.FactProposal', 'Kyyn.Porcelain.Capability.RecipeStore',
-    'Kyyn.Domain.Recipe', 'Kyyn.Porcelain.Capability.PluginDocumentation', 'Kyyn.Plumbing.Protocol.Plugin',
-    'Data.Char', 'Kyyn.Domain.Tap', 'Kyyn.Plumbing.Protocol.Tap', 'Kyyn.Porcelain.Capability.PluginDiscovery',
-    'Kyyn.Domain.Tool', 'Kyyn.Domain.Plugin', 'Kyyn.Porcelain.Capability.Tool',
-    'Kyyn.Porcelain.Capability.PluginPreparation',
-    'Kyyn.Domain.GuestApi', 'Kyyn.Plumbing.Capability.ApiInspection',
-    'Kyyn.Porcelain.Protocol.EvolutionPreparation', 'Kyyn.Porcelain.Capability.WorkspaceApi',
-    'Kyyn.Porcelain.Capability.EvolutionAuthoring',
-    'Kyyn.Domain.Publication', 'Kyyn.Porcelain.Capability.RootPublication',
-    'Data.Aeson.Types', 'Kyyn.Domain.EvolutionReport', 'Kyyn.Types.Fact',
-    'Data.ByteString.Char8', 'Kyyn.Plumbing.Protocol.EvolutionRecord',
-    'Kyyn.Types.Evolution', 'Kyyn.Porcelain.Capability.EvolutionExecution', 'Kyyn.Porcelain.Capability.EvolutionReport',
-    'Kyyn.Domain.KnowledgeBase', 'Kyyn.Domain.Evolution', 'Kyyn.Porcelain.Capability.EvolutionStore', 'Kyyn.Plumbing.Protocol.Evolution',
-    'Kyyn.Domain.Git', 'Kyyn.Domain.Workspace', 'Kyyn.Porcelain.Capability.WorkspaceStore',
-    'Data.Aeson', 'Data.Aeson.Key', 'Data.Aeson.KeyMap', 'Data.ByteString', 'Data.Foldable',
-    'Data.List', 'Data.Text', 'Data.Text.Encoding', 'Data.ByteString.Lazy', 'Numeric', 'Effectful', 'Effectful.Dispatch.Dynamic',
-    'Kyyn.Domain.Contract', 'Kyyn.Domain.DataType', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Path',
-    'Kyyn.Domain.Root', 'Kyyn.Domain.FileTree', 'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Porcelain.Capability.RootStore',
-    'Kyyn.Plumbing.Capability.SchemaInspection', 'Kyyn.Plumbing.Capability.Git', 'Kyyn.Porcelain.Capability.RootOpening',
-    'Kyyn.Domain.Failure', 'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Plumbing.Capability.FileSystem',
-    'Kyyn.Plumbing.Capability.GuestCompilation', 'Kyyn.Plumbing.Capability.GuestExecution', 'Kyyn.Plumbing.Capability.ProcessExecution',
-    'Kyyn.Plumbing.Protocol.Validation', 'Kyyn.Plumbing.Protocol.Query', 'Kyyn.Domain.Query', 'Kyyn.Domain.Example', 'Kyyn.Porcelain.Capability.RootExecution', 'Kyyn.Porcelain.Validated'],
-  'kyyn-domain': ['Kyyn.Domain.Path', 'Kyyn.Types.Fact', 'Kyyn.Types.Guest', 'Data.Text', 'Kyyn.Types.Contract', 'Data.List', 'Control.DeepSeq', 'GHC.Generics', 'System.FilePath'],
-  'kyyn-plumbing': ['Kyyn.Types.Wire', 'Kyyn.Domain.View', 'Data.List', 'Kyyn.Domain.DataType'],
-  'kyyn-runtime': ['Kyyn.Interactive.Query', 'Agentic.Journal', 'Kyyn.Types.FlowObservation', 'Kyyn.Interactive.Event', 'Kyyn.Plugin.Event', 'Kyyn.Interactive.Internal', 'Kyyn.Runtime.ModelWire', 'Agentic.Runtime', 'Agentic.Describe', 'Data.Aeson.Key', 'Data.Foldable', 'Kyyn.Types.Wire', 'Kyyn.Recipe.Evolution', 'Control.Monad.Trans.State.Strict', 'Kyyn.Edit', 'Kyyn.Evolution.Preparation', 'Kyyn.Runtime.TargetEvolution', 'Kyyn.Runtime.Snapshot', 'Kyyn.Types.SnapshotWire', 'Kyyn.Contract.Wire', 'Kyyn.Evolution.Stored', 'Kyyn.Evolution.Target', 'Kyyn.Types.StoredShape', 'Kyyn.Types.GuestBuild', 'Kyyn.Runtime.Bindings', 'Kyyn.Types.Contract', 'Kyyn.Optics', 'Kyyn.Edit.Internal', 'Kyyn.Evolution', 'Kyyn.Runtime.Evolution', 'Kyyn.Runtime.RecipeEntry', 'Kyyn.Types.Plugin', 'Kyyn.Runtime.Entry', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.Proposal', 'Agentic.Contract', 'Agentic.Value', 'Agentic.Aeson', 'Data.Functor.Identity', 'Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Aeson.KeyMap', 'Data.ByteString', 'Data.ByteString.Lazy', 'Data.Text.Encoding', 'Kyyn.Contract', 'Kyyn.Types.Guest', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Query', 'Kyyn.Runtime.Transport', 'Data.Text', 'Kyyn.Recipe', 'Kyyn.Types.KnowledgeBase', 'Kyyn.Types.KnowledgeBase', 'Data.List', 'Data.Aeson', 'Kyyn.Types.SchemaMetadata', 'Kyyn.Types.Diagnostic', 'Kyyn.Runtime.Json', 'Kyyn.Types.Fact', 'Kyyn.Types.Query',
-    'Kyyn.Recipe.Internal', 'Kyyn.Evolution.Proposal', 'Kyyn.Types.Evolution', 'Kyyn.Types.Evidence', 'Kyyn.Types.Program', 'Kyyn.Runtime.Validation'],
-  'kyyn-plumbing-interpreters': ['Kyyn.Types.Wire',
-    'Data.Word', 'Numeric', 'System.IO.Error', 'System.Random',
-    'Control.Concurrent.Async', 'Control.Exception', 'Data.ByteString', 'Effectful',
-    'Effectful.Dispatch.Dynamic', 'Effectful.Error.Static', 'Effectful.Exception',
-    'Kyyn.Domain.Failure', 'Kyyn.Plumbing.Capability.Failure',
-    'Kyyn.Plumbing.Capability.ProcessExecution', 'System.IO', 'System.Process.Typed',
-    'Kyyn.Domain.Path', 'Kyyn.Plumbing.Capability.FileSystem', 'System.Directory', 'System.FilePath', 'System.IO.Temp',
-    'Kyyn.Plumbing.Capability.DhallHandling',
-    'Control.Monad', 'Data.List', 'Kyyn.Domain.FileTree',
-  ],
+// Host packages are checked by layer. A module may import the ordinary pure
+// libraries, the layers its package is allowed to see, and the few extra
+// modules its package names. Authority boundaries are stated once, below, as
+// exceptions to those defaults. Guest packages keep explicit lists.
+
+// Libraries any host package may import. Those in `mixed` also export IO;
+// below the native layer only their pure names may be used (see ioName).
+const pure = ['Control.Applicative', 'Control.Monad', 'Control.Monad.Trans.Class', 'Control.Monad.Trans.Except',
+  'Control.Monad.Trans.State.Strict', 'Data.Aeson', 'Data.Aeson.Key', 'Data.Aeson.KeyMap', 'Data.Aeson.Types',
+  'Data.Bifunctor', 'Data.ByteString', 'Data.ByteString.Builder', 'Data.ByteString.Char8', 'Data.ByteString.Lazy',
+  'Data.Char', 'Data.Coerce', 'Data.Foldable', 'Data.List', 'Data.Map.Strict', 'Data.Maybe', 'Data.Ord',
+  'Data.Sequence', 'Data.Set', 'Data.String', 'Data.Text', 'Data.Text.Encoding', 'Data.Text.Encoding.Error',
+  'Data.Time', 'Data.Time.Clock', 'Data.Time.Format.ISO8601', 'Data.Void', 'Data.Word', 'GHC.Records', 'Numeric',
+  'Numeric.Natural', 'System.FilePath'];
+
+const mixed = ['Data.Aeson', 'Data.ByteString', 'Data.ByteString.Builder', 'Data.ByteString.Char8',
+  'Data.ByteString.Lazy', 'Data.Time', 'Data.Time.Clock'];
+
+// The IO these libraries export: handle and file access, standard streams,
+// C strings, the clock and time zone, and decoders that throw.
+const ioName = /^(h(Get|Put)\w*|get\w+|put\w*|interact|\w*File\w*|\w*CString\w*|throwDecode\w*|utcToLocalZonedTime)'*$/;
+
+// A line without its trailing line comment. A line holding a string literal is
+// left whole, so text after a quoted "--" is still scanned.
+const uncommented = line => line.includes('"') ? line :
+  line.replace(/(^|[\s\w)\]'])-{2,}(?![-!#$%&*+.\/<=>?@\\^|~:]).*$/, '$1');
+
+
+// Effect declaration and handler APIs. They grant no IO by themselves; the
+// import form is restricted further below.
+const effects = ['Effectful', 'Effectful.Dispatch.Dynamic', 'Effectful.Error.Static'];
+
+// What the generated guest protocol shares with the host.
+const agentic = ['Agentic.Aeson', 'Agentic.Codec', 'Agentic.Journal', 'Agentic.Questions', 'Agentic.Runtime',
+  'Agentic.Value', 'Agentic.Wait'];
+
+const hostPackages = {
+  'kyyn-domain': {
+    layers: ['Kyyn.Domain.', 'Kyyn.Types.'],
+    modules: ['Control.DeepSeq', 'Crypto.Hash.SHA256', 'GHC.Generics'] },
+  // Effect modules are added per module in plumbingPermitted. Plumbing sees the
+  // named domain value modules, not flow, publication or workspace decisions (ADR 0006).
+  'kyyn-plumbing': {
+    layers: ['Kyyn.Types.', 'Kyyn.Plumbing.Protocol.'],
+    modules: [...agentic, 'Crypto.Hash.SHA256', 'Kyyn.Plumbing.Capability.GuestCompilation.Types',
+      'Kyyn.Runtime.Json', 'Kyyn.Runtime.ModelWire', 'Kyyn.Runtime.JudgementWire',
+      ...['Blob', 'CompiledEntry', 'CompiledProgram', 'Contract', 'DataType', 'Diagnostic', 'Evidence', 'Evolution',
+        'EvolutionReport', 'FactProposal', 'Failure', 'FileTree', 'FlowInstance', 'Git', 'Guest', 'GuestApi', 'Model',
+        'Path', 'Plugin', 'Recipe', 'RecipeRun', 'Root', 'Secret', 'SnapshotReport', 'StoredSnapshot', 'Tap', 'Value',
+        'View'].map(name => `Kyyn.Domain.${name}`)] },
+  // The native layer: this is where IO libraries enter.
+  'kyyn-plumbing-interpreters': {
+    layers: ['Kyyn.Domain.', 'Kyyn.Types.', 'Kyyn.Plumbing.Capability.', 'Kyyn.Plumbing.Protocol.',
+      'Kyyn.Plumbing.Interpreter.'],
+    modules: [...effects, 'Effectful.Exception', 'Agentic.Anthropic', 'Agentic.Contract', 'Agentic.Jev',
+      'Agentic.OpenAI', 'Agentic.Runtime', 'Agentic.Settings', 'Agentic.Value', 'Control.Concurrent',
+      'Control.Concurrent.Async', 'Control.Concurrent.MVar', 'Control.Exception', 'Crypto.Hash.SHA256',
+      'Data.CaseInsensitive', 'Data.IORef', 'Foreign.Ptr', 'GHC.Clock', 'Network.HTTP.Client',
+      'Network.HTTP.Client.TLS', 'Network.HTTP.Types.Status', 'System.Directory', 'System.FileLock', 'System.IO',
+      'System.IO.Error', 'System.IO.Temp', 'System.Posix.IO', 'System.Posix.Types', 'System.Process.Typed',
+      'System.Random', 'System.Timeout'] },
+  'kyyn-porcelain': {
+    layers: ['Kyyn.Domain.', 'Kyyn.Types.', 'Kyyn.Porcelain.Capability.', 'Kyyn.Porcelain.Operation.'],
+    modules: ['Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Porcelain.Validated'] },
+  // Semantic interpreters reach the world only through plumbing capabilities.
+  'kyyn-porcelain-interpreters': {
+    layers: ['Kyyn.Domain.', 'Kyyn.Types.', 'Kyyn.Plumbing.Capability.', 'Kyyn.Plumbing.Protocol.',
+      'Kyyn.Porcelain.Capability.', 'Kyyn.Porcelain.Protocol.', 'Kyyn.Porcelain.Interpreter.'],
+    modules: [...effects, 'Effectful.State.Static.Local', 'Agentic.Aeson', 'Kyyn.Porcelain.Validated'] },
+  // Surfaces translate requests and responses. No effects, no capabilities.
+  'kyyn-surfaces': {
+    layers: ['Kyyn.Domain.', 'Kyyn.Types.', 'Kyyn.Surfaces.'],
+    modules: ['Data.Algorithm.Diff', 'Lucid', 'Lucid.Base', 'Network.HTTP.Types', 'Options.Applicative',
+      'Kyyn.Porcelain.Validated'] },
+  // The composition root assembles every layer and owns process-level IO.
+  'kyyn': {
+    layers: ['Kyyn.Domain.', 'Kyyn.Types.', 'Kyyn.Plumbing.', 'Kyyn.Porcelain.', 'Kyyn.Surfaces.',
+      'Kyyn.Composition.', 'Kyyn.Web.'],
+    modules: [...effects, 'Effectful.Exception', 'Control.Concurrent', 'Control.Exception', 'Control.Monad.IO.Class',
+      'Data.FileEmbed', 'Data.IORef', 'Data.Time.Clock.POSIX', 'GHC.Clock', 'Language.Haskell.TH.Syntax', 'Lucid',
+      'Network.HTTP.Types', 'Network.HTTP.Types.Header', 'Network.Mime', 'Network.Socket', 'Network.Wai',
+      'Network.Wai.Handler.Warp', 'System.Directory', 'System.Environment', 'System.IO', 'Text.Printf',
+      'Kyyn.Build', 'Kyyn.Composition', 'Kyyn.Configuration', 'Kyyn.Guide', 'Kyyn.Web'] },
 };
 
-const domainModules = {
-  'Kyyn.Domain.FlowPolling': ['Kyyn.Types.Plugin', 'Control.Monad', 'Data.Aeson', 'Data.List', 'Data.Text', 'Data.Text', 'Data.Time', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.FlowInstance', 'Kyyn.Types.EventIdentity'],
-  'Kyyn.Domain.FlowBundleId': ['Data.ByteString', 'Crypto.Hash.SHA256', 'Numeric'],
-  'Kyyn.Domain.FlowClosure': ['Data.Text', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Recipe', 'Kyyn.Types.Fact', 'Kyyn.Types.KnowledgeBase'],
-  'Kyyn.Domain.Failure': ['Kyyn.Domain.Diagnostic'],
-  'Kyyn.Domain.FlowInstance': ['Data.Time', 'Kyyn.Types.EventWait', 'Kyyn.Types.Contract','Kyyn.Domain.RecipeRunId', 'Kyyn.Domain.FlowBundleId', 'Kyyn.Types.KnowledgeBase', 'Data.Aeson', 'Data.Char', 'Data.Text', 'Data.Text', 'Kyyn.Domain.Diagnostic'],
-  'Kyyn.Domain.FlowDispatch': ['Data.Aeson', 'Data.Text', 'Data.List', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.FlowInstance'],
-  'Kyyn.Domain.FlowLifecycle': ['Control.Monad', 'Data.Aeson', 'Data.List', 'Data.Text', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.FlowInstance'],
-  'Kyyn.Porcelain.Capability.FlowWorker': ['Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.FlowInstance'],
-  'Kyyn.Domain.RecipeRunId': ['Data.Char'],
-  'Kyyn.Domain.RecipeRun': ['Kyyn.Types.FlowObservation', 'Kyyn.Domain.RecipeRunId', 'Kyyn.Domain.FlowInstance', 'Data.Char', 'Data.Aeson', 'Data.Text', 'Numeric.Natural', 'Kyyn.Domain.CompiledProgram', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Evolution', 'Kyyn.Domain.Git', 'Kyyn.Domain.KnowledgeBase', 'Kyyn.Domain.Recipe', 'Kyyn.Types.KnowledgeBase'],
-  'Kyyn.Domain.Inspection': ['Kyyn.Domain.Output', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Evidence', 'Kyyn.Domain.EvidenceIndex', 'Kyyn.Domain.Plugin', 'Kyyn.Domain.Value', 'Kyyn.Domain.Blob', 'Kyyn.Types.Evidence', 'Data.Text', 'Kyyn.Domain.Model', 'Kyyn.Domain.Query', 'Kyyn.Domain.Tool', 'Kyyn.Domain.Recipe', 'Kyyn.Domain.Root', 'Data.Aeson', 'Data.ByteString', 'Kyyn.Domain.Contract', 'Kyyn.Domain.Evolution', 'Kyyn.Domain.EvolutionReport', 'Kyyn.Domain.Git', 'Kyyn.Domain.Path', 'Kyyn.Domain.Workspace'],
-  'Kyyn.Domain.SnapshotReport': ['Control.Monad', 'Data.List', 'Data.Text', 'Kyyn.Domain.StoredSnapshot', 'Kyyn.Domain.Diagnostic', 'Kyyn.Types.Evolution', 'Kyyn.Types.Fact'],
-  'Kyyn.Domain.StoragePath': ['Control.Monad', 'Data.ByteString', 'Data.Char', 'Data.Text', 'Data.Text.Encoding', 'Numeric'],
-  'Kyyn.Domain.StoredSnapshot': ['Kyyn.Types.StoredShape', 'Data.Aeson', 'Data.Text', 'Kyyn.Domain.DataType', 'Kyyn.Domain.Recipe', 'Kyyn.Types.Fact'],
-  'Kyyn.Domain.Guest': ['Kyyn.Types.Plugin', 'Kyyn.Domain.Plugin', 'Control.Monad', 'Data.List', 'Data.Text', 'Kyyn.Domain.Contract', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Path', 'Kyyn.Types.Guest'],
-  'Kyyn.Domain.EvidenceIndex': ['Data.Map.Strict', 'Data.Text', 'Data.ByteString', 'Crypto.Hash.SHA256', 'Numeric', 'Kyyn.Domain.Blob', 'Kyyn.Domain.Contract', 'Kyyn.Domain.Evidence', 'Kyyn.Domain.Plugin'],
-  'Kyyn.Domain.Blob': ['Kyyn.Types.Contract', 'Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Aeson.Key', 'Data.Foldable', 'Data.Text', 'Kyyn.Domain.DataType', 'Kyyn.Types.Blob'],
-  'Kyyn.Domain.Recipe': ['Kyyn.Types.Guest', 'Data.Aeson', 'Data.Text', 'Control.Monad', 'Data.List',
-    'Kyyn.Domain.Recipe', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Plugin',
-    'Kyyn.Domain.Contract', 'Kyyn.Domain.DataType', 'Kyyn.Domain.Value',
-    'Kyyn.Types.Fact', 'Kyyn.Types.KnowledgeBase'],
-  'Kyyn.Domain.Model': ['Kyyn.Domain.Secret'],
-  'Kyyn.Domain.FactProposal': ['Data.Aeson', 'Kyyn.Domain.Value', 'Kyyn.Types.Evolution'],
-  'Kyyn.Domain.Tool': ['Kyyn.Domain.Contract', 'Kyyn.Domain.Plugin'],
-  'Kyyn.Domain.Evidence': ['Kyyn.Types.Contract', 'Kyyn.Domain.DataType', 'Kyyn.Domain.Blob', 'Data.Text.Encoding', 'Data.ByteString', 'Numeric', 'Data.Text', 'Kyyn.Domain.Value', 'Control.Monad', 'Data.List', 'Kyyn.Domain.Plugin', 'Kyyn.Domain.Contract', 'Kyyn.Types.Evidence', 'Kyyn.Domain.Diagnostic'],
-  'Kyyn.Domain.Plugin': ['Crypto.Hash.SHA256', 'Data.ByteString', 'Data.ByteString.Builder', 'Data.ByteString.Lazy', 'Data.Text', 'Data.Text.Encoding', 'Numeric', 'Kyyn.Domain.FileTree', 'Data.Char', 'Data.List', 'Kyyn.Domain.Git', 'Kyyn.Domain.DataType', 'Kyyn.Domain.Path', 'System.FilePath'],
-  'Kyyn.Domain.GuestApi': ['Kyyn.Types.Guest', 'Kyyn.Domain.Evolution', 'Kyyn.Domain.Git'],
-  'Kyyn.Domain.CompiledEntry': ['Kyyn.Domain.CompiledProgram', 'Kyyn.Domain.Guest', 'Data.Text', 'Kyyn.Types.Guest'],
-  'Kyyn.Domain.CompiledProgram': ['Data.ByteString', 'Kyyn.Domain.Path'],
-  'Kyyn.Domain.Publication': ['Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Evolution', 'Kyyn.Domain.Git', 'Kyyn.Domain.Path', 'Kyyn.Domain.Workspace', 'Kyyn.Domain.KnowledgeBase'],
-  'Kyyn.Domain.EvolutionReport': ['Kyyn.Domain.SnapshotReport', 'Kyyn.Domain.Recipe', 'Kyyn.Domain.Plugin', 'Kyyn.Domain.Path', 'Kyyn.Types.KnowledgeBase', 'Data.Aeson', 'Kyyn.Domain.Contract', 'Kyyn.Types.Evolution', 'Kyyn.Types.Fact'],
-  'Kyyn.Domain.KnowledgeBase': ['Kyyn.Domain.Git', 'Kyyn.Domain.Path'],
-  'Kyyn.Domain.Evolution': ['Kyyn.Domain.StoredSnapshot', 'Kyyn.Domain.FileTree', 'Kyyn.Types.Fact', 'Kyyn.Domain.Recipe', 'Data.Coerce', 'Data.Char', 'Data.List', 'Kyyn.Domain.Contract', 'Kyyn.Domain.Git', 'Kyyn.Domain.KnowledgeBase', 'Kyyn.Domain.Workspace',
-    'Kyyn.Domain.Value', 'Kyyn.Domain.Root', 'Kyyn.Domain.Path', 'Kyyn.Domain.EvolutionReport', 'Kyyn.Domain.Diagnostic', 'Kyyn.Types.Evolution'],
-  'Kyyn.Domain.Workspace': ['Data.List', 'Kyyn.Types.KnowledgeBase', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.Git', 'Kyyn.Domain.Path', 'Kyyn.Domain.Root'],
-  'Kyyn.Domain.Diagnostic': ['Data.Text', 'Kyyn.Types.Diagnostic'],
-  'Kyyn.Domain.Contract': ['Kyyn.Types.Contract', 'Data.Text', 'Control.Monad', 'Data.Coerce',
-    'Data.Aeson', 'Data.List',
-    'Kyyn.Domain.DataType', 'Kyyn.Domain.Diagnostic', 'Kyyn.Types.SchemaMetadata'],
-  'Kyyn.Domain.Root': ['Kyyn.Domain.Output', 'Kyyn.Domain.Recipe', 'Kyyn.Types.Fact', 'Data.List', 'Kyyn.Domain.Contract', 'Kyyn.Domain.Recipe', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.Query', 'Kyyn.Domain.Tool', 'Kyyn.Domain.Value', 'Kyyn.Domain.Path'],
-  'Kyyn.Domain.Value': ['Data.Aeson', 'Kyyn.Domain.Contract'],
-  'Kyyn.Domain.Query': ['Kyyn.Domain.Contract', 'Kyyn.Domain.Value', 'Kyyn.Types.Query'],
-  'Kyyn.Domain.Output': ['Kyyn.Domain.Plugin', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Value'],
-  'Kyyn.Domain.Example': ['Kyyn.Domain.Query', 'Kyyn.Domain.Value'],
-  'Kyyn.Domain.FileTree': ['Data.ByteString', 'Data.List', 'Kyyn.Domain.Path'],
-  'Kyyn.Domain.Git': ['Data.List', 'Data.ByteString', 'Kyyn.Domain.Path', 'Kyyn.Domain.FileTree'],
-  'Kyyn.Domain.Tap': ['Kyyn.Domain.Git', 'Kyyn.Domain.Path', 'Kyyn.Domain.Plugin'],
+// Imports reserved for the named modules, in every host package.
+const reserved = [
+  // The Validated constructor stays with checking; the facade re-exports the abstract type.
+  { match: name => name === 'Kyyn.Porcelain.Validation.Types',
+    importers: ['Kyyn.Porcelain.Operation.Validation', 'Kyyn.Porcelain.Validated'] },
+  // Prepared root constructors stay behind the capability, its interpreter and output binding.
+  { match: name => name === 'Kyyn.Porcelain.RootExecution.Types',
+    importers: ['Kyyn.Porcelain.Capability.RootExecution', 'Kyyn.Porcelain.Interpreter.RootExecution',
+      'Kyyn.Porcelain.Protocol.OutputBindings'] },
+  // The Dhall library stays behind its interpreter.
+  { match: name => name.startsWith('Dhall.') || name.startsWith('Prettyprinter'),
+    importers: ['Kyyn.Plumbing.Interpreter.DhallHandling'] },
+];
+
+// Imports refused for one module although its package allows them.
+const refused = {
+  // Compiling and running a guest are separate authorities.
+  'Kyyn.Plumbing.Capability.GuestCompilation': name => name === 'Kyyn.Plumbing.Capability.GuestExecution',
+  'Kyyn.Plumbing.Capability.GuestExecution': name => name.startsWith('Kyyn.Plumbing.Capability.GuestCompilation'),
+  // Document persistence does not know what the documents mean.
+  'Kyyn.Plumbing.Interpreter.DocumentPersistence': name => name.startsWith('Kyyn.Domain.Evidence'),
+  // Publication does not validate, load source or execute, and has no file or error authority.
+  'Kyyn.Porcelain.Interpreter.RootPublication': name => ['Kyyn.Porcelain.Capability.RootOpening',
+    'Kyyn.Porcelain.Capability.RootExecution', 'Kyyn.Porcelain.Capability.EvolutionExecution',
+    'Kyyn.Plumbing.Capability.FileSystem', 'Effectful.Error.Static'].includes(name),
 };
 
-const plumbingModules = {
-  'Kyyn.Plumbing.Capability.Deadline': ['Effectful', 'Effectful.Dispatch.Dynamic'],
-  'Kyyn.Plumbing.Capability.Clock': ['Data.Time', 'Effectful', 'Effectful.Dispatch.Dynamic'],
-  'Kyyn.Plumbing.Protocol.Interactive': ['Agentic.Aeson', 'Data.Aeson.Types', 'Data.Aeson.KeyMap', 'Kyyn.Plumbing.Protocol.Tool', 'Agentic.Codec', 'Kyyn.Types.EventWait','Agentic.Value', 'Kyyn.Types.ChildWait','Control.Monad', 'Data.Aeson', 'Data.Text', 'Data.Text', 'Data.List', 'Agentic.Wait', 'Agentic.Journal', 'Agentic.Runtime', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.ModelWire', 'Kyyn.Domain.FlowInstance'],
-  'Kyyn.Plumbing.Protocol.RecipeRun': ['Agentic.Aeson', 'Kyyn.Domain.FlowInstance', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Aeson.KeyMap', 'Data.Aeson.Key', 'Data.List', 'Data.ByteString.Char8', 'Data.Text', 'Numeric.Natural', 'Kyyn.Domain.RecipeRun', 'Kyyn.Domain.CompiledProgram', 'Kyyn.Domain.Git', 'Kyyn.Domain.Recipe', 'Kyyn.Types.KnowledgeBase', 'Kyyn.Domain.Evolution', 'Kyyn.Domain.Diagnostic', 'Kyyn.Plumbing.Protocol.Validation'],
-  'Kyyn.Plumbing.Capability.AppendJournal': ['Data.ByteString', 'Data.Text', 'Numeric.Natural', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Path'],
-  'Kyyn.Plumbing.Protocol.SnapshotArchive': ['Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Foldable', 'Data.List', 'Data.Text', 'Data.Text.Encoding', 'Data.ByteString', 'Effectful', 'Kyyn.Domain.Contract', 'Kyyn.Domain.DataType', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Evolution', 'Kyyn.Domain.EvolutionReport', 'Kyyn.Domain.SnapshotReport', 'Kyyn.Domain.StoredSnapshot', 'Kyyn.Domain.Plugin', 'Kyyn.Domain.Path', 'Kyyn.Types.Evolution', 'Kyyn.Types.Evidence', 'Kyyn.Types.Fact', 'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Plumbing.Protocol.EvolutionRecord.Contract', 'Kyyn.Plumbing.Protocol.Recipes', 'Kyyn.Plumbing.Protocol.Plugin'],
-  'Kyyn.Plumbing.Protocol.GuestInvocation': ['Data.Aeson', 'Data.ByteString', 'Data.ByteString.Lazy', 'Kyyn.Domain.CompiledEntry', 'Kyyn.Types.Guest'],
-  'Kyyn.Plumbing.Capability.GuestInspection': ['Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.CompiledProgram', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Guest'],
-  'Kyyn.Plumbing.Protocol.Description': ['Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.List', 'Data.Text', 'Kyyn.Types.Contract', 'Kyyn.Domain.DataType'],
-  'Kyyn.Plumbing.Capability.ConcurrentExecution': ['Effectful', 'Effectful.Dispatch.Dynamic'],
-  'Kyyn.Plumbing.Protocol.AcquisitionBatch': ['Kyyn.Types.Wire', 'Data.List', 'Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Aeson.Key', 'Data.Aeson.KeyMap', 'Data.ByteString', 'Data.ByteString.Lazy', 'Kyyn.Plumbing.Protocol.Frame', 'Kyyn.Plumbing.Protocol.PluginMessages'],
-
-  'Kyyn.Plumbing.Protocol.Sink': ['Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Aeson.Key', 'Data.Aeson.KeyMap', 'Data.List', 'Data.Text'],
-  'Kyyn.Plumbing.Capability.ContentDigest': ['Data.Text', 'Effectful', 'Effectful.Dispatch.Dynamic'],
-  'Kyyn.Plumbing.Capability.BlobStorage': ['Data.ByteString', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Evidence', 'Kyyn.Types.Blob', 'Kyyn.Types.Plugin'],
-  'Kyyn.Plumbing.Protocol.Blob': ['Data.Aeson', 'Data.Aeson.Types', 'Data.ByteString', 'Data.Text.Encoding', 'Kyyn.Domain.Blob', 'Kyyn.Types.Blob', 'Kyyn.Types.PluginHost', 'Kyyn.Types.Plugin'],
-  'Kyyn.Plumbing.Protocol.RecipeTypes': ['Data.List', 'Data.Text', 'Data.Text.Encoding', 'Kyyn.Domain.Contract', 'Kyyn.Domain.DataType', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.Path', 'Kyyn.Plumbing.Capability.SchemaInspection.Codecs'],
-  'Kyyn.Plumbing.Protocol.Frame': ['Control.Monad', 'Control.Monad.Trans.Class', 'Control.Monad.Trans.Except', 'Control.Monad.Trans.State.Strict', 'Data.ByteString', 'Data.ByteString.Char8'],
-  'Kyyn.Plumbing.Protocol.Recipe': ['Data.Text', 'Data.Text.Encoding', 'Data.Aeson', 'Kyyn.Domain.Recipe', 'Kyyn.Domain.Contract', 'Kyyn.Domain.DataType', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.Path', 'Kyyn.Types.KnowledgeBase', 'Kyyn.Plumbing.Protocol.Evolution', 'Kyyn.Plumbing.Protocol.FactEdits', 'Kyyn.Plumbing.Protocol.Tool', 'Kyyn.Plumbing.Capability.GuestCompilation.Types', 'Kyyn.Plumbing.Capability.SchemaInspection.Codecs'],
-  'Kyyn.Plumbing.Protocol.ModelConfiguration': ['Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Char', 'Kyyn.Domain.DataType', 'Kyyn.Domain.Model', 'Kyyn.Domain.Secret'],
-  'Kyyn.Plumbing.Protocol.ModelTurn': ['Kyyn.Types.Wire', 'Agentic.Runtime', 'Data.Aeson', 'Data.Aeson.Types', 'Data.ByteString.Lazy', 'Data.Text', 'Data.Text.Encoding', 'Kyyn.Domain.Model', 'Kyyn.Domain.Secret', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.ModelWire'],
-  'Kyyn.Plumbing.Capability.ModelTurn': ['Agentic.Runtime', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Model'],
-  'Kyyn.Plumbing.Capability.SchemaInspection.Agentic': ['Data.List', 'Data.Text', 'Data.Text.Encoding',
-    'Kyyn.Domain.DataType', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.Path',
-    'Kyyn.Plumbing.Capability.GuestCompilation.Types', 'Kyyn.Plumbing.Capability.SchemaInspection.Codecs'],
-  'Kyyn.Plumbing.Protocol.FactProposal': ['Control.Monad', 'Control.Monad.Trans.Except', 'Data.Aeson', 'Data.Aeson.Types', 'Data.ByteString.Lazy', 'Data.Text', 'Data.Text.Encoding', 'Effectful', 'Kyyn.Domain.Contract', 'Kyyn.Domain.DataType', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.FactProposal', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.Path', 'Kyyn.Domain.Value', 'Kyyn.Types.Evolution', 'Kyyn.Types.Evidence', 'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Plumbing.Protocol.FactEdits'],
-  'Kyyn.Plumbing.Protocol.FactEdits': ['Data.List', 'Data.Text', 'Data.Text.Encoding',
-    'Kyyn.Domain.Contract', 'Kyyn.Domain.DataType', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.Path',
-    'Kyyn.Plumbing.Capability.SchemaInspection.Codecs'],
-  'Kyyn.Plumbing.Capability.HttpTransport': ['Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Types.PluginHost'],
-  'Kyyn.Plumbing.Capability.PluginInteraction': ['Effectful', 'Effectful.Dispatch.Dynamic'],
-  'Kyyn.Plumbing.Protocol.PluginHost': ['Data.ByteString', 'Data.Text.Encoding', 'Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Aeson.Key', 'Data.Aeson.KeyMap', 'Data.List', 'Kyyn.Domain.Secret', 'Kyyn.Types.PluginHost'],
-  'Kyyn.Plumbing.Capability.Judgement': ['Agentic.Questions', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Model'],
-  'Kyyn.Plumbing.Protocol.Judgement': ['Kyyn.Types.Wire', 'Agentic.Questions', 'Data.Aeson', 'Data.Aeson.Types', 'Data.ByteString.Lazy', 'Data.Text', 'Data.Text.Encoding', 'Kyyn.Domain.Model', 'Kyyn.Plumbing.Protocol.ModelTurn', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.JudgementWire'],
-  'Kyyn.Plumbing.Capability.SecretStore': ['Data.Text', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Secret'],
-  'Kyyn.Plumbing.Protocol.Recipes': ['Kyyn.Domain.Contract', 'Kyyn.Domain.Recipe', 'Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Aeson.Key', 'Data.Aeson.KeyMap', 'Data.List', 'Kyyn.Domain.DataType', 'Kyyn.Types.Fact', 'Kyyn.Types.KnowledgeBase'],
-  'Kyyn.Plumbing.Protocol.Tool': ['Kyyn.Types.FlowObservation', 'Kyyn.Types.KnowledgeBase', 'Kyyn.Types.Contract', 'Data.Text', 'Agentic.Aeson', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.ModelWire', 'Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Aeson.KeyMap', 'Data.ByteString', 'Data.List', 'Kyyn.Domain.Plugin', 'Kyyn.Types.Evidence', 'Kyyn.Plumbing.Protocol.PluginMessages', 'Kyyn.Plumbing.Protocol.Judgement', 'Agentic.Questions', 'Agentic.Runtime', 'Kyyn.Plumbing.Protocol.ModelTurn'],
-  'Kyyn.Plumbing.Capability.DocumentPersistence': ['Data.ByteString','Effectful','Effectful.Dispatch.Dynamic','Kyyn.Domain.Path'],
-  'Kyyn.Plumbing.Protocol.ConnectorConfig': ['Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Foldable', 'Data.List',
-    'Data.Coerce', 'Kyyn.Domain.DataType', 'Kyyn.Domain.Plugin'],
-  'Kyyn.Plumbing.Protocol.PluginRegistration': ['Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Aeson.KeyMap',
-    'Data.ByteString', 'Data.Foldable', 'Data.List', 'Data.Text', 'Data.Text.Encoding', 'Kyyn.Domain.Path',
-    'Kyyn.Domain.Plugin', 'Kyyn.Plumbing.Capability.GuestCompilation.Types', 'Kyyn.Types.Plugin'],
-  'Kyyn.Plumbing.Capability.GuestExecution': ['Data.Aeson', 'Data.Text', 'Kyyn.Domain.CompiledEntry', 'Kyyn.Types.Guest', 'Kyyn.Plumbing.Protocol.GuestInvocation', 'Kyyn.Plumbing.Protocol.Frame', 'Data.ByteString', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.CompiledProgram', 'Kyyn.Plumbing.Capability.ProcessExecution', 'Kyyn.Domain.Failure', 'Kyyn.Plumbing.Capability.Failure'],
-  'Kyyn.Plumbing.Capability.FileAcquisition': ['Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Path',
-    'Kyyn.Types.Plugin', 'Kyyn.Types.Evidence'],
-  'Kyyn.Plumbing.Protocol.PluginMessages': ['Kyyn.Types.Wire', 'Kyyn.Domain.Blob', 'Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Aeson.Key',
-    'Data.Aeson.KeyMap', 'Data.ByteString', 'Data.ByteString.Lazy', 'Data.Foldable', 'Data.List',
-    'Kyyn.Domain.Contract', 'Kyyn.Domain.DataType', 'Kyyn.Domain.Evidence', 'Kyyn.Domain.Value'],
-  'Kyyn.Plumbing.Protocol.PluginInvocation': ['Data.ByteString', 'Data.List', 'Data.Text', 'Data.Text.Encoding',
-    'Kyyn.Domain.DataType', 'Kyyn.Domain.Path', 'Kyyn.Plumbing.Capability.GuestCompilation.Types',
-    'Kyyn.Plumbing.Capability.SchemaInspection.Codecs'],
-  'Kyyn.Plumbing.Protocol.Tap': ['Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.ByteString', 'Data.Foldable', 'Data.List', 'Data.Text.Encoding',
-    'Effectful', 'Kyyn.Domain.DataType', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Git', 'Kyyn.Domain.Path',
-    'Kyyn.Domain.Plugin', 'Kyyn.Domain.Tap', 'Kyyn.Plumbing.Capability.DhallHandling'],
-  'Kyyn.Plumbing.Protocol.Plugin': ['Data.Text', 'Data.Aeson', 'Data.Aeson.Types', 'Data.ByteString', 'Data.Text.Encoding',
-    'Effectful', 'Kyyn.Domain.DataType', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Git', 'Kyyn.Domain.Path',
-    'Kyyn.Domain.Plugin', 'Kyyn.Plumbing.Capability.DhallHandling'],
-  'Kyyn.Plumbing.Protocol.GuestApi': ['Control.Monad', 'Data.Aeson', 'Data.Aeson.Types',
-    'Data.ByteString', 'Data.Text.Encoding', 'Effectful', 'Kyyn.Domain.DataType',
-    'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.GuestApi', 'Kyyn.Plumbing.Capability.DhallHandling'],
-
-  'Kyyn.Plumbing.Protocol.DataType': ['Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.List', 'Kyyn.Domain.DataType'],
-  'Kyyn.Plumbing.Protocol.Inspection': ['Kyyn.Domain.Recipe', 'Kyyn.Domain.Plugin', 'Data.Aeson', 'Data.Aeson.Types', 'Data.ByteString', 'Data.Text.Encoding', 'Effectful',
-    'Kyyn.Domain.DataType', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Path', 'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Plumbing.Protocol.DataType'],
-  'Kyyn.Plumbing.Protocol.EvolutionRecord.Contract': ['Kyyn.Plumbing.Protocol.Description', 'Kyyn.Plumbing.Protocol.DataType', 'Data.Aeson', 'Data.Aeson.Types',
-    'Kyyn.Domain.Contract', 'Kyyn.Domain.DataType', 'Kyyn.Domain.Diagnostic', 'Kyyn.Types.SchemaMetadata'],
-
-  'Kyyn.Plumbing.Protocol.RecipeEvolution': ['Data.List', 'Kyyn.Domain.DataType', 'Control.Monad', 'Data.Aeson', 'Data.Aeson.KeyMap', 'Data.ByteString', 'Data.Text', 'Data.Text.Encoding',
-    'Kyyn.Domain.Contract', 'Kyyn.Domain.EvolutionReport', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.Path', 'Kyyn.Domain.Recipe', 'Kyyn.Domain.Value',
-    'Kyyn.Types.KnowledgeBase', 'Kyyn.Types.Evolution', 'Kyyn.Types.Fact', 'Kyyn.Plumbing.Capability.GuestCompilation.Types',
-    'Kyyn.Plumbing.Capability.SchemaInspection.Codecs', 'Kyyn.Plumbing.Protocol.Evolution', 'Kyyn.Plumbing.Protocol.FactEdits'],
-  'Kyyn.Plumbing.Protocol.EvolutionSources': ['Data.Text', 'Control.Monad', 'Data.List', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.Path', 'Kyyn.Plumbing.Capability.GuestCompilation.Types'],
-  'Kyyn.Plumbing.Protocol.Evolution': ['Kyyn.Domain.Recipe', 'Kyyn.Plumbing.Protocol.FactEdits', 'Kyyn.Plumbing.Protocol.Recipes', 'Control.Monad', 'Data.List', 'Data.ByteString', 'Data.Text', 'Data.Text.Encoding',
-    'Data.Aeson', 'Data.Aeson.Types', 'Data.Aeson.Key', 'Data.Aeson.KeyMap', 'Data.Foldable',
-    'Kyyn.Domain.EvolutionReport', 'Kyyn.Types.Evolution', 'Kyyn.Types.Evidence', 'Kyyn.Types.Diagnostic', 'Kyyn.Plumbing.Protocol.Validation',
-    'Kyyn.Domain.Contract', 'Kyyn.Domain.DataType', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.Path',
-    'Kyyn.Plumbing.Capability.GuestCompilation.Types', 'Kyyn.Plumbing.Capability.SchemaInspection.Codecs'],
-  'Kyyn.Plumbing.Protocol.Query': ['Kyyn.Types.Wire', 'Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Aeson.KeyMap', 'Data.ByteString', 'Data.Foldable', 'Data.List', 'Kyyn.Types.Fact', 'Kyyn.Types.Query'],
-  'Kyyn.Plumbing.Protocol.Validation': ['Kyyn.Types.Wire', 'Control.Monad', 'Data.Aeson', 'Data.Aeson.Types',
-    'Data.Aeson.Key', 'Data.Aeson.KeyMap', 'Data.ByteString', 'Data.Foldable', 'Data.List', 'Kyyn.Domain.Diagnostic',
-    'Data.Text', 'Data.Text.Encoding', 'Kyyn.Domain.DataType', 'Kyyn.Domain.Path',
-    'Kyyn.Plumbing.Capability.GuestCompilation.Types', 'Kyyn.Plumbing.Capability.SchemaInspection.Codecs'],
-  'Kyyn.Plumbing.Capability.Git': ['Effectful', 'Effectful.Dispatch.Dynamic',
-    'Data.ByteString', 'Kyyn.Domain.Path',
-    'Kyyn.Domain.Git', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.Diagnostic'],
-  'Kyyn.Plumbing.Capability.SchemaInspection': ['Data.ByteString', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Guest', 'Kyyn.Domain.Path', 'Kyyn.Plumbing.Capability.GuestCompilation.Types'],
-  'Kyyn.Plumbing.Capability.ApiInspection': ['Effectful', 'Effectful.Dispatch.Dynamic',
-    'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.GuestApi'],
-  'Kyyn.Plumbing.Capability.DhallHandling': ['Data.ByteString', 'Data.Aeson', 'Data.Text',
-    'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Diagnostic',
-    'Kyyn.Domain.DataType'],
-  'Kyyn.Plumbing.Capability.SchemaInspection.Metadata': ['Kyyn.Types.Wire', 'Control.Monad', 'Data.Aeson',
-    'Data.Aeson.Types', 'Data.Aeson.Key', 'Data.Aeson.KeyMap', 'Data.ByteString', 'Data.List', 'Effectful',
-    'Kyyn.Types.SchemaMetadata', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Failure',
-    'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Plumbing.Capability.FileSystem',
-    'Kyyn.Plumbing.Capability.GuestCompilation', 'Kyyn.Plumbing.Capability.GuestExecution', 'Kyyn.Plumbing.Capability.GuestCompilation.Types', 'Kyyn.Plumbing.Capability.ProcessExecution'],
-  'Kyyn.Plumbing.Capability.Failure': ['Effectful', 'Effectful.Error.Static', 'Kyyn.Domain.Failure'],
-  'Kyyn.Plumbing.Capability.ProcessExecution': ['Data.ByteString', 'Effectful', 'Effectful.Dispatch.Dynamic'],
-  'Kyyn.Plumbing.Capability.FileSystem': ['Data.ByteString', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Path', 'Kyyn.Domain.FileTree'],
-  'Kyyn.Plumbing.Capability.GuestCompilation': ['Effectful', 'Effectful.Dispatch.Dynamic',
-    'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.CompiledProgram', 'Kyyn.Plumbing.Capability.GuestCompilation.Types'],
-  'Kyyn.Plumbing.Capability.GuestCompilation.Types': ['Kyyn.Domain.View', 'Control.Monad', 'Crypto.Hash.SHA256', 'Data.Aeson', 'Data.Aeson.KeyMap', 'Data.ByteString', 'Data.ByteString.Builder', 'Data.ByteString.Lazy', 'Data.List', 'Data.Text', 'Data.Text.Encoding', 'System.FilePath', 'Kyyn.Domain.Path', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.Plugin', 'Kyyn.Domain.Root', 'Kyyn.Types.GuestBuild'],
+// Semantic interpreters with a fixed contract hold exactly these plumbing capabilities.
+const plumbingAuthority = {
+  // Publication writes a fixed tree through Git and nothing else.
+  'Kyyn.Porcelain.Interpreter.RootPublication': ['Git'],
+  // A captured read runs the guest over stored blobs; it has no network, secret or interaction authority.
+  'Kyyn.Porcelain.Interpreter.PluginRead': ['BlobStorage', 'DhallHandling', 'Failure', 'GuestExecution'],
 };
 
-const interpreterModules = {
-  'Kyyn.Runtime.LiveQuery': ['Data.Aeson', 'Agentic.Aeson', 'Kyyn.Contract.Wire', 'Kyyn.Types.LiveQuery', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.Transport', 'Kyyn.Runtime.Json'],
-  'Kyyn.Porcelain.Interpreter.PluginLive': ['Control.Monad.Trans.Except', 'Data.Aeson', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Contract', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Value', 'Kyyn.Plumbing.Capability.Deadline', 'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Plumbing.Capability.GuestExecution', 'Kyyn.Plumbing.Capability.HttpTransport', 'Kyyn.Plumbing.Capability.SecretStore', 'Kyyn.Plumbing.Capability.PluginInteraction', 'Kyyn.Plumbing.Protocol.PluginHost', 'Kyyn.Porcelain.Protocol.PluginHost', 'Kyyn.Porcelain.Protocol.PluginBroker', 'Kyyn.Porcelain.Capability.PluginLive', 'Kyyn.Porcelain.Capability.PluginPreparation'],
-  'Kyyn.Plumbing.Interpreter.Deadline': ['Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Plumbing.Capability.Deadline', 'System.Timeout'],
-  'Kyyn.Porcelain.Protocol.PluginEvent': ['Data.Aeson', 'Data.Aeson.Types', 'Data.Aeson.KeyMap', 'Control.Monad', 'Data.List', 'Kyyn.Types.EventIdentity'],
-  'Kyyn.Plumbing.Interpreter.Clock': ['Data.Time', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Plumbing.Capability.Clock'],
-  'Kyyn.Porcelain.Interpreter.FlowLocks': ['Effectful', 'Data.Text', 'Kyyn.Domain.FlowInstance', 'Kyyn.Domain.KnowledgeBase', 'Kyyn.Domain.Path', 'Kyyn.Domain.Failure', 'Kyyn.Plumbing.Capability.DocumentPersistence', 'Kyyn.Plumbing.Capability.Failure', 'System.FilePath'],
-  'Kyyn.Porcelain.Interpreter.PluginEvent': ['Kyyn.Plumbing.Capability.Deadline','Kyyn.Porcelain.Protocol.PluginEvent','Data.Aeson.Types', 'Data.Aeson.KeyMap', 'Control.Monad', 'Data.List', 'Kyyn.Types.EventIdentity', 'Data.Aeson', 'Data.Text', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Plumbing.Capability.GuestExecution', 'Kyyn.Plumbing.Capability.HttpTransport', 'Kyyn.Plumbing.Capability.SecretStore', 'Kyyn.Plumbing.Capability.PluginInteraction', 'Kyyn.Plumbing.Protocol.PluginHost', 'Kyyn.Porcelain.Protocol.PluginHost', 'Kyyn.Porcelain.Protocol.PluginBroker', 'Kyyn.Porcelain.Capability.PluginEvent', 'Kyyn.Domain.Diagnostic', 'Kyyn.Types.Plugin'],
-  'Kyyn.Porcelain.Interpreter.FlowEvents': ['Kyyn.Plumbing.Capability.Clock', 'Kyyn.Domain.FlowPolling', 'Agentic.Aeson', 'Control.Monad', 'Data.List', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Effectful.Error.Static', 'Kyyn.Domain.FlowInstance', 'Kyyn.Domain.FlowClosure', 'Kyyn.Domain.Contract', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Failure', 'Kyyn.Domain.KnowledgeBase', 'Kyyn.Domain.Value', 'Kyyn.Plumbing.Capability.DocumentPersistence', 'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Plumbing.Protocol.Interactive', 'Kyyn.Porcelain.Capability.FlowEvents', 'Kyyn.Porcelain.Capability.FlowWorker', 'Kyyn.Porcelain.Capability.FlowStore', 'Kyyn.Porcelain.Capability.FlowPreparation', 'Kyyn.Porcelain.Capability.PluginPreparation', 'Kyyn.Porcelain.Capability.PluginEvent', 'Kyyn.Porcelain.Interpreter.FlowLocks', 'Kyyn.Porcelain.Protocol.EventBindings', 'Kyyn.Types.EventWait', 'Kyyn.Types.KnowledgeBase', 'Kyyn.Types.Plugin'],
-  'Kyyn.Runtime.FlowControl': ['Agentic.Aeson', 'Kyyn.Types.FlowStatus', 'Data.Text', 'Agentic.Journal', 'Data.Aeson', 'Kyyn.Contract.Wire', 'Kyyn.Types.KnowledgeBase', 'Kyyn.Types.FlowControl', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.Transport', 'Kyyn.Runtime.Json'],
-  'Kyyn.Porcelain.Interpreter.FlowControl': ['Control.Monad', 'Agentic.Aeson', 'Kyyn.Types.FlowStatus', 'Kyyn.Types.KnowledgeBase', 'Control.Monad.Trans.Class', 'Control.Monad.Trans.Except', 'Data.Aeson', 'Data.Text', 'Effectful', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Contract', 'Kyyn.Domain.FlowClosure', 'Kyyn.Domain.FlowInstance', 'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Plumbing.Capability.GuestExecution', 'Kyyn.Plumbing.Protocol.PluginMessages', 'Kyyn.Plumbing.Protocol.Tool', 'Kyyn.Porcelain.Capability.Flow', 'Kyyn.Porcelain.Capability.FlowPreparation', 'Kyyn.Porcelain.Capability.FlowStore', 'Kyyn.Types.Guest', 'Kyyn.Types.Wire'],
-  'Kyyn.Porcelain.Interpreter.Flow': ['Control.Monad.Trans.Except', 'Data.Text', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Git', 'Kyyn.Domain.KnowledgeBase', 'Kyyn.Plumbing.Capability.Git', 'Kyyn.Porcelain.Capability.RootStore', 'Kyyn.Porcelain.Capability.FlowPreparation', 'Kyyn.Porcelain.Capability.FlowStore', 'Kyyn.Porcelain.Capability.Flow'],
-  'Kyyn.Porcelain.Interpreter.FlowWorker': ['Kyyn.Porcelain.Capability.PluginLive', 'Agentic.Aeson','Kyyn.Types.EventWait','Kyyn.Types.KnowledgeBase','Kyyn.Porcelain.Protocol.EventBindings','Kyyn.Porcelain.Capability.PluginPreparation', 'Kyyn.Porcelain.Interpreter.FlowControl', 'Effectful.Error.Static', 'Control.Monad', 'Data.Aeson', 'Data.List', 'Data.Maybe', 'Data.Text', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.FlowInstance', 'Kyyn.Domain.FlowClosure', 'Kyyn.Domain.CompiledProgram', 'Kyyn.Domain.Contract', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.KnowledgeBase', 'Kyyn.Domain.Path', 'Kyyn.Domain.RecipeRun', 'Kyyn.Domain.Failure', 'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Plumbing.Capability.DocumentPersistence', 'Kyyn.Plumbing.Capability.GuestExecution', 'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Plumbing.Capability.Judgement', 'Kyyn.Plumbing.Capability.ModelTurn', 'Kyyn.Plumbing.Protocol.Interactive', 'Kyyn.Plumbing.Protocol.Tool', 'Kyyn.Porcelain.Capability.FlowWorker', 'Kyyn.Porcelain.Capability.FlowStore', 'Kyyn.Porcelain.Capability.FlowPreparation', 'Kyyn.Porcelain.Capability.FlowJournal', 'Kyyn.Porcelain.Capability.RecipeRunStore', 'Kyyn.Porcelain.Capability.EvidenceStore', 'Kyyn.Porcelain.Capability.PluginRead', 'Kyyn.Porcelain.Interpreter.FlowJournal', 'Kyyn.Porcelain.Protocol.ToolBroker', 'Kyyn.Types.Guest', 'System.FilePath'],
-  'Kyyn.Porcelain.Interpreter.FlowPreparation': ['Kyyn.Porcelain.Protocol.EventBindings', 'Kyyn.Plumbing.Capability.Failure', 'Control.Monad.Trans.Class', 'Control.Monad.Trans.Except', 'Data.Aeson', 'Data.Aeson.Types', 'Data.List', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.CompiledEntry', 'Kyyn.Domain.Contract', 'Kyyn.Domain.DataType', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.FlowClosure', 'Kyyn.Domain.Guest', 'Kyyn.Types.Guest', 'Kyyn.Types.KnowledgeBase', 'Kyyn.Types.Wire', 'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Plumbing.Capability.GuestCompilation', 'Kyyn.Plumbing.Capability.GuestInspection', 'Kyyn.Plumbing.Capability.GuestExecution', 'Kyyn.Plumbing.Protocol.Tool', 'Kyyn.Porcelain.Capability.FlowPreparation', 'Kyyn.Porcelain.Capability.PluginPreparation', 'Kyyn.Porcelain.Protocol.ModelConfiguration'],
-  'Kyyn.Porcelain.Protocol.FlowBundle': ['Kyyn.Porcelain.Protocol.EventBindings', 'Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Aeson.Key', 'Data.Aeson.KeyMap', 'Data.ByteString', 'Data.Coerce', 'Data.List', 'Data.Text', 'GHC.Records', 'Kyyn.Domain.CompiledProgram', 'Kyyn.Domain.CompiledEntry', 'Kyyn.Domain.Contract', 'Kyyn.Domain.FlowClosure', 'Kyyn.Domain.Git', 'Kyyn.Domain.Guest', 'Kyyn.Domain.Model', 'Kyyn.Domain.Path', 'Kyyn.Domain.Plugin', 'Kyyn.Domain.Recipe', 'Kyyn.Domain.Secret', 'Kyyn.Domain.Value', 'Kyyn.Types.Fact', 'Kyyn.Types.Guest', 'Kyyn.Types.KnowledgeBase', 'Kyyn.Plumbing.Protocol.ModelConfiguration', 'Kyyn.Porcelain.Capability.FlowPreparation', 'Kyyn.Porcelain.Capability.PluginPreparation', 'Kyyn.Porcelain.Protocol.PluginDescription'],
-  'Kyyn.Porcelain.Protocol.PluginDescription': ['Data.Aeson', 'Data.Text', 'GHC.Records', 'Kyyn.Domain.CompiledEntry', 'Kyyn.Domain.Evidence', 'Kyyn.Domain.Contract', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Guest', 'Kyyn.Domain.Plugin', 'Kyyn.Domain.Value', 'Kyyn.Types.Guest', 'Kyyn.Porcelain.Capability.PluginPreparation'],
-  'Kyyn.Porcelain.Interpreter.FlowStore': ['Kyyn.Domain.FlowPolling', 'Data.Maybe', 'Kyyn.Porcelain.Interpreter.FlowLocks', 'Kyyn.Porcelain.Interpreter.FlowJournal', 'Kyyn.Domain.FlowDispatch', 'Kyyn.Porcelain.Protocol.EventBindings','Kyyn.Porcelain.Capability.PluginPreparation', 'Agentic.Aeson', 'Kyyn.Types.FlowStatus', 'Kyyn.Domain.Contract','Data.Aeson', 'Control.Monad', 'Data.Aeson.Types', 'Data.ByteString.Lazy', 'Data.List', 'Data.Text', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.FlowBundleId', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.CompiledProgram', 'Kyyn.Domain.Git', 'Kyyn.Types.KnowledgeBase', 'Kyyn.Domain.FlowClosure', 'Kyyn.Porcelain.Capability.FlowPreparation', 'Kyyn.Porcelain.Protocol.FlowBundle', 'Kyyn.Domain.FlowInstance', 'Kyyn.Domain.FlowLifecycle', 'Kyyn.Domain.KnowledgeBase', 'Kyyn.Domain.Path', 'Kyyn.Domain.Failure', 'Kyyn.Plumbing.Capability.DocumentPersistence', 'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Plumbing.Capability.FileSystem', 'Kyyn.Porcelain.Capability.FlowStore', 'Kyyn.Porcelain.Protocol.FlowCatalog', 'System.FilePath'],
-  'Kyyn.Porcelain.Interpreter.FlowJournal': ['Kyyn.Domain.FlowInstance','Effectful.Error.Static', 'Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Aeson.KeyMap', 'Data.ByteString', 'Data.ByteString.Lazy', 'Data.Char', 'Data.List', 'Data.Text', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.KnowledgeBase', 'Kyyn.Domain.Path', 'Kyyn.Domain.Failure', 'Kyyn.Plumbing.Capability.DocumentPersistence', 'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Plumbing.Capability.FileSystem', 'Kyyn.Porcelain.Capability.FlowJournal', 'System.FilePath'],
-  'Kyyn.Porcelain.Interpreter.RecipeRunStore': ['Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Aeson', 'Data.ByteString', 'Data.ByteString.Lazy', 'Data.List', 'Data.Maybe', 'Data.Ord', 'Numeric.Natural', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Effectful.Error.Static', 'Kyyn.Domain.RecipeRun', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.KnowledgeBase', 'Kyyn.Domain.Path', 'Kyyn.Domain.Failure', 'Kyyn.Domain.Evolution', 'Kyyn.Porcelain.Capability.RecipeRunStore', 'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Plumbing.Capability.AppendJournal', 'Kyyn.Plumbing.Protocol.RecipeRun', 'System.FilePath'],
-  'Kyyn.Plumbing.Interpreter.AppendJournal': ['System.Posix.IO', 'System.Posix.Types', 'Foreign.Ptr', 'Control.Concurrent.MVar', 'Control.Exception', 'Control.Exception', 'Control.Monad', 'Data.ByteString', 'Data.IORef', 'Data.Map.Strict', 'Data.Maybe', 'Data.Text', 'Data.Time.Clock', 'Data.Time.Format.ISO8601', 'Data.Word', 'GHC.Clock', 'Numeric.Natural', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Effectful.Exception', 'Kyyn.Domain.Path', 'Kyyn.Domain.Failure', 'Kyyn.Plumbing.Capability.AppendJournal', 'Kyyn.Plumbing.Capability.Failure', 'System.Directory', 'System.FilePath', 'System.FileLock', 'System.IO', 'System.IO.Temp'],
-  'Kyyn.Plumbing.Interpreter.ApiInspection': ['Control.Monad', 'Control.Monad.Trans.Except', 'Data.List', 'Data.Text', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.Guest', 'Kyyn.Types.Guest', 'Kyyn.Plumbing.Capability.ApiInspection', 'Kyyn.Plumbing.Capability.GuestCompilation', 'Kyyn.Plumbing.Capability.GuestInspection'],
-  'Kyyn.Plumbing.Interpreter.SchemaInspection': ['Control.Monad', 'Control.Monad.Trans.Except', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Guest', 'Kyyn.Types.Guest', 'Kyyn.Plumbing.Capability.SchemaInspection', 'Kyyn.Plumbing.Capability.GuestCompilation', 'Kyyn.Plumbing.Capability.GuestInspection'],
-  'Kyyn.Plumbing.Interpreter.GuestCompilation': ['Data.Aeson.Key', 'Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.ByteString', 'Data.Text', 'Data.Text.Encoding', 'Data.Text.Encoding.Error', 'Numeric', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Path', 'Kyyn.Plumbing.Capability.FileSystem', 'Kyyn.Plumbing.Capability.GuestCompilation', 'Kyyn.Plumbing.Capability.ProcessExecution'],
-  'Kyyn.Plumbing.Interpreter.GuestExecution': ['Data.ByteString', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.CompiledProgram', 'Kyyn.Domain.Path', 'Kyyn.Plumbing.Capability.FileSystem', 'Kyyn.Plumbing.Capability.GuestExecution', 'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Domain.Failure', 'Kyyn.Plumbing.Capability.ProcessExecution', 'Kyyn.Plumbing.Protocol.Frame'],
-  'Kyyn.Plumbing.Interpreter.GuestInspection': ['Kyyn.Types.Wire', 'Kyyn.Types.Guest', 'Data.Aeson', 'Data.ByteString.Lazy', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Guest', 'Kyyn.Plumbing.Capability.GuestInspection', 'Kyyn.Plumbing.Capability.GuestExecution', 'Kyyn.Plumbing.Capability.Failure'],
-  'Kyyn.Runtime.Concurrent': ['Data.ByteString', 'Data.Text', 'Data.Text.Encoding', 'Data.Aeson', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.Transport', 'Kyyn.Types.Program', 'Kyyn.Types.Plugin'],
-  'Kyyn.Plumbing.Interpreter.ConcurrentExecution': ['Control.Concurrent.Async', 'Control.Concurrent.MVar', 'Control.Exception', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Plumbing.Capability.ConcurrentExecution', 'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Domain.Failure'],
+// Native interpreters that must reach the world through other capabilities:
+// they get the pure libraries, the effect APIs, and the domain, capability and
+// protocol layers. They get no IO library and no other native interpreter.
+const lowered = ['Kyyn.Plumbing.Interpreter.Git', 'Kyyn.Plumbing.Interpreter.GuestCompilation',
+  'Kyyn.Plumbing.Interpreter.GuestExecution'];
 
-  'Kyyn.Runtime.EventEntry': ['Data.Text', 'Kyyn.Contract', 'Kyyn.Plugin.Event', 'Kyyn.Types.Plugin', 'Kyyn.Types.Guest', 'Kyyn.Types.SchemaMetadata', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Entry', 'Kyyn.Runtime.Event', 'Kyyn.Runtime.Json'],
-  'Kyyn.Porcelain.Protocol.EventBindings': ['Kyyn.Types.EventWait', 'Control.Monad', 'Data.Text', 'Kyyn.Domain.Contract', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Plugin', 'Kyyn.Types.Contract', 'Kyyn.Types.KnowledgeBase', 'Kyyn.Porcelain.Capability.PluginPreparation'],
-  'Kyyn.Runtime.Event': ['Kyyn.Plugin.Event', 'Kyyn.Types.Plugin', 'Kyyn.Types.PluginHost', 'Kyyn.Types.Program', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.PluginHost', 'Kyyn.Runtime.Transport'],
-  'Kyyn.Runtime.Sink': ['Kyyn.Types.Sink', 'Kyyn.Types.Program', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.Transport', 'Kyyn.Runtime.Plugin'],
-  'Kyyn.Porcelain.Protocol.OutputBindings': ['Control.Monad', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Output', 'Kyyn.Domain.Plugin', 'Kyyn.Domain.Query', 'Kyyn.Porcelain.Capability.PluginPreparation', 'Kyyn.Porcelain.RootExecution.Types'],
-  'Kyyn.Porcelain.Interpreter.Delivery': ['Data.Aeson', 'Data.ByteString', 'Data.Text', 'Data.Text.Encoding', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Effectful.Error.Static', 'Effectful.State.Static.Local', 'System.FilePath', 'Kyyn.Domain.CompiledEntry', 'Kyyn.Plumbing.Protocol.GuestInvocation', 'Kyyn.Types.Guest', 'Kyyn.Domain.Contract', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Failure', 'Kyyn.Domain.Output', 'Kyyn.Domain.Path', 'Kyyn.Domain.Value', 'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Plumbing.Capability.FileSystem', 'Kyyn.Plumbing.Capability.GuestExecution', 'Kyyn.Plumbing.Capability.ProcessExecution', 'Kyyn.Plumbing.Protocol.Frame', 'Kyyn.Plumbing.Protocol.PluginMessages', 'Kyyn.Plumbing.Protocol.Sink', 'Kyyn.Porcelain.Capability.Delivery', 'Kyyn.Porcelain.Capability.PluginPreparation'],
-  'Kyyn.Porcelain.Protocol.CapturedBlobs': ['Control.Monad.Trans.Except', 'Data.Aeson', 'Data.Text', 'Effectful', 'Kyyn.Domain.Blob', 'Kyyn.Domain.Contract', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Evidence', 'Kyyn.Domain.EvidenceIndex', 'Kyyn.Plumbing.Capability.BlobStorage', 'Kyyn.Types.Plugin'],
-  'Kyyn.Porcelain.Protocol.EvidencePayload': ['Control.Monad', 'Control.Monad.Trans.Except', 'Data.ByteString', 'Data.Set', 'Data.Text', 'Data.Text.Encoding', 'Effectful', 'Kyyn.Domain.Blob', 'Kyyn.Domain.Contract', 'Kyyn.Domain.Evidence', 'Kyyn.Domain.EvidenceIndex', 'Kyyn.Domain.Path', 'Kyyn.Domain.Value', 'Kyyn.Domain.Failure', 'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Plumbing.Capability.FileSystem', 'Kyyn.Plumbing.Capability.Failure', 'System.FilePath'],
-  'Kyyn.Porcelain.Protocol.EvidenceIndex': ['Kyyn.Plumbing.Protocol.Description', 'Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.ByteString', 'Data.Map.Strict', 'Data.Text', 'Effectful', 'Kyyn.Domain.Blob', 'Kyyn.Domain.Contract', 'Kyyn.Domain.DataType', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Evidence', 'Kyyn.Domain.EvidenceIndex', 'Kyyn.Domain.Plugin', 'Kyyn.Domain.Value', 'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Plumbing.Protocol.DataType', 'Kyyn.Types.SchemaMetadata'],
-  'Kyyn.Plumbing.Interpreter.ContentDigest': ['Crypto.Hash.SHA256', 'Data.ByteString', 'Data.Text', 'Data.Text.Encoding', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Plumbing.Capability.ContentDigest', 'Numeric'],
-  'Kyyn.Plumbing.Interpreter.BlobStorage': ['Control.Concurrent.MVar', 'Data.IORef', 'Effectful.Exception', 'Control.Exception', 'Control.Monad', 'Crypto.Hash.SHA256', 'Data.ByteString', 'Data.ByteString.Char8', 'Data.CaseInsensitive', 'Data.String', 'Data.Text', 'Data.Text.Encoding', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Blob', 'Kyyn.Domain.Evidence', 'Kyyn.Domain.KnowledgeBase', 'Kyyn.Domain.Path', 'Kyyn.Plumbing.Capability.BlobStorage', 'Kyyn.Plumbing.Capability.FileSystem', 'Kyyn.Types.Blob', 'Kyyn.Types.Plugin', 'Kyyn.Types.PluginHost', 'Network.HTTP.Client', 'Network.HTTP.Client.TLS', 'Network.HTTP.Types.Status', 'Numeric', 'System.Directory', 'System.FilePath', 'System.IO', 'System.IO.Temp'],
-  'Kyyn.Runtime.Transport': ['Control.Exception', 'Data.ByteString', 'Data.ByteString.Char8', 'Data.Text', 'Data.Text.Encoding', 'System.IO', 'Kyyn.Runtime.Json', 'Data.Aeson'],
-  'Kyyn.Porcelain.Interpreter.RecipeInspection': ['Kyyn.Types.Wire', 'Control.Monad.Trans.Except', 'Control.Monad', 'Data.Aeson', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Root', 'Kyyn.Domain.Contract', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.CompiledEntry', 'Kyyn.Domain.Guest', 'Kyyn.Types.KnowledgeBase', 'Kyyn.Types.Guest', 'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Plumbing.Capability.GuestCompilation', 'Kyyn.Plumbing.Capability.GuestInspection', 'Kyyn.Plumbing.Capability.GuestExecution', 'Kyyn.Porcelain.Capability.RecipeInspection'],
-  'Kyyn.Porcelain.Protocol.FlowCatalog': ['Kyyn.Types.EventIdentity', 'Agentic.Aeson','Kyyn.Types.EventWait', 'Kyyn.Domain.RecipeRunId', 'Kyyn.Domain.FlowBundleId', 'Kyyn.Domain.Recipe', 'Kyyn.Types.KnowledgeBase', 'Kyyn.Domain.Diagnostic', 'Kyyn.Plumbing.Protocol.Validation', 'Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Aeson.KeyMap', 'Data.List', 'Data.Text', 'Kyyn.Domain.FlowInstance'],
-  'Kyyn.Porcelain.Protocol.ToolBroker': ['Kyyn.Porcelain.Capability.PluginLive', 'Data.Bifunctor', 'Kyyn.Porcelain.Capability.FlowJournal', 'Control.Monad', 'Kyyn.Porcelain.Capability.RecipeRunStore', 'Kyyn.Domain.RecipeRun', 'Control.Monad.Trans.Except', 'Data.Aeson', 'Data.Coerce', 'Data.Text', 'Effectful', 'Effectful.Error.Static', 'Effectful.State.Static.Local', 'Kyyn.Domain.Contract', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Evidence', 'Kyyn.Domain.EvidenceIndex', 'Kyyn.Porcelain.Capability.EvidenceStore', 'Kyyn.Domain.Plugin', 'Kyyn.Domain.CompiledEntry', 'Kyyn.Domain.Model', 'Kyyn.Domain.Value', 'Kyyn.Types.Plugin', 'Kyyn.Plumbing.Capability.GuestExecution', 'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Plumbing.Capability.Judgement', 'Kyyn.Plumbing.Protocol.Judgement', 'Kyyn.Plumbing.Capability.ModelTurn', 'Kyyn.Plumbing.Protocol.ModelTurn', 'Kyyn.Plumbing.Protocol.PluginMessages', 'Kyyn.Plumbing.Protocol.Tool', 'Kyyn.Porcelain.Capability.PluginPreparation', 'Kyyn.Porcelain.Capability.PluginRead', 'Kyyn.Porcelain.Protocol.PluginBroker'],
-  'Kyyn.Porcelain.Protocol.ToolBindings': ['Kyyn.Domain.Contract', 'Kyyn.Plumbing.Protocol.Tool', 'Kyyn.Porcelain.Capability.PluginPreparation'],
-  'Kyyn.Porcelain.Interpreter.RecipeExecution': ['Kyyn.Types.Wire', 'Kyyn.Plumbing.Protocol.Tool', 'Kyyn.Porcelain.Capability.RecipeRunStore', 'Control.Monad.Trans.Except', 'Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Root', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Contract', 'Kyyn.Domain.DataType', 'Kyyn.Domain.CompiledEntry', 'Kyyn.Domain.Guest', 'Kyyn.Domain.FileTree', 'Kyyn.Types.Guest', 'Kyyn.Types.KnowledgeBase', 'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Plumbing.Capability.GuestCompilation', 'Kyyn.Plumbing.Capability.GuestInspection', 'Kyyn.Plumbing.Capability.GuestExecution', 'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Plumbing.Capability.Judgement', 'Kyyn.Plumbing.Capability.ModelTurn', 'Kyyn.Plumbing.Protocol.FactProposal', 'Kyyn.Porcelain.Capability.RootStore', 'Kyyn.Porcelain.Capability.PluginPreparation', 'Kyyn.Porcelain.Capability.PluginRead', 'Kyyn.Porcelain.Capability.EvidenceStore', 'Kyyn.Porcelain.Capability.RecipeExecution', 'Kyyn.Porcelain.Protocol.ToolBroker', 'Kyyn.Porcelain.Protocol.ModelConfiguration'],
-  'Kyyn.Runtime.ModelWire': ['Agentic.Core', 'Agentic.Runtime', 'Agentic.Schema', 'Agentic.Value', 'Data.Text', 'Kyyn.Runtime.Json', 'Data.Aeson'],
-  'Kyyn.Runtime.Model': ['Kyyn.Runtime.Transport', 'Agentic.Runtime', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.ModelWire', 'Kyyn.Runtime.Plugin'],
-  'Kyyn.Runtime.Judgement': ['Kyyn.Runtime.Transport', 'Agentic.Questions', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.JudgementWire', 'Kyyn.Runtime.Plugin'],
-  'Kyyn.Runtime.JudgementWire': ['Agentic.Questions', 'Data.Text', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.ModelWire'],
-  'Kyyn.Porcelain.Protocol.ModelConfiguration': ['Kyyn.Domain.DataType', 'Data.Aeson', 'Data.Aeson.KeyMap', 'Data.Bifunctor', 'Data.Text.Encoding', 'Effectful', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.Model', 'Kyyn.Domain.Path', 'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Plumbing.Protocol.ModelConfiguration'],
-  'Kyyn.Plumbing.Interpreter.ModelTurn': ['Agentic.OpenAI', 'Agentic.Anthropic', 'Agentic.Runtime',
-    'Agentic.Settings', 'Control.Exception', 'Data.Char', 'Data.Text', 'Effectful', 'Effectful.Dispatch.Dynamic',
-    'Kyyn.Domain.Model', 'Kyyn.Plumbing.Capability.ModelTurn', 'Kyyn.Plumbing.Capability.SecretStore', 'Network.HTTP.Client'],
-  'Kyyn.Runtime.AgenticContract': ['Kyyn.Contract.Wire', 'Agentic.Contract', 'Agentic.Schema', 'Agentic.Value', 'Data.Text', 'Kyyn.Runtime.Json', 'Data.Aeson'],
-  'Kyyn.Runtime.Probability': ['Agentic.Contract', 'Agentic.Questions', 'Agentic.Schema', 'Agentic.Value', 'Data.Text', 'Kyyn.Runtime.Json', 'Data.Aeson'],
-  'Kyyn.Runtime.PluginHost': ['Kyyn.Plugin.Host', 'Kyyn.Runtime.Concurrent', 'Kyyn.Types.Blob', 'Kyyn.Runtime.Transport', 'Data.ByteString', 'Data.Text', 'Data.Text.Encoding', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.Plugin', 'Kyyn.Types.PluginHost', 'Kyyn.Types.Plugin', 'Kyyn.Types.Program', 'Kyyn.Types.Evidence'],
-  'Kyyn.Porcelain.Protocol.PluginHost': ['Data.Aeson', 'Data.Aeson.Types', 'Data.ByteString', 'Control.Monad', 'Data.Text', 'Effectful', 'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Plumbing.Capability.FileAcquisition', 'Kyyn.Plumbing.Capability.HttpTransport', 'Kyyn.Plumbing.Capability.SecretStore', 'Kyyn.Plumbing.Capability.PluginInteraction', 'Kyyn.Plumbing.Protocol.PluginHost', 'Kyyn.Plumbing.Protocol.PluginMessages', 'Kyyn.Plumbing.Protocol.Frame', 'Kyyn.Porcelain.Protocol.PluginBroker', 'Kyyn.Plumbing.Capability.ConcurrentExecution', 'Kyyn.Types.Guest', 'Kyyn.Plumbing.Capability.GuestExecution', 'Kyyn.Domain.CompiledEntry', 'Kyyn.Domain.Path', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Evidence', 'Kyyn.Domain.EvidenceIndex', 'Kyyn.Porcelain.Capability.EvidenceStore', 'Kyyn.Plumbing.Capability.BlobStorage', 'Kyyn.Plumbing.Capability.ContentDigest', 'Kyyn.Plumbing.Protocol.Blob', 'Kyyn.Types.Plugin'],
-  'Kyyn.Porcelain.Interpreter.PluginLogin': ['Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Value', 'Kyyn.Plumbing.Capability.GuestExecution', 'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Plumbing.Capability.HttpTransport', 'Kyyn.Plumbing.Capability.SecretStore', 'Kyyn.Plumbing.Capability.PluginInteraction', 'Kyyn.Porcelain.Capability.PluginLogin', 'Kyyn.Porcelain.Protocol.PluginHost'],
-  'Kyyn.Plumbing.Interpreter.HttpTransport': ['Control.Exception', 'Data.Char', 'Data.ByteString.Char8', 'Data.ByteString.Lazy', 'Data.CaseInsensitive', 'Data.String', 'Data.Text', 'Data.Text.Encoding', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Plumbing.Capability.HttpTransport', 'Network.HTTP.Client', 'Network.HTTP.Client.TLS', 'Network.HTTP.Types.Status'],
-  'Kyyn.Plumbing.Interpreter.PluginInteraction': ['Control.Concurrent', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Plumbing.Capability.PluginInteraction', 'System.IO'],
-  'Kyyn.Plumbing.Interpreter.Judgement': ['Agentic.Jev', 'Agentic.Runtime', 'Agentic.Settings', 'Control.Exception', 'Data.Text',
-    'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Model', 'Kyyn.Domain.Secret', 'Kyyn.Plumbing.Capability.Judgement',
-    'Kyyn.Plumbing.Capability.SecretStore', 'Network.HTTP.Client'],
-  'Kyyn.Plumbing.Interpreter.SecretStore': ['Control.Exception', 'Data.ByteString', 'Data.Aeson', 'Data.List', 'Data.Text.Encoding',
-    'Effectful', 'Effectful.Dispatch.Dynamic', 'Effectful.Exception', 'Kyyn.Domain.DataType', 'Kyyn.Domain.Failure',
-    'Kyyn.Domain.Path', 'Kyyn.Domain.Secret', 'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Plumbing.Capability.Failure',
-    'Kyyn.Plumbing.Capability.SecretStore', 'System.Directory', 'System.FilePath', 'System.IO', 'System.IO.Error', 'System.IO.Temp'],
-  'Kyyn.Porcelain.Interpreter.ToolPreparation': ['Control.Monad.Trans.Except', 'Data.Text', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.CompiledEntry', 'Kyyn.Domain.CompiledProgram', 'Kyyn.Domain.Guest', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.Plugin', 'Kyyn.Domain.Tool', 'Kyyn.Types.Guest', 'Kyyn.Plumbing.Capability.GuestCompilation', 'Kyyn.Plumbing.Capability.GuestCompilation.Types', 'Kyyn.Plumbing.Capability.GuestInspection', 'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Porcelain.Protocol.ModelConfiguration', 'Kyyn.Porcelain.Capability.PluginPreparation', 'Kyyn.Porcelain.Capability.Tool'],
-  'Kyyn.Porcelain.Interpreter.ToolExecution': ['Kyyn.Porcelain.Capability.EvidenceStore', 'Control.Monad.Trans.Except', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Contract', 'Kyyn.Domain.Tool', 'Kyyn.Domain.Value', 'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Plumbing.Capability.GuestExecution', 'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Plumbing.Capability.Judgement', 'Kyyn.Plumbing.Capability.ModelTurn', 'Kyyn.Porcelain.Capability.PluginRead', 'Kyyn.Porcelain.Capability.Tool', 'Kyyn.Porcelain.Protocol.ToolBroker'],
-  'Kyyn.Porcelain.Interpreter.PluginRead': ['Kyyn.Porcelain.Protocol.CapturedBlobs', 'Control.Monad', 'Kyyn.Domain.EvidenceIndex', 'Kyyn.Domain.Blob', 'Kyyn.Types.Plugin', 'Kyyn.Plumbing.Capability.BlobStorage', 'Data.Text', 'Control.Monad.Trans.Except', 'Effectful', 'Effectful.Dispatch.Dynamic',
-    'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Plugin',
-    'Kyyn.Domain.Contract', 'Kyyn.Domain.Evidence', 'Kyyn.Domain.Value',
-    'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Plumbing.Capability.GuestExecution',
-    'Kyyn.Porcelain.Capability.PluginRead', 'Kyyn.Porcelain.Capability.PluginPreparation',
-    'Kyyn.Porcelain.Capability.EvidenceStore', 'Kyyn.Porcelain.Protocol.PluginBroker'],
-  'Kyyn.Porcelain.Protocol.PluginBroker': ['Data.Aeson', 'Data.ByteString', 'Data.Text', 'Data.Text.Encoding', 'Data.Map.Strict', 'Effectful', 'Effectful.State.Static.Local', 'Kyyn.Domain.CompiledEntry', 'Kyyn.Plumbing.Protocol.GuestInvocation', 'Kyyn.Types.Guest', 'Kyyn.Domain.Contract', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Evidence', 'Kyyn.Domain.EvidenceIndex', 'Kyyn.Porcelain.Capability.EvidenceStore', 'Kyyn.Plumbing.Capability.BlobStorage', 'Kyyn.Domain.Failure', 'Kyyn.Domain.Path', 'Kyyn.Domain.Value', 'Kyyn.Types.Plugin', 'Kyyn.Plumbing.Capability.ConcurrentExecution', 'Kyyn.Plumbing.Protocol.AcquisitionBatch', 'Kyyn.Plumbing.Capability.GuestExecution', 'Kyyn.Plumbing.Capability.ProcessExecution', 'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Plumbing.Capability.FileAcquisition', 'Kyyn.Plumbing.Protocol.PluginMessages', 'Kyyn.Plumbing.Protocol.Frame', 'System.FilePath'],
-    'Kyyn.Porcelain.Interpreter.EvidenceStore': ['Effectful.Error.Static', 'Kyyn.Domain.EvidenceIndex', 'Kyyn.Porcelain.Protocol.EvidenceIndex', 'Kyyn.Porcelain.Protocol.EvidencePayload', 'Kyyn.Plumbing.Capability.BlobStorage', 'Kyyn.Domain.Blob', 'Kyyn.Types.Plugin', 'Control.Monad','Control.Monad.Trans.Except','Data.ByteString','Data.Text','Data.Text.Encoding','Numeric','Effectful','Effectful.Dispatch.Dynamic','Kyyn.Domain.Contract','Kyyn.Domain.Evidence','Kyyn.Domain.KnowledgeBase','Kyyn.Domain.Failure','Kyyn.Domain.Path','Kyyn.Domain.Plugin','Kyyn.Domain.Value','Kyyn.Plumbing.Capability.DhallHandling','Kyyn.Plumbing.Capability.DocumentPersistence','Kyyn.Plumbing.Capability.FileSystem','Kyyn.Plumbing.Capability.Failure','Kyyn.Porcelain.Capability.EvidenceStore','System.FilePath'],
-  'Kyyn.Plumbing.Interpreter.DocumentPersistence': ['Control.Exception','Control.Monad','Data.ByteString','Data.Time.Clock','Data.Time.Format.ISO8601','Data.Word','Numeric','Effectful','Effectful.Dispatch.Dynamic','Effectful.Exception','Kyyn.Domain.Failure','Kyyn.Domain.Path','Kyyn.Plumbing.Capability.DocumentPersistence','Kyyn.Plumbing.Capability.Failure','System.Directory','System.FileLock','System.FilePath','System.IO','System.IO.Error','System.IO.Temp','System.Random'],
-  'Kyyn.Porcelain.Interpreter.EvidenceInspection': ['Kyyn.Porcelain.Protocol.CapturedBlobs', 'Kyyn.Domain.Value', 'Kyyn.Plumbing.Capability.BlobStorage', 'Control.Monad', 'Data.ByteString', 'Data.Coerce', 'Data.Text.Encoding', 'Numeric', 'Kyyn.Domain.EvidenceIndex', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.Git', 'Kyyn.Domain.KnowledgeBase', 'Kyyn.Domain.Path', 'Kyyn.Domain.Plugin', 'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Plumbing.Capability.Git', 'Kyyn.Plumbing.Capability.GuestCompilation.Types', 'Kyyn.Plumbing.Protocol.Plugin', 'Kyyn.Plumbing.Protocol.ConnectorConfig', 'Kyyn.Porcelain.Capability.RootStore', 'Control.Monad.Trans.Except', 'Effectful',
-    'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Evidence',
-    'Kyyn.Porcelain.Capability.EvidenceStore', 'Kyyn.Porcelain.Capability.EvidenceInspection'],
-  'Kyyn.Runtime.FlowJournal': ['Agentic.Journal', 'Control.Monad.Trans.Class', 'Control.Monad.Trans.Except', 'Kyyn.Types.Program', 'Kyyn.Types.FlowJournal', 'Kyyn.Runtime.ModelWire', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.Transport'],
-  'Kyyn.Runtime.InteractiveEntry': ['Data.Text', 'Data.Text', 'Data.Aeson', 'Data.Aeson.Types', 'Agentic.Aeson', 'Agentic', 'Agentic.Describe', 'Agentic.Runtime', 'Agentic.Journal', 'Agentic.Wait', 'Data.List.NonEmpty', 'Control.Monad.Trans.Except', 'Kyyn.Contract', 'Kyyn.Types.Guest', 'Kyyn.Types.SchemaMetadata', 'Kyyn.Types.Plugin', 'Kyyn.Types.Program', 'Kyyn.Types.FlowJournal', 'Kyyn.Runtime.FlowJournal', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Entry', 'Kyyn.Runtime.Transport', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.ModelWire', 'Kyyn.Runtime.Json'],
-  'Kyyn.Runtime.RecipeEntry': ['Data.Text', 'Data.Aeson', 'Data.Aeson.Types', 'Agentic.Aeson', 'Kyyn.Runtime.ModelWire', 'Agentic.Describe', 'Agentic.Runtime', 'Agentic', 'Agentic.Journal', 'Agentic.Wait', 'Data.List.NonEmpty', 'Control.Monad.Trans.Except', 'Kyyn.Types.FlowJournal', 'Kyyn.Runtime.FlowJournal', 'Kyyn.Contract', 'Kyyn.Recipe', 'Kyyn.Types.Guest', 'Kyyn.Types.SchemaMetadata', 'Kyyn.Types.Plugin', 'Kyyn.Types.Program', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Entry', 'Kyyn.Runtime.Transport', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.Proposal', 'Kyyn.Runtime.Json'],
-  'Kyyn.Runtime.Guest': ['Kyyn.Runtime.EventEntry', 'Kyyn.Runtime.InteractiveEntry', 'Kyyn.Types.Wire', 'Kyyn.Runtime.TargetEvolution', 'Kyyn.Evolution', 'Kyyn.Runtime.EvolutionEntry', 'Kyyn.Runtime.RecipeEntry', 'Kyyn.Runtime.ToolEntry', 'Kyyn.Runtime.PluginEntry', 'Kyyn.Runtime.AcquisitionEntry', 'Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Aeson.KeyMap', 'Data.ByteString', 'Data.ByteString.Lazy', 'Data.List', 'Data.Text', 'Data.Text.Encoding', 'Agentic.Aeson', 'Kyyn.Contract', 'Kyyn.Types.Guest', 'Kyyn.Types.SchemaMetadata', 'Kyyn.Types.Diagnostic', 'Kyyn.Types.Query', 'Kyyn.Runtime.Contract', 'Kyyn.Plugin', 'Kyyn.Types.Plugin', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.Query', 'Kyyn.Runtime.Validation', 'Kyyn.Runtime.Entry', 'Kyyn.Runtime.Transport'],
-  'Kyyn.Runtime.AcquisitionEntry': ['Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Text', 'Agentic.Aeson', 'Kyyn.Contract', 'Kyyn.Plugin.Host', 'Kyyn.Types.Plugin', 'Kyyn.Types.Evidence', 'Kyyn.Types.Guest', 'Kyyn.Types.SchemaMetadata', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Entry', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.PluginHost', 'Kyyn.Runtime.Json'],
-  'Kyyn.Runtime.PluginEntry': ['Kyyn.Runtime.Json', 'Kyyn.Runtime.Event', 'Kyyn.Types.Plugin', 'Kyyn.Plugin.Live', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Text', 'Agentic.Aeson', 'Kyyn.Contract', 'Kyyn.Plugin.Host', 'Kyyn.Plugin.Sink', 'Kyyn.Types.Diagnostic', 'Kyyn.Types.Guest', 'Kyyn.Types.SchemaMetadata', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Entry', 'Kyyn.Runtime.PluginHost', 'Kyyn.Runtime.Sink', 'Kyyn.Runtime.Validation'],
-  'Kyyn.Runtime.ToolEntry': ['Data.Aeson', 'Data.Text', 'Agentic.Aeson', 'Kyyn.Contract', 'Kyyn.Types.Guest', 'Kyyn.Types.SchemaMetadata', 'Kyyn.Types.Plugin', 'Kyyn.Types.Evidence', 'Kyyn.Types.Program', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Entry', 'Kyyn.Runtime.Transport', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.Json'],
-  'Kyyn.Runtime.Entry': ['Data.Aeson', 'Agentic.Aeson', 'Data.Text', 'Kyyn.Types.Guest', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.Transport'],
-  'Kyyn.Runtime.PluginRegistration': ['Data.Aeson', 'Agentic.Aeson', 'Kyyn.Types.Plugin', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Json'],
-  'Kyyn.Porcelain.Interpreter.PluginPreparation': ['Kyyn.Porcelain.Protocol.PluginDescription', 'Kyyn.Types.Wire', 'Control.Monad', 'Control.Monad.Trans.Except', 'Data.Aeson', 'GHC.Records', 'Data.Coerce', 'Data.List', 'Data.Text', 'Data.Text.Encoding', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Evidence', 'Kyyn.Domain.Contract', 'Kyyn.Domain.CompiledEntry', 'Kyyn.Domain.CompiledProgram', 'Kyyn.Domain.Guest', 'Kyyn.Types.Guest', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.Path', 'Kyyn.Domain.Plugin', 'Kyyn.Domain.Value', 'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Plumbing.Capability.GuestCompilation', 'Kyyn.Plumbing.Capability.GuestInspection', 'Kyyn.Plumbing.Capability.GuestExecution', 'Kyyn.Plumbing.Capability.GuestCompilation.Types', 'Kyyn.Plumbing.Protocol.ConnectorConfig', 'Kyyn.Plumbing.Protocol.Plugin', 'Kyyn.Plumbing.Protocol.Validation', 'Kyyn.Porcelain.Capability.PluginPreparation'],
-  'Kyyn.Plumbing.Interpreter.FileAcquisition': ['Control.Exception', 'Control.Monad', 'Crypto.Hash.SHA256', 'Numeric', 'Data.ByteString', 'Data.ByteString.Builder', 'Data.ByteString.Lazy', 'Data.List',
-    'Data.Text', 'Data.Text.Encoding', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Path',
-    'Kyyn.Plumbing.Capability.FileAcquisition', 'System.Directory', 'System.FilePath'],
-  'Kyyn.Porcelain.Interpreter.EvidenceAcquisition': ['Control.Monad.Trans.Except', 'Data.Aeson', 'Kyyn.Types.Guest', 'Data.Aeson.Types', 'Data.Text', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Contract', 'Kyyn.Domain.DataType', 'Kyyn.Domain.Path', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Evidence', 'Kyyn.Domain.EvidenceIndex', 'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Domain.Value', 'Kyyn.Porcelain.Capability.EvidenceStore', 'Kyyn.Plumbing.Capability.GuestExecution', 'Kyyn.Plumbing.Capability.FileAcquisition', 'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Porcelain.Protocol.PluginHost', 'Kyyn.Plumbing.Capability.HttpTransport', 'Kyyn.Plumbing.Capability.BlobStorage', 'Kyyn.Plumbing.Capability.ConcurrentExecution', 'Kyyn.Plumbing.Capability.ContentDigest', 'Kyyn.Plumbing.Capability.SecretStore', 'Kyyn.Plumbing.Capability.PluginInteraction', 'Kyyn.Plumbing.Protocol.PluginMessages', 'Kyyn.Porcelain.Capability.EvidenceAcquisition'],
-  'Kyyn.Runtime.Plugin': ['Data.IORef', 'Kyyn.Runtime.Concurrent', 'Kyyn.Types.Blob', 'Kyyn.Runtime.Transport', 'Data.ByteString', 'Data.Text', 'Data.Text.Encoding', 'Kyyn.Runtime.Json', 'Kyyn.Types.Evidence', 'Kyyn.Types.Plugin',
-    'Kyyn.Types.Program', 'System.IO', 'Data.Aeson'],
-  'Kyyn.Porcelain.Interpreter.PluginInstallation': ['Control.Monad', 'Control.Monad.Trans.Except',
-    'Data.List', 'Kyyn.Porcelain.Capability.EvolutionStore', 'Kyyn.Domain.Evolution', 'Kyyn.Domain.Workspace',
-    'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.FileTree',
-    'Kyyn.Domain.Git', 'Kyyn.Domain.KnowledgeBase', 'Kyyn.Domain.Path', 'Kyyn.Domain.Plugin', 'Kyyn.Domain.Root',
-    'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Plumbing.Capability.FileSystem', 'Kyyn.Plumbing.Capability.Git',
-    'Kyyn.Plumbing.Protocol.Plugin', 'Kyyn.Porcelain.Capability.PluginInstallation'],
-  'Kyyn.Porcelain.Interpreter.GuestApi': ['Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.GuestApi', 'Kyyn.Plumbing.Capability.ApiInspection', 'Kyyn.Porcelain.Capability.GuestApi'],
-  'Kyyn.Porcelain.Interpreter.KnowledgeBaseInitialization': ['Control.Monad', 'Control.Monad.Trans.Except',
-    'Kyyn.Domain.Tap', 'Kyyn.Plumbing.Capability.DhallHandling', 'Kyyn.Plumbing.Protocol.Tap',
-    'Data.List', 'Data.Maybe', 'Effectful', 'Effectful.Dispatch.Dynamic', 'System.FilePath',
-    'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Git', 'Kyyn.Domain.KnowledgeBase', 'Kyyn.Domain.Path', 'Kyyn.Domain.Publication',
-    'Kyyn.Plumbing.Capability.FileSystem', 'Kyyn.Plumbing.Capability.Git',
-    'Kyyn.Porcelain.Capability.KnowledgeBaseInitialization', 'Kyyn.Porcelain.Capability.RootStore'],
-  'Kyyn.Porcelain.Interpreter.RootPublication': ['Control.Monad', 'Control.Monad.Trans.Except',
-    'Kyyn.Domain.Path', 'Kyyn.Domain.FileTree', 'Kyyn.Domain.Root', 'Data.List',
-    'Effectful', 'Effectful.Dispatch.Dynamic', 'Kyyn.Domain.Diagnostic', 'Kyyn.Domain.Evolution',
-    'Kyyn.Domain.Git', 'Kyyn.Domain.KnowledgeBase', 'Kyyn.Domain.Publication', 'Kyyn.Domain.Workspace',
-    'Kyyn.Plumbing.Capability.Git', 'Kyyn.Porcelain.Capability.RootPublication',
-    'Kyyn.Porcelain.Capability.EvolutionStore', 'Kyyn.Porcelain.Capability.RootStore'],
-  'Kyyn.Plumbing.Interpreter.Git': ['Control.Monad', 'Control.Monad.Trans.Except', 'Data.Char', 'Data.List', 'Data.ByteString', 'Data.ByteString.Char8',
-    'Data.Text', 'Data.Text.Encoding', 'Effectful', 'Effectful.Dispatch.Dynamic', 'Effectful.Error.Static',
-    'Kyyn.Domain.FileTree', 'Kyyn.Domain.Git', 'Kyyn.Domain.Path', 'Kyyn.Domain.Failure', 'Kyyn.Domain.Diagnostic',
-    'Kyyn.Plumbing.Capability.Failure', 'Kyyn.Plumbing.Capability.Git', 'Kyyn.Plumbing.Capability.ProcessExecution'],
-  'Kyyn.Plumbing.Interpreter.DhallHandling': ['Agentic.Value', 'Agentic.Contract', 'Data.Aeson.Types', 'Kyyn.Types.Contract', 'Kyyn.Types.Fact', 'Kyyn.Types.Scalar', 'Kyyn.Domain.Blob', 'Data.ByteString', 'Data.ByteString.Lazy', 'Dhall.Binary', 'Control.Monad', 'Data.Bifunctor', 'Data.Aeson', 'Data.Aeson.Key',
-    'Data.Aeson.KeyMap', 'Data.List', 'Data.Sequence', 'Dhall.Pretty', 'Prettyprinter', 'Prettyprinter.Render.Text',
-    'Data.Foldable', 'Data.Text', 'Data.Void', 'Dhall.Core', 'Dhall.Map', 'Dhall.Parser',
-    'Dhall.Src', 'Dhall.TypeCheck', 'Effectful', 'Effectful.Dispatch.Dynamic',
-    'Kyyn.Domain.DataType', 'Kyyn.Domain.Diagnostic',
-    'Kyyn.Domain.DataType', 'Kyyn.Plumbing.Capability.DhallHandling'],
+// In kyyn-plumbing only capability and protocol modules may declare or use
+// effects. Pure helpers below a capability, and anything unnamed, may not.
+function plumbingPermitted(moduleName) {
+  const declaresEffects = /^Kyyn\.Plumbing\.(Capability\.\w+|Protocol\.[\w.]+)$/.test(moduleName || '') ||
+    moduleName === 'Kyyn.Plumbing.Capability.SchemaInspection.Metadata';
+  return name => declaresEffects && (effects.includes(name) || name.startsWith('Kyyn.Plumbing.Capability.'));
+}
+
+// Guest packages: explicit lists, unchanged by the host layer rules.
+const guestPackages = {
+  'kyyn-guest-build': [
+    'Agentic', 'Agentic.Contract', 'Agentic.Questions', 'Agentic.Runtime', 'Control.Monad', 'Control.Monad.IO.Class',
+    'Data.Aeson', 'Data.Bifunctor', 'Data.ByteString', 'Data.ByteString.Lazy', 'Data.Char', 'Data.Foldable',
+    'Data.List', 'Data.Maybe', 'Data.Text', 'Data.Text.Encoding', 'Data.Text.IO', 'Data.Void', 'Dhall.Core',
+    'Dhall.Map', 'Dhall.Parser', 'Dhall.TypeCheck', 'GHC', 'GHC.Core.InstEnv', 'GHC.Data.StringBuffer',
+    'GHC.Driver.Config.Parser', 'GHC.Driver.Env', 'GHC.Driver.Make', 'GHC.Driver.Ppr', 'GHC.Driver.Session',
+    'GHC.Generics', 'GHC.Iface.Type', 'GHC.Parser.Header', 'GHC.Platform', 'GHC.Tc.Types', 'GHC.Types.Error',
+    'GHC.Types.Name', 'GHC.Types.Name.Ppr', 'GHC.Types.TyThing.Ppr', 'GHC.Unit.External', 'GHC.Unit.Info',
+    'GHC.Unit.State', 'GHC.Unit.Types', 'GHC.Utils.Outputable', 'Kyyn.Build.FrozenProposal', 'Kyyn.Build.Inspection',
+    'Kyyn.Build.Language', 'Kyyn.Build.Manifest', 'Kyyn.Build.OutputBindings', 'Kyyn.Build.Plugins',
+    'Kyyn.Build.RecipeBindings', 'Kyyn.Build.RecipeHandles', 'Kyyn.Build.Reification', 'Kyyn.Build.Sources',
+    'Kyyn.Build.ToolBindings', 'Kyyn.Types.Blob', 'Kyyn.Types.Evidence', 'Kyyn.Types.Fact', 'Kyyn.Types.FlowControl',
+    'Kyyn.Types.FlowJournal', 'Kyyn.Types.FlowObservation', 'Kyyn.Types.Guest', 'Kyyn.Types.GuestBuild',
+    'Kyyn.Types.LiveQuery', 'Kyyn.Types.Plugin', 'Kyyn.Types.Program', 'Kyyn.Types.SchemaMetadata',
+    'Language.Haskell.TH', 'System.Directory', 'System.FilePath', 'System.Process'],
+  'kyyn-types': [
+    'Agentic.Codec', 'Agentic.Contract', 'Agentic.Journal', 'Agentic.Questions', 'Agentic.Schema', 'Agentic.Value',
+    'Control.DeepSeq', 'Control.Monad', 'Crypto.Hash.SHA256', 'Data.Aeson', 'Data.Aeson.Key', 'Data.Aeson.KeyMap',
+    'Data.Aeson.Parser', 'Data.Aeson.Types', 'Data.Attoparsec.ByteString.Char8', 'Data.ByteString',
+    'Data.ByteString.Lazy', 'Data.Fixed', 'Data.Foldable', 'Data.List', 'Data.Proxy', 'Data.Text',
+    'Data.Text.Encoding', 'Data.Time', 'GHC.Generics', 'Kyyn.Types.Contract', 'Kyyn.Types.Contract.ScalarKind',
+    'Kyyn.Types.Diagnostic', 'Kyyn.Types.EventIdentity', 'Kyyn.Types.Evidence', 'Kyyn.Types.Fact',
+    'Kyyn.Types.FlowStatus', 'Kyyn.Types.GuestBuild', 'Kyyn.Types.Json', 'Kyyn.Types.KnowledgeBase',
+    'Kyyn.Types.Plugin', 'Kyyn.Types.PluginHost', 'Kyyn.Types.Program', 'Kyyn.Types.Scalar',
+    'Kyyn.Types.SchemaMetadata', 'Kyyn.Types.StoredShape', 'Numeric', 'Numeric.Natural', 'Text.Read',
+    'Type.Reflection'],
+  'kyyn-sdk': [
+    'Agentic', 'Agentic.Aeson', 'Agentic.Codec', 'Agentic.Contract', 'Agentic.Questions', 'Agentic.Schema',
+    'Agentic.Value', 'Control.Lens', 'Control.Monad', 'Control.Monad.Trans.Class', 'Control.Monad.Trans.Except',
+    'Control.Monad.Trans.Reader', 'Control.Monad.Trans.State.Strict', 'Data.Aeson', 'Data.Aeson.Key',
+    'Data.Aeson.KeyMap', 'Data.ByteString', 'Data.ByteString.Lazy', 'Data.Fixed', 'Data.Foldable',
+    'Data.Functor.Const', 'Data.Functor.Identity', 'Data.Generics.Product.Fields', 'Data.Kind', 'Data.List',
+    'Data.Proxy', 'Data.Text', 'Data.Text.Encoding', 'Data.Time', 'GHC.Generics', 'Kyyn.Contract',
+    'Kyyn.Contract.Scalars', 'Kyyn.Contract.Wire', 'Kyyn.Edit', 'Kyyn.Edit.Internal', 'Kyyn.Evolution',
+    'Kyyn.Evolution.KnowledgeBase', 'Kyyn.Evolution.Preparation', 'Kyyn.Evolution.Proposal', 'Kyyn.Evolution.Stored',
+    'Kyyn.Evolution.Target', 'Kyyn.Interactive.Control', 'Kyyn.Interactive.Event', 'Kyyn.Interactive.Internal',
+    'Kyyn.Interactive.Query', 'Kyyn.Optics', 'Kyyn.Plugin.Event', 'Kyyn.Plugin.Live', 'Kyyn.Recipe.Edit',
+    'Kyyn.Recipe.Evolution', 'Kyyn.Recipe.Internal', 'Kyyn.Types.Blob', 'Kyyn.Types.ChildWait', 'Kyyn.Types.Contract',
+    'Kyyn.Types.Diagnostic', 'Kyyn.Types.EventIdentity', 'Kyyn.Types.EventWait', 'Kyyn.Types.Evidence',
+    'Kyyn.Types.Evolution', 'Kyyn.Types.Fact', 'Kyyn.Types.FlowControl', 'Kyyn.Types.FlowStatus',
+    'Kyyn.Types.KnowledgeBase', 'Kyyn.Types.LiveQuery', 'Kyyn.Types.Plugin', 'Kyyn.Types.PluginHost',
+    'Kyyn.Types.Program', 'Kyyn.Types.Query', 'Kyyn.Types.Scalar', 'Kyyn.Types.SchemaMetadata', 'Kyyn.Types.Sink',
+    'Kyyn.Types.StoredShape', 'Numeric.Natural', 'Text.Read', 'Type.Reflection'],
+  'kyyn-runtime': [
+    'Agentic.Aeson', 'Agentic.Contract', 'Agentic.Describe', 'Agentic.Journal', 'Agentic.Runtime', 'Agentic.Value',
+    'Control.Monad', 'Control.Monad.Trans.State.Strict', 'Data.Aeson', 'Data.Aeson.Key', 'Data.Aeson.KeyMap',
+    'Data.Aeson.Types', 'Data.ByteString', 'Data.ByteString.Lazy', 'Data.Foldable', 'Data.Functor.Identity',
+    'Data.List', 'Data.Text', 'Data.Text.Encoding', 'Kyyn.Contract', 'Kyyn.Contract.Wire', 'Kyyn.Edit',
+    'Kyyn.Edit.Internal', 'Kyyn.Evolution', 'Kyyn.Evolution.Preparation', 'Kyyn.Evolution.Proposal',
+    'Kyyn.Evolution.Stored', 'Kyyn.Evolution.Target', 'Kyyn.Interactive.Event', 'Kyyn.Interactive.Internal',
+    'Kyyn.Interactive.Query', 'Kyyn.Optics', 'Kyyn.Plugin.Event', 'Kyyn.Recipe', 'Kyyn.Recipe.Evolution',
+    'Kyyn.Recipe.Internal', 'Kyyn.Runtime.Bindings', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Entry',
+    'Kyyn.Runtime.Evolution', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.ModelWire', 'Kyyn.Runtime.Plugin',
+    'Kyyn.Runtime.Proposal', 'Kyyn.Runtime.Query', 'Kyyn.Runtime.RecipeEntry', 'Kyyn.Runtime.Snapshot',
+    'Kyyn.Runtime.TargetEvolution', 'Kyyn.Runtime.Transport', 'Kyyn.Runtime.Validation', 'Kyyn.Types.Contract',
+    'Kyyn.Types.Diagnostic', 'Kyyn.Types.Evidence', 'Kyyn.Types.Evolution', 'Kyyn.Types.Fact',
+    'Kyyn.Types.FlowObservation', 'Kyyn.Types.Guest', 'Kyyn.Types.GuestBuild', 'Kyyn.Types.KnowledgeBase',
+    'Kyyn.Types.Plugin', 'Kyyn.Types.Program', 'Kyyn.Types.Query', 'Kyyn.Types.SchemaMetadata',
+    'Kyyn.Types.SnapshotWire', 'Kyyn.Types.StoredShape', 'Kyyn.Types.Wire'],
 };
+
+// Runtime modules with a narrower list than their package.
+const guestModules = {
+  'Kyyn.Runtime.AcquisitionEntry': [
+    'Agentic.Aeson', 'Control.Monad', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Text', 'Kyyn.Contract',
+    'Kyyn.Plugin.Host', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Entry', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.Plugin',
+    'Kyyn.Runtime.PluginHost', 'Kyyn.Types.Evidence', 'Kyyn.Types.Guest', 'Kyyn.Types.Plugin',
+    'Kyyn.Types.SchemaMetadata'],
+  'Kyyn.Runtime.AgenticContract': [
+    'Agentic.Contract', 'Agentic.Schema', 'Agentic.Value', 'Data.Aeson', 'Data.Text', 'Kyyn.Contract.Wire',
+    'Kyyn.Runtime.Json'],
+  'Kyyn.Runtime.Concurrent': [
+    'Data.Aeson', 'Data.ByteString', 'Data.Text', 'Data.Text.Encoding', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.Transport',
+    'Kyyn.Types.Plugin', 'Kyyn.Types.Program'],
+  'Kyyn.Runtime.Entry': [
+    'Agentic.Aeson', 'Data.Aeson', 'Data.Text', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Json',
+    'Kyyn.Runtime.Transport', 'Kyyn.Types.Guest'],
+  'Kyyn.Runtime.Event': [
+    'Kyyn.Plugin.Event', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.PluginHost',
+    'Kyyn.Runtime.Transport', 'Kyyn.Types.Plugin', 'Kyyn.Types.PluginHost', 'Kyyn.Types.Program'],
+  'Kyyn.Runtime.EventEntry': [
+    'Data.Text', 'Kyyn.Contract', 'Kyyn.Plugin.Event', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Entry',
+    'Kyyn.Runtime.Event', 'Kyyn.Runtime.Json', 'Kyyn.Types.Guest', 'Kyyn.Types.Plugin', 'Kyyn.Types.SchemaMetadata'],
+  'Kyyn.Runtime.FlowControl': [
+    'Agentic.Aeson', 'Agentic.Journal', 'Data.Aeson', 'Data.Text', 'Kyyn.Contract.Wire', 'Kyyn.Runtime.Json',
+    'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.Transport', 'Kyyn.Types.FlowControl', 'Kyyn.Types.FlowStatus',
+    'Kyyn.Types.KnowledgeBase'],
+  'Kyyn.Runtime.FlowJournal': [
+    'Agentic.Journal', 'Control.Monad.Trans.Class', 'Control.Monad.Trans.Except', 'Kyyn.Runtime.Json',
+    'Kyyn.Runtime.ModelWire', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.Transport', 'Kyyn.Types.FlowJournal',
+    'Kyyn.Types.Program'],
+  'Kyyn.Runtime.Guest': [
+    'Agentic.Aeson', 'Control.Monad', 'Data.Aeson', 'Data.Aeson.KeyMap', 'Data.Aeson.Types', 'Data.ByteString',
+    'Data.ByteString.Lazy', 'Data.List', 'Data.Text', 'Data.Text.Encoding', 'Kyyn.Contract', 'Kyyn.Evolution',
+    'Kyyn.Plugin', 'Kyyn.Runtime.AcquisitionEntry', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Entry',
+    'Kyyn.Runtime.EventEntry', 'Kyyn.Runtime.EvolutionEntry', 'Kyyn.Runtime.InteractiveEntry', 'Kyyn.Runtime.Plugin',
+    'Kyyn.Runtime.PluginEntry', 'Kyyn.Runtime.Query', 'Kyyn.Runtime.RecipeEntry', 'Kyyn.Runtime.TargetEvolution',
+    'Kyyn.Runtime.ToolEntry', 'Kyyn.Runtime.Transport', 'Kyyn.Runtime.Validation', 'Kyyn.Types.Diagnostic',
+    'Kyyn.Types.Guest', 'Kyyn.Types.Plugin', 'Kyyn.Types.Query', 'Kyyn.Types.SchemaMetadata', 'Kyyn.Types.Wire'],
+  'Kyyn.Runtime.InteractiveEntry': [
+    'Agentic', 'Agentic.Aeson', 'Agentic.Describe', 'Agentic.Journal', 'Agentic.Runtime', 'Agentic.Wait',
+    'Control.Monad.Trans.Except', 'Data.Aeson', 'Data.Aeson.Types', 'Data.List.NonEmpty', 'Data.Text',
+    'Kyyn.Contract', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Entry', 'Kyyn.Runtime.FlowJournal', 'Kyyn.Runtime.Json',
+    'Kyyn.Runtime.ModelWire', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.Transport', 'Kyyn.Types.FlowJournal',
+    'Kyyn.Types.Guest', 'Kyyn.Types.Plugin', 'Kyyn.Types.Program', 'Kyyn.Types.SchemaMetadata'],
+  'Kyyn.Runtime.Judgement': [
+    'Agentic.Questions', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.JudgementWire', 'Kyyn.Runtime.Plugin',
+    'Kyyn.Runtime.Transport'],
+  'Kyyn.Runtime.JudgementWire': [
+    'Agentic.Questions', 'Data.Text', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.ModelWire'],
+  'Kyyn.Runtime.LiveQuery': [
+    'Agentic.Aeson', 'Data.Aeson', 'Kyyn.Contract.Wire', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.Plugin',
+    'Kyyn.Runtime.Transport', 'Kyyn.Types.LiveQuery'],
+  'Kyyn.Runtime.Model': [
+    'Agentic.Runtime', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.ModelWire', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.Transport'],
+  'Kyyn.Runtime.ModelWire': [
+    'Agentic.Core', 'Agentic.Runtime', 'Agentic.Schema', 'Agentic.Value', 'Data.Aeson', 'Data.Text',
+    'Kyyn.Runtime.Json'],
+  'Kyyn.Runtime.Plugin': [
+    'Data.Aeson', 'Data.ByteString', 'Data.IORef', 'Data.Text', 'Data.Text.Encoding', 'Kyyn.Runtime.Concurrent',
+    'Kyyn.Runtime.Json', 'Kyyn.Runtime.Transport', 'Kyyn.Types.Blob', 'Kyyn.Types.Evidence', 'Kyyn.Types.Plugin',
+    'Kyyn.Types.Program', 'System.IO'],
+  'Kyyn.Runtime.PluginEntry': [
+    'Agentic.Aeson', 'Data.Aeson', 'Data.Aeson.Types', 'Data.Text', 'Kyyn.Contract', 'Kyyn.Plugin.Host',
+    'Kyyn.Plugin.Live', 'Kyyn.Plugin.Sink', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Entry', 'Kyyn.Runtime.Event',
+    'Kyyn.Runtime.Json', 'Kyyn.Runtime.PluginHost', 'Kyyn.Runtime.Sink', 'Kyyn.Runtime.Validation',
+    'Kyyn.Types.Diagnostic', 'Kyyn.Types.Guest', 'Kyyn.Types.Plugin', 'Kyyn.Types.SchemaMetadata'],
+  'Kyyn.Runtime.PluginHost': [
+    'Data.ByteString', 'Data.Text', 'Data.Text.Encoding', 'Kyyn.Plugin.Host', 'Kyyn.Runtime.Concurrent',
+    'Kyyn.Runtime.Json', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.Transport', 'Kyyn.Types.Blob', 'Kyyn.Types.Evidence',
+    'Kyyn.Types.Plugin', 'Kyyn.Types.PluginHost', 'Kyyn.Types.Program'],
+  'Kyyn.Runtime.PluginRegistration': [
+    'Agentic.Aeson', 'Data.Aeson', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Json', 'Kyyn.Types.Plugin'],
+  'Kyyn.Runtime.Probability': [
+    'Agentic.Contract', 'Agentic.Questions', 'Agentic.Schema', 'Agentic.Value', 'Data.Aeson', 'Data.Text',
+    'Kyyn.Runtime.Json'],
+  'Kyyn.Runtime.RecipeEntry': [
+    'Agentic', 'Agentic.Aeson', 'Agentic.Describe', 'Agentic.Journal', 'Agentic.Runtime', 'Agentic.Wait',
+    'Control.Monad.Trans.Except', 'Data.Aeson', 'Data.Aeson.Types', 'Data.List.NonEmpty', 'Data.Text',
+    'Kyyn.Contract', 'Kyyn.Recipe', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Entry', 'Kyyn.Runtime.FlowJournal',
+    'Kyyn.Runtime.Json', 'Kyyn.Runtime.ModelWire', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.Proposal',
+    'Kyyn.Runtime.Transport', 'Kyyn.Types.FlowJournal', 'Kyyn.Types.Guest', 'Kyyn.Types.Plugin', 'Kyyn.Types.Program',
+    'Kyyn.Types.SchemaMetadata'],
+  'Kyyn.Runtime.Sink': [
+    'Kyyn.Runtime.Json', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.Transport', 'Kyyn.Types.Program', 'Kyyn.Types.Sink'],
+  'Kyyn.Runtime.ToolEntry': [
+    'Agentic.Aeson', 'Data.Aeson', 'Data.Text', 'Kyyn.Contract', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Entry',
+    'Kyyn.Runtime.Json', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.Transport', 'Kyyn.Types.Evidence', 'Kyyn.Types.Guest',
+    'Kyyn.Types.Plugin', 'Kyyn.Types.Program', 'Kyyn.Types.SchemaMetadata'],
+  'Kyyn.Runtime.Transport': [
+    'Control.Exception', 'Data.Aeson', 'Data.ByteString', 'Data.ByteString.Char8', 'Data.Text', 'Data.Text.Encoding',
+    'Kyyn.Runtime.Json', 'System.IO'],
+};
+
+function hostPermitted(packageName, moduleName) {
+  const rule = hostPackages[packageName];
+  const base = name => pure.includes(name) || rule.modules.includes(name) || rule.layers.some(layer => name.startsWith(layer));
+  const extra = packageName === 'kyyn-plumbing' ? plumbingPermitted(moduleName) : () => false;
+  const native = name => !pure.includes(name) && !effects.includes(name) && !name.startsWith('Kyyn.');
+  return name => {
+    const owner = reserved.find(entry => entry.match(name));
+    if (owner) return owner.importers.includes(moduleName);
+    if (refused[moduleName]?.(name)) return false;
+    if (lowered.includes(moduleName) && (native(name) || name.startsWith('Kyyn.Plumbing.Interpreter.'))) return false;
+    const held = plumbingAuthority[moduleName];
+    if (held && name.startsWith('Kyyn.Plumbing.Capability.') && !held.includes(name.slice(25))) return false;
+    return base(name) || extra(name);
+  };
+}
 
 export function checkImports(packageName, source) {
-  if (!allowed[packageName]) throw new Error(`No import policy for ${packageName}`);
   const moduleName = /^module\s+([\w.]+)/m.exec(source)?.[1];
-  const permitted = (packageName === 'kyyn-domain' && domainModules[moduleName]) || (packageName === 'kyyn-plumbing' && plumbingModules[moduleName]) ||
-    (packageName === 'kyyn-porcelain' && moduleName === 'Kyyn.Porcelain.RootExecution.Types' &&
-      ['Kyyn.Domain.Output', 'Kyyn.Domain.CompiledEntry', 'Kyyn.Domain.Query', 'Kyyn.Domain.Root', 'Kyyn.Porcelain.Capability.PluginPreparation']) ||
-    (packageName === 'kyyn-porcelain' && moduleName === 'Kyyn.Porcelain.Capability.RootExecution' &&
-      [...allowed['kyyn-porcelain'], 'Kyyn.Porcelain.RootExecution.Types']) ||
-    (packageName === 'kyyn-porcelain-interpreters' && moduleName === 'Kyyn.Porcelain.Interpreter.RootExecution' &&
-      [...allowed['kyyn-porcelain-interpreters'], 'Kyyn.Porcelain.RootExecution.Types', 'Kyyn.Plumbing.Protocol.Recipe', 'Kyyn.Porcelain.Protocol.OutputBindings', 'Kyyn.Porcelain.Protocol.EventBindings']) ||
-    (packageName === 'kyyn-porcelain' && ['Kyyn.Porcelain.Capability.Validation', 'Kyyn.Porcelain.Validated'].includes(moduleName) && [...allowed['kyyn-porcelain'], 'Kyyn.Porcelain.Validation.Types']) ||
-    (['kyyn-plumbing-interpreters', 'kyyn-porcelain-interpreters', 'kyyn-runtime'].includes(packageName) && interpreterModules[moduleName]) || allowed[packageName];
+  let permitted;
+  if (hostPackages[packageName]) permitted = hostPermitted(packageName, moduleName);
+  else if (guestPackages[packageName]) {
+    const names = (packageName === 'kyyn-runtime' && guestModules[moduleName]) || guestPackages[packageName];
+    permitted = name => names.includes(name);
+  } else throw new Error(`No import policy for ${packageName}`);
   return source.split('\n').filter(line => /^\s*import\b/.test(line)).flatMap(line => {
     const match = /^\s*import\s+(?:qualified\s+)?([A-Z][\w.]*)(?:\s|$)/.exec(line);
     if (!match) return ['unsupported import syntax; use a plain single-line module import'];
-    if (!permitted.includes(match[1])) return [match[1]];
+    if (!permitted(match[1])) return [match[1]];
+    const nativeModule = packageName === 'kyyn' || (packageName === 'kyyn-plumbing-interpreters' && !lowered.includes(moduleName));
+    if (hostPackages[packageName] && !nativeModule && mixed.includes(match[1])) {
+      const form = /^\s*import\s+(qualified\s+)?[\w.]+(\s+qualified)?(?:\s+as\s+([\w.]+))?\s*(?:\((.*)\))?\s*$/.exec(uncommented(line));
+      const listed = form?.[4]?.split(',').map(name => name.trim().replace(/\(\.\.\)$/, ''));
+      const alias = form && (form[1] || form[2]) ? form[3] || match[1] : undefined;
+      if (!form || (!listed && !alias)) return [`${match[1]}: import by name or qualified`];
+      const used = listed || [...source.split('\n').map(uncommented).join('\n').matchAll(new RegExp(`\\b${alias.replaceAll('.', '\\.')}\\.([a-z_][\\w']*)`, 'g'))].map(use => use[1]);
+      const io = used.find(name => ioName.test(name));
+      if (io) return [`${match[1]}.${io}: IO is not available in this layer`];
+    }
     if (moduleName === 'Kyyn.Porcelain.Validated' && match[1] === 'Kyyn.Porcelain.Validation.Types' &&
         line.trim() !== 'import Kyyn.Porcelain.Validation.Types (Validated, validatedValue)') {
       return ['Validated facade must import only the abstract type and accessor'];
     }
-    if ((['kyyn-plumbing', 'kyyn-porcelain', 'kyyn-porcelain-interpreters', 'kyyn-surfaces'].includes(packageName) || ['Kyyn.Plumbing.Interpreter.GuestCompilation', 'Kyyn.Plumbing.Interpreter.GuestExecution', 'Kyyn.Plumbing.Interpreter.Git'].includes(moduleName)) && match[1] === 'Effectful') {
+    // Below the native layer and the composition root, Effectful is imported
+    // by name and never for IO.
+    if ((['kyyn-plumbing', 'kyyn-porcelain', 'kyyn-porcelain-interpreters', 'kyyn-surfaces'].includes(packageName) || lowered.includes(moduleName)) && match[1] === 'Effectful') {
       const explicit = /^\s*import Effectful \((.*)\)\s*$/.exec(line);
       const names = explicit?.[1].split(',').map(name => name.trim());
       const pureNames = ['Effect', 'Eff', 'DispatchOf', 'Dispatch(..)', '(:>)',
@@ -445,11 +356,11 @@ function files(directory) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = process.argv[2] || process.cwd();
-  const errors = Object.keys(allowed).flatMap(pkg =>
+  const errors = [...Object.keys(hostPackages), ...Object.keys(guestPackages)].flatMap(pkg =>
     files(path.join(root, pkg === 'kyyn-types' ? 'shared' : ['kyyn-runtime', 'kyyn-sdk', 'kyyn-guest-build'].includes(pkg) ? 'guest' : 'host', pkg === 'kyyn-guest-build' ? 'kyyn-build' : pkg, 'src')).flatMap(file =>
       checkImports(pkg, fs.readFileSync(file, 'utf8')).map(name => `${file}: forbidden import ${name}`)));
   if (errors.length) {
     console.error(errors.join('\n'));
     process.exitCode = 1;
-  } else console.log('Owned host/guest source imports match their explicit allowlists.');
+  } else console.log('Owned host/guest source imports match their import policy.');
 }

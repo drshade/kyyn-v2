@@ -25,7 +25,7 @@ import Kyyn.Domain.Evidence (ConnectorInstanceRef)
 import Kyyn.Domain.EvidenceIndex (EvidenceIndex)
 import Kyyn.Porcelain.Capability.EvidenceStore (EvidenceStore)
 import qualified Kyyn.Plumbing.Capability.BlobStorage as Blobs
-import qualified Kyyn.Plumbing.Capability.ContentDigest as Digest
+import qualified Kyyn.Domain.ContentDigest as Digest
 import Kyyn.Plumbing.Protocol.Blob (decodeDownload, downloadResult)
 import Kyyn.Types.Plugin (FetchError(..))
 
@@ -33,7 +33,7 @@ import Kyyn.Types.Plugin (FetchError(..))
 adapterDeadlineMicroseconds :: Int
 adapterDeadlineMicroseconds = 60 * 1000000
 
-executeAcquisition :: (ConcurrentExecution :> es, EvidenceStore :> es, Digest.ContentDigest :> es, Blobs.BlobStorage :> es, GuestExecution :> es, FileAcquisition :> es, Http.HttpTransport :> es, Secrets.SecretStore :> es,
+executeAcquisition :: (ConcurrentExecution :> es, EvidenceStore :> es, Blobs.BlobStorage :> es, GuestExecution :> es, FileAcquisition :> es, Http.HttpTransport :> es, Secrets.SecretStore :> es,
     Interaction.Waiting :> es, Failure :> es)
   => DirectoryScope -> ConnectorInstanceRef -> CompiledEntry -> Value -> Maybe Value -> Maybe AcquisitionContext -> Maybe EvidenceIndex -> Eff es (Either [Diagnostic] Value)
 executeAcquisition base instanceRef program config options context prior = do
@@ -41,7 +41,7 @@ executeAcquisition base instanceRef program config options context prior = do
   fmap (either
     (\(FetchError message) -> Left [errorDiagnostic "plugin.fetch-failed" (Text.unpack message)]) Right) $
     conversationAcquisition width (decodeHostFrame decodeDigest) program (toJSON (AcquisitionInvocation config options context (Text.pack "selected") width))
-    (either (fmap ((,Bytes.empty) . toJSON) . Digest.digestText)
+    (either (pure . (,Bytes.empty) . toJSON . Digest.digestText)
       (either (fmap (\result -> (downloadResult result,Bytes.empty)) . Blobs.storeBlobAt instanceRef)
         (either (fmap (,Bytes.empty) . answerAcquisition base prior) answerNetwork)))
   where

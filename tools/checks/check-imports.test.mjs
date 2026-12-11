@@ -10,7 +10,7 @@ test('CLI adapters cannot acquire native IO or interpreter dependencies', () => 
   assert.deepEqual(checkImports('kyyn-surfaces', 'import Options.Applicative'), []);
   for (const name of ['System.IO', 'System.Directory', 'Kyyn.Plumbing.Capability.Git',
     'Kyyn.Porcelain.Interpreter.EvolutionStore', 'Kyyn.Build.Inspection',
-    'Kyyn.Porcelain.Capability.Validation', 'Kyyn.Porcelain.Capability.RootOpening',
+    'Kyyn.Porcelain.Operation.Validation', 'Kyyn.Porcelain.Capability.RootOpening',
     'Kyyn.Porcelain.Capability.EvolutionExecution', 'Effectful']) {
     assert.deepEqual(checkImports('kyyn-surfaces', `import ${name}`), [name]);
   }
@@ -64,7 +64,7 @@ test('evidence semantics cannot acquire IO and document persistence cannot know 
 });
 test('publication cannot import validation, source loading or native effects', () => {
   const header = 'module Kyyn.Porcelain.Interpreter.RootPublication where\n';
-  for (const name of ['Kyyn.Porcelain.Capability.Validation', 'Kyyn.Porcelain.Capability.RootOpening',
+  for (const name of ['Kyyn.Porcelain.Operation.Validation', 'Kyyn.Porcelain.Capability.RootOpening',
     'Kyyn.Porcelain.Capability.RootExecution', 'Kyyn.Porcelain.Capability.EvolutionExecution',
     'Kyyn.Plumbing.Capability.FileSystem', 'Effectful.Error.Static', 'System.IO']) {
     assert.deepEqual(checkImports('kyyn-porcelain-interpreters', header + `import ${name}`), [name]);
@@ -85,7 +85,7 @@ test('domain cannot depend on effects or higher layers', () => {
 test('only validation can import the private Validated constructor', () => {
   const privateImport = 'import Kyyn.Porcelain.Validation.Types';
   assert.deepEqual(checkImports('kyyn-porcelain',
-    'module Kyyn.Porcelain.Capability.Validation where\n' + privateImport), []);
+    'module Kyyn.Porcelain.Operation.Validation where\n' + privateImport), []);
   for (const pkg of ['kyyn-domain', 'kyyn-porcelain', 'kyyn-porcelain-interpreters']) {
     assert.deepEqual(checkImports(pkg, 'module Other where\n' + privateImport), ['Kyyn.Porcelain.Validation.Types']);
   }
@@ -146,4 +146,112 @@ test('guest compilation and execution use only process and filesystem capabiliti
   const execution = 'module Kyyn.Plumbing.Capability.GuestExecution where\n';
   assert.deepEqual(checkImports('kyyn-plumbing', execution + 'import Kyyn.Plumbing.Capability.GuestCompilation'),
     ['Kyyn.Plumbing.Capability.GuestCompilation']);
+});
+
+test('layer defaults admit pure libraries without a per-module entry', () => {
+  for (const pkg of ['kyyn-domain', 'kyyn-plumbing', 'kyyn-porcelain', 'kyyn-porcelain-interpreters', 'kyyn-surfaces']) {
+    assert.deepEqual(checkImports(pkg, 'module Kyyn.New.Module where\nimport qualified Data.Aeson.Key as Key'), []);
+  }
+  const lowered = 'module Kyyn.Plumbing.Interpreter.GuestCompilation where\n';
+  assert.deepEqual(checkImports('kyyn-plumbing-interpreters', lowered + 'import qualified Data.Aeson.Key as Key'), []);
+  assert.deepEqual(checkImports('kyyn-plumbing-interpreters', lowered + 'import Data.IORef'), ['Data.IORef']);
+});
+
+test('layers do not reach upward or sideways', () => {
+  assert.deepEqual(checkImports('kyyn-domain', 'import Kyyn.Plumbing.Protocol.Frame'), ['Kyyn.Plumbing.Protocol.Frame']);
+  assert.deepEqual(checkImports('kyyn-porcelain', 'import Kyyn.Porcelain.Interpreter.RootStore'), ['Kyyn.Porcelain.Interpreter.RootStore']);
+  assert.deepEqual(checkImports('kyyn-porcelain-interpreters', 'import Kyyn.Porcelain.Operation.Connector'), ['Kyyn.Porcelain.Operation.Connector']);
+  assert.deepEqual(checkImports('kyyn-porcelain-interpreters', 'import Kyyn.Surfaces.Result'), ['Kyyn.Surfaces.Result']);
+  assert.deepEqual(checkImports('kyyn-surfaces', 'import Kyyn.Composition.Runtime'), ['Kyyn.Composition.Runtime']);
+  assert.deepEqual(checkImports('kyyn', 'import Kyyn.Evolution.Internal'), ['Kyyn.Evolution.Internal']);
+  assert.throws(() => checkImports('kyyn-unknown', 'import Data.List'), /No import policy/);
+});
+
+test('plumbing sees domain values, not domain decisions', () => {
+  assert.deepEqual(checkImports('kyyn-plumbing', 'import Kyyn.Domain.Path'), []);
+  for (const name of ['Kyyn.Domain.FlowDispatch', 'Kyyn.Domain.Publication', 'Kyyn.Domain.Workspace']) {
+    assert.deepEqual(checkImports('kyyn-plumbing', `import ${name}`), [name]);
+  }
+});
+
+test('libraries that also export IO give only their pure names below the native layer', () => {
+  const domain = 'module Kyyn.Domain.GuestApi where\n';
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import Data.ByteString (ByteString)'), []);
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes\nx = Bytes.length'), []);
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import Data.Time (UTCTime, addUTCTime)'), []);
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import Data.ByteString (readFile)'),
+    ['Data.ByteString.readFile: IO is not available in this layer']);
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes\nx = Bytes.readFile path'),
+    ['Data.ByteString.readFile: IO is not available in this layer']);
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import Data.ByteString qualified as Bytes\nx = Bytes.hPut h'),
+    ['Data.ByteString.hPut: IO is not available in this layer']);
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString\nx = Data.ByteString.readFile path'),
+    ['Data.ByteString.readFile: IO is not available in this layer']);
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import Data.Time.Clock (getCurrentTime)'),
+    ['Data.Time.Clock.getCurrentTime: IO is not available in this layer']);
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.Time.Clock as Clock\nnow = Clock.getCurrentTime'),
+    ['Data.Time.Clock.getCurrentTime: IO is not available in this layer']);
+  assert.deepEqual(checkImports('kyyn-surfaces', 'module Kyyn.Surfaces.Cli where\nimport qualified Data.Aeson as Json\nx = Json.decodeFileStrict path'),
+    ['Data.Aeson.decodeFileStrict: IO is not available in this layer']);
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import Data.ByteString'), ['Data.ByteString: import by name or qualified']);
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import Data.ByteString hiding (readFile)'), ['Data.ByteString: import by name or qualified']);
+  const native = 'module Kyyn.Plumbing.Interpreter.FileSystem where\n';
+  assert.deepEqual(checkImports('kyyn-plumbing-interpreters', native + 'import qualified Data.ByteString as Bytes\nx = Bytes.readFile path'), []);
+  const lowered = 'module Kyyn.Plumbing.Interpreter.GuestCompilation where\n';
+  assert.deepEqual(checkImports('kyyn-plumbing-interpreters', lowered + 'import qualified Data.ByteString as Bytes\nx = Bytes.readFile path'),
+    ['Data.ByteString.readFile: IO is not available in this layer']);
+});
+
+test('lowered interpreters do not import a native interpreter', () => {
+  for (const name of ['Git', 'GuestCompilation', 'GuestExecution']) {
+    const lowered = `module Kyyn.Plumbing.Interpreter.${name} where\n`;
+    assert.deepEqual(checkImports('kyyn-plumbing-interpreters', lowered + 'import Kyyn.Plumbing.Capability.ProcessExecution (ProcessExecution)'), []);
+    assert.deepEqual(checkImports('kyyn-plumbing-interpreters', lowered + 'import Kyyn.Plumbing.Interpreter.ProcessExecution (runProcessExecution)'),
+      ['Kyyn.Plumbing.Interpreter.ProcessExecution']);
+    assert.deepEqual(checkImports('kyyn-plumbing-interpreters', lowered + 'import qualified Kyyn.Plumbing.Interpreter.FileSystem as Files'),
+      ['Kyyn.Plumbing.Interpreter.FileSystem']);
+  }
+});
+
+test('fixed-contract semantic interpreters hold only their named plumbing capabilities', () => {
+  const publication = 'module Kyyn.Porcelain.Interpreter.RootPublication where\n';
+  assert.deepEqual(checkImports('kyyn-porcelain-interpreters', publication + 'import Kyyn.Plumbing.Capability.Git (Git)'), []);
+  for (const name of ['GuestExecution', 'GuestCompilation', 'HttpTransport', 'ProcessExecution', 'FileSystem']) {
+    assert.deepEqual(checkImports('kyyn-porcelain-interpreters', publication + `import Kyyn.Plumbing.Capability.${name} (${name})`),
+      [`Kyyn.Plumbing.Capability.${name}`]);
+  }
+  const read = 'module Kyyn.Porcelain.Interpreter.PluginRead where\n';
+  assert.deepEqual(checkImports('kyyn-porcelain-interpreters', read + 'import Kyyn.Plumbing.Capability.GuestExecution (GuestExecution)'), []);
+  assert.deepEqual(checkImports('kyyn-porcelain-interpreters', read + 'import qualified Kyyn.Plumbing.Capability.BlobStorage as Blobs'), []);
+  for (const name of ['HttpTransport', 'SecretStore', 'PluginInteraction', 'ProcessExecution', 'FileSystem']) {
+    assert.deepEqual(checkImports('kyyn-porcelain-interpreters', read + `import qualified Kyyn.Plumbing.Capability.${name} as Capability`),
+      [`Kyyn.Plumbing.Capability.${name}`]);
+  }
+});
+
+test('primed IO names are refused and line comments are not read as code', () => {
+  const domain = 'module Kyyn.Domain.GuestApi where\n';
+  const refusal = name => [`${name}: IO is not available in this layer`];
+  assert.deepEqual(checkImports('kyyn-domain', domain + "import Data.Aeson (decodeFileStrict')"), refusal("Data.Aeson.decodeFileStrict'"));
+  assert.deepEqual(checkImports('kyyn-domain', domain + "import qualified Data.Aeson as Json\nx = Json.decodeFileStrict' path"),
+    refusal("Data.Aeson.decodeFileStrict'"));
+  assert.deepEqual(checkImports('kyyn-domain', domain + "import qualified Data.Aeson as Json\nx = Json.eitherDecodeFileStrict' path"),
+    refusal("Data.Aeson.eitherDecodeFileStrict'"));
+  assert.deepEqual(checkImports('kyyn-domain', domain + "import Data.Aeson (encode, eitherDecodeStrict')"), []);
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import Data.ByteString (ByteString) -- bytes as stored'), []);
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes -- strict'), []);
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes\n-- The caller uses Bytes.readFile.\nx = Bytes.length -- not Bytes.hPut'), []);
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes\n  -- | Unlike Bytes.readFile, this is pure.'), []);
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes\nx = Bytes.readFile path -- load'),
+    refusal('Data.ByteString.readFile'));
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes\nx = f " -- " (Bytes.readFile path)'),
+    refusal('Data.ByteString.readFile'));
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes\nx = a --> Bytes.readFile path'),
+    refusal('Data.ByteString.readFile'));
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes\nx = a ---> Bytes.readFile path'),
+    refusal('Data.ByteString.readFile'));
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes\nx = a ----|> Bytes.readFile path'),
+    refusal('Data.ByteString.readFile'));
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes\nx = Bytes.length --- not Bytes.readFile'), []);
+  assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes --- strict'), []);
 });

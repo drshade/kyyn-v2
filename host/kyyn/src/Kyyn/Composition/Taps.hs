@@ -17,17 +17,17 @@ import Kyyn.Plumbing.Interpreter.Git (runGit)
 import Kyyn.Plumbing.Interpreter.FileSystem (runFileSystemIO)
 import Kyyn.Plumbing.Interpreter.ProcessExecution (runProcessExecutionIO)
 import Kyyn.Plumbing.Interpreter.Failure (runFailure)
-import Kyyn.Porcelain.Capability.PluginDiscovery
-import Kyyn.Porcelain.Interpreter.PluginDiscovery (runPluginDiscovery)
+import Kyyn.Porcelain.Capability.AvailablePlugins
+import Kyyn.Porcelain.Interpreter.AvailablePlugins (runAvailablePlugins)
 import qualified Kyyn.Surfaces.Cli as Cli
 import Kyyn.Surfaces.Plugins
 import Kyyn.Surfaces.Result (Response, refusal, success)
 
-type Discovery = '[PluginDiscovery,DhallHandling,Git,FileSystem,ProcessExecution,Failure,IOE]
+type Discovery = '[AvailablePlugins,DhallHandling,Git,FileSystem,ProcessExecution,Failure,IOE]
 
 execute :: Host -> Eff Discovery Response -> IO Response
 execute (Host executable environment temp _ _ _ _) = finish . runEff . runFailure . runProcessExecutionIO
-  . runFileSystemIO temp . runGit executable environment . runDhallHandling . runPluginDiscovery
+  . runFileSystemIO temp . runGit executable environment . runDhallHandling . runAvailablePlugins
 
 dispatchTaps :: Host -> Cli.TapCommand -> SelectedKb -> IO Response
 dispatchTaps host command (SelectedKb kb _ _) = execute host $ case command of

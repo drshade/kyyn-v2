@@ -25,7 +25,7 @@ import qualified Kyyn.Porcelain.Capability.WorkspaceStore as WorkspaceStore
 import Kyyn.Plumbing.Capability.DhallHandling (encodeValue)
 import qualified Kyyn.Porcelain.Capability.EvolutionStore as Store
 import qualified Kyyn.Porcelain.Capability.RootStore as RootStore
-import qualified Kyyn.Porcelain.Capability.Root as Root
+import qualified Kyyn.Porcelain.Operation.Root as Root
 import Kyyn.Porcelain.Capability.RootExecution (prepareRoot, selectQuery, queryRoot)
 import Kyyn.Porcelain.Interpreter.RootExecution (runRootExecution)
 import Kyyn.Porcelain.Interpreter.RootOpening (runRootOpening)

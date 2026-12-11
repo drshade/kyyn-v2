@@ -3,7 +3,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Main (main) where
 import ProviderBroker
-import Effectful (runPureEff)
 import qualified Kyyn.Types.Guest as G
 import Control.Monad (forM_, unless)
 import Data.Aeson (Value(..), FromJSON, object, (.=), (.:), toJSON)
@@ -14,8 +13,7 @@ import qualified Data.ByteString as Bytes
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Encoding
 import Data.IORef
-import qualified Kyyn.Plumbing.Capability.ContentDigest as Digest
-import Kyyn.Plumbing.Interpreter.ContentDigest (runContentDigest)
+import qualified Kyyn.Domain.ContentDigest as Digest
 import System.Exit (ExitCode(..))
 
 main :: IO ()
@@ -77,7 +75,7 @@ provider old scenario = do
   trace <- newIORef []
   let respond _ capability method args = case (capability,method) of
         ("secrets","get") -> pure (tagged "Right" (text "secret-value"),Bytes.empty)
-        ("digest","text") -> do values <- right (parseEither parseJSON args); pure (toJSON (runPureEff (runContentDigest (Digest.digestText values))),Bytes.empty)
+        ("digest","text") -> do values <- right (parseEither parseJSON args); pure (toJSON (Digest.digestText values),Bytes.empty)
         ("evidence","read") -> do
           assert "stable snapshot ID" . (== ("directory" :: Text.Text)) =<< get "id" args
           pure (tagged "Right" (maybe none (tagged "Some") old),Bytes.empty)

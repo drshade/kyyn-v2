@@ -14,8 +14,8 @@ library
     Kyyn.Porcelain.Interpreter.Inspection
     Kyyn.Porcelain.Interpreter.RootStore
     Kyyn.Porcelain.Interpreter.PluginInstallation
-    Kyyn.Porcelain.Interpreter.PluginDocumentation
-    Kyyn.Porcelain.Interpreter.PluginDiscovery
+    Kyyn.Porcelain.Interpreter.InstalledPlugins
+    Kyyn.Porcelain.Interpreter.AvailablePlugins
     Kyyn.Porcelain.Interpreter.EvidenceAcquisition
     Kyyn.Porcelain.Interpreter.EvidenceInspection
     Kyyn.Porcelain.Interpreter.EvidenceStore
@@ -42,7 +42,6 @@ library
     Kyyn.Porcelain.Interpreter.ToolExecution
     Kyyn.Porcelain.Interpreter.KnowledgeBaseInitialization
     Kyyn.Porcelain.Interpreter.RootOpening
-    Kyyn.Porcelain.Interpreter.GuestApi
     Kyyn.Porcelain.Interpreter.WorkspaceApi
     Kyyn.Porcelain.Interpreter.RootPublication
     Kyyn.Porcelain.Interpreter.WorkspaceStore
@@ -84,16 +83,6 @@ test-suite plugin-installation
   build-depends: base >=4.22 && <4.23, kyyn-domain, kyyn-porcelain,
     kyyn-porcelain-interpreters, kyyn-plumbing, kyyn-plumbing-interpreters,
     effectful-core ==2.6.1.0, bytestring, directory, filepath, temporary ==1.3
-
-test-suite guest-catalogue
-  type: exitcode-stdio-1.0
-  main-is: GuestApiTests.hs
-  hs-source-dirs: test
-  default-language: GHC2021
-  ghc-options: -Wall -Werror
-  build-depends: base >=4.22 && <4.23, kyyn-domain, kyyn-porcelain,
-    kyyn-porcelain-interpreters, kyyn-plumbing, kyyn-plumbing-interpreters,
-    effectful-core ==2.6.1.0, bytestring
 
 test-suite recipe-state
   type: exitcode-stdio-1.0

@@ -17,7 +17,7 @@ import Kyyn.Domain.Path (directoryScope, relativePath, relativeName)
 import Kyyn.Plumbing.Capability.Git (Git(..))
 import Kyyn.Plumbing.Capability.DhallHandling (DhallHandling)
 import Kyyn.Plumbing.Interpreter.DhallHandling (runDhallHandling)
-import Kyyn.Porcelain.Capability.Recipe (findRecipeAt)
+import Kyyn.Porcelain.Operation.Recipe (findRecipeAt)
 import Kyyn.Porcelain.Protocol.RecipePersistence (decodeRecipes)
 import Kyyn.Porcelain.Capability.RecipeStore
 import Kyyn.Porcelain.Capability.RootStore (RootStore)

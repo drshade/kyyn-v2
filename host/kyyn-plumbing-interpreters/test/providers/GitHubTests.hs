@@ -15,9 +15,7 @@ import qualified Data.ByteString.Lazy as Lazy
 import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
 import Data.IORef (IORef, newIORef, modifyIORef', readIORef)
-import Effectful (runPureEff)
-import qualified Kyyn.Plumbing.Capability.ContentDigest as Digest
-import Kyyn.Plumbing.Interpreter.ContentDigest (runContentDigest)
+import qualified Kyyn.Domain.ContentDigest as Digest
 import System.Exit (ExitCode(..))
 
 assert :: String -> Bool -> IO ()
@@ -129,7 +127,7 @@ provider prior changed problem authenticated = do
         ("secrets","get") -> assert "public fetch read secret" authenticated >> pure (tag "Right" (text "fixture-token"),Bytes.empty)
         ("digest","text") -> do
           values <- right (parseEither parseJSON args)
-          pure (toJSON (runPureEff (runContentDigest (Digest.digestText values))),Bytes.empty)
+          pure (toJSON (Digest.digestText values),Bytes.empty)
         ("evidence","list") -> pure (tag "Right" (toJSON (Map.keys prior)),Bytes.empty)
         ("evidence","read") -> do
           key <- get "id" args

@@ -39,7 +39,7 @@ import Kyyn.Porcelain.Capability.EvolutionStore (exportAcceptedWorkspace)
 import Kyyn.Porcelain.Interpreter.EvolutionStore (runEvolutionStore)
 import Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore)
 import Kyyn.Porcelain.Capability.RootStore
-import Kyyn.Porcelain.Capability.Validation (checkRoot)
+import Kyyn.Porcelain.Operation.Validation (checkRoot)
 import Kyyn.Porcelain.Interpreter.RootStore
 import Kyyn.Porcelain.Interpreter.RootOpening (runRootOpening)
 import Kyyn.Porcelain.Validated (validatedValue)

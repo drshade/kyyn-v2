@@ -27,7 +27,7 @@ import Kyyn.Porcelain.Interpreter.WorkspaceStore (runWorkspaceStore)
 import Kyyn.Domain.Query (QueryDescriptor(..), QueryResult(..))
 import Kyyn.Domain.Value (CheckedValue(..))
 import Kyyn.Plumbing.Capability.DhallHandling (renderType, decodeValue, encodeValue)
-import qualified Kyyn.Porcelain.Capability.Root as Root
+import qualified Kyyn.Porcelain.Operation.Root as Root
 import Kyyn.Porcelain.Capability.RootExecution (prepareRoot, preparedQueries, selectQuery, queryRoot)
 import Kyyn.Porcelain.Interpreter.RootOpening (runRootOpening)
 import Kyyn.Porcelain.Interpreter.PluginPreparation (runPluginPreparation)
