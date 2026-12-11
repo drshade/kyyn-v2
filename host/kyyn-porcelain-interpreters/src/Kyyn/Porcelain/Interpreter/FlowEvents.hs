@@ -9,6 +9,7 @@ import Effectful.Dispatch.Dynamic (interpret)
 import Effectful.Error.Static (catchError)
 import Kyyn.Plumbing.Capability.Clock (Clock, currentTime)
 import qualified Kyyn.Domain.FlowPolling as Polling
+import Kyyn.Domain.FlowDispatch (serviceable, eventDue, startedNeedsConfirmation, uncertainDispatch)
 import Kyyn.Domain.FlowInstance
 import Kyyn.Domain.FlowClosure (FlowDeclaration(..))
 import Kyyn.Domain.Contract (contractShape)
@@ -30,7 +31,6 @@ import Kyyn.Porcelain.Interpreter.FlowLocks (tryFlowAdapterLock)
 import Kyyn.Porcelain.Protocol.EventBindings (checkEventWait, resolveEventInstance)
 import Kyyn.Types.EventWait (EventWaitRequest(..))
 import Kyyn.Types.KnowledgeBase (InteractionBindings(..))
-import Kyyn.Types.Plugin (RepeatSafety(..))
 
 -- Adapter ownership never nests a journal lock. Results are committed before
 -- ownership is released, including when cancellation closes the wait in-flight.
@@ -39,26 +39,22 @@ runFlowEvents :: (FlowStore :> es, PluginEvent :> es, DocumentPersistence :> es,
 runFlowEvents kb = interpret $ \_ (ServiceEvents identity) -> do
   now <- currentTime
   readInstance identity >>= \case
-    Just current | active current && any (actionable now) current.waits ->
+    Just current | serviceable current && any (eventDue now) current.waits ->
       maybe (EventVisit WriterBusy False) id <$> tryFlowAdapterLock kb identity (raise (visit identity))
     _ -> pure (EventVisit NoWork False)
   where
-    active current = not current.retryRequired && case current.status of Finished{} -> False; _ -> True
-    actionable now wait = wait.waitStatus == Open && case wait.adapter of
-      Just state -> null state.dispatchProblems && (state.dispatch `elem` [Pending,Started] || Polling.pollDue now wait)
-      _ -> False
     visit identity = do
       now <- currentTime
       readInstance identity >>= \case
-        Just current | active current -> do
-          outcomes <- forM [wait.waitId | wait <- current.waits, actionable now wait] (service identity)
+        Just current | serviceable current -> do
+          outcomes <- forM [wait.waitId | wait <- current.waits, eventDue now wait] (service identity)
           pure (EventVisit (combineVisits (map (.activity) outcomes)) (any (.received) outcomes))
         _ -> pure (EventVisit NoWork False)
     service identity key = do
       now <- currentTime
       readInstance identity >>= \case
-        Just current | active current -> case find ((== key) . (.waitId)) current.waits of
-          Just wait | actionable now wait, EventWait reference <- wait.kind ->
+        Just current | serviceable current -> case find ((== key) . (.waitId)) current.waits of
+          Just wait | eventDue now wait, EventWait reference <- wait.kind ->
             case current.launch.owner of
               Hosted bundleId recipe -> readExecutionBundle bundleId >>= \case
                 Left problems -> block identity key problems
@@ -94,7 +90,7 @@ runFlowEvents kb = interpret $ \_ (ServiceEvents identity) -> do
                         else case dispatch of
                           Nothing -> block identity key [errorDiagnostic "flow.dispatch" "Pending event has no captured dispatch entry"]
                           Just (program,safety)
-                            | Just state <- wait.adapter, state.dispatch == Started, safety == RequireExplicitRetry ->
+                            | startedNeedsConfirmation safety wait ->
                                 blockAfterStart safety identity key []
                             | otherwise -> encodeValue (contractShape input) (toAeson request.payload) >>= \case
                                 Left problems -> block identity key problems
@@ -117,9 +113,7 @@ runFlowEvents kb = interpret $ \_ (ServiceEvents identity) -> do
           _ -> pure (EventVisit NoWork False)
         _ -> pure (EventVisit NoWork False)
     blockAfterStart safety identity key problems = block identity key
-      (problems ++ [errorDiagnostic "flow.dispatch-uncertain"
-        "The provider may already have received this request. flow retry sends it again; confirm that repeating it is appropriate."
-        | safety == RequireExplicitRetry])
+      (problems ++ uncertainDispatch safety)
     block identity key problems = blockDispatch identity key problems >>= \case
       Left _ -> pure (EventVisit Blocked False)
       Right () -> pure (EventVisit Blocked False)
