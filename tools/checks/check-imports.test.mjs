@@ -147,3 +147,29 @@ test('guest compilation and execution use only process and filesystem capabiliti
   assert.deepEqual(checkImports('kyyn-plumbing', execution + 'import Kyyn.Plumbing.Capability.GuestCompilation'),
     ['Kyyn.Plumbing.Capability.GuestCompilation']);
 });
+
+test('layer defaults admit pure libraries without a per-module entry', () => {
+  for (const pkg of ['kyyn-domain', 'kyyn-plumbing', 'kyyn-porcelain', 'kyyn-porcelain-interpreters', 'kyyn-surfaces']) {
+    assert.deepEqual(checkImports(pkg, 'module Kyyn.New.Module where\nimport qualified Data.Aeson.Key as Key'), []);
+  }
+  const lowered = 'module Kyyn.Plumbing.Interpreter.GuestCompilation where\n';
+  assert.deepEqual(checkImports('kyyn-plumbing-interpreters', lowered + 'import qualified Data.Aeson.Key as Key'), []);
+  assert.deepEqual(checkImports('kyyn-plumbing-interpreters', lowered + 'import Data.IORef'), ['Data.IORef']);
+});
+
+test('layers do not reach upward or sideways', () => {
+  assert.deepEqual(checkImports('kyyn-domain', 'import Kyyn.Plumbing.Protocol.Frame'), ['Kyyn.Plumbing.Protocol.Frame']);
+  assert.deepEqual(checkImports('kyyn-porcelain', 'import Kyyn.Porcelain.Interpreter.RootStore'), ['Kyyn.Porcelain.Interpreter.RootStore']);
+  assert.deepEqual(checkImports('kyyn-porcelain-interpreters', 'import Kyyn.Porcelain.Operation.Connector'), ['Kyyn.Porcelain.Operation.Connector']);
+  assert.deepEqual(checkImports('kyyn-porcelain-interpreters', 'import Kyyn.Surfaces.Result'), ['Kyyn.Surfaces.Result']);
+  assert.deepEqual(checkImports('kyyn-surfaces', 'import Kyyn.Composition.Runtime'), ['Kyyn.Composition.Runtime']);
+  assert.deepEqual(checkImports('kyyn', 'import Kyyn.Evolution.Internal'), ['Kyyn.Evolution.Internal']);
+  assert.throws(() => checkImports('kyyn-unknown', 'import Data.List'), /No import policy/);
+});
+
+test('plumbing sees domain values, not domain decisions', () => {
+  assert.deepEqual(checkImports('kyyn-plumbing', 'import Kyyn.Domain.Path'), []);
+  for (const name of ['Kyyn.Domain.FlowDispatch', 'Kyyn.Domain.Publication', 'Kyyn.Domain.Workspace']) {
+    assert.deepEqual(checkImports('kyyn-plumbing', `import ${name}`), [name]);
+  }
+});
