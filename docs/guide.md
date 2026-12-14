@@ -72,9 +72,9 @@ An evolution workspace identifies an immutable input revision and has two editab
 - `change/Evolution.hs` prepares stored data and edits the typed target. Helper modules live alongside it.
 
 Author changes in that workspace, not directly in the accepted facts. Kyyn
-materializes the evaluated result when it accepts the evolution. Code/config
-changes in `target/` are part of the proposal even when the function is
-`identityEvolution`; inspect the source diff as well as the result report.
+materializes the evaluated result when it accepts the evolution. Describe changes under `target/` in `change/Evolution.hs`. Use
+`identityEvolution` for a proposal with no changes. Inspect the source diff
+alongside the result report.
 
 The ignored `.kyyn/` directory holds checkout-local data, including credentials
 and fetched evidence. A Git clone does not bring those with it. Evidence is
@@ -177,7 +177,8 @@ import qualified Kyyn.Workspace.Target as Collections
 
 evolution :: Evolution Target.Root
 evolution = prepare (pure ()) $
-  edit (Rationale "Record the first task." [])
+  step (Rationale "Track tasks and reject empty titles." [])
+    [Modify (Module "Schema"), Modify (Module "Validate")]
     (within Collections.todos $
       append (Fact (FactId "todo-001") (Target.Todo "First task")))
 ```
@@ -186,9 +187,24 @@ evolution = prepare (pure ()) $
 new target contracts. New collections start empty. Residual fields need an
 explicit `putField`; Kyyn does not invent values. A system-labelled
 `TargetProjection` step records this boundary using the workspace explanation.
-`edit` then changes the typed target KB. Compose ordered edits with `<>`; use
-`mempty` when preparation is the only authored work. Fact IDs are identities, not
-list positions. Each operation records its rationale and declared evidence.
+`step` records the source declarations and typed edit under one rationale.
+Use `edit` for a data-only step. Compose steps with `<>` and use `mempty`
+when preparation is the only authored work. Fact IDs identify records
+independently of list position.
+
+For a source-only change, use `declare` with a nonempty list. For example,
+after registering an existing query implementation in `target/kb.dhall`,
+write `prepare (pure ()) (declare why [Add (Query "overdue")])`. A change to
+the implementation in `target/src/Reports.hs` also needs
+`Modify (Module "Reports")`. Declarations describe the whole target relative
+to the base. They never install files between steps.
+
+Wrap a single preparation mutation with `withSources` to associate its
+rationale with the corresponding source changes. Reads inside the wrapper
+are allowed. Use module names relative to `src/` and file paths relative to
+the target, such as `Page "views/summary/index.html"`. If constructor names
+clash, import `Kyyn.Workspace.Evolution` qualified as `E` and write
+`E.Remove (E.Query "overdue")`.
 
 Keep schema module names stable. Only target code and the change helpers compile.
 When stored shapes change, define small input decoding types in `change/` and use

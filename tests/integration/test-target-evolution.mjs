@@ -45,8 +45,13 @@ assert.deepEqual(interactive.value.definition, {tag: 'ClosedAgent', value: {life
 assert.deepEqual(interactive.value.state, {});
 const parent = result.value.after.recipes.find(r => r.id === 'coordinator');
 assert.deepEqual(parent.value.definition.value.lifetime.value.children, [{recipe: 'conversation', flow: 'Flows.conversation'}]);
-assert.deepEqual(result.value.steps.map(s => s.origin), ['authored', 'authored', 'authored', 'authored', 'authored', 'authored', 'target-projection', 'authored']);
-assert(result.value.steps.every(step => Array.isArray(step.declarations) && step.declarations.length === 0));
+assert.deepEqual(result.value.steps.map(s => s.origin), ['authored', 'authored', 'authored', 'authored', 'authored', 'authored', 'target-projection', 'authored', 'authored']);
+const moduleClaim = (operation, value) => ({operation, subject: {tag: 'Module', value}});
+assert.deepEqual(result.value.steps.map(step => step.declarations), [
+  [moduleClaim('Modify','Schema')], [], [], [], [], [], [],
+  [moduleClaim('Modify','Flows')], [moduleClaim('Add','Annotations')]
+]);
+assert.deepEqual(result.value.steps.at(-1).before, result.value.steps.at(-1).after);
 assert.deepEqual(result.value.steps[0].before, snapshot);
 for (let i = 1; i < result.value.steps.length; i++) assert.deepEqual(result.value.steps[i].before, result.value.steps[i-1].after);
 const projection = result.value.steps.find(s => s.origin === 'target-projection');

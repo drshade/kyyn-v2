@@ -6,7 +6,8 @@ module Main (main) where
 
 import Kyyn.Types.KnowledgeBase (Lifetime(..))
 import Control.Monad (unless, forM_)
-import Data.Aeson (Value(..), toJSON, fromJSON, Result(..))
+import Data.Aeson.Types (parseEither)
+import Data.Aeson (Value(..), object, (.=), toJSON, fromJSON, Result(..))
 import qualified Data.ByteString as Bytes
 import Data.Either (isLeft)
 import Effectful (runPureEff)
@@ -21,6 +22,7 @@ import Kyyn.Types.KnowledgeBase (FlowEntryRef(..))
 import Kyyn.Plumbing.Interpreter.DhallHandling (runDhallHandling)
 import Kyyn.Porcelain.Protocol.RecipePersistence (encodeRecipes)
 import Kyyn.Porcelain.Protocol.SnapshotWire
+import Kyyn.Porcelain.Protocol.StoredEvolution (ObservationSource(..), parseObservation)
 import Kyyn.Porcelain.Protocol.StoredSnapshot
 
 main :: IO ()
@@ -42,6 +44,14 @@ main = do
       reject label input = assert label (isLeft (readSnapshot input))
   snapshot@(StoredSnapshot fields collections recipes) <- right (readSnapshot original)
   wire <- right (encodeSnapshotWire snapshot)
+  let observation origin = object ["origin" .= String origin, "before" .= wire, "after" .= wire,
+        "rationale" .= object ["explanation" .= String "fixture","evidence" .= ([] :: [Value])],
+        "declarations" .= [object ["operation" .= String "Add",
+          "subject" .= object ["tag" .= String "Module","value" .= String "Review"]]]]
+      parse source origin = parseEither (parseObservation source) (observation origin)
+  _ <- right (parse AdHocSource "authored")
+  forM_ [(AdHocSource,"target-projection"),(RecipeSource,"authored"),(ProjectionSource,"authored")] $ \(source,origin) ->
+    assert "restricted claim accepted" (isLeft (parse source origin))
   assert "stored shape emits null outside the wire profile" (nullFree (toJSON wire))
   assert "stored snapshot JSON roundtrip changes shape" (fromJSON (toJSON wire) == Success wire)
   decoded <- right (runPureEff (runDhallHandling (decodeSnapshotWire wire)))

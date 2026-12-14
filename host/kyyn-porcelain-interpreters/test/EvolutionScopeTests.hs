@@ -71,6 +71,10 @@ evolutionScopeTests manifest = do
   forM_ [([[one,one]],"duplicate"),([[one],[],[one]],"steps 1, 3"),
          ([[Modify (Query "one")]],"step 1"),([[one],[Remove (Query "one")]],"conflicting")] $ \(steps,expected) ->
     assert "scope problem lost step or path" (any (\m -> Text.isInfixOf expected m && Text.isInfixOf "kb.dhall" m) (problems steps))
+  let stale = ScopeReport [[Add (Page (path "views/home/index.html"))]] []
+  assert "stale page diagnostic exposes internal path type" (case scopeProblems stale of
+    [Diagnostic _ _ message _] -> "Page \"views/home/index.html\"" `Text.isInfixOf` message && "step" `Text.isInfixOf` message
+    _ -> False)
   directory <- either fail pure (directoryScope "/fixture")
   revision <- either fail pure (gitRevision (replicate 40 'a'))
   name <- either fail pure (pluginName "mail")
@@ -85,4 +89,7 @@ evolutionScopeTests manifest = do
   forM_ [(base,package "new",Add packageName),(package "old",base,Remove packageName)] $ \(before,after,operation) -> do
     (scope,_,_) <- compareTrees before after [[operation]]
     assert "package presence lost" (scope == ScopeReport [[operation]] [PackageEffect operation])
+  forM_ [[],[[Remove packageName]]] $ \claims -> do
+    (scope,_,_) <- compareTrees base (package "new") claims
+    assert "missing or wrong package claim passed" (not (null (scopeProblems scope)))
   putStrLn "Independent evolution source comparison and declaration matching passed."

@@ -43,7 +43,7 @@ scopeProblems (ScopeReport steps effects) = concatMap inspect (Map.toAscList gro
           actual = [effect | Right effect <- entries]
           positions = map fst claims
           paths = [relativeName p | SourceEffect _ ps <- actual, p <- toList ps]
-          context = show subject ++ " at " ++ intercalate ", " (if null paths then [expectedPath subject] else paths)
+          context = show (fmap relativeName subject) ++ " at " ++ intercalate ", " (if null paths then [expectedPath subject] else paths)
           issue detail = errorDiagnostic "evolution.scope" (context ++ ": " ++ detail)
           location = " at steps " ++ intercalate ", " (map show (nub positions))
           repeated = [issue ("duplicate declaration at step " ++ show position) |
@@ -55,8 +55,8 @@ scopeProblems (ScopeReport steps effects) = concatMap inspect (Map.toAscList gro
             [] -> [issue ("stale declaration" ++ location)]
             [effect] ->
               let observed = effectClaim effect
-              in [issue ("unclaimed " ++ show observed) | null claims] ++
-                 [issue ("step " ++ show position ++ " claims " ++ show claim ++ ", observed " ++ show observed) |
+              in [issue ("unclaimed " ++ show (fmap relativeName observed)) | null claims] ++
+                 [issue ("step " ++ show position ++ " claims " ++ show (fmap relativeName claim) ++ ", observed " ++ show (fmap relativeName observed)) |
                    (position,claim) <- claims, claim /= observed]
             _ -> [issue "multiple observations of one subject"]
       in mismatch ++ repeated ++ exclusive ++ conflicts

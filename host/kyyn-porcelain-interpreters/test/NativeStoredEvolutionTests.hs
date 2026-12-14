@@ -17,7 +17,7 @@ import Kyyn.Domain.CompiledProgram
 import Kyyn.Domain.Root (Root(..))
 import Kyyn.Domain.SnapshotReport
 import Kyyn.Domain.Recipe (RecipeDefinition(..))
-import Kyyn.Types.Evolution (Rationale(..))
+import Kyyn.Types.Evolution (Rationale(..), Declaration(..), Subject(Module))
 import Kyyn.Types.Fact (Fact(..), FactId(..))
 import Kyyn.Types.KnowledgeBase (FlowEntryRef(..))
 import Kyyn.Plumbing.Capability.GuestInspection (describeGuest)
@@ -64,8 +64,10 @@ main = do
         guest <- ExceptT (describeGuest program)
         ExceptT (executeStoredEvolution program guest code (Rationale "Native target migration" []) Nothing input)
     (Root _ _ _ recipes,steps,claims) <- right result >>= right
-    unless (length recipes == 3 && length steps == 8 && claims == replicate 8 []) (fail "Wrong recipe or observation membership")
-    unless ([origin | SnapshotStep origin _ _ <- steps] == [Authored,Authored,Authored,Authored,Authored,Authored,TargetProjection,Authored])
+    unless (length recipes == 3 && length steps == 9) (fail "Wrong recipe or observation membership")
+    unless (claims == [[Modify (Module "Schema")]] ++ replicate 6 [] ++ [[Modify (Module "Flows")],[Add (Module "Annotations")]])
+      (fail "Source claims lost their step positions")
+    unless ([origin | SnapshotStep origin _ _ <- steps] == [Authored,Authored,Authored,Authored,Authored,Authored,TargetProjection,Authored,Authored])
       (fail "Lost the target projection boundary")
   putStrLn "Native stored evolution and independent target projection verification passed"
 right :: Show e => Either e a -> IO a

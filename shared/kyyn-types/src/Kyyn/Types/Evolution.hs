@@ -1,4 +1,4 @@
-{-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE DeriveFoldable, DeriveFunctor, OverloadedStrings #-}
 module Kyyn.Types.Evolution (Rationale(..), EvolutionFailure(..), Declaration(..), Subject(..), declarationValue) where
 
 import Data.Aeson (Value(..), object, (.=))
@@ -19,7 +19,7 @@ newtype EvolutionFailure = EvolutionFailure [Diagnostic] deriving (Eq, Show)
 -- | A claim about the complete target relative to its base. Guest paths are
 -- authored text. The host checks them before using them as relative paths.
 data Declaration path = Add (Subject path) | Modify (Subject path) | Remove (Subject path)
-  deriving (Eq, Ord, Show)
+  deriving (Eq, Ord, Show, Foldable, Functor)
 
 data Subject path
   = Query Text | Tool Text | View Text | Output Text
@@ -28,7 +28,7 @@ data Subject path
   | Module Text | Page path | Example Text
   | BuildDefinition | DependencyLock | SupportingFile path
   | DefinitionSource
-  deriving (Eq, Ord, Show)
+  deriving (Eq, Ord, Show, Foldable, Functor)
 
 -- | The guest observation and typed archive use the same tagged value.
 declarationValue :: (path -> Text) -> Declaration path -> Value

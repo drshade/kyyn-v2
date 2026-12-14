@@ -91,6 +91,10 @@ main = do
         Left (EvolutionFailure [Diagnostic _ "evolution.declarations" _ (Just (SourceLocation file line column))]) ->
           "TargetEvolutionTests.hs" `Text.isSuffixOf` file && line > 0 && column > 0
         _ -> False)
+  rejectsClaims "invalid step path" (prepare (pure ()) (step reason [Add (Page "../page")] (pure ())))
+  rejectsClaims "invalid preparation path" (prepare (withSources [Remove (SupportingFile "/absolute")] (setTotal 1)) mempty)
+  mapM_ (\bad -> rejectsClaims "invalid declare path" (prepare (pure ()) (declare reason [Modify (Page bad)])))
+    ["", ".", "/abs", "a//b", "a/../b", "a/", "a:b", "a\\b", "a\0b"]
   rejectsClaims "empty declare" (prepare (pure ()) (declare reason []))
   rejectsClaims "empty withSources" (prepare (withSources [] (setTotal 1)) mempty)
   rejectsClaims "read counted as mutation" (prepare (withSources schema (readField @Integer "total" >> pure ())) mempty)

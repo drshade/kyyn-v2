@@ -38,6 +38,7 @@ withSources :: HasCallStack => [Declaration Text] -> Preparation root a -> Prepa
 withSources claims action = Preparation $ StateT $ \(before,prior) -> do
   let reject reason = Left (EvolutionFailure [withFrozenCallStack (declarationError reason)])
   when (null claims) (reject "withSources requires at least one declaration")
+  withFrozenCallStack (checkDeclarationPaths claims)
   (value,result,observed) <- runPreparation action before
   case observed of
     [Observation Authored why inner old new] ->
