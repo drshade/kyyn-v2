@@ -6,6 +6,7 @@ import qualified Agentic.Value as Agentic
 import Agentic.Contract (Codec(..))
 import Data.Aeson.Types (parseEither)
 import qualified Kyyn.Types.Contract as Contract
+import Kyyn.Types.Assertion.Value (entityId)
 import Kyyn.Types.Fact (parseFactId)
 import Kyyn.Types.Scalar (dayText, instantText, validateDecimalText)
 import Kyyn.Domain.Blob (parseBlob)
@@ -248,6 +249,7 @@ validateScalar kind value = case (kind,value) of
   (Contract.DecimalScalar resolution, String text) -> first Text.unpack (validateDecimalText resolution text)
   (Contract.DateScalar, String text) -> first Text.unpack (() <$ dayText.decode (Agentic.String text))
   (Contract.InstantScalar, String text) -> first Text.unpack (() <$ instantText.decode (Agentic.String text))
+  (Contract.EntityIdScalar, String text) -> first Text.unpack (() <$ entityId text)
   (Contract.FactIdScalar, String text) -> first Text.unpack (() <$ parseFactId text)
   (Contract.BlobRefScalar, _) -> () <$ parseEither parseBlob value
   -- The base shape validates the remaining scalar representations.

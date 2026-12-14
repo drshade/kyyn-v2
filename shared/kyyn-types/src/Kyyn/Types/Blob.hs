@@ -1,6 +1,6 @@
 {-# LANGUAGE GADTs, DuplicateRecordFields, NoFieldSelectors, TypeApplications, OverloadedStrings, OverloadedRecordDot #-}
 module Kyyn.Types.Blob
-  ( BlobRef(..), blobCodec, BlobDownload(..), BlobResponse(..), BlobAcquisition(..), BlobRead(..) ) where
+  ( BlobRef(..), checkDigest, blobCodec, BlobDownload(..), BlobResponse(..), BlobAcquisition(..), BlobRead(..) ) where
 
 import Agentic.Contract
 import qualified Agentic.Codec as C
@@ -45,11 +45,15 @@ blobCodec optionalText = Codec fields.schema fields.encode $ \value -> case valu
           <*> C.requiredWith "mediaType" Nothing text (\(BlobRef _ _ x _) -> x)
           <*> C.requiredWith "name" Nothing optionalText (\(BlobRef _ _ _ x) -> x)
     text = textual id Right
-    digest = textual id $ \t -> if T.length t == 64 && T.all (`elem` ("0123456789abcdef" :: String)) t
-      then Right t else Left "expected a lowercase SHA-256 digest"
+    digest = textual id checkDigest
     size = textual (T.pack . show) $ \t -> do
       n <- integerText.decode (String t)
       if n < 0 then Left "blob size must be nonnegative" else Right n
+
+checkDigest :: Text -> Either Text Text
+checkDigest t
+  | T.length t == 64 && T.all (`elem` ("0123456789abcdef" :: String)) t = Right t
+  | otherwise = Left "expected a lowercase SHA-256 digest"
 
 instance Contract BlobRef where
   contract = scalar (ScalarInfo "Kyyn.BlobRef" []) model
