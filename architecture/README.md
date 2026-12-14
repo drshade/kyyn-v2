@@ -43,6 +43,7 @@ and reconciliation follow [the SDLC](../docs/SDLC.md#5-significant-decisions-are
 | [0028](adr/0028-agentic-workflows.md) | Typed agentic tools and fact-edit recipes |
 | [0029](adr/0029-evidence-blobs-sync.md) | Evidence blobs and connector-owned sync positions |
 | [0030](adr/0030-interactive-agentic-workflows.md) | Interactive agentic workflows, waiting and child lifetimes |
+| [0031](adr/0031-typed-assertions.md) | Typed assertions on write, typed products on read |
 
 ## Reading and changing decisions
 

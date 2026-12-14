@@ -19,6 +19,10 @@ its schema, executable meaning/dependency identities and materialized fact tree.
 The guest's `Root` is the concrete KB-owned data type, potentially a record of
 several identified collections. They are not the same Haskell representation.
 
+[ADR 0031](0031-typed-assertions.md) defines the logical assertions
+represented by the facts and the products a query can assemble from them.
+The guest root layout does not determine the set of business projections.
+
 On the **host**, we can describe the contents without importing the KB's `Todo`,
 `Forecast` or the guest's authored `Root` type:
 

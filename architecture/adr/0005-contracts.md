@@ -119,7 +119,13 @@ value/contract agreement. Stored values decode against the current type.
 
 A nullary union arm has `Nothing` for its payload shape; that is separate from a
 value of an optional type. Checking rejects duplicate field/case names and invalid
-collection/ID descriptors. Reference shape checking verifies an ID's representation
+collection/ID descriptors. [ADR 0031](0031-typed-assertions.md) owns the
+logical attribute vocabulary. Check each attribute value against this
+same algebra and include its identity, cardinality and value contract in
+the root contract. An entity ID is a distinct nominal identifier with
+an exact text representation. It denotes the same entity across roles.
+The `Reference CollectionId` shape retains its narrower meaning for
+collection-local keys. Reference shape checking verifies an ID's representation
 and declared target; existence in a particular root is a validation concern.
 These constructors are Kyyn's checked algebra, not native Dhall types. Scalar
 mappings must carry a reviewed representation and codec, as specified below.
