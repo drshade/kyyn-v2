@@ -78,6 +78,8 @@ kyyn
     attribute
       list [--evolution <id>]
       show <attribute> [--evolution <id>]
+    entity
+      show <entity>
     assertion
       list <attribute>
       show <attribute> <entity>
@@ -357,6 +359,7 @@ root schema list [--evolution ID]
 root schema show TYPE [--evolution ID]
 root attribute list [--evolution ID]
 root attribute show ATTRIBUTE [--evolution ID]
+root entity show ENTITY
 root assertion list ATTRIBUTE
 root assertion show ATTRIBUTE ENTITY
 ```
@@ -375,7 +378,13 @@ and complete structural values, including reference links and available
 presentation roles. Diagnose unknown attributes and absent requested
 pairs. A declared attribute can list zero assertions.
 
-Assertion commands refuse `--evolution`. A target source is not a saved candidate.
+`root entity show ENTITY` uses `ReadEntity` on the same validated snapshot.
+Show the exact key, optional [title](0005-contracts.md), and every current
+attribute and value in canonical order. An empty result means the subject
+is absent, even when other entities refer to it. Return a not-found
+diagnostic. Neither lookup consults history.
+
+Entity and assertion commands refuse `--evolution`. A target source is not a saved candidate.
 The evolution report is the candidate review surface. JSON responses
 identify their kind and selected revision/evolution; human output remains concise.
 

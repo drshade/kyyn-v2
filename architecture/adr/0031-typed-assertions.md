@@ -124,6 +124,8 @@ no external effects or publication authority. [ADR 0010](0010-evolutions.md#type
 owns the enclosing step, migration and observation rules.
 
 ```haskell
+queryEdit :: Query a -> Edit Root a
+withdrawOne :: EntityId -> Attribute 'One a -> Edit Root ()
 assert  :: EntityId -> Attribute c a -> a -> Edit Root ()
 retract :: EntityId -> Attribute c a -> a -> Edit Root ()
 ```
@@ -135,6 +137,26 @@ value leaves the set unchanged. The generated operations use the
 assertion, selection and retraction, regardless of authored equality
 or ordering instances. Keep meaningful order inside a list
 value or express it in the domain.
+
+`queryEdit` runs a pure query on the working set, including earlier
+operations in this edit. For example, to change one part of a stored
+product with a known replacement available when the address is absent:
+
+```haskell
+relocate e fallback = do
+  old <- queryEdit (lookupOne e homeAddress)
+  let current = maybe fallback id old
+  assert e homeAddress (current { city = "Cape Town" })
+```
+
+`withdrawOne` removes the current value and refuses absence. Use it
+when the intent is to clear the slot regardless of its contents.
+Use `retract` to require a particular value or withdraw one member
+of a multi-valued attribute. The report retains the actual value in
+both cases. There is deliberately no blanket entity deletion. Ending
+a role must never erase independently acquired knowledge. Withdraw
+each intended assertion explicitly. The last withdrawal ends the
+current subject.
 
 Retraction requires the exact assertion to be present. Otherwise refuse
 the edit with the entity and attribute.
@@ -225,6 +247,9 @@ Use the same Acme identity in every evolution.
 | Correct the agreement | Replace Net30 with Net60 and cite the amendment. | The payee sees Net60. The account is unchanged. The retained step explains both removal and addition. |
 | End account management | Retract Customer and Alice as manager. | Supplier and ApprovedPayee remain. The account projection reports the missing manager. |
 
+Check that a query within an edit sees earlier assertions. Exercise
+withdrawal of a complete address, refusal on absence and exact retraction
+against an intervening replacement. Check that an unrelated role survives.
 Verify that a date supplied as payment terms fails to type-check. With
 neither name nor terms, report both omissions. Reject retracting a
 different manager. Check that removing one dependency preserves the other.
@@ -255,6 +280,19 @@ A former singleton field can use a KB-chosen subject. Preserve significant
 ordering explicitly. Remove old fact files. No compatibility reader,
 dual writes or automatic conversion. Update retained reports only if
 they need to be read. An unreadable report cannot prevent current reads.
+
+Representation changes can be expensive. Adding even an optional
+field to a stored address requires migrating each address to include
+the field, possibly with `Nothing`. Changing a natural to an integer
+changes its tag even if the digits stay the same. Adding an unused
+case to an existing multi-case union leaves current assertions intact.
+An entity reference exposes no expected business role in discovery.
+Document the intended target and check that rule in validation.
+
+Adoption is a direct conversion outside the evolution mechanism. The
+new tool cannot open the old format to perform it. The conversion has
+no automatic evolution report or rationale. Migrating fixtures, installed
+journeys and any reports owners want to keep readable is part of the cost.
 
 The model draws on [Datomic's assertions and retractions](https://docs.datomic.com/transactions/model.html)
 and [Project:M36's typed values](https://github.com/agentm/project-m36/blob/master/docs/new_datatypes.markdown).

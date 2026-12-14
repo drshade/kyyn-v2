@@ -58,7 +58,11 @@ business-invalid data; there is no prerequisite run of the old validator.
 
 ### Preparation followed by typed edits
 
-The public guest entry has only the target root type parameter. Both phases are
+The public guest entry uses `Root`, the SDK alias for `Knowledge`.
+In the combinators below `root` relates the preparation, target edits,
+recipe state wrapper and result to the same snapshot type. `Edit` also
+focuses on smaller values or the whole `KnowledgeBase root`. These
+parameters do not call for a KB-specific product. Both phases are
 pure, fallible SDK computations. Preparation works on stored data; typed edits
 work on the resulting target value. A preparation cannot be inserted after typed
 editing has begun.
@@ -94,7 +98,7 @@ these operations to the target Root and supplies private encoding bindings.
 Authors do not construct host values, encode Dhall or write protocol wrappers.
 
 For example, convert a text attribute into a typed business value
-under the same stable ID (`termsId :: AttributeId`). Here the declaration changes in place and the
+under the same stable ID. Here the declaration changes in place and the
 manifest still selects the same export.
 
 ```haskell
@@ -102,7 +106,7 @@ evolution :: Evolution Root
 evolution = prepare
   (withSources [Modify (Module "Training.Schema")] $
     migrateAttribute (Rationale "Distinguish payment terms." [])
-      termsId Attributes.paymentTerms convert)
+      "terms" Attributes.paymentTerms convert)
   mempty
 
 convert :: EntityId -> [Text] -> Either EvolutionFailure [PaymentTerms]
@@ -161,7 +165,7 @@ publishing an output are separate from changing their definitions.
 data Declaration = Add Subject | Modify Subject | Remove Subject
 data Subject
   = Query Text | Tool Text | View Text | Output Text
-  | SchemaBinding | MetadataBinding | ValidatorBinding | ModelConfiguration
+  | AttributeBinding Text | MetadataBinding | ValidatorBinding | ModelConfiguration
   | PluginPackage Text | PluginConfiguration Text
   | Module Text | Page RelativePath | Example Text
   | BuildDefinition | DependencyLock | SupportingFile RelativePath
@@ -188,15 +192,17 @@ operations, duplicates within a step and repeated claims on exclusive subjects.
 Identify the subject, path and relevant step positions. Renames are removal and addition. A valid scope
 is a condition of checking, independent of the advisory commit preview.
 
-- Compare the manifest's ordered attribute export list as one
-  `SchemaBinding` setting, including reordering. Changes inside an
-  existing declaration still require the defining module claim.
+- Compare attribute registrations by qualified export, e.g.
+  `Add (AttributeBinding "Schema.roles")`. A renamed export requires
+  removal and addition even when its stored ID survives. A change to a
+  declaration inside a module requires the module claim. Host scope
+  checking never evaluates the old module to infer semantic changes.
   Compare other decoded `kb.dhall` registrations by kind and name and singleton
   settings by role, including views and model settings. For example, adding a
   query and changing the model in the same file requires both declarations.
   Show the full file diff once, linked from both effects. Use
   `Modify DefinitionSource` for a source-only rewrite with equal declarations
-  (including other registration order alone). It is stale alongside a semantic change or when the bytes are equal.
+  (including registration order alone). It is stale alongside a semantic change or when the bytes are equal.
 - A module is identified by its source path (base for removal) relative to the source
   root, expressed as a module name. Compare its bytes independently of any
   registrations. Do not infer which callers changed behaviour. Pages have their own paths.
@@ -226,18 +232,19 @@ proposal; it cannot protect the build or certify the author's motivation.
 
 ```haskell
 readAttributeValues
-  :: Contract a => AttributeId -> Preparation root [(EntityId,a)]
+  :: Contract a => Text -> Preparation root [(EntityId,a)]
 migrateAttribute
-  :: Contract a => Rationale -> AttributeId -> Attribute c b
+  :: Contract a => Rationale -> Text -> Attribute c b
   -> (EntityId -> [a] -> Either EvolutionFailure [b])
   -> Preparation root ()
-removeAttribute :: Rationale -> AttributeId -> Preparation root ()
+removeAttribute :: Rationale -> Text -> Preparation root ()
 ```
 
-Read by exact stable ID from the working snapshot after preceding
-operations. Decode every matching value with the authored input view.
-Group by subject in ascending ID order, with values in the public query
-order of the input view. A missing ID reads as empty. There is no stored empty declaration.
+Source names are stored attribute IDs. Check the text as for an
+`AttributeId` and read the working snapshot after preceding operations.
+Group by subject in ascending ID order, with values in canonical
+assertion order. Decode every matching value with the authored input
+view. A missing ID reads as empty. There is no stored empty declaration.
 Migration calls the conversion once per nonempty group and replaces the
 source assertions with its checked output for the same subject. Empty
 output withdraws that group. Reject duplicate outputs, a second value
@@ -247,9 +254,8 @@ all matching assertions and refuses an empty selection. Use a source
 declaration alone to retire an unused binding.
 
 For a split, merge or identity change, use `prepareWith` to read
-inputs, withdraw obsolete
-attributes in preparation and construct typed edits using the captured
-inputs. Changing `Many` to `One` with competing values requires an explicit
+inputs, withdraw obsolete attributes in preparation and construct typed
+edits using the captured inputs. Changing `Many` to `One` with competing values requires an explicit
 selection or combination. Never silently keep the first value. When
 existing assertions already satisfy a changed schema, record the source
 change alone. Newly declared attributes start without assertions. Reject
@@ -395,7 +401,9 @@ For each step the host computes withdrawals as input minus output,
 then additions as output minus input, each in canonical storage order.
 Emit one `KnowledgeChange` per triple. Encode the complete canonical
 triple as JSON text in the Dhall report, using ADR 0006's row codec
-without the LF. Check it on read. Neither cardinality nor an old
+without the LF. Check it on read. Keeping one self-contained report
+avoids a second file whose entries must remain aligned to steps.
+Accept the extra escaping on disk. Inspection renders decoded values. Neither cardinality nor an old
 declaration is needed to interpret a withdrawal. A replacement appears
 as a withdrawal and addition, and retiring an attribute keeps its
 withdrawals inspectable. Compare each recipe independently by ID with

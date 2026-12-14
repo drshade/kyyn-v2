@@ -50,7 +50,7 @@ data CheckedContract  -- supported shape + checked metadata/codec descriptors + 
 data RootContract -- private, one checked vocabulary identity
 data CheckedKnowledge -- private, vocabulary identity and checked assertion set
 data CheckedAttribute -- stable ID, binding, cardinality, checked value contract
-checkRootLayout :: [CheckedAttribute] -> Either [Diagnostic] RootContract
+checkRootLayout :: SchemaMetadata -> [CheckedAttribute] -> Either [Diagnostic] RootContract
 rootSchema :: RootContract -> [CheckedAttribute]
 
 contractShape :: CheckedContract -> Shape
@@ -88,8 +88,9 @@ nullary enums remain tagged unions. Generated guest codecs use the same projecti
 Adding a second constructor to a single-nullary-constructor type changes its
 encoding from an empty record to a tagged union: it requires a schema migration,
 not merely adding a compatible case.
-The vocabulary identity covers the declarations in registration order,
-including each binding, ID, cardinality and full checked value identity.
+The vocabulary identity covers the vocabulary metadata and declarations in
+ascending attribute ID order,
+including each qualified binding, ID, cardinality and full checked value identity.
 It guards generated bindings and checked snapshots. Neither identity
 is part of assertion equality. Changing a description requires a fresh
 check but changes no data.
@@ -152,8 +153,9 @@ data Affordance = Title | Timeline | Badge
 data RoleDecl = RoleDecl Text Text Affordance
 -- Role name, description, affordance.
 
-data FieldRole = FieldRole Text Text Text
--- Qualified record type, field, role name.
+data FieldRole
+  = FieldRole Text Text Text  -- qualified record type, field, role name
+  | AttributeRole Text Text   -- stable attribute ID, role name
 
 data SchemaMetadata = SchemaMetadata [RoleDecl] [FieldRole]
 ```
@@ -183,6 +185,16 @@ duplicate assignments, including assigning the same role to two fields, are
 ambiguous and rejected. Optional scalar fields may adopt compatible roles; lists
 are not scalar titles or dates. Derive badge alternatives from the checked enum,
 not a manually duplicated variant schema. Neither titles nor dates redefine identity.
+
+For entity titles a vocabulary may include one
+`AttributeRole "org-name" "entity-name"` with a corresponding
+`RoleDecl "entity-name" "Organisation name" Title`. Require a declared
+`One` text attribute. Reject an unknown ID or role, a second entity
+title, any other affordance here, or an attribute assignment in standalone
+query or method metadata. Check this assignment at vocabulary scope,
+include it in the vocabulary identity and expose it in discovery.
+A record's own field title remains local to that product. Display the
+entity key alongside the title and use the key alone when absent.
 
 ### Attribute declarations
 

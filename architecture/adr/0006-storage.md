@@ -95,27 +95,28 @@ on the escaped line order. Require strictly increasing keys. The empty
 set has a present zero-byte file. Missing files, blank lines, noncanonical
 bytes, out-of-order rows and duplicates are diagnostics with file and line
 where available. Check before constructing a set. No silent repair.
-The owner or agent can correct the file directly. Neither a Git ancestor
+For decodable but noncanonical input, show the canonical row and its
+one-based destination line in the sorted output. Identify both original
+lines of a duplicate and reject it. For example, if two valid rows are
+reversed, the diagnostic gives both corrected lines and positions.
+Print corrections for the selected file without rewriting it. For a
+malformed value show the location and expected grammar instead of
+inventing a value. The owner or agent can correct the file directly. Neither a Git ancestor
 nor a historical report supplies missing data.
 
-Storage order is private. For public query results,
-expose subjects in ascending order of the exact
-UTF-8 bytes of the ID. Expose set elements in ascending order of the
-canonical structural value. Compare scalar leaves by the UTF-8 bytes of
-their canonical wire spelling, lists lexicographically, records by fields
-in contract order, optionals absent first and unions by constructor name
-then payload. Use exact encoded strings before JSON escaping, with
-`false` before `true`. Compare entity IDs as text. Apply this recursively
-within a single value contract. Thus integer `10` precedes `9` in a
-set. This order has no numeric or business significance.
+Use one canonical comparison everywhere. Order subjects and attributes
+by their exact UTF-8 bytes and values by the canonical encoded bytes
+above. Use this same tuple order for enumeration, preparation, reports
+within each direction, wire transfer and file export. The file implements
+that order. A different store may arrange its own bytes arbitrarily but
+must return the same sequence. Renaming a Haskell binding or reordering
+record declarations cannot reorder the result. List element order is
+significant. This comparison carries no business or numeric meaning.
 
-The checked codec supplies the comparison key. Host and generated guest
-must compare those keys for equality and ordering, independent of any
-authored `Eq` or `Ord` instance. The generated handle carries the codec,
-so the public operations require no such constraints. Keep order inside
-list values. Reorder record fields by contract for typed reads. The
-storage order by field name keeps the same assertions across declaration
-reordering. Neither order may distinguish two equal checked values.
+The generated handle carries the checked codec. Both peers compare the
+canonical keys for equality and ordering, independent of authored `Eq`
+or `Ord`. The public operations need no such constraints.
+
 The store makes snapshot selection explicit. These host operations use
 [Root and its wrappers](0004-knowledge-base.md), not the guest's domain types:
 
@@ -133,6 +134,9 @@ data RootStore :: Effect where
   ReadAttribute
     :: Validated Root -> AttributeId
     -> RootStore m (Either [Diagnostic] [(EntityId, Value)])
+  ReadEntity
+    :: Validated Root -> EntityId
+    -> RootStore m (Either [Diagnostic] [(AttributeId, Value)])
   ReadExamples
     :: Root -> [QueryDescriptor] -> RootStore m (Either [Diagnostic] [Example])
   EncodeExample
@@ -324,6 +328,8 @@ construction and publication are described in [ADR 0012](0012-acceptance.md).
 
 `ReadAttribute` enumerates checked subject/value pairs in public query
 order, returning an empty list for a declared attribute with no values.
+`ReadEntity` returns every attribute/value pair for an exact subject in
+the same order, empty when there is no such subject.
 An unknown attribute is a diagnostic. The read remains an effect even
 when answered from an already loaded snapshot.
 `LoadRootValueForChecking` is the explicit diagnostic/execution path for a
@@ -385,10 +391,12 @@ responsibilities are specified in ADR 0012.
 
 Run the same equality and ordering vectors through the host codec and
 generated guest. Include integer 9 and 10, Unicode entity IDs, optionals,
-nested lists and products, and an authored type whose `Eq` equates
+nested lists and products, reordered record declarations, escaped text, and an authored type whose `Eq` equates
 distinct encoded values and whose `Ord` reverses their order. Require
 identical set membership, duplicate detection, selection, retraction and
-canonical output. Compare the guest edits with independently computed
+canonical output. Compare the order in generated queries, migration
+input views, exported rows, reports and wire snapshots. Check diagnostic
+positions on an unsorted input containing escaped text. Compare the guest edits with independently computed
 host differences, including rejection of a missing retraction.
 
 A file per fact imposed paths, membership and ordering on every schema.

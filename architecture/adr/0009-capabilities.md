@@ -213,6 +213,12 @@ runLocally :: Knowledge -> Program (SnapshotRead Knowledge) a -> (a, [ReadAccess
 data ReadAccess = AttributeRead AttributeId | SubjectRead EntityId AttributeId
 ```
 
+The SDK parameter `root` ties a program to its interpreter input.
+Only `Knowledge` has snapshot instructions. Generated code fixes that
+parameter for both queries and projections. Authors never supply a
+root type to read or project assertions. The same interpreter runs
+`queryEdit` on the in-progress knowledge supplied by the pure edit.
+
 The adapter receives the whole root and query arguments on stdin and returns the
 result and ordered logical read trace. There is no request wire encoding or host
 request loop in this implementation. Missing values still appear as subject-read
@@ -229,7 +235,7 @@ capabilities of SnapshotRead.
 Use `ReadValues` for one subject and attribute, including absence. It
 returns at most one element for `One`. Use `ScanAttribute` for enumeration,
 selection and direct inverse lookup. Return distinct subjects in ID order.
-Subject existence probes declared attributes in registration order,
+Subject existence probes declared attributes in ascending ID order,
 stopping at the first present value. Record
 the logical accesses under the existing trace rules, even if an index
 answers a selection. The generated aliases specialise the following

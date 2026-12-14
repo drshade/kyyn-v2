@@ -204,13 +204,19 @@ data ProposedStep edits = ProposedStep Rationale [edits]
 data RootEdit
   = Edit_roles (AssertionEdit BusinessRole)
   | Edit_paymentTerms (AssertionEdit PaymentTerms)
+  | Withdraw_paymentTerms EntityId
 ```
 
 `Rationale` already carries evidence citations. Generated root-specific sums
 preserve each element type. A proposal may use only the generated
 alternatives. A failed operation produces no partial edited root.
 Generate one alternative per [attribute](0005-contracts.md#attribute-declarations).
-Its payload is one value even for `Many`. The
+Its payload is one value even for `Many`. Generate an additional
+`Withdraw_` constructor only for `One`. It selects `withdrawOne`,
+refuses absence and needs no copy of a potentially large product.
+Use exact `Retract` when replacement by another value should fail.
+A frozen withdrawal expresses the intent to remove whatever value is
+present at that step, including after an explicit rebase. The
 constructor selects the checked handle. Interpret it with the same
 [assertion edits](0031-typed-assertions.md#write-through-evolutions)
 in the listed order, preserving strict retraction and the step rationale.
