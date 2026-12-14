@@ -184,6 +184,11 @@ ${recipeEdits}
   fs.unlinkSync(target);fs.renameSync(movedTarget,target);
   write(manifest,m.replace('views/training/index.html','index.html'));
   await request(preview,'/kb/',{},400);write(manifest,m);
+  write(change,evolution.replace('Add (Module "Report")','Add (Module "Missing")'));
+  cli(['evolution','check',d.id],1);
+  const mismatch=await page('/evolutions/'+d.id);
+  assert(mismatch.includes('failed scope validation') && mismatch.includes('Unmatched declaration'));
+  assert(mismatch.includes('Unclaimed changes') && mismatch.includes('src/Report.hs'));
   write(change,evolution);cli(['evolution','check',d.id]);
   const selected='?evolution='+d.id;
   const index=await page('/'+selected);
@@ -290,7 +295,8 @@ ${recipeEdits}
   // A semantic failure saves an inspectable candidate, but never replaces checked query data.
   const validate=path.join(target,'src/Validate.hs');const valid=fs.readFileSync(validate,'utf8');
   write(validate,'{-# LANGUAGE OverloadedStrings #-}\n'+valid.replace('ValidationReport []','ValidationReport [errorDiagnostic "test.invalid" "Invalid candidate"]'));
-  write(change,evolution.replace('First lesson','Rejected lesson'));
+  write(change,evolution.replace('First lesson','Rejected lesson')
+    .replace('Modify (Module "Schema")','Modify (Module "Schema"), Modify (Module "Validate")'));
   cli(['evolution','check',d.id],1);
   assert.deepEqual((await query(preview,'titles',{})).result,['First lesson']);
   assert((await page('/records/todos/one'+selected)).includes('First lesson'));

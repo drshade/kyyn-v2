@@ -354,6 +354,7 @@ evolutionBody selected snapshot (EvolutionInspection (WorkspaceManifest base _ e
   p_ (toHtml explanation)
   p_ (toHtml (stateLabel state <> " · base " <> Text.pack (revisionName base)))
   p_ $ case source of
+    RejectedScope -> "Saved proposal failed scope validation. Record links use the last successful check when available."
     SavedCapture -> "Source and report: saved capture."
     RetainedCapture Nothing -> "Archived report. Retained target unavailable."
     RetainedCapture (Just _) -> "Archived report. Only recorded paths compared with retained target."

@@ -30,7 +30,7 @@ import Kyyn.Domain.Workspace (WorkspaceManifest)
 -- Read-only structural data, not a freshly validated root.
 data SnapshotInspection = SnapshotInspection GitRevision (Maybe EvolutionId) Root Value RootDefinition
 
-data SourceOrigin = SavedCapture | RetainedCapture (Maybe [RelativePath]) | LiveWorkspace deriving (Eq, Show)
+data SourceOrigin = SavedCapture | RejectedScope | RetainedCapture (Maybe [RelativePath]) | LiveWorkspace deriving (Eq, Show)
 
 data EvolutionInspection
   = EvolutionInspection WorkspaceManifest SourceOrigin (Maybe EvolutionReport) [SourceDelta]

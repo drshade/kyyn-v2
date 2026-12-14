@@ -63,6 +63,9 @@ evolutionScopeTests manifest = do
   (filesReport@(ScopeReport _ changes),_,fileDiff) <- compareTrees old new [shared,[],exclusive ++ shared]
   assert "file classification or cross-step sharing" (null (scopeProblems filesReport) &&
     sort (map effectClaim changes) == sort (exclusive ++ shared))
+  let (reviewed,unclaimed) = reviewScope filesReport
+  assert "shared effects should appear under both rationales in declaration order"
+    (null unclaimed && map (map effectClaim . fst) reviewed == [shared,[],exclusive ++ shared])
   assert "materialised files leaked into the source diff" (length fileDiff == 9)
   assert "example paths lost" (SourceEffect (Modify (Example "weekly review"))
     (path (example ++ "arguments.dhall") :| [path (example ++ "expected.dhall")]) `elem` changes)
@@ -71,6 +74,11 @@ evolutionScopeTests manifest = do
   forM_ [([[one,one]],"duplicate"),([[one],[],[one]],"steps 1, 3"),
          ([[Modify (Query "one")]],"step 1"),([[one],[Remove (Query "one")]],"conflicting")] $ \(steps,expected) ->
     assert "scope problem lost step or path" (any (\m -> Text.isInfixOf expected m && Text.isInfixOf "kb.dhall" m) (problems steps))
+  let conflict = Remove (Query "one")
+      observedQuery = SourceEffect one kb
+  assert "conflicting declarations must not verify an observed change"
+    (reviewScope (ScopeReport [[one],[conflict]] [observedQuery]) ==
+      ([([],[one]),([],[conflict])],[observedQuery]))
   let stale = ScopeReport [[Add (Page (path "views/home/index.html"))]] []
   assert "stale page diagnostic exposes internal path type" (case scopeProblems stale of
     [Diagnostic _ _ message _] -> "Page \"views/home/index.html\"" `Text.isInfixOf` message && "step" `Text.isInfixOf` message
