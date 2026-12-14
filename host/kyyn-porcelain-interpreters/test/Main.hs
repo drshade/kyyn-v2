@@ -26,6 +26,7 @@ import WorkspaceTests (workspaceTests)
 import EvolutionCaptureTests (evolutionCaptureTests)
 import CandidateTests (candidateTests)
 import EvolutionMetadataTests (evolutionMetadataTests)
+import EvolutionScopeTests (evolutionScopeTests)
 import Kyyn.Domain.Diagnostic (errorDiagnostic)
 import Kyyn.Domain.Git (Repository(..), TreePath(..), gitRevision)
 import Kyyn.Domain.Contract
@@ -131,6 +132,7 @@ main = do
 
 openingTests :: RootContract -> FileTree -> IO ()
 openingTests contract factFiles = do
+  evolutionScopeTests manifest
   authored <- tree [("src/Example.hs","authored source"),("kb.dhall",manifest),
     ("examples/retained.txt","required-example material"),("support.dhall","auxiliary code"),("flake.nix","recorded fixture"),("flake.lock","recorded lock")]
   captured <- right (fileTree (files authored ++ files factFiles))

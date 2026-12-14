@@ -41,7 +41,7 @@ const agentic = ['Agentic.Aeson', 'Agentic.Codec', 'Agentic.Journal', 'Agentic.Q
 const hostPackages = {
   'kyyn-domain': {
     layers: ['Kyyn.Domain.', 'Kyyn.Types.'],
-    modules: ['Control.DeepSeq', 'Crypto.Hash.SHA256', 'GHC.Generics'] },
+    modules: ['Control.DeepSeq', 'Crypto.Hash.SHA256', 'Data.List.NonEmpty', 'GHC.Generics'] },
   // Effect modules are added per module in plumbingPermitted. Plumbing sees the
   // named domain value modules, not flow, publication or workspace decisions (ADR 0006).
   'kyyn-plumbing': {
@@ -70,7 +70,7 @@ const hostPackages = {
   'kyyn-porcelain-interpreters': {
     layers: ['Kyyn.Domain.', 'Kyyn.Types.', 'Kyyn.Plumbing.Capability.', 'Kyyn.Plumbing.Protocol.',
       'Kyyn.Porcelain.Capability.', 'Kyyn.Porcelain.Protocol.', 'Kyyn.Porcelain.Interpreter.'],
-    modules: [...effects, 'Effectful.State.Static.Local', 'Agentic.Aeson', 'Kyyn.Porcelain.Validated'] },
+    modules: [...effects, 'Data.List.NonEmpty', 'Effectful.State.Static.Local', 'Agentic.Aeson', 'Kyyn.Porcelain.Validated'] },
   // Surfaces translate requests and responses. No effects, no capabilities.
   'kyyn-surfaces': {
     layers: ['Kyyn.Domain.', 'Kyyn.Types.', 'Kyyn.Surfaces.'],

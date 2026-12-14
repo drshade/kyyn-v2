@@ -1,5 +1,5 @@
 {-# LANGUAGE GADTs, LambdaCase #-}
-module Kyyn.Porcelain.Interpreter.RootStore (runRootStore) where
+module Kyyn.Porcelain.Interpreter.RootStore (runRootStore, readDefinition) where
 
 import Control.Monad (unless, forM)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE, withExceptT)
@@ -23,6 +23,8 @@ import Kyyn.Domain.DataType (Shape(..), ScalarKind(..))
 import Kyyn.Domain.Diagnostic (Diagnostic(..), DiagnosticLocation(..), errorDiagnostic)
 import Kyyn.Domain.Path (RelativePath, relativePath, relativeName)
 import Kyyn.Domain.Root
+import Kyyn.Domain.Model (ModelConfiguration)
+import Kyyn.Domain.View (ViewDefinition)
 import Kyyn.Domain.Query (QueryDefinition(..), QueryDescriptor(..))
 import Kyyn.Domain.Output (OutputDefinition(..), SinkReference(..))
 import Kyyn.Domain.Tool (ToolDefinition(..))
@@ -51,8 +53,40 @@ runRootStore = interpret $ \_ -> \case
     _ <- ExceptT (Dhall.encodeValue (contractShape contract) value)
     pure (CheckedValue (contractId contract) value)
   ReadRootDefinition code -> runExceptT $ do
-    _ <- ExceptT (readModelConfiguration code)
-    _ <- ExceptT (readViews code)
+    (definition,_,_) <- readDefinition code
+    pure definition
+  CheckRootValue selected value -> runExceptT $ do
+    let contract = rootSchema selected
+    _ <- ExceptT (Dhall.encodeValue (contractShape contract) value)
+    pure (CheckedValue (contractId contract) value)
+  MaterializeRoot contract code checked -> runExceptT (materialize contract code checked)
+  LoadRootValueForChecking root -> runExceptT (loadValue root)
+  ReadCollection checked name -> runExceptT $ do
+    let root@(Root selected _ _ _) = validatedValue checked
+    collection <- case [c | c@(CollectionContract actual _ _ _) <- collectionContracts (rootSchema selected), actual == name] of
+      [c] -> pure c
+      _ -> throwE [errorDiagnostic "fact.collection-unknown" ("Unknown collection: " ++ name)]
+    CheckedValue _ value <- loadValue root
+    let CollectionContract _ rootField _ _ = collection
+    members <- record value >>= field rootField >>= list
+    forM members $ \member -> do
+      fields <- record member
+      identity <- field "id" fields >>= text
+      payload <- field "value" fields
+      pure (Fact (FactId identity) payload)
+  ReadExamples (Root _ _ code _) descriptors -> runExceptT (loadExamples code descriptors)
+  EncodeExample example -> runExceptT (saveExample example)
+  ExportRootFiles checked -> runExceptT $ do
+    let Root _ facts code recipes = validatedValue checked
+    recipeFiles <- ExceptT (encodeStoredRecipes recipes)
+    liftChecked (fileTree (files recipeFiles ++ files facts ++ files code))
+
+-- Decode the whole definition once for consumers that compare registrations.
+readDefinition :: Dhall.DhallHandling :> es
+  => FileTree -> Result es (RootDefinition, [ViewDefinition], Maybe ModelConfiguration)
+readDefinition code = do
+    model <- ExceptT (readModelConfiguration code)
+    views <- ExceptT (readViews code)
     (manifest,manifestSource) <- withExceptT (map manifestDiagnostic) $ do
       path <- liftChecked (relativePath "kb.dhall")
       bytes <- maybe (problem "Missing kb.dhall") pure (lookup path (files code))
@@ -107,32 +141,7 @@ runRootStore = interpret $ \_ -> \case
       path <- liftChecked (relativePath name)
       pure (path,bytes)) [(name,bytes) | (path,bytes) <- files code, Just name <- [stripPrefix "src/" (relativeName path)]]
     sources <- liftChecked (fileTree authored)
-    pure (RootDefinition (Text.unpack typeName) (Text.unpack metadataName) (Text.unpack validatorName) declarations tools sources outputs)
-  CheckRootValue selected value -> runExceptT $ do
-    let contract = rootSchema selected
-    _ <- ExceptT (Dhall.encodeValue (contractShape contract) value)
-    pure (CheckedValue (contractId contract) value)
-  MaterializeRoot contract code checked -> runExceptT (materialize contract code checked)
-  LoadRootValueForChecking root -> runExceptT (loadValue root)
-  ReadCollection checked name -> runExceptT $ do
-    let root@(Root selected _ _ _) = validatedValue checked
-    collection <- case [c | c@(CollectionContract actual _ _ _) <- collectionContracts (rootSchema selected), actual == name] of
-      [c] -> pure c
-      _ -> throwE [errorDiagnostic "fact.collection-unknown" ("Unknown collection: " ++ name)]
-    CheckedValue _ value <- loadValue root
-    let CollectionContract _ rootField _ _ = collection
-    members <- record value >>= field rootField >>= list
-    forM members $ \member -> do
-      fields <- record member
-      identity <- field "id" fields >>= text
-      payload <- field "value" fields
-      pure (Fact (FactId identity) payload)
-  ReadExamples (Root _ _ code _) descriptors -> runExceptT (loadExamples code descriptors)
-  EncodeExample example -> runExceptT (saveExample example)
-  ExportRootFiles checked -> runExceptT $ do
-    let Root _ facts code recipes = validatedValue checked
-    recipeFiles <- ExceptT (encodeStoredRecipes recipes)
-    liftChecked (fileTree (files recipeFiles ++ files facts ++ files code))
+    pure (RootDefinition (Text.unpack typeName) (Text.unpack metadataName) (Text.unpack validatorName) declarations tools sources outputs,views,model)
 
 type Result es = ExceptT [Diagnostic] (Eff es)
 
