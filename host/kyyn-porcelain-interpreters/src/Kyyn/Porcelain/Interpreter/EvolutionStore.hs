@@ -64,14 +64,13 @@ runEvolutionStore = interpret $ \_ -> \case
       (owner,_,report) <- ExceptT (decodeReport source)
       unless (owner == identity) (throwE [errorDiagnostic "evolution.invalid-report" "Archived report belongs to another evolution"])
       pure report
-  ListEvolutions kb@(KnowledgeBase (Repository scope) _) selection -> runExceptT $ do
+  ListEvolutionIds kb@(KnowledgeBase (Repository scope) _) -> runExceptT $ do
     path <- checked (relativePath "evolutions" >>= knowledgeBasePath kb)
     location <- checked (directoryScope (scopedPath scope path))
     local <- ExceptT (Right <$> FileSystem.listDirectory location)
     let names = sort [relativeName p | p <- maybe [] id local]
         identities = [identity | name <- names, Right identity <- [evolutionId name]]
-    summaries <- traverse (\identity -> workspaceSummary kb identity >>= requireWorkspace) identities
-    pure [summary | summary@(EvolutionSummary _ _ state) <- summaries, selection == AllEvolutions || state /= Draft]
+    pure identities
   ResolveEvolution kb identity -> runExceptT $ do
     EvolutionSummary workspace _ _ <- workspaceSummary kb identity >>= requireWorkspace
     pure workspace

@@ -1,6 +1,7 @@
 // Installed guide-led plugin configuration: fresh KB -> install hints -> packaged
 // example -> valid draft -> accepted source -> fetch. Reinstall preserves settings.
 // No provider credentials or network acquisition are used; Nix builds real guests.
+import {declareSources} from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -49,6 +50,10 @@ try {
   fs.writeFileSync(file, authored); // No mkdir: install must prepare this path.
   install();
   assert.equal(fs.readFileSync(file, 'utf8'), authored);
+  assert(config.instructions.includes('PluginPackage "local-file"'));
+  assert(config.instructions.includes('PluginConfiguration "local-file"'));
+  declareSources(draft, 'Capture local documents',
+    ['Add (PluginPackage "local-file")', 'Add (PluginConfiguration "local-file")']);
   suggested(config.checkCommand);
   cli('evolution', 'ready', draft.id);
   cli('evolution', 'accept', draft.id);

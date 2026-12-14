@@ -51,15 +51,15 @@ import Kyyn.Types.Fact (FactId(..))
 import Kyyn.Types.SchemaMetadata
 
 data InspectionRoute = IndexPage | EvolutionPage EvolutionId | CollectionPage String
-  | RecordPage String Text | TypePage String
+  | RecordPage String Text | HistoryPage Text Text | TypePage String
   | QueryPage String (Maybe Text) | ToolPage String | RecipePage Text | RecipeTypePage Text String
   | PluginPage Text | PluginTypePage Text Text Text String | OutputPage String | OutputTypePage String Text String
   | ConnectorPage Text Text | EvidencePage Text Text Text | CaptureTypePage Text Text Text String
 
 -- Keep routing and data acquisition outside the HTML renderer.
 renderInspection :: Maybe EvolutionId -> Either [Diagnostic] SnapshotInspection -> InspectionRoute
-  -> [EvolutionSummary] -> Maybe EvolutionInspection -> Maybe DeclarationInspection -> LocalInspection -> CatalogueInspection -> Either [Diagnostic] (Html ())
-renderInspection selected snapshot route summaries evolution declaration local@(LocalInspection _ _ references) catalogue = do
+  -> ([RecordHistoryEntry],[Diagnostic]) -> [EvolutionSummary] -> Maybe EvolutionInspection -> Maybe DeclarationInspection -> LocalInspection -> CatalogueInspection -> Either [Diagnostic] (Html ())
+renderInspection selected snapshot route history summaries evolution declaration local@(LocalInspection _ _ references) catalogue = do
   (title,body) <- case route of
     IndexPage -> Right ("Knowledge base", indexBody selected snapshot summaries >> catalogueIndex selected snapshot catalogue >> localIndex local)
     EvolutionPage identity -> case evolution of
@@ -75,7 +75,9 @@ renderInspection selected snapshot route summaries evolution declaration local@(
       value <- maybe (missing "record" (name ++ "/" ++ Text.unpack identity)) Right (lookup identity rows)
       pure (identity, do
         p_ $ a_ [href_ (inspectionLink selected ["collections",Text.pack name])] (toHtml name)
-        renderValue selected shape value)
+        renderValue selected shape value
+        p_ $ a_ [href_ (inspectionLink selected ["records",Text.pack name,identity,"history"])] "View retained history")
+    HistoryPage name identity -> Right (name <> " / " <> identity, historyBody selected history)
     TypePage name -> do
       SnapshotInspection _ _ (Root root _ _ _) _ _ <- snapshot
       target <- case [t | t@(Algebraic _ _ _) <- reachableTypes (rootType (rootSchema root)), haskellType t == name] of
@@ -343,6 +345,25 @@ typeFields wanted description = case description of
     fields (Contract.DocumentedDescription _ inner) = fields inner
     fields (Contract.CheckedDescription _ inner) = fields inner
     fields inner = typeFields wanted inner
+
+historyBody :: Maybe EvolutionId -> ([RecordHistoryEntry],[Diagnostic]) -> Html ()
+historyBody selected (entries,issues) = do
+  h2_ "Retained changes by evolution ID"
+  p_ "These are accepted changes to this collection and record ID. Direct edits and removed reports may leave gaps."
+  unless (null issues) $ do
+    p_ (strong_ "History is incomplete.")
+    diagnosticsBody issues
+  when (null entries) (p_ "No matching changes in readable reports.")
+  forM_ entries $ \(RecordHistoryEntry evolution number origin (Rationale reason evidence) before after) -> section_ $ do
+    let name = Text.pack (evolutionIdName evolution)
+        position = Text.pack (show number)
+        link = inspectionLink selected ["evolutions",name] <> "#step-" <> position
+    h3_ $ a_ [href_ link] (toHtml (name <> " · " <> position <> " · " <> originLabel origin))
+    p_ (toHtml reason)
+    forM_ evidence (evidenceBody [])
+    comparison (recorded before) (recorded after)
+  where
+    recorded = fmap (\(RecordedValue shape value) -> renderValue selected shape value)
 
 evolutionBody :: Maybe EvolutionId -> Either [Diagnostic] SnapshotInspection -> EvolutionInspection -> [(EvidenceRef,Either [Diagnostic] ())] -> Html ()
 evolutionBody _ _ (UnreadableReport (EvolutionSummary _ (EvolutionName name) state) diagnostics) _ = do

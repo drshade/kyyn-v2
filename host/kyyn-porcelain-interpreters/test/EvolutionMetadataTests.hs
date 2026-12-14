@@ -8,6 +8,7 @@ import Control.Monad (unless, forM_)
 import qualified Data.ByteString.Char8 as Bytes
 import Effectful (Eff, IOE, (:>), runEff, runPureEff)
 import Effectful.Dispatch.Dynamic (interpret, send)
+import Kyyn.Types.Fact (FactId(..))
 import Kyyn.Domain.Contract (RootContract)
 import qualified Data.Text as Text
 import Kyyn.Domain.Diagnostic
@@ -155,9 +156,16 @@ evolutionMetadataTests contract = withSystemTempDirectory "kyyn-evolution-metada
   corrupt <- reportFailure
   assert "Broken archive blocked listing" . (== allSummaries) =<< (runLifecycle (listEvolutions kb AllEvolutions) >>= right)
   removeFile reportPath
+  (matches,issues) <- runLifecycle (recordHistory kb "todos" (FactId "one"))
+  assert "Missing report silently disappeared from history" (null matches && case issues of
+    [Diagnostic _ "evolution.missing-report" message _] -> "e001/result.dhall" `Text.isInfixOf` message
+    _ -> False)
   missing <- reportFailure
   assert "Absent report indistinguishable from corrupt report" (missing == "evolution.missing-report" && missing /= corrupt)
   Bytes.writeFile livePath "True"
+  (_,manifestIssues) <- runLifecycle (recordHistory kb "todos" (FactId "one"))
+  assert "Unreadable manifest lacks location in history" (any
+    (\(Diagnostic _ _ message _) -> "e001/manifest.dhall" `Text.isInfixOf` message) manifestIssues)
   expectDiagnostic (listEvolutions kb ExcludeDrafts)
   removeFile livePath
   expectDiagnostic (resolveEvolution kb identity)

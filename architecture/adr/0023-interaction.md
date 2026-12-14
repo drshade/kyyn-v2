@@ -34,7 +34,8 @@ Web has two kinds of page:
 | `GET /` | Index: evolutions, collections, types, queries, tools, recipes, local runs and a link to `/kb/` |
 | `GET /evolutions/<id>` | Explanation, lifecycle state, changes grouped by rationale, before/after values and linked source diffs against the base |
 | `GET /collections/<collection>` | The records of one collection |
-| `GET /records/<collection>/<id>` | One record as labelled fields, with references to other records as links |
+| `GET /records/<collection>/<id>` | One record as labelled fields, with links to references and retained history |
+| `GET /records/<collection>/<id>/history` | Accepted changes to this identity, including deleted records |
 | `GET /types/<name>` | A schema type's fields, their types and descriptions |
 | `GET /queries/<name>` | Description, input and result types, the module that implements it and, when `input` is given, the result |
 | `GET /tools/<name>` | Description, input and result types, model selection and the module that implements it |
@@ -178,7 +179,9 @@ Executable examples are KB material written under
 
 ### Record history
 
-Use the retained reports in EvolutionStore to answer which steps changed
+Scan reports only on the history page, so viewing a record does not require
+decoding every archived report. Use the retained reports in EvolutionStore
+to answer which steps changed
 a record. Each entry identifies its evolution, step position, origin,
 rationale, evidence references and recorded fact change. Link to the step
 on the evolution page.

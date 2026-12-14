@@ -81,6 +81,14 @@ echo = pure
   assert.deepEqual(checked.steps.flatMap(step => step.sourceEffects).filter(e => e.subject.tag === 'Query'),
     ['hello', 'echo'].map(name => ({ ...query(name), paths: ['kb.dhall'] })));
   cli(['evolution', 'ready', draft.id]);
+  // Change only a declaration. Acceptance must use the exact checked inputs.
+  const entry = path.join(draft.path, 'change/Evolution.hs');
+  const authored = fs.readFileSync(entry, 'utf8');
+  fs.writeFileSync(entry, authored.replace('Add (Query "echo")', 'Modify (Query "echo")'));
+  const stale = cli(['evolution', 'accept', draft.id], 1);
+  assert(stale.diagnostics.some(d => d.code === 'acceptance.workspace-changed'));
+  assert.deepEqual(cli(['root', 'query', 'list']).result.queries, []);
+  fs.writeFileSync(entry, authored);
   cli(['evolution', 'accept', draft.id]);
   assert.deepEqual(cli(['root', 'query', 'list']).result.queries.map(q => q.name), ['hello', 'echo']);
   assert.equal(cli(['root', 'query', 'show', 'hello']).result.inputType.trim(), '{}');
