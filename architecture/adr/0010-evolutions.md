@@ -39,7 +39,7 @@ uniqueness still applies within the target-plus-helper build.
 The host reads the storage layout owned by ADR 0006:
 
 - residual root fields from `facts/root.dhall`;
-- collections keyed by stored logical name, with membership indexes and full
+- collections keyed by stored logical name, with classified membership indexes and full
   identified fact documents;
 - recipe definitions and their always-present state documents.
 
@@ -306,6 +306,12 @@ convertTerms = migrateCollection (Rationale "Distinguish payment terms." [])
   "terms" Collections.paymentTerms convert
 ```
 
+Each preparation observation carries [classified membership](0006-storage.md#materialising-attributes)
+on both boundaries. Reads and removals preserve the input kind for
+surviving collections. Conversion writes the target handle's kind.
+A rename preserves kind and cardinality. Reject a mismatch at target
+projection rather than reinterpreting a collection or list silently.
+
 A `Many` input is a list per subject. Changing cardinality needs an
 explicit conversion of the member payloads. Refuse an ambiguous reduction
 unless the author supplies a rule. Remove whole members explicitly before
@@ -401,7 +407,10 @@ refuse :: [Diagnostic] -> Edit root a
 ```
 
 The [attribute edits](0031-typed-assertions.md#write-through-evolutions)
-focus on the target facts. The enclosing step still edits
+focus on the target facts. Unlike a collection handle already
+specialised to the ad hoc wrapper, these operations must also work
+unchanged inside a recipe's `editFacts`. Use `zoom facts` once for a
+group of such operations in an ad hoc step. The enclosing step edits
 `KnowledgeBase Root`. For example, with `acme :: EntityId`:
 
 ```haskell
@@ -479,9 +488,11 @@ data StepReport = StepReport
   , changes :: [Change] }
 data RecordedValue -- inferred storage shape plus exact value, readable without GHC
 
+data RecordedMember = RecordedMember CollectionKind RecordedValue
+
 data Change
-  = FactChange Text FactId (Maybe RecordedValue) (Maybe RecordedValue)
-  | MembershipChange Text (Maybe [FactId]) (Maybe [FactId])
+  = FactChange Text FactId (Maybe RecordedMember) (Maybe RecordedMember)
+  | MembershipChange Text (Maybe Membership) (Maybe Membership)
   | FieldChange Text (Maybe RecordedValue) (Maybe RecordedValue)
   | RecipeChange RecipeId (Maybe RecordedRecipe) (Maybe RecordedRecipe)
 data RecordedRecipe -- method, state storage shape and exact state value
@@ -507,16 +518,22 @@ have first-class report entries. Two absent or equal values produce no change.
 A changed stored type/union alternative set is visible even if the current
 constructor/value text happens to be unchanged.
 
-For attributes, `FactChange` already has the required key: attribute ID
-and subject key. Its two sides are the complete member before and after
-that step. For a typed target edit, show replacement as withdrawal and
-addition, and a set edit as the difference of the two member sets.
-An absent member contributes an empty set. Keep one stored change per
-member, even when both withdrawal and addition are shown. Retain the
-target attribute descriptors with the report via its target contract.
-Use them only for boundaries known to have that contract. A preparation
-conversion from text to terms retains its exact earlier text and later
-value. Never interpret an earlier list as a set using later metadata.
+For every present side of a `FactChange`, record the kind from that
+side's checked membership, including during preparation. A kind change
+counts as a change even with equal payload bytes. Check tag agreement
+with the observed index and preserve kind changes in `MembershipChange`
+even for empty collections. Reject absent, inconsistent or malformed
+classification under the current report contract. Neither the target
+contract nor the current root can supply a missing input tag.
+
+The key of an attribute change is the stable attribute ID and subject
+key. Each side gives the complete member. For `One` a member contributes
+one value, for `Many` its elements, and for absence no values. Compare
+like representations by the [canonical rule](0006-storage.md#materialising-attributes)
+and report withdrawn and added values under the same step. Preserve
+both exact sides of a conversion without equating values across
+different shapes. Retiring an attribute records withdrawals with its
+input classification even when the target has no such declaration.
 A change cancelled inside one step has no net member change. Changes
 in different steps retain their own reasons.
 

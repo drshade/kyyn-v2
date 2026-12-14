@@ -231,7 +231,9 @@ capabilities of SnapshotRead.
 
 Attribute operations use the existing snapshot reads. For a known
 subject, read its fact in the selected attribute collection. Enumeration,
-value selection and direct inverse lookup read that collection. Record
+value selection and direct inverse lookup read that collection.
+Subject existence probes only declared attributes in declaration
+order, stopping at the first present member. Record
 the logical accesses under the existing trace rules, even if an index
 answers a selection. The generated aliases specialise the following
 library boundary to the KB root.

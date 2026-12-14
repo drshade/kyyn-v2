@@ -51,6 +51,7 @@ data AttributeId
 data Cardinality = One | Many
 data Attribute (c :: Cardinality) a
 attributeId :: Attribute c a -> AttributeId
+attributeKey :: AttributeId -> Text
 ```
 
 These are guest types. `Attribute` has nominal roles for both parameters
@@ -90,8 +91,10 @@ retract :: EntityId -> Attribute c a -> a -> Edit Root ()
 
 For `One`, asserting a different value replaces the current assertion.
 For `Many`, it adds a distinct value to a set. Reasserting the same
-value leaves the set unchanged. Equality uses the checked value, including
-its exact scalar representation. Keep meaningful order inside a list
+value leaves the set unchanged. The generated operations use the
+[contract comparison](0006-storage.md#materialising-attributes) for
+assertion, selection and retraction, regardless of authored equality
+or ordering instances. Keep meaningful order inside a list
 value or express it in the domain.
 
 Retraction requires the exact assertion to be present. Otherwise refuse
@@ -113,7 +116,8 @@ data Projection a                         -- abstract, Applicative
 project     :: Projection a -> Query (Either (NonEmpty Missing) a)
 require     :: EntityId -> Attribute 'One a -> Projection a
 include     :: Query a -> Projection a
-optional    :: EntityId -> Attribute 'One a -> Query (Maybe a)
+subjectExists :: EntityId -> Query Bool
+lookupOne   :: EntityId -> Attribute 'One a -> Query (Maybe a)
 values      :: EntityId -> Attribute 'Many a -> Query [a]
 subjects    :: Attribute c a -> Query [EntityId]
 having      :: Attribute c a -> a -> Query [EntityId]
@@ -122,7 +126,9 @@ referencing = having
 ```
 
 `project` runs each input left to right and collects all missing required
-pairs in that order. `include` lifts an ordinary result, including a
+pairs in that order. `subjectExists` tests whether any attribute
+has a member for that subject. An ordinary fact or an incoming reference
+with the same key is insufficient. `include` lifts an ordinary result, including a
 computed answer, without making it required. Missing optional and
 many-valued attributes yield `Nothing` and `[]`. `subjects` lists subjects
 with a value, and `having` selects subjects asserting that exact value.
@@ -196,6 +202,19 @@ identity and reconcile common fields. Typed assertions put that identity
 at the centre and move completeness to projections and validation. The
 cost is explicit attribute identity and fewer static guarantees about
 which entities can carry a given attribute.
+
+The additive design fixes an authored shape. The concrete Haskell
+`Root` gains one `[Fact a]` field per single-valued attribute and one
+`[Fact [a]]` field per multi-valued attribute. The whole root still
+travels to the guest. The design allows a different physical store
+behind that boundary. Changing the guest representation itself would
+also require changing authored schemas.
+
+Adopting this format requires owners to label existing collection
+indexes, including ordinary collections. Old reports without those
+labels need updating only if owners want to read them. Kyyn never
+guesses past classifications from today's schema. An unreadable
+report does not block reading the current root.
 
 The model draws on [Datomic's assertions and retractions](https://docs.datomic.com/transactions/model.html)
 and [Project:M36's typed values](https://github.com/agentm/project-m36/blob/master/docs/new_datatypes.markdown).

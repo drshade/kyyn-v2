@@ -147,7 +147,8 @@ Carry forward kyyn-v1's distinction between KB-authored roles and a small
 host-understood affordance vocabulary. A title role names a fact, a timeline role
 selects its relevant date/instant, and a badge role selects a closed enum for
 presentation. Do not infer any of these from a field's spelling. These are field
-interpretation roles, not program capability grants.
+interpretation roles. They grant no program capability and have no
+connection to business memberships such as Supplier in ADR 0031.
 
 Authors attach roles through **pure Haskell data declarations alongside the
 schema**, in the schema module or a nearby imported metadata module. They do not
