@@ -150,32 +150,38 @@ loadCandidateAt prefix (EvolutionWorkspace kb identity) = do
         tree <- FileSystem.readTree location
         case lookup "candidate.dhall" [(relativeName p,b) | (p,b) <- files tree] of
           Just metadata -> do
-            decoded <- decodeReport metadata >>= stored ReadFile "candidate.dhall"
-            capture <- stored ReadFile "capture" (subtree "capture/" tree)
-            captured <- WorkspaceSnapshotCodec.readWorkspaceSnapshot capture
-            case captured of
-              Right snapshot@(WorkspaceSnapshot (WorkspaceManifest revision _ _ _ _) target _ _) -> do
-                let (owner,after,report) = decoded
-                rootFiles <- stored ReadFile "root" (subtree "root/" tree)
-                facts <- stored ReadFile ("root/" ++ relativeName factsLocation) (fileTree [(p,b) | (p,b) <- files rootFiles, isFactPath p])
-                code <- stored ReadFile "root" (fileTree [(p,b) | (p,b) <- files rootFiles, not (isRootMaterial p)])
-                definitions <- RootStore.readRootRecipes rootFiles >>= stored ReadFile "root/recipes.dhall"
-                contractBytes <- maybe (storageFailure ReadFile "recipe-contracts.dhall" "Missing candidate recipe contracts") pure
-                  (lookup "recipe-contracts.dhall" [(relativeName p,b) | (p,b) <- files tree])
-                contracts <- decodeRecipeContracts contractBytes >>= stored ReadFile "recipe-contracts.dhall"
-                unless (sort [name | Fact (FactId name) _ <- definitions] == sort [name | (FactId name,_,_) <- contracts])
-                  (storageFailure ReadFile "recipe-contracts.dhall" "Candidate recipe membership differs from its contracts")
-                resolved <- traverse (\definition@(Fact ident _) -> case [(name,contract) | (actual,name,contract) <- contracts, actual == ident] of
-                  [(name,contract)] -> pure (definition,name,contract)
-                  _ -> storageFailure ReadFile "recipe-contracts.dhall" "Missing or ambiguous recipe contract") definitions
-                recipes <- RootStore.readRecipeStates resolved rootFiles >>= stored ReadFile "root/recipes"
-                unless (code == target) (storageFailure ReadFile "root" "Saved root code differs from the captured target")
-                unless (owner == identity) (storageFailure ReadFile "candidate.dhall" "Saved result belongs to another evolution")
-                let root = Root after facts code recipes
-                _ <- RootStore.loadRootValueForChecking root >>= stored ReadFile "root"
-                checkSavedReport ReadFile report
-                pure (Right (Just (Candidate (EvolutionContext kb identity (Before revision) snapshot) report root)))
-              Left diagnostics -> pure (Left diagnostics)
+            decoded <- decodeReport metadata
+            case decoded of
+              Left diagnostics -> do
+                let retry (Diagnostic level code message location') = Diagnostic level code
+                      (Text.pack (evolutionIdName identity ++ " candidate.dhall: ") <> message <>
+                       Text.pack ("\nRun kyyn-v2 evolution check " ++ evolutionIdName identity ++ " to replace the unreadable candidate.")) location'
+                pure (Left (map retry diagnostics))
+              Right (owner,after,report) -> do
+                capture <- stored ReadFile "capture" (subtree "capture/" tree)
+                captured <- WorkspaceSnapshotCodec.readWorkspaceSnapshot capture
+                case captured of
+                  Right snapshot@(WorkspaceSnapshot (WorkspaceManifest revision _ _ _ _) target _ _) -> do
+                    rootFiles <- stored ReadFile "root" (subtree "root/" tree)
+                    facts <- stored ReadFile ("root/" ++ relativeName factsLocation) (fileTree [(p,b) | (p,b) <- files rootFiles, isFactPath p])
+                    code <- stored ReadFile "root" (fileTree [(p,b) | (p,b) <- files rootFiles, not (isRootMaterial p)])
+                    definitions <- RootStore.readRootRecipes rootFiles >>= stored ReadFile "root/recipes.dhall"
+                    contractBytes <- maybe (storageFailure ReadFile "recipe-contracts.dhall" "Missing candidate recipe contracts") pure
+                      (lookup "recipe-contracts.dhall" [(relativeName p,b) | (p,b) <- files tree])
+                    contracts <- decodeRecipeContracts contractBytes >>= stored ReadFile "recipe-contracts.dhall"
+                    unless (sort [name | Fact (FactId name) _ <- definitions] == sort [name | (FactId name,_,_) <- contracts])
+                      (storageFailure ReadFile "recipe-contracts.dhall" "Candidate recipe membership differs from its contracts")
+                    resolved <- traverse (\definition@(Fact ident _) -> case [(name,contract) | (actual,name,contract) <- contracts, actual == ident] of
+                      [(name,contract)] -> pure (definition,name,contract)
+                      _ -> storageFailure ReadFile "recipe-contracts.dhall" "Missing or ambiguous recipe contract") definitions
+                    recipes <- RootStore.readRecipeStates resolved rootFiles >>= stored ReadFile "root/recipes"
+                    unless (code == target) (storageFailure ReadFile "root" "Saved root code differs from the captured target")
+                    unless (owner == identity) (storageFailure ReadFile "candidate.dhall" "Saved result belongs to another evolution")
+                    let root = Root after facts code recipes
+                    _ <- RootStore.loadRootValueForChecking root >>= stored ReadFile "root"
+                    checkSavedReport ReadFile report
+                    pure (Right (Just (Candidate (EvolutionContext kb identity (Before revision) snapshot) report root)))
+                  Left diagnostics -> pure (Left diagnostics)
           Nothing -> storageFailure ReadFile "candidate.dhall" "Missing candidate record"
 
 workspaceSummary :: (WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es, FileSystem.FileSystem :> es)

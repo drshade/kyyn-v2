@@ -135,10 +135,16 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
     Left _ -> pure ()
     other -> fail ("Malformed archive did not return its decode error: " ++ show other)
   let replace from to = Text.encodeUtf8 (Text.replace from to (Text.decodeUtf8 metadata))
-  Bytes.writeFile metadataPath "{"
-  execute (loadCandidate location) >>= storageRejected
-  Bytes.writeFile metadataPath (replace "\"one\"" "True")
-  execute (loadCandidate location) >>= storageRejected
+  let expectRecheck action = execute action >>= \case
+        Right (Left (Diagnostic Error _ reason _ : _))
+          | "e001 candidate.dhall" `Text.isInfixOf` reason
+          , "kyyn-v2 evolution check e001" `Text.isInfixOf` reason -> pure ()
+        other -> fail ("Expected a located recheck diagnostic: " ++ show other)
+  forM_ ["{",replace "\"one\"" "True","(" <> metadata <> ").{identity,target,plugins,steps}"] $ \broken -> do
+    Bytes.writeFile metadataPath broken
+    expectRecheck (loadCandidate location)
+    unchangedBytes <- Bytes.readFile metadataPath
+    unless (unchangedBytes == broken) (fail "Reading rewrote an invalid candidate")
   Bytes.writeFile metadataPath metadata
   (missingPath, missingBytes) <- case files facts of
     entry : _ -> pure entry

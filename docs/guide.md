@@ -224,6 +224,11 @@ Repeat it after edits. A validation failure leaves the new result inspectable.
 A compilation or transformation failure can leave an earlier saved candidate
 unchanged: heed the diagnostic rather than treating that old report as a fresh result.
 
+If a saved candidate uses an older report format, `show` keeps the workspace
+summary visible and reports the error. Run `kyyn-v2 evolution check ID` to
+evaluate the current workspace again before accepting it. Kyyn never
+converts the old report or supplies missing changes.
+
 With a saved candidate, `show` and a passing `check` also list the paths
 acceptance would commit, grouped by why each is written:
 

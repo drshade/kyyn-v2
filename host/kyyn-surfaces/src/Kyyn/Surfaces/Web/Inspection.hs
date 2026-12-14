@@ -344,10 +344,10 @@ typeFields wanted description = case description of
     fields inner = typeFields wanted inner
 
 evolutionBody :: Maybe EvolutionId -> Either [Diagnostic] SnapshotInspection -> EvolutionInspection -> [(EvidenceRef,Either [Diagnostic] ())] -> Html ()
-evolutionBody _ _ (UnreadableArchive (EvolutionSummary _ (EvolutionName name) state) diagnostics) _ = do
+evolutionBody _ _ (UnreadableReport (EvolutionSummary _ (EvolutionName name) state) diagnostics) _ = do
   h2_ (toHtml name)
   p_ (toHtml (stateLabel state))
-  h3_ "Archived report unavailable"
+  h3_ (if state == Accepted then "Archived report unavailable" else "Saved candidate unavailable")
   diagnosticsBody diagnostics
 evolutionBody selected snapshot (EvolutionInspection (WorkspaceManifest base _ explanation state _) source report changes) references = do
   p_ (toHtml explanation)

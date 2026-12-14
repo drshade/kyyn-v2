@@ -204,16 +204,18 @@ runKnowledgeBaseInspection = interpret $ \_ -> \case
       Accepted -> do
         archived <- ExceptT (Right <$> Store.readArchivedReport workspace)
         case archived of
-          Left diagnostics -> pure (UnreadableArchive summary diagnostics)
+          Left diagnostics -> pure (UnreadableReport summary diagnostics)
           Right report -> do
             live <- ExceptT (Store.readWorkspace workspace)
             compareSource live SavedCapture (Just report)
       _ -> do
-        live <- ExceptT (Store.readWorkspace workspace)
-        candidate <- ExceptT (Store.loadCheckedCandidate workspace)
+        candidate <- ExceptT (Right <$> Store.loadCheckedCandidate workspace)
         case candidate of
-          Just (Candidate (EvolutionContext _ _ _ snapshot) steps _) -> compareSource snapshot SavedCapture (Just steps)
-          Nothing -> compareSource live LiveWorkspace Nothing
+          Left diagnostics -> pure (UnreadableReport summary diagnostics)
+          Right (Just (Candidate (EvolutionContext _ _ _ snapshot) steps _)) -> compareSource snapshot SavedCapture (Just steps)
+          Right Nothing -> do
+            live <- ExceptT (Store.readWorkspace workspace)
+            compareSource live LiveWorkspace Nothing
   where checked = either (throwE . pure . errorDiagnostic "inspection.source") pure
 
 inspectOrigins :: Dhall.DhallHandling :> es => FileTree -> ExceptT [Diagnostic] (Eff es) [(PluginName,PluginOrigin)]
