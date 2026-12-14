@@ -62,7 +62,10 @@ pluginResult evolution (InstalledPlugin name location (PluginOrigin repository p
       guide = "kyyn-v2 plugin guide " ++ pluginNameText name ++ " --evolution " ++ evolutionIdName evolution
       schema = "kyyn-v2 plugin connector schema show " ++ pluginNameText name ++ " --evolution " ++ evolutionIdName evolution
       check = "kyyn-v2 evolution check " ++ evolutionIdName evolution
-      instructions = "Copy the plugin guide's instance example to the configuration path, fill in your settings, then check the evolution. Existing configuration is preserved."
+      instructions = "Copy the plugin guide's instance example to the configuration path, fill in your settings, then check the evolution. Existing configuration is preserved. " ++
+        "In change/Evolution.hs declare the changed PluginPackage " ++ show (pluginNameText name) ++
+        " and any changed PluginConfiguration " ++ show (pluginNameText name) ++
+        ". Use Add for new entries and Modify for updates."
   in success
     (object ["name" .= pluginNameText name, "location" .= scopePath location,
       "origin" .= object ["repository" .= object ["kind" .= kind, "location" .= source],

@@ -108,7 +108,7 @@ import Kyyn.Workspace.Evolution
 import qualified Kyyn.Workspace.Target.RecipeFlows.Tasks as Tasks
 import qualified RootV2 as After
 evolution :: Evolution After.Root
-evolution = prepare (pure ()) $ edit (Rationale "Teach recipes" []) (do
+evolution = prepare (pure ()) $ step (Rationale "Teach recipes" []) [Add (Module "RootV2"), Modify (Module "Validate"), Modify SchemaBinding, Modify MetadataBinding, Add (Module "Tasks"), Add ModelConfiguration, Add (PluginPackage "local-file"), Add (PluginConfiguration "local-file")] (do
     createRecipe (RecipeId "open") (openRecipe unitRecipeType "Use an external agent") ()
     createRecipe (RecipeId "sync") Tasks.reconcile 0
     createRecipe (RecipeId "untouched") Tasks.reconcile 100)

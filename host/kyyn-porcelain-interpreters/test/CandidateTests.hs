@@ -47,7 +47,7 @@ import Kyyn.Plumbing.Protocol.SnapshotArchive (decodeSnapshotArchive)
 import Kyyn.Domain.StoredSnapshot (StoredSnapshot(..), RecordedValue(..))
 import Kyyn.Domain.SnapshotReport (SnapshotStep(..), StepOrigin(..), SnapshotChange(..))
 import qualified Kyyn.Domain.DataType as Shape
-import Kyyn.Porcelain.Operation.Evolution (applyEvolution, checkEvolution)
+import Kyyn.Porcelain.Operation.Evolution (applyEvolution, checkEvolution, checkSavedCandidate)
 import Kyyn.Porcelain.Capability.EvidenceStore (EvidenceStore)
 import Kyyn.Porcelain.Capability.EvolutionAuthoring (EvolutionAuthoring(..))
 import Kyyn.Porcelain.Capability.EvolutionExecution (EvolutionExecution(..))
@@ -88,8 +88,9 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
       report = EvolutionReport [PluginChange (either error id (pluginName "local-file")) Nothing
         (Just (PluginOrigin (LocalRepository scope) WholeTree revision)) [either error id (relativePath "source/README.md")]]
         [SnapshotStep TargetProjection (Rationale "Keep rationale λ" [EvidenceRef "graph" "mail" "inbox" ["https://example.test/mail/1"]])
-          [SnapshotFactChange "todos" (FactId "a") (Just (recordedFact previousValue)) (Just (recordedFact factValue))]]
-        (ScopeReport [[]] [PackageEffect (Add (PluginPackage "local-file"))])
+          [SnapshotFactChange "todos" (FactId "a") (Just (recordedFact previousValue)) (Just (recordedFact factValue))],
+         SnapshotStep Authored (Rationale "Install the local plugin" []) []]
+        (ScopeReport [[],[Add (PluginPackage "local-file")]] [PackageEffect (Add (PluginPackage "local-file"))])
         [Added (either error id (relativePath "plugins/packages/local-file/source/README.md")) "readme"]
       root = Root schema facts code recipeValues
       candidate = Candidate context report root
@@ -246,7 +247,21 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
         Left [Diagnostic Error "evolution.archive-context" _ _] -> pure ()
         _ -> fail "Archive accepted code differing from the checked root"
     other -> fail (show other)
-  let invalid = errorDiagnostic "test.invalid" "Invalid root"
+  let EvolutionReport plugins steps (ScopeReport _ effects) deltas = report
+      mismatch = EvolutionReport plugins steps (ScopeReport [[],[]] effects) deltas
+      unchecked = EvaluatedEvolution captured (After schema) (Value.KnowledgeBase checked recipeValues) mismatch
+      invalid = errorDiagnostic "test.invalid" "Invalid root"
+      scopeFailure = errorDiagnostic "evolution.scope"
+        "PluginPackage \"local-file\" at plugins/packages/local-file/: unclaimed Add (PluginPackage \"local-file\")"
+  scoped <- execute . captureMock location captured . evaluationMock captured (Right unchecked)
+    . validationMock root (ValidationReport [invalid]) $ checkEvolution location
+  unless (scoped == Right (Right (Rejected (ValidationReport [invalid,scopeFailure]))))
+    (fail ("Missing root or scope error: " ++ show scoped))
+  saved <- execute (loadCandidate location) >>= right >>= right
+  unless (saved == Just (Candidate context mismatch root)) (fail "Rejected scope was not saved for inspection")
+  rechecked <- execute . validationMock root (ValidationReport []) $ checkSavedCandidate location
+  unless (rechecked == Right (Rejected (ValidationReport [scopeFailure])))
+    (fail "A saved mismatch passed the acceptance check")
   invalidResult <- runEff . runDhallHandling . runRootStore . validationMock root (ValidationReport [invalid]) $ checkCandidate candidate
   unless (invalidResult == Rejected (ValidationReport [invalid])) (fail "Invalid candidate earned validation")
   let compileError = [errorDiagnostic "test.compile" "Broken validator"]

@@ -91,7 +91,7 @@ import qualified Kyyn.Workspace.Target.InteractiveFlows.Conversations as Flows
 import qualified Kyyn.Workspace.Target.InteractiveFlows.Child as Child
 import qualified Schema
 evolution :: Evolution Schema.Root
-evolution = prepare (pure ()) (edit (Rationale "Declare interactive recipes" []) (do
+evolution = prepare (pure ()) (step (Rationale "Declare interactive recipes" []) [Add (Module "Conversations"), Add (Module "Child")] (do
   createInteractiveRecipe (RecipeId "conversation") Flows.conversation
   createInteractiveRecipe (RecipeId "refuse") Flows.refuse
   createInteractiveRecipe (RecipeId "multiple") Flows.multiple

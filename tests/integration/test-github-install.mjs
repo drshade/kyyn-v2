@@ -1,5 +1,6 @@
 // Installed GitHub package: source installation, guide, schema/method discovery,
 // configuration validation and acceptance. Missing-secret fetch makes no network call.
+import { declareSources } from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -45,6 +46,7 @@ try {
       { repositoryUrl = "https://github.com/acme/project", branch = None Text
       , since = Some "2026-01-01T00:00:00Z", tokenSecret = Some "missing-github-token" } } ]) : (${schema})`;
   fs.writeFileSync(configPath, config.replace('2026-01-01', '2026-02-30'));
+  declareSources(draft, 'Configure the connector', ['Add (PluginPackage "github")', 'Add (PluginConfiguration "github")']);
   assert.match(JSON.stringify(cli(['evolution', 'check', draft.id], 1)), /github.since/);
   fs.writeFileSync(configPath, config);
   cli(['evolution', 'check', draft.id]);

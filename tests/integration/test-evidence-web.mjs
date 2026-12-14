@@ -1,6 +1,7 @@
 // Installed local-evidence inspection: unfetched captures/source edits, typed reports,
 // payload record/positional sums, blobs, secret references without secret values,
 // accepted configuration versus local capture, rationale resolution and no GET fetches.
+import { declareSources } from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -35,6 +36,7 @@ try {
 let Connector = < Capture : { endpoint : Text, authentication : Auth } >
 in [ { name = "captured", binding = "captured", connector = Connector.Capture { endpoint = "http://127.0.0.1:${server.address().port}/bytes", authentication = Auth.Credential { secretName = "fixture-key" } } }
 , { name = "unfetched", binding = "unfetched", connector = Connector.Capture { endpoint = "http://127.0.0.1:${server.address().port}/bytes", authentication = Auth.Anonymous } } ]`;
+ declareSources(d, 'Configure inspection evidence', ['Add (PluginPackage "inspection-fixture")', 'Add (PluginConfiguration "inspection-fixture")']);
  write(path.join(d.path,'target/plugins/config/inspection-fixture.dhall'),config);await accept(d);
  const web=spawn(executable,['--kb',kb,'web','serve','--port','0'],{env});children.push(web);
  const base=await new Promise((resolve,reject)=>{let out='';web.stdout.on('data',x=>{out+=x;const m=out.match(/Serving (http:\/\/127\.0\.0\.1:\d+)/);if(m)resolve(m[1]);});web.on('exit',()=>reject(new Error('Web exited')));});
@@ -67,6 +69,7 @@ evolution = prepare (pure ()) $ edit (Rationale "Evidence links"
  const current=await page(connector+'?evolution='+draft.id);assert(current.includes('fixture-key'));assert(current.includes('Local capture · accepted connector configuration'));
  assert.equal(fetches,1);assert.equal(git(kb,'rev-parse','HEAD'),head);assert.deepEqual(await cli(['evidence','list','inspection-fixture','captured']),before);
  const changed=await cli(['evolution','new','source-edit']);
+ declareSources(changed, 'Change the evidence producer', ['Modify (PluginPackage "inspection-fixture")']);
  fs.appendFileSync(path.join(changed.path,'target/plugins/packages/inspection-fixture/source/src/InspectionFixture.hs'),'\n-- changed producer\n');await accept(changed);
  assert((await page(connector)).includes('Fixture coverage'));assert.equal(fetches,1);
  assert((await page('/evidence/inspection-fixture/captured/record%20%2F%20one')).includes('Captured &lt;document&gt;'));
@@ -76,6 +79,7 @@ evolution = prepare (pure ()) $ edit (Rationale "Evidence links"
  const broken=await cli(['evolution','new','position-type']);
  const source=path.join(broken.path,'target/plugins/packages/inspection-fixture/source/src/InspectionFixture.hs');
  fs.writeFileSync(source,fs.readFileSync(source,'utf8').replace('FetchContext Integer','FetchContext Bool').replace('FetchResult Payload Integer Report','FetchResult Payload Bool Report').replace('1 (Report 3','False (Report 3'));
+ declareSources(broken, 'Change the evidence producer', ['Modify (PluginPackage "inspection-fixture")']);
  await accept(broken);
  const failure=spawn(executable,['--kb',kb,'--json','evidence','fetch','inspection-fixture','captured'],{env});let diagnostic='';failure.stdout.on('data',x=>diagnostic+=x);failure.stderr.on('data',x=>diagnostic+=x);
  const [failureCode]=await once(failure,'exit');assert.notEqual(failureCode,0,diagnostic);assert.equal(fetches,2);

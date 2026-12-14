@@ -1,6 +1,7 @@
 // Install into an evolution target, reject stale candidates/accepted workspaces,
 // check/accept source and preserve inherited plugins through another evolution.
 
+import { declareSources } from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -51,6 +52,7 @@ try {
   assert.equal(git(kb, 'rev-parse', 'HEAD'), before);
   cli(['evolution', 'accept', first.id], 1);
   assert.equal(git(kb, 'rev-parse', 'HEAD'), before, 'Accepted a candidate checked before plugin installation');
+  declareSources(first, 'Change the local file plugin', ['Add (PluginPackage "local-file")']);
   const addition = cli(['evolution', 'check', first.id]).result.report.plugins;
   assert.equal(addition[0].name, 'local-file');
   assert.equal(addition[0].before, null);
@@ -67,6 +69,7 @@ try {
   git(source, 'add', '.'); git(source, '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Upgrade');
   const updatedRevision = git(source, 'rev-parse', 'HEAD');
   cli(install(next.id));
+  declareSources(next, 'Change the local file plugin', ['Modify (PluginPackage "local-file")']);
   const report = cli(['evolution', 'check', next.id]).result.report;
   assert.equal(report.plugins[0].before.revision, originalRevision);
   assert.equal(report.plugins[0].after.revision, updatedRevision);
@@ -82,11 +85,13 @@ try {
   assert.deepEqual(fs.readFileSync(path.join(accepted, 'source/src/LocalFile/Plugin.hs')), expected);
   const edit = cli(['evolution', 'new', 'local-edit']).result;
   fs.appendFileSync(path.join(edit.path, 'target', packagePath, 'source/README.md'), '\nLocal edit\n');
+  declareSources(edit, 'Change the local file plugin', ['Modify (PluginPackage "local-file")']);
   const local = cli(['evolution', 'check', edit.id]).result.report.plugins;
   assert.equal(local[0].before.revision, updatedRevision);
   assert.equal(local[0].after.revision, updatedRevision);
   assert.deepEqual(local[0].files, ['source/README.md']);
   fs.rmSync(path.join(edit.path, 'target', packagePath), { recursive: true });
+  declareSources(edit, 'Change the local file plugin', ['Remove (PluginPackage "local-file")']);
   const removal = cli(['evolution', 'check', edit.id]).result.report.plugins;
   assert.equal(removal[0].before.revision, updatedRevision);
   assert.equal(removal[0].after, null);

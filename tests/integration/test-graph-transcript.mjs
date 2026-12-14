@@ -1,6 +1,7 @@
 // Installed production Meetings reader/registration with synthetic loopback
 // acquisition. Exercises KB-tool text composition, strict UTF-8, missing/corrupt
 // blobs and no-network reads. No pilot data, credentials or model requests.
+import { declareSources } from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -75,6 +76,7 @@ redactFixture :: Input -> Tool (Either FetchError Output)
 redactFixture key = fmap (fmap (Text.replace "Synthetic Speaker" "Person-1"))
   (Meetings.transcript Connectors.meetings key)
 `);
+  declareSources(draft, 'Redact the captured transcript', ['Add (PluginPackage "transcript-fixture")', 'Add (PluginConfiguration "transcript-fixture")', 'Add (Tool "redactFixture")', 'Add (Module "Helpers")']);
   await cli(['evolution', 'check', draft.id]);
   await cli(['evolution', 'ready', draft.id]);
   await cli(['evolution', 'accept', draft.id]);

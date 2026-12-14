@@ -7,6 +7,7 @@
 // --report-smoke covers public report discovery/publication and failure preservation.
 // --tool-smoke covers a registered helper composing sources. Uses disposable files.
 
+import { declareSources } from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -197,6 +198,7 @@ bulk ids = do
   }
   assert.equal(cli(['evidence', 'fetch', 'local-file', 'sales'], 1).diagnostics[0].code, 'plugin.unknown');
   console.log('Checking and accepting two configured instances...');
+  declareSources(draft, 'Configure folder reads', ['Add (PluginPackage "local-file")', 'Add (PluginConfiguration "local-file")', ...(toolChecks ? ['Add (Tool "bulk")', 'Add (Module "Helpers")'] : [])]);
   cli(['evolution', 'check', draft.id]);
   cli(['evolution', 'ready', draft.id]);
   cli(['evolution', 'accept', draft.id]);

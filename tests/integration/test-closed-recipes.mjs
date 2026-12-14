@@ -47,7 +47,7 @@ import Kyyn.Workspace.Evolution
 import Kyyn.Schema
 import qualified RootV2 as After
 evolution :: Evolution After.Root
-evolution = prepare (pure ()) $ edit (Rationale "Teach recipe" []) (createRecipe (RecipeId "sync") (openRecipe unitRecipeType "Review tasks") ())
+evolution = prepare (pure ()) $ step (Rationale "Teach recipe" []) [Add (Module "RootV2"), Modify (Module "Validate"), Modify SchemaBinding, Modify MetadataBinding] (createRecipe (RecipeId "sync") (openRecipe unitRecipeType "Review tasks") ())
 `);
   cli(['evolution', 'check', draft.id]);
   accept(draft.id);
@@ -57,7 +57,7 @@ evolution = prepare (pure ()) $ edit (Rationale "Teach recipe" []) (createRecipe
   const source = path.join(closed.path, 'change/Evolution.hs');
   fs.writeFileSync(source, fs.readFileSync(source, 'utf8').replace('import Kyyn.Workspace.Evolution',
     'import Kyyn.Workspace.Evolution\nimport qualified Kyyn.Workspace.Target.RecipeFlows.Tasks as Tasks').replace('evolution = identityEvolution',
-    'evolution = prepare (pure ()) $ edit (Rationale "Use the authored flow" []) (updateRecipe unitRecipeType (RecipeId "sync") Tasks.reconcile Right)'));
+    'evolution = prepare (pure ()) $ step (Rationale "Use the authored flow" []) [Add (Module "Tasks")] (updateRecipe unitRecipeType (RecipeId "sync") Tasks.reconcile Right)'));
   let rejected = cli(['evolution', 'check', closed.id], 1);
   assert.match(JSON.stringify(rejected), /guest.build|recipe.signature/);
   const flowFile = path.join(closed.path, 'target/src/Tasks.hs');

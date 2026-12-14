@@ -1,6 +1,7 @@
 // Installed configuration inspection: snapshot-selected plugin origins/contracts,
 // source and sink instances, output wiring,
 // and read-only GETs. Uses no external model, fetch or publication.
+import { declareSources } from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -37,6 +38,7 @@ page (Heading title) = pure title
   .replace('outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }','outputs = [{ name = "website", description = "Accepted output", query = "page", sink = { plugin = "local-file", instanceName = "website", method = "publish" } }]'));
  const config='let Connector = < Folder : { directory : Text, recursive : Bool } | File : { path : Text } >\nin [{ name = "website", binding = "website", connector = Connector.File { path = "published/index.html" } }, { name = "documents", binding = "documents", connector = Connector.Folder { directory = "documents", recursive = False } }]';
  fs.writeFileSync(path.join(target,'plugins/config/local-file.dhall'),config);
+ declareSources(d, 'Publish the configured page', ['Add (PluginPackage "local-file")', 'Add (PluginConfiguration "local-file")', 'Add ModelConfiguration', 'Add (Module "Reporting")', 'Add (Query "page")', 'Add (Output "website")']);
  cli(['evolution','check',d.id]);cli(['evolution','ready',d.id]);cli(['evolution','accept',d.id]);
  const accepted=head();
  // Existing evidence reads create lock files even when no capture exists.
@@ -57,6 +59,7 @@ page (Heading title) = pure title
  const draft=cli(['evolution','new','configuration-draft']);
  const draftManifest=path.join(draft.path,'target/kb.dhall');fs.writeFileSync(draftManifest,fs.readFileSync(draftManifest,'utf8').replace('Accepted output','Draft output').replace('fixture-model','draft-model'));
  const draftConfig=path.join(draft.path,'target/plugins/config/local-file.dhall');fs.writeFileSync(draftConfig,config.replace('published/index.html','published/draft.html'));
+ declareSources(draft, 'Preview a different output and model', ['Modify (Output "website")', 'Modify ModelConfiguration', 'Modify (PluginConfiguration "local-file")']);
  cli(['evolution','check',draft.id]);
  const selector='?evolution='+draft.id;
  assert((await page('/outputs/website'+selector)).includes('Draft output'));assert(!(await page('/outputs/website')).includes('Draft output'));

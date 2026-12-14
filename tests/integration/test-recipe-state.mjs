@@ -2,6 +2,7 @@
 // Checks candidate/archive reload, acceptance and per-recipe isolation, including
 // authored recipe-based state edits and documentation-only state-type changes.
 // No closed flows/providers.
+import { declareSources } from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -49,7 +50,7 @@ try {
     '{-# LANGUAGE DeriveAnyClass, DeriveGeneric, DerivingStrategies #-}\nmodule ReviewV1 where\nimport GHC.Generics (Generic)\nimport Kyyn.Schema (Contract)\nimport Data.Text (Text)\ndata State = State { reviewed :: [Text] } deriving stock Generic deriving anyclass Contract\n');
   author(creation, `import qualified ReviewV1
 import qualified Kyyn.Workspace.Target.RecipeTypes.ReviewV1.State as State`,
-    `edit (Rationale "Teach two independent recipes" []) $ do
+    `step (Rationale "Teach two independent recipes" []) [Add (Module "ReviewV1")] $ do
   createRecipe (RecipeId "mail") (openRecipe State.recipeType "Review mail") (ReviewV1.State ["mail-1"])
   createRecipe (RecipeId "calendar") (openRecipe State.recipeType "Review calendar") (ReviewV1.State [])
   createRecipe (RecipeId "stateless") (openRecipe unitRecipeType "Investigate") ()`);
@@ -80,7 +81,7 @@ evolution = recipeEdit (Rationale "Reviewed another message" []) $
 import qualified ReviewV2
 import qualified Kyyn.Workspace.Target.RecipeTypes.ReviewV1.State as Old
 import qualified Kyyn.Workspace.Target.RecipeTypes.ReviewV2.State as New`,
-    `edit (Rationale "Limit the mail review window" []) $
+    `step (Rationale "Limit the mail review window" []) [Add (Module "ReviewV2")] $
   updateRecipe Old.recipeType (RecipeId "mail") (openRecipe New.recipeType "Review recent mail")
     (\\(ReviewV1.State seen) -> Right (ReviewV2.State seen (Just "October")))`);
   const report = JSON.stringify(accept(migration));
@@ -94,6 +95,7 @@ import qualified Kyyn.Workspace.Target.RecipeTypes.ReviewV2.State as New`,
   fs.writeFileSync(documentedType, fs.readFileSync(documentedType, 'utf8')
     .replace('data State =', '-- | Remember the current review window.\ndata State ='));
   const files = ['mail', 'calendar', 'stateless'].map(name => fs.readFileSync(statePath(name), 'utf8'));
+  declareSources(identity, 'Document the review window', ['Modify (Module "ReviewV2")']);
   accept(identity);
   assert.deepEqual(['mail', 'calendar', 'stateless'].map(name => fs.readFileSync(statePath(name), 'utf8')), files);
 

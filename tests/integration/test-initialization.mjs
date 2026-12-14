@@ -113,7 +113,7 @@ import Kyyn.Schema
 import qualified Schema as After
 import qualified Kyyn.Workspace.Target as Collections
 evolution :: Evolution After.Root
-evolution = prepare (pure ()) $ edit (Rationale "Record the first task." [])
+evolution = prepare (pure ()) $ step (Rationale "Record the first task." []) [Modify (Module "Schema")]
     (within Collections.todos (append (Fact (FactId "todo-001") (After.Todo "First task"))))
 `);
   cli(kb, ['evolution', 'check', created.id]);

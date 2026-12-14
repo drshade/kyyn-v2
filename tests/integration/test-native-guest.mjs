@@ -1,6 +1,7 @@
 // Installed, prelocked KB initialization and identity evolution through real Nix
 // builds. Covers a missing KB directory, empty Root edit bindings, SDK/workspace
 // discovery, default-library execution and acceptance. No provider credentials or global configuration.
+import { declareSources } from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -42,6 +43,7 @@ validate _ | librariesWork = ValidationReport []
 `);
   assert.equal(cli('guest', 'module', 'show', 'Kyyn.Evolution').origin, 'sdk');
   assert.equal(cli('guest', 'module', 'show', 'Kyyn.Workspace.Evolution', '--evolution', evolution.id).origin, 'generated');
+  declareSources(evolution, 'Use bundled libraries in validation', ['Add (Module "LibraryDefaults")', 'Modify (Module "Validate")']);
   cli('evolution', 'check', evolution.id);
   cli('evolution', 'ready', evolution.id);
   assert.equal(cli('evolution', 'accept', evolution.id).accepted, true);

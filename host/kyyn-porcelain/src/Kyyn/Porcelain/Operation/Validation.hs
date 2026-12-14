@@ -5,7 +5,10 @@ import Effectful (Eff, (:>))
 import Kyyn.Domain.Contract (contractId)
 import Kyyn.Domain.Diagnostic
 import Kyyn.Domain.Example (Example(..), ExampleRequirement(..))
-import Kyyn.Domain.Evolution (Candidate(..))
+import Kyyn.Domain.Evolution (Candidate(..), EvolutionContext(..))
+import Kyyn.Domain.EvolutionReport (EvolutionReport(..))
+import Kyyn.Domain.EvolutionScope (ScopeReport(..), scopeProblems)
+import Kyyn.Domain.Workspace (WorkspaceSnapshot(..), WorkspaceManifest(..), EvolutionKind(..))
 import Kyyn.Domain.Query (QueryDescriptor(..), QueryResult(..))
 import Kyyn.Domain.Root (Root, CheckedValue(..))
 import Kyyn.Porcelain.Capability.RootExecution (RootExecution, PreparedRoot, prepareRoot, preparedRoot, preparedQueries, queryRoot, validateRoot)
@@ -16,9 +19,18 @@ checkCandidate :: (RootExecution :> es, RootStore :> es)
   => Candidate Root -> Eff es (CheckResult (Candidate (Validated Root)))
 checkCandidate (Candidate context report root) = do
   result <- checkRoot root
+  -- Check the saved comparison again on acceptance. Keep root diagnostics
+  -- and example failures visible alongside every scope problem.
+  let EvolutionReport _ _ scope@(ScopeReport claims _) deltas = report
+      EvolutionContext _ _ _ (WorkspaceSnapshot (WorkspaceManifest _ _ _ _ kind) _ _ _) = context
+      problems = scopeProblems scope ++ case kind of
+        AdHoc -> []
+        RecipeBased _ -> [errorDiagnostic "evolution.recipe-scope" "A recipe cannot change target sources" |
+          not (null deltas && all null claims)]
   pure $ case result of
-    Rejected diagnostics -> Rejected diagnostics
-    Passed checked diagnostics -> Passed (Candidate context report checked) diagnostics
+    Rejected (ValidationReport ds) -> Rejected (ValidationReport (ds ++ problems))
+    Passed checked (ValidationReport ds) ->
+      checkReport (Candidate context report checked) (ValidationReport (ds ++ problems))
 
 checkRoot :: (RootExecution :> es, RootStore :> es) => Root -> Eff es (CheckResult (Validated Root))
 checkRoot root = do

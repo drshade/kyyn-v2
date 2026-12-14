@@ -1,5 +1,6 @@
 // Installed event connector configuration/login and Web contract links.
 // Uses synthetic adapters in a disposable KB; no provider or credential access.
+import { declareSources } from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -41,7 +42,7 @@ import qualified Kyyn.Connectors as Connectors
 import qualified Kyyn.Plugins.P_event_fixture.Updates as Updates
 import qualified Schema
 evolution :: Evolution Schema.Root
-evolution = prepare (pure ()) (edit (Rationale "Declare the event conversation" [])
+evolution = prepare (pure ()) (step (Rationale "Declare the event conversation" []) [Add (PluginPackage "event-fixture"), Add (PluginConfiguration "event-fixture"), Add (Module "Conversations")]
   (createInteractiveRecipe (RecipeId "conversation") (withEvents [event (Updates.question Connectors.updates)] Flows.conversation)))
 `;
  const evolutionFile=path.join(draft.path,'change/Evolution.hs');fs.writeFileSync(evolutionFile,declaration);
@@ -59,6 +60,7 @@ evolution = prepare (pure ()) (edit (Rationale "Declare the event conversation" 
  const changed=cli(['evolution','new','contract-drift']).result;
  const source=path.join(changed.path,'target/plugins/packages/event-fixture/source/src/Events.hs');
  fs.writeFileSync(source,fs.readFileSync(source,'utf8').replace('question :: Text','question :: Text, revision :: Integer').replace('makeRequest = Request','makeRequest text = Request text 0').replace('(Request question)','(Request question _)'));
+ declareSources(changed, 'Change the event contract', ['Modify (PluginPackage "event-fixture")']);
  cli(['evolution','check',changed.id]);
  cli(['evolution','ready',changed.id]);
  cli(['evolution','accept',changed.id]);

@@ -199,6 +199,30 @@ the implementation in `target/src/Reports.hs` also needs
 `Modify (Module "Reports")`. Declarations describe the whole target relative
 to the base. They never install files between steps.
 
+Both `evolution check` and `evolution accept` compare the declarations with
+the observed changes. A missing, stale or incorrect declaration fails the
+check. Kyyn saves an evaluated candidate even when this comparison fails, so
+you can inspect it, edit the proposal and check again. Declare each subject
+once. Separate steps may share a module, page or supporting file if they
+declare the same operation on it.
+
+For a change to `kb.dhall`, name every affected registration or binding.
+Use `Modify DefinitionSource` only when the file changed but its decoded
+definition stayed the same, for example after reformatting it.
+
+A plugin package and its configuration are separate subjects. After installing
+a new package and adding its first configuration, write both under the reason
+for the installation.
+
+```haskell
+evolution = prepare (pure ()) $
+  declare (Rationale "Publish reports to a local folder." [])
+    [Add (PluginPackage "local-file"), Add (PluginConfiguration "local-file")]
+```
+
+If only the folder setting changes later, declare just
+`Modify (PluginConfiguration "local-file")`.
+
 Wrap a single preparation mutation with `withSources` to associate its
 rationale with the corresponding source changes. Reads inside the wrapper
 are allowed. Use module names relative to `src/` and file paths relative to

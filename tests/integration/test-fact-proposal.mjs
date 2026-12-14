@@ -57,7 +57,7 @@ import Kyyn.Schema
 import qualified Kyyn.Workspace.Target.RecipeFlows.Tasks as Tasks
 import qualified RootV2 as After
 evolution :: Evolution After.Root
-evolution = prepare (pure ()) $ edit (Rationale "Teach recipe" []) (createRecipe (RecipeId "sync") Tasks.sync ())
+evolution = prepare (pure ()) $ step (Rationale "Teach recipe" []) [Add (Module "RootV2"), Modify (Module "Validate"), Modify SchemaBinding, Modify MetadataBinding, Remove (Module "Schema"), Add (Module "Tasks")] (createRecipe (RecipeId "sync") Tasks.sync ())
 `);
   cli(['evolution', 'check', initial.id]);
   accept(initial.id);

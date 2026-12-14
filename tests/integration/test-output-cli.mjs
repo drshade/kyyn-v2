@@ -1,5 +1,6 @@
 // Installed query -> local-file sink journey: contracts, preview, UTF-8 publication,
 // configured and override paths, rejected writes, binding/type failures. No live services.
+import { declareSources } from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -52,6 +53,7 @@ page title = pure ("<!doctype html><title>" <> title <> "</title><h1>雪</h1>")
   fs.mkdirSync(path.dirname(configPath), { recursive: true });
   fs.writeFileSync(configPath, `let Connector = < Folder : { directory : Text, recursive : Bool } | File : { path : Text } >
 in [{ name = "website", binding = "website", connector = Connector.File { path = "published/index.html" } }]`);
+  declareSources(draft, 'Publish a page', ['Add (PluginPackage "local-file")', 'Add (PluginConfiguration "local-file")', 'Add (Query "page")', 'Add (Output "page")', 'Add (Module "Reporting")']);
   cli(['evolution', 'check', draft.id]);
   cli(['evolution', 'ready', draft.id]);
   cli(['evolution', 'accept', draft.id]);
@@ -99,6 +101,7 @@ in [{ name = "website", binding = "website", connector = Connector.File { path =
   const wrongModule = path.join(invalidDraft.path, 'target/src/Reporting.hs');
   fs.writeFileSync(wrongModule, fs.readFileSync(wrongModule, 'utf8').replace('type Output = Text', 'type Output = Integer')
     .replace('page title = pure ("<!doctype html><title>" <> title <> "</title><h1>雪</h1>")', 'page _ = pure 42'));
+  declareSources(invalidDraft, 'Change the output type', ['Modify (Module "Reporting")']);
   const wrongResult = cli(['evolution', 'check', invalidDraft.id], 1);
   assert(wrongResult.diagnostics.some(d => d.code === 'guest.build'));
   assert.equal(fs.readFileSync(publication.result, 'utf8'), before);

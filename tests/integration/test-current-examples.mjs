@@ -1,6 +1,7 @@
 // Installed current-type decoding: a saved example survives a type documentation
 // edit, while an incompatible result type reports the named example. A malformed
 // guest description exercises the installed host reader with a stub guest. No providers.
+import { declareSources } from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -52,13 +53,16 @@ answer () = pure (Answer 7)
   fs.writeFileSync(path.join(example, 'example.dhall'), '{ name = "answer", query = "answer", explanation = "Seven items", requirement = < Required | Illustrative >.Required }');
   fs.writeFileSync(path.join(example, 'arguments.dhall'), '{=}');
   fs.writeFileSync(path.join(example, 'expected.dhall'), '{ count = +7 }');
+  declareSources(draft, 'Save a reporting example', ['Add (Module "Reporting")', 'Add (Query "answer")', 'Add (Example "answer")']);
   accept(draft);
   const docs = cli(['evolution', 'new', 'document-answer']).result;
   fs.writeFileSync(path.join(docs.path, 'target/src/Reporting.hs'), source.replace('The result before its documentation edit.', 'The number of captured items.'));
+  declareSources(docs, 'Document the result', ['Modify (Module "Reporting")']);
   accept(docs);
   cli(['root', 'check']);
   const incompatible = cli(['evolution', 'new', 'change-answer-type']).result;
   fs.writeFileSync(path.join(incompatible.path, 'target/src/Reporting.hs'), source.replace('count :: Integer', 'count :: Bool').replace('Answer 7', 'Answer True'));
+  declareSources(incompatible, 'Change the result type', ['Modify (Module "Reporting")']);
   const rejected = cli(['evolution', 'check', incompatible.id], 1);
   assert.match(JSON.stringify(rejected), /dhall.type/);
   assert(rejected.diagnostics.some(d => d.location?.kind === "example" && d.location.name === "answer"), JSON.stringify(rejected));
