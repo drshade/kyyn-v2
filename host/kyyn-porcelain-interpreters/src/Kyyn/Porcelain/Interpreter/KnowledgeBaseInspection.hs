@@ -189,24 +189,31 @@ runKnowledgeBaseInspection = interpret $ \_ -> \case
           ClosedRecipe lifetime entry -> Just <$> ExceptT (Recipe.describeRecipe (SourceRoot contract code definition []) lifetime entry Mermaid)
         pure (RecipeInspection name recipe flow)
   InspectEvolutionSource workspace@(EvolutionWorkspace kb@(KnowledgeBase repository _) _) -> runExceptT $ do
-    live@(WorkspaceSnapshot manifest@(WorkspaceManifest _ _ _ state _) _ _ _) <- ExceptT (Store.readWorkspace workspace)
-    (WorkspaceSnapshot (WorkspaceManifest base name explanation _ kind) target _ _,saved,report) <-
-      case state of
-        Accepted -> (live,SavedCapture,) <$> ExceptT (Store.readArchivedReport workspace)
-        _ -> do
-          candidate <- ExceptT (Store.loadCheckedCandidate workspace)
-          pure $ case candidate of
-            Just (Candidate (EvolutionContext _ _ _ snapshot) steps _) -> (snapshot,SavedCapture,Just steps)
-            Nothing -> (live,LiveWorkspace,Nothing)
-    path <- checked (rootLocation kb)
-    previous <- ExceptT (Git.readTreeAt repository base (Subtree path))
-    let before = filter (not . isRootMaterial . fst) (files previous)
-        after = files target
-        changes = [SourceChange key old new | key <- sort (nub (map fst before ++ map fst after)),
-          let old = lookup key before, let new = lookup key after, old /= new]
-        selectedManifest = if saved == SavedCapture then WorkspaceManifest base name explanation state kind else manifest
-    -- Lifecycle state is current; explanation/base/source belong to the labelled capture.
-    pure (EvolutionInspection selectedManifest saved report changes)
+    summary@(EvolutionSummary _ _ state) <- ExceptT (Store.readEvolutionSummary workspace)
+    let compareSource (WorkspaceSnapshot (WorkspaceManifest base name explanation _ kind) target _ _) saved report = do
+          path <- checked (rootLocation kb)
+          previous <- ExceptT (Git.readTreeAt repository base (Subtree path))
+          let before = filter (not . isRootMaterial . fst) (files previous)
+              after = files target
+              changes = [SourceChange key old new | key <- sort (nub (map fst before ++ map fst after)),
+                let old = lookup key before, let new = lookup key after, old /= new]
+              selectedManifest = WorkspaceManifest base name explanation state kind
+          -- Lifecycle state is current; explanation/base/source belong to the labelled capture.
+          pure (EvolutionInspection selectedManifest saved report changes)
+    case state of
+      Accepted -> do
+        archived <- ExceptT (Right <$> Store.readArchivedReport workspace)
+        case archived of
+          Left diagnostics -> pure (UnreadableArchive summary diagnostics)
+          Right report -> do
+            live <- ExceptT (Store.readWorkspace workspace)
+            compareSource live SavedCapture (Just report)
+      _ -> do
+        live <- ExceptT (Store.readWorkspace workspace)
+        candidate <- ExceptT (Store.loadCheckedCandidate workspace)
+        case candidate of
+          Just (Candidate (EvolutionContext _ _ _ snapshot) steps _) -> compareSource snapshot SavedCapture (Just steps)
+          Nothing -> compareSource live LiveWorkspace Nothing
   where checked = either (throwE . pure . errorDiagnostic "inspection.source") pure
 
 inspectOrigins :: Dhall.DhallHandling :> es => FileTree -> ExceptT [Diagnostic] (Eff es) [(PluginName,PluginOrigin)]

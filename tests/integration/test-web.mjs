@@ -340,6 +340,14 @@ ${recipeEdits}
   const second=await (await request(accepted,'/records/todos/two')).text();
   assert(second.includes('href="/records/todos/one"'));
   assert((await (await request(accepted,'/evolutions/'+d.id)).text()).includes('First lesson'));
+  // An unreadable archive must not turn into a live diff or block the next evolution.
+  const archive=path.join(d.path,'result.dhall');
+  write(archive,'True');
+  const broken=await (await request(accepted,'/evolutions/'+d.id)).text();
+  assert(broken.includes('Archived report unavailable'));
+  assert(broken.includes('domain-view') && broken.includes('evolutions/'+d.id+'/result.dhall'));
+  assert(!broken.includes('Source changes') && !broken.includes('no checked candidate'));
+  assert.equal(fs.readFileSync(archive,'utf8'),'True');
   const removed=cli(['evolution','new','remove-task']);
   write(path.join(removed.path,'change/Evolution.hs'),`module Evolution where
 import Kyyn.Workspace.Evolution

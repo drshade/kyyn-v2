@@ -411,6 +411,12 @@ report even when there is no current record to link to. Archived evolution
 reports show their recorded values; record links open the explicitly shown KB
 context, not a historical snapshot.
 
+If an accepted evolution’s `result.dhall` is missing or fails to decode,
+`evolution show ID` reports the path and reason. The web page keeps the
+evolution summary visible alongside that error. You can leave the file
+as it is, correct it or remove the retained evolution. Kyyn reads the
+current root without replaying those reports.
+
 Reload after a check or acceptance to see the new snapshot. GET requests do not
 run checks or evaluate evolutions. Check diagnostics remain in the command that
 ran the check. Query pages run only when the URL contains `input`, a URL-encoded Dhall

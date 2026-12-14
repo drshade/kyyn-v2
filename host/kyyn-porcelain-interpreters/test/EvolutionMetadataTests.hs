@@ -9,6 +9,7 @@ import qualified Data.ByteString.Char8 as Bytes
 import Effectful (Eff, IOE, (:>), runEff, runPureEff)
 import Effectful.Dispatch.Dynamic (interpret, send)
 import Kyyn.Domain.Contract (RootContract)
+import qualified Data.Text as Text
 import Kyyn.Domain.Diagnostic
 import Kyyn.Domain.Evolution
 import Kyyn.Domain.EvolutionReport (EvolutionReport(..))
@@ -142,13 +143,19 @@ evolutionMetadataTests contract = withSystemTempDirectory "kyyn-evolution-metada
   expectDiagnostic (markReady workspace)
   expectDiagnostic (markDraft workspace)
   wrongOwner <- right $ runPureEff $ runDhallHandling (encodeSnapshotArchive secondId contract [] [])
+  let reportFailure = runLifecycle (inspectEvolution workspace) >>= \case
+        Left (Diagnostic _ kind reason _ : _) -> do
+          assert "Report error lacks archive path" ("nested/kb/evolutions/e001/result.dhall" `Text.isInfixOf` reason)
+          pure kind
+        _ -> fail "Expected an archived report diagnostic"
   Bytes.writeFile reportPath wrongOwner
-  expectDiagnostic (inspectEvolution workspace)
+  reportFailure >>= assert "Wrong report owner" . (== "evolution.invalid-report")
   Bytes.writeFile reportPath "True"
-  expectDiagnostic (inspectEvolution workspace)
+  corrupt <- reportFailure
+  assert "Broken archive blocked listing" . (== allSummaries) =<< (runLifecycle (listEvolutions kb AllEvolutions) >>= right)
   removeFile reportPath
-  missing <- runLifecycle (inspectEvolution workspace) >>= right
-  assert "Absent report indistinguishable from corrupt report" (missing == (summary,Nothing))
+  missing <- reportFailure
+  assert "Absent report indistinguishable from corrupt report" (missing == "evolution.missing-report" && missing /= corrupt)
   Bytes.writeFile livePath "True"
   expectDiagnostic (listEvolutions kb ExcludeDrafts)
   removeFile livePath
