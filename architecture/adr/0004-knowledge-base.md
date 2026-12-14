@@ -13,22 +13,17 @@ validation markers meaningless.
 ## Decision
 
 `KnowledgeBase` identifies a repository-scoped workspace aggregate. It has one
-accepted root and a collection of evolution workspaces. Do not eagerly load all
+accepted root and a set of evolution workspaces. Do not eagerly load all
 workspaces to open the KB. `Root` on the host is an opaque snapshot descriptor:
-its schema, executable meaning/dependency identities and materialized fact tree.
-The guest's `Root` is the concrete KB-owned data type, potentially a record of
-several identified collections. They are not the same Haskell representation.
-
-The guest root can contain ordinary collections, attribute collections
-and residual fields together. [ADR 0031](0031-typed-assertions.md) defines
-the logical assertions represented by the attribute collections. These
-are part of the one fact snapshot, with no second store beside the root.
-Ordinary facts keep their collection-local identities. A matching key in
-an ordinary collection does not turn its fact into an entity. Link it
-explicitly with an `EntityId` value when the domain needs that relationship.
+its schema, executable meaning, dependency identities, assertion snapshot
+and recipe material. Business data is exactly the [set of assertions](0031-typed-assertions.md).
+There is no authored root product, residual field bag or parallel collection store.
+In guest signatures `Root` is an SDK alias for opaque `Knowledge`, the selected
+assertions checked against the selected vocabulary. Generated bindings can
+re-export that alias. It grants no access to the host descriptor or files.
 
 On the **host**, we can describe the contents without importing the KB's `Todo`,
-`Forecast` or the guest's authored `Root` type:
+`Forecast` or any other guest type:
 
 ```haskell
 data KnowledgeBase = KnowledgeBase
@@ -44,7 +39,7 @@ data Root = Root
   }
 ```
 
-`RootContract` is the persistent-root refinement of the checked value contract
+`RootContract` is the checked attribute vocabulary
 owned by [contracts](0005-contracts.md). `FactSnapshot` and
 `CodeSnapshot` contain immutable file-tree values as defined in
 [storage](0006-storage.md), including vendored dependency source, executable

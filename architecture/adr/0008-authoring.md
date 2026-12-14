@@ -34,9 +34,9 @@ paths to runtime artifacts or printer callbacks for ordinary KB tools.
 
 Group the installed author API by concept:
 
-- `Kyyn.Schema`: identified facts, entity keys, cardinality and schema metadata/roles.
+- `Kyyn.Schema`: the `Root` alias, attribute declarations, entity keys, cardinality and schema metadata/roles.
 - `Kyyn.Validation`: diagnostics, locations, severities and validation reports.
-- `Kyyn.Query`: abstract queries, collection reads and the projection and
+- `Kyyn.Query`: abstract queries, the projection and
   attribute reads of [ADR 0031](0031-typed-assertions.md).
 - `Kyyn.Evolution`: evolution composition, the guest KnowledgeBase/recipe vocabulary,
   rationale and evidence, reexporting editing vocabulary.
@@ -48,7 +48,7 @@ Group the installed author API by concept:
 These are facades over the existing definitions, not new nominal types. Keep the
 shared `Kyyn.Types.*` wire profile available to host/runtime code but outside the
 author catalogue. Execution adapters, Program interpretation, CheckResult and
-checkReport, query read instructions/local handlers, CollectionBinding's constructor,
+checkReport, query read instructions/local handlers, the handle constructor,
 EvolutionOutput and evaluateEvolution are implementation APIs, not facade exports.
 Existing internal modules and the shared profile remain their home; do not add
 duplicate wrapper types merely to hide them from discovery.
@@ -95,7 +95,7 @@ ordinary typed request data; this convention concerns evolution authoring.
 
 Authors also export the pure `SchemaMetadata` value defined in
 [ADR 0005](0005-contracts.md), alongside their schema. It attaches KB-defined
-roles to actual fields and declares collection identities/reference targets.
+roles to actual fields across the selected attributes.
 The host uses those roles for titles, timelines and badges without knowing the
 domain model. This is checked interpretation metadata, not a second copy of field
 types. The initial name-based field references are validated against extracted
@@ -180,14 +180,12 @@ supplies `name`, `description`, `implementation`, `inputType`, `inputMetadata`,
 `resultType`, and `resultMetadata`. The latter five are qualified Haskell export
 names, not repeated structural type definitions. Input/result metadata are explicit
 named exports of SchemaMetadata, checked against their respective types; the
-kernel does not copy the root's collection declarations into arbitrary query
+kernel does not copy the root's attribute declarations into arbitrary query
 contracts. An empty metadata value can be shared where appropriate. Type aliases
 can give scalar/list/optional contracts an exported name.
 
 The generated `KyynQueryBindings` module exports the KB-specific `Query a` alias
-and a typed binding for each ordinary collection, named after its Haskell
-root field while retaining its declared collection identity. Attribute
-collections expose the typed handles below in the same position. The Root schema must not import its own
+and the typed attribute bindings below. The schema must not import its own
 derived bindings: a schema-only prepass generates them for query modules. This
 does not require other authored types to be separated from their consumers. Source collisions with generated adapter modules are diagnostics,
 not silent overwrites. Discovery inspects contracts without executing queries;
@@ -206,20 +204,17 @@ while routing calls through the host and the plugin's own capability context.
 
 ### Attribute bindings
 
-The schema declares the root fields and metadata once under
-[ADR 0005](0005-contracts.md#attribute-declarations). Generate a common
-KB-specific attribute handle for each declared attribute, named after
-its root field and indexed by cardinality and element type. Re-export
-those handles for queries, validation and fact editing. Authors can qualify
-the generated imports to disambiguate field selectors. The schema itself
-never imports a derived binding.
+Authors select independent declarations under
+[ADR 0005](0005-contracts.md#attribute-declarations). Generated query
+and editing modules re-export the same checked handles, named after
+the authored bindings. Qualify imports to distinguish declarations
+from handles. The guest `Root` alias denotes opaque `Knowledge`.
 
 The query bindings specialise `Query`, `Projection` and the local runner
 to the selected root. The fact edit bindings specialise `assert` and
 `retract` to that same root. Derive these operations from the same
-declaration as the preparation handles. Keep collection handles for
-migration in their own qualified namespace. Provide no second author
-registration or writable projection.
+declaration as the preparation handles. No second registration, lens
+into a root record or writable projection is needed.
 
 ### Composed KB investigation tools
 
@@ -317,7 +312,7 @@ agent or prescribe its steps. ADR 0028 owns explicit closed-flow execution.
 ADR 0010 owns `Evolution root`: pure snapshot preparation followed by typed target
 edits. The target keeps stable live module names. Only authored input helpers and
 target source compile; the old application is not imported. `evolution new
---input-types` optionally emits editable input carriers from stored Dhall shapes
+--input-types` optionally emits editable input carriers from stored assertion and recipe values
 under `change/Input/`, with precise omissions/errors for absent or unsupported
 shapes. It never copies old flows, validators or plugin implementations and is
 not a prerequisite for ordinary evolution creation or checking.
@@ -371,7 +366,7 @@ remain distinct from these open authored pages.
 
 Pure calculations are reusable from validation, queries and output renderers.
 Domain views access those calculations through registered queries. Provide a
-small SDK for identified facts, diagnostics, selected existing exact-value library
+small SDK for attribute declarations, diagnostics, selected existing exact-value library
 types/adapters and evolution composition. Do not create a Kyyn arithmetic library
 in place of evaluating existing Haskell implementations. Use the maintained `lens` library for optics and `generic-lens` for
 record-field lenses; `Kyyn.Optics` is a convenience re-export, not an independent

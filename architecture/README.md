@@ -18,7 +18,7 @@ and reconciliation follow [the SDLC](../docs/SDLC.md#5-significant-decisions-are
 | [0003](adr/0003-effects.md) | Compile-visible porcelain/plumbing boundaries |
 | [0004](adr/0004-knowledge-base.md) | Distinguish KB, root, workspace, candidate |
 | [0005](adr/0005-contracts.md) | Haskell-authored schema, one checked algebra and generated bindings |
-| [0006](adr/0006-storage.md) | Dhall materialized facts and runtime loading |
+| [0006](adr/0006-storage.md) | Assertion storage and runtime data loading |
 | [0007](adr/0007-wire.md) | Library-backed, restricted JSON runtime protocol |
 | [0008](adr/0008-authoring.md) | Typed authoring; generated bindings hide plumbing |
 | [0009](adr/0009-capabilities.md) | Typed capability rows and program roles |
@@ -43,7 +43,7 @@ and reconciliation follow [the SDLC](../docs/SDLC.md#5-significant-decisions-are
 | [0028](adr/0028-agentic-workflows.md) | Typed agentic tools and fact-edit recipes |
 | [0029](adr/0029-evidence-blobs-sync.md) | Evidence blobs and connector-owned sync positions |
 | [0030](adr/0030-interactive-agentic-workflows.md) | Interactive agentic workflows, waiting and child lifetimes |
-| [0031](adr/0031-typed-assertions.md) | Typed assertions on write, typed products on read |
+| [0031](adr/0031-typed-assertions.md) | Knowledge as a set of assertions, typed products on write and read |
 
 ## Reading and changing decisions
 

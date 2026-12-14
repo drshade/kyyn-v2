@@ -18,18 +18,32 @@ operation require?
 
 ## Decision
 
+```haskell
+data Assertion = Assertion EntityId AttributeId Value
+type Knowledge = Set Assertion
+```
+
+This is the logical model. `Value` is the closed, exact structural
+algebra of [ADR 0005](0005-contracts.md). Equality includes structural
+tags, scalar codec parameters and exact content. A reference to Alice
+differs from text spelling her key. Record field order and the Haskell
+module, unused union alternatives and documentation do not identify
+assertions. List order and multiplicity do. Only the SDK and host handle
+this representation. Authored code uses abstract knowledge, typed
+attribute handles, queries and edits. It cannot construct arbitrary
+triples or depend on a particular set implementation.
+
 The logical unit of independently editable business knowledge is an
 assertion about an entity. Its identity is the entity, attribute and typed
-value together. A root denotes the currently asserted set. A product is a
+value together. A snapshot fixes the currently asserted set. A product is a
 typed answer assembled from that set. Many products can describe the same
 entity, and a product can include computed values and related entities.
 
 This decision concerns domain knowledge. It leaves code, configuration,
 recipe definitions and execution state under their own contracts.
 [ADR 0004](0004-knowledge-base.md) owns snapshot selection.
-[ADR 0006](0006-storage.md) owns the physical representation. A record,
-collection or file used to encode assertions does not define the business
-roles of an entity. A projected record has no independently writable copy.
+[ADR 0006](0006-storage.md) owns the physical representation. There is
+one set for all business data. A projected record has no independently writable copy.
 
 ### Entities and business roles
 
@@ -51,6 +65,7 @@ data AttributeId
 data Cardinality = One | Many
 data Attribute (c :: Cardinality) a
 attributeId :: Attribute c a -> AttributeId
+attributeIdFromText :: Text -> Either Diagnostic AttributeId
 attributeKey :: AttributeId -> Text
 ```
 
@@ -78,9 +93,33 @@ An address can be a single product value if it changes as a unit. Give a
 separately maintained address its own identity when organisations share it.
 The choice determines what can be changed and explained independently.
 
+### Products on write and on read
+
+Assert together what must be known together. Project together what is
+useful together. The same type supports both choices.
+
+```haskell
+data Address = Address { street :: Text, city :: Text, country :: Text }
+
+-- One stored value. The entire address changes together.
+homeAddress :: Attribute 'One Address
+
+-- Alternatively, compose three independently asserted text attributes.
+addressFor :: EntityId -> Projection Address
+addressFor e = Address <$> require e Fields.street
+                       <*> require e Fields.city
+                       <*> require e Fields.country
+```
+
+The first requires all three fields when asserting an address. The second
+reports missing inputs when a consumer asks for a complete address.
+Both produce an ordinary Haskell product. A projection may itself require
+a stored product. Neither approach automatically maintains a second copy.
+Give a shared address an entity ID if it has an independent life.
+
 ### Write through evolutions
 
-A generated guest edit changes the proposal's concrete `Root`. It grants
+A generated guest edit changes only the proposal's assertion set. It grants
 no external effects or publication authority. [ADR 0010](0010-evolutions.md#typed-target-editing)
 owns the enclosing step, migration and observation rules.
 
@@ -98,7 +137,7 @@ or ordering instances. Keep meaningful order inside a list
 value or express it in the domain.
 
 Retraction requires the exact assertion to be present. Otherwise refuse
-the edit with the entity and attribute, as for a missing collection member.
+the edit with the entity and attribute.
 An instruction to remove Alice must not silently succeed if Bob has taken
 over. Retraction never cascades into another attribute or entity.
 
@@ -127,7 +166,7 @@ referencing = having
 
 `project` runs each input left to right and collects all missing required
 pairs in that order. `subjectExists` tests whether any attribute
-has a member for that subject. An ordinary fact or an incoming reference
+has a member for that subject. An incoming reference
 with the same key is insufficient. `include` lifts an ordinary result, including a
 computed answer, without making it required. For an absent attribute,
 `lookupOne` returns `Nothing` and `values` returns `[]`. `subjects` lists subjects
@@ -203,20 +242,19 @@ at the centre and move completeness to projections and validation. The
 cost is explicit attribute identity and fewer static guarantees about
 which entities can carry a given attribute.
 
-The additive design fixes an authored shape. The concrete Haskell
-`Root` gains one `[Fact a]` field per single-valued attribute and one
-`[Fact [a]]` field per multi-valued attribute. The whole root still
-travels to the guest. The design allows a different physical store
-behind that boundary. Changing the guest representation itself would
-also require changing authored schemas.
+The cost of loose attributes is explicit validation across them. An
+attribute can hold a whole typed product when those guarantees belong
+at construction. Domain ordering must be explicit, for example a list
+of references or a rank. Do not infer it from iteration or file order.
 
-Before Kyyn can open an existing root under this format, the owner
-or their agent must label every collection index, including ordinary
-collections, by editing the stored files. Kyyn provides no automatic
-upgrade. The owner or agent need only update older reports they want
-to read. Kyyn never
-guesses past classifications from today's schema. An unreadable
-report does not block reading the current root.
+To adopt this model owners or agents convert existing business data
+and authored code. For example, give each order a stable subject ID
+and assert its complete payload under a single order attribute. Resolve
+collection-local ID collisions and rewrite references deliberately.
+A former singleton field can use a KB-chosen subject. Preserve significant
+ordering explicitly. Remove old fact files. No compatibility reader,
+dual writes or automatic conversion. Update retained reports only if
+they need to be read. An unreadable report cannot prevent current reads.
 
 The model draws on [Datomic's assertions and retractions](https://docs.datomic.com/transactions/model.html)
 and [Project:M36's typed values](https://github.com/agentm/project-m36/blob/master/docs/new_datatypes.markdown).

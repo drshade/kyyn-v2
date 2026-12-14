@@ -1025,7 +1025,7 @@ For creation, with `Review.State` defined in target source:
 ```haskell
 module Evolution where
 import Kyyn.Workspace.Evolution
-import Training.Schema (Root)
+import Kyyn.Schema (Root)
 import qualified Review
 import qualified Kyyn.Workspace.Target.RecipeTypes.Review.State as State
 
@@ -1043,7 +1043,7 @@ the live module can still be named `Review`:
 ```haskell
 module Evolution where
 import Kyyn.Workspace.Evolution
-import Training.Schema (Root)
+import Kyyn.Schema (Root)
 import qualified Input.Review as Input
 import qualified Review
 import qualified Kyyn.Workspace.Target.RecipeTypes.Review.State as State

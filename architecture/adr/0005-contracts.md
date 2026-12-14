@@ -13,7 +13,7 @@ pipe does not decide which definition owns the schema.
 ## Decision
 
 Use one **checked contract algebra** as the internal input to structural checking,
-binding/codec generation, collection routing, JSON Schema, Dhall config types and
+binding/codec generation, attribute routing, JSON Schema, Dhall config types and
 generic presentation.
 Generic presentation here means host-generated inspection-page presentation, not a
 required vocabulary for KB-owned HTML/JavaScript views. The `views` manifest list
@@ -38,7 +38,6 @@ data Shape
   | Optional Shape
   | Union [(CaseName, Maybe Shape)]
   | Scalar ScalarKind
-  | Reference CollectionId
   | EntityReference
   | BlobReference
 
@@ -48,10 +47,11 @@ data ScalarKind
 
 data CheckedContract  -- supported shape + checked metadata/codec descriptors + identity
 
-newtype RootContract = RootContract CheckedContract -- constructor private
-
-checkRootLayout :: CheckedContract -> Either [Diagnostic] RootContract
-rootSchema :: RootContract -> CheckedContract
+data RootContract -- private, one checked vocabulary identity
+data CheckedKnowledge -- private, vocabulary identity and checked assertion set
+data CheckedAttribute -- stable ID, binding, cardinality, checked value contract
+checkRootLayout :: [CheckedAttribute] -> Either [Diagnostic] RootContract
+rootSchema :: RootContract -> [CheckedAttribute]
 
 contractShape :: CheckedContract -> Shape
 metadataOf :: CheckedContract -> SchemaMetadata
@@ -63,7 +63,7 @@ lowering. Its storage record and surface projection are owned by
 [ADR 0029](0029-evidence-blobs-sync.md#captured-bytes-have-typed-references);
 it is not inferred from an authored record's field names.
 
-`CheckedContract` carries the checked roles/affordances as well as collection and
+`CheckedContract` carries the checked roles/affordances as well as
 codec descriptors. `InspectedSchema.contract` is the common source for bindings,
 discovery and presentation; clients do not inspect authored metadata separately.
 Use one `ContractId` for the complete checked contract, including presentation
@@ -76,35 +76,26 @@ The pure `Kyyn.Domain.Contract.checkContract` combines an inspected
 `DataType` with decoded `SchemaMetadata`, returning diagnostics or a checked value.
 It accepts every supported shape in the algebra, not only records:
 query arguments and results may be scalars, lists, optionals or unions. Roles
-can still refer to reachable record types within those values. Declared collection
-metadata is checked, but a query value containing a list of facts need not declare
-that list as a persistent collection.
-
-Persistent roots additionally pass `checkRootLayout`: a single record
-constructor, with every direct `[Fact a]` field declared as a collection.
-The zero-field case is included: its fields are vacuously both all named and all
-positional, and the convention chooses the record projection. `data Root = Root`
-and `data Root = Root {}` therefore have the same empty-record shape
-(`{}` in JSON, `{=}` in Dhall).
+can refer to reachable record types within those values. An attribute's
+element passes this same check. A zero-field record has the empty-record
+shape (`{}` in JSON, `{=}` in Dhall).
 The unit value `()` uses this same empty-record projection for stateless recipe
 state and no-argument requests. It retains its own nominal type identity; sharing
 the representation with an authored empty record does not equate their contracts.
-Unit is a value contract, not an authored persistent root. This does not extend
-support to multi-element tuples.
-This gives initialization an empty root without dummy fields or collections.
+Multi-element tuples remain unsupported.
 The rule applies to all values, not only initialization; multi-constructor
 nullary enums remain tagged unions. Generated guest codecs use the same projection.
 Adding a second constructor to a single-nullary-constructor type changes its
 encoding from an empty record to a tagged union: it requires a schema migration,
 not merely adding a compatible case.
-`RootContract` refines the existing checked value without computing another
-identity or duplicating its schema. `rootSchema` returns that same checked value;
-the identity encoding is unchanged. RootOpening refines inspected contracts, and
-Root/RootStore require the refined type. This structural distinction does not
-confer semantic validation or introduce a second query-contract representation.
+The vocabulary identity covers the declarations in registration order,
+including each binding, ID, cardinality and full checked value identity.
+It guards generated bindings and checked snapshots. Neither identity
+is part of assertion equality. Changing a description requires a fresh
+check but changes no data.
 
-The general checker keeps the resolved type for code generation, checks collection envelopes and
-metadata references, and annotates reference fields in the checked shape. It does
+The general checker keeps resolved types, verifies metadata references
+and marks entity references in the checked shape. It does
 not establish that referenced IDs exist in particular facts. Title accepts text, Badge accepts nullary enums, and Timeline requires a recognized
 date/instant scalar codec (each optionally wrapped). A role never makes an otherwise
 unsupported scalar representable; reject unsupported mappings explicitly.
@@ -120,24 +111,24 @@ value/contract agreement. Stored values decode against the current type.
 
 A nullary union arm has `Nothing` for its payload shape; that is separate from a
 value of an optional type. Checking rejects duplicate field/case names and invalid
-collection/ID descriptors. [ADR 0031](0031-typed-assertions.md) owns the
+attribute/ID descriptors. [ADR 0031](0031-typed-assertions.md) owns the
 logical attribute vocabulary. Check each attribute value against this
 same algebra and include its identity, cardinality and value contract in
 the root contract. The SDK's nominal `EntityId` lowers to
 `EntityReference`, including inside nested values. Use nonempty text
 with exact case and code points for storage and the JSON string on the
 wire. Reject empty keys. A text field never acquires this meaning by
-spelling. The same entity key denotes one subject across roles.
-The `Reference CollectionId` shape retains its narrower meaning for
-collection-local keys. Reference shape checking verifies an ID's representation
-and declared target; existence in a particular root is a validation concern.
+spelling. Stored triples use the explicit reference tag from ADR 0006.
+The same entity key denotes one subject across roles.
+Reference checking establishes representation. Existence, target role and
+other relationships are validation concerns.
 These constructors are Kyyn's checked algebra, not native Dhall types. Scalar
 mappings must carry a reviewed representation and codec, as specified below.
 
 Use **Haskell-authored types as the authoritative KB schema**. The author already writes
 Haskell for transformations, validators, queries and tools; the schema should
 use those same authored names and types. Generate codecs, method
-adapters, collection descriptors and discovery from checked declarations, rather
+adapters, attribute descriptors and discovery from checked declarations, rather
 than generate a second authoritative set of Haskell types from another language.
 Generated wrappers may import or qualify the authored modules; generated files
 remain disposable. Do not duplicate or silently replace authored declarations.
@@ -164,11 +155,7 @@ data RoleDecl = RoleDecl Text Text Affordance
 data FieldRole = FieldRole Text Text Text
 -- Qualified record type, field, role name.
 
-data CollectionDecl
-  = CollectionDecl Text Text [(Text, Text)]  -- name, field, local references
-  | AttributeDecl Text Text Cardinality      -- attribute ID, field, One or Many
-
-data SchemaMetadata = SchemaMetadata [RoleDecl] [FieldRole] [CollectionDecl]
+data SchemaMetadata = SchemaMetadata [RoleDecl] [FieldRole]
 ```
 
 For example, a KB declares a title and an enum badge alongside its schema:
@@ -182,7 +169,6 @@ schemaMetadata = SchemaMetadata
   [ FieldRole "Schema.Todo" "title" "task-name"
   , FieldRole "Schema.Todo" "status" "task-status"
   ]
-  [CollectionDecl "todos" "todos" []]
 ```
 
 This repeats field **references**, not field types. The initial references are
@@ -197,62 +183,55 @@ duplicate assignments, including assigning the same role to two fields, are
 ambiguous and rejected. Optional scalar fields may adopt compatible roles; lists
 are not scalar titles or dates. Derive badge alternatives from the checked enum,
 not a manually duplicated variant schema. Neither titles nor dates redefine identity.
-Collection membership and links belong in the same metadata export, but their
-storage/reference semantics are distinct from presentation affordances. A declared
-root collection field has type `[Fact payload]`, using the SDK's
-[Fact envelope](0006-storage.md). Inspection derives the payload contract from
-that checked type; identity is the envelope's `FactId`, not another selectable
-payload field. Reject a collection declaration on an incompatible root field.
-There is no `idField` metadata to keep consistent with a second identity model.
 
 ### Attribute declarations
 
-An attribute uses a sparse collection in the concrete guest root. One
-member represents one subject's current value or set of values for that
-attribute. The following is one KB schema, with derivations omitted.
+Declare one independent Haskell value per attribute. For example, in
+`Schema` with the SDK declaration constructor and promoted cardinalities:
 
 ```haskell
-data Root = Root
-  { organisationName :: [Fact Text]
-  , roles            :: [Fact [BusinessRole]]
-  , paymentTerms     :: [Fact PaymentTerms]
-  , accountManager   :: [Fact EntityId]
-  , dependsOn        :: [Fact [EntityId]]
-  , orders           :: [Fact Order]
-  }
+data AttributeDecl (c :: Cardinality) a -- nominal parameters
+attribute :: Text -> AttributeDecl c a
 
-schemaMetadata = SchemaMetadata [] []
-  [ AttributeDecl "org-name"       "organisationName" One
-  , AttributeDecl "business-roles" "roles"            Many
-  , AttributeDecl "terms"          "paymentTerms"     One
-  , AttributeDecl "manager"        "accountManager"   One
-  , AttributeDecl "dependencies"   "dependsOn"        Many
-  , CollectionDecl "orders"        "orders" []
-  ]
+organisationName :: AttributeDecl 'One Text
+organisationName = attribute "org-name"
+
+roles :: AttributeDecl 'Many BusinessRole
+roles = attribute "business-roles"
+
+paymentTerms :: AttributeDecl 'One PaymentTerms
+paymentTerms = attribute "terms"
+
+accountManager :: AttributeDecl 'One EntityId
+accountManager = attribute "manager"
+
+address :: AttributeDecl 'One Address
+address = attribute "address"
 ```
 
-The attribute ID is the stable logical collection name. Require one
-declaration per field, nonempty IDs and uniqueness across both kinds.
-For `One` derive the value contract from the payload `a` of `[Fact a]`.
-For `Many` require `[Fact [a]]` and derive it from the element. A list
-as a single ordered value therefore differs from a set, even when both
-have the same underlying shape. Include the declaration kind and
-cardinality in the checked identity. Retain the checked descriptors in
-`RootContract` through the same metadata path as ordinary collections.
-Reject a collection-local reference declaration targeting an attribute.
-Use `EntityReference` for links to subjects.
+The `attributes` list in `kb.dhall` selects qualified exports such as
+`Schema.roles`. An empty list is valid. Only listed exports participate.
+The schema prepass resolves each monomorphic signature, obtains the stable
+nonempty text ID by pure evaluation and derives the codec for the element.
+Require unique IDs and unique unqualified binding names. Reject unsupported
+types, unresolved cardinalities and collisions with generated exports.
+Check schema presentation metadata over the combined reachable types and
+attach the applicable roles to each value contract.
 
-The subject key occupies the envelope's `FactId`. In an attribute
-collection only, its exact text is the `EntityId` shared across attributes.
-No second key is stored in the payload. This layout states the guest
-contract independently of how a store indexes or encodes it.
-
+From each declaration generate a handle of type `Attribute c a` with
+the same indices in a separate module. The handle constructor is private.
+Only checked handles can read or edit. This separation prevents a local
+declaration with a borrowed ID and a different type from forging access.
+Verify handle agreement with the active vocabulary before use. Renaming
+the export while retaining its ID changes bindings but preserves knowledge.
+`One [a]` stores one ordered list. `Many a` stores separate assertions.
+No collection identity, enclosing field or payload envelope is required.
 ### Build-derived guest description
 
 The GHC guest SDK derives contracts in the module defining the authored type,
 using ordinary `deriving (Generic, Contract)`. The single `Contract` class is
 upstream haskell-agentic's structural description, extended with an extensible
-scalar vocabulary. Kyyn supplies scalar definitions for FactId, EntityId, exact decimals
+scalar vocabulary. Kyyn supplies scalar definitions for EntityId, exact decimals
 and blob references. Kyyn interpreters derive the checked description and value
 codecs, including distinct storage and model projections, from that same contract.
 This requires an upstream haskell-agentic change (ADR 0028), not a second Kyyn
@@ -269,13 +248,13 @@ and Nix derivation. Description and invocation use that executable's contracts.
 A full build does not publish a description if a registered implementation fails
 its signature check.
 
-Root-specific collection handles and edit bindings retain a narrow schema-only
+Root-specific attribute handles and edit bindings retain a narrow schema-only
 prepass. It derives `KyynQueryBindings`, workspace Target handles and
 FactEdits before compiling their consumers, in the same derivation and under the
 same dependencies. The Root schema must not import its own generated bindings;
 there is no general restriction separating type definitions from flows or other
-consumers. Root handles carry collection identity and typed update/edit operations;
-`HasField` alone supplies field reads, not that complete interface. This prepass
+consumers. Generated handles carry checked attribute identity and codecs.
+This prepass
 is not used to generate Contract instances. The build helper owns compiler API
 integration and must support the chosen GHC; arbitrary libraries do not imply
 every compiler version works with every SDK.
@@ -289,7 +268,7 @@ codecs and method adapters share one checked lowering and selected dependencies.
 data SchemaSource -- source/export selection within one captured guest build
 
 data InspectedSchema = InspectedSchema
-  { contract :: CheckedContract
+  { contract :: RootContract
   , loadedSources :: [RelativePath]
   }
 
@@ -307,9 +286,9 @@ data CheckedValue -- private constructor: checked contract identity and structur
 
 The interpreter builds the selected source through GuestCompilation, describes
 that exact CompiledProgram through GuestInspection (ADR 0002), and checks the
-returned structural descriptors with `checkContract` and, for roots,
-`checkRootLayout`. The host recomputes contract identities; a guest-supplied hash
-alone is not a CheckedContract. Protocol/schema mismatch is a diagnostic before
+returned attribute descriptors with `checkContract` on each value, then
+`checkRootLayout` on the vocabulary. The host recomputes identities. A
+guest-supplied hash alone is insufficient. Protocol/schema mismatch is a diagnostic before
 invocation, not a request to negotiate an older contract.
 
 The description retains resolved declaration names and local source dependencies.
@@ -356,7 +335,7 @@ use the [method descriptors](0008-authoring.md), rather than inventing another
 request/result schema. `JsonSchema` is a discovery projection, never the host's
 universal domain value.
 `projectDhallType` produces a host-library Dhall type expression, required for
-the Dhall fact/manifest files selected in ADR 0006 and ADR 0016's connector configuration.
+the Dhall manifests and recipe files selected in ADR 0006 and ADR 0016's connector configuration.
 Combine connector config types with the fixed named-instance envelope and a
 generated connector-choice union. Dates/decimals use their selected codec
 representations and semantic checks; do not assume native Dhall date/decimal
@@ -364,7 +343,7 @@ types. Unsupported mappings are diagnostics, not a second authored schema.
 
 The supported data algebra is finite records, lists, optionals, tagged unions
 with payloads, booleans, text and exact integer/decimal conventions. Root contracts
-describe heterogeneous collections, their stable IDs and reference targets.
+describe attributes, their stable IDs and element contracts.
 References are IDs, not recursive value embedding. Dates, instants and money
 must use reviewed library representations and semantic checks. No per-field
 byte/list bounds or universal map/type-level programming requirements.
@@ -413,7 +392,7 @@ format fallback or permission for a substantial compiler fork.
 Dhall-authored contracts were considered for their mature structural checking and
 contract/import semantics. Haskell was selected for authoring coherence after the
 compiler adapter demonstrated checked-type extraction. The tradeoff
-is maintaining guest build-time compiler integration and its conformance tests. Collection/ID/
+is maintaining guest build-time compiler integration and its conformance tests. Attribute/ID/
 reference semantics still need explicit descriptors; a type declaration alone
 cannot infer them. Authoring ergonomics remain something to measure, not a claimed
 automatic improvement in agent error rates.
@@ -422,7 +401,7 @@ code-generatable subset. A new schema DSL means owning another language; do not
 introduce one merely to avoid this choice.
 
 Storage and runtime encoding have their own owning decisions in ADRs 0006 and
-0007. Dhall storage contracts are derived projections of the Haskell authority,
+0007. Storage contracts are derived projections of the Haskell authority,
 not separately authored truth. No Dhall parser is required in the guest.
 
 ## Verification
