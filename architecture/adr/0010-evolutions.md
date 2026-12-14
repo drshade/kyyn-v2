@@ -39,7 +39,7 @@ uniqueness still applies within the target-plus-helper build.
 The host reads the storage layout owned by ADR 0006:
 
 - residual root fields from `facts/root.dhall`;
-- collections keyed by stored logical name, with membership indexes and full
+- collections keyed by stored logical name, with classified membership indexes and full
   identified fact documents;
 - recipe definitions and their always-present state documents.
 
@@ -288,6 +288,39 @@ no ID-remapping operation, automatic reference rewrite or inferred lineage.
 Reference semantics belong to the target's declared validation. Do not claim
 that every arbitrary FactId field has generic dangling-reference protection.
 
+### Attribute preparation
+
+An [attribute declaration](0005-contracts.md#attribute-declarations)
+uses its stable attribute ID as the collection name. Use `readCollection`
+and `migrateCollection` with that ID and the whole member payload.
+For example, to change single-valued terms from text to a domain type,
+use a KB-authored `parseTerms :: Text -> Either EvolutionFailure PaymentTerms`
+and the generated target collection handle:
+
+```haskell
+convert :: [Fact Text] -> Either EvolutionFailure [Fact PaymentTerms]
+convert = traverse (\(Fact key old) -> Fact key <$> parseTerms old)
+
+convertTerms :: Preparation Root ()
+convertTerms = migrateCollection (Rationale "Distinguish payment terms." [])
+  "terms" Collections.paymentTerms convert
+```
+
+Each preparation observation carries [classified membership](0006-storage.md#materialising-attributes)
+on both boundaries. Reads and removals preserve the input kind for
+surviving collections. Conversion writes the target handle's kind.
+A rename preserves kind and cardinality. Reject a mismatch at target
+projection rather than reinterpreting a collection or list silently.
+
+A `Many` input is a list per subject. Changing cardinality needs an
+explicit conversion of the member payloads. Refuse an ambiguous reduction
+unless the author supplies a rule. Remove whole members explicitly before
+conversion if necessary. A binding rename keeping the logical ID requires
+no data rewrite. A new meaning has a new ID. Do not use a rename to
+claim continuity between different meanings. An ordinary collection
+becomes an attribute only by explicit migration to a distinct attribute
+ID, with the author responsible for reconciling local keys to subjects.
+
 ### Residual root fields
 
 Residual fields are addressed by their stored field names. Target-generated
@@ -373,6 +406,26 @@ append :: Fact a -> CollectionEdit a ()
 refuse :: [Diagnostic] -> Edit root a
 ```
 
+The [attribute edits](0031-typed-assertions.md#write-through-evolutions)
+focus on the target facts. Unlike a collection handle already
+specialised to the ad hoc wrapper, these operations must also work
+unchanged inside a recipe's `editFacts`. Use `zoom facts` once for a
+group of such operations in an ad hoc step. The enclosing step edits
+`KnowledgeBase Root`. For example, with `acme :: EntityId`:
+
+```haskell
+approve :: TargetEdits Root
+approve = edit (Rationale "Approve Acme under the signed agreement." []) $
+  zoom facts $ do
+    assert acme Attributes.paymentTerms Net30
+    assert acme Attributes.roles ApprovedPayee
+```
+
+A step changing source as well uses `step` with its declarations and
+the same focused edit. Recipe fact edits use `editFacts` directly and
+retain the prohibition on source changes. No attribute operation edits
+the accepted root.
+
 `current`, `update` and `remove` require exactly one matching ID. Append refuses
 an existing ID. Handles for ad hoc work focus through the facts lens of
 `KnowledgeBase root`. Ordinary optics use the maintained lens/generic-lens
@@ -435,9 +488,11 @@ data StepReport = StepReport
   , changes :: [Change] }
 data RecordedValue -- inferred storage shape plus exact value, readable without GHC
 
+data RecordedMember = RecordedMember CollectionKind RecordedValue
+
 data Change
-  = FactChange Text FactId (Maybe RecordedValue) (Maybe RecordedValue)
-  | MembershipChange Text (Maybe [FactId]) (Maybe [FactId])
+  = FactChange Text FactId (Maybe RecordedMember) (Maybe RecordedMember)
+  | MembershipChange Text (Maybe Membership) (Maybe Membership)
   | FieldChange Text (Maybe RecordedValue) (Maybe RecordedValue)
   | RecipeChange RecipeId (Maybe RecordedRecipe) (Maybe RecordedRecipe)
 data RecordedRecipe -- method, state storage shape and exact state value
@@ -462,6 +517,25 @@ change rather than an invented payload edit. Residual fields and recipe state
 have first-class report entries. Two absent or equal values produce no change.
 A changed stored type/union alternative set is visible even if the current
 constructor/value text happens to be unchanged.
+
+For every present side of a `FactChange`, record the kind from that
+side's checked membership, including during preparation. A kind change
+counts as a change even with equal payload bytes. Check tag agreement
+with the observed index and preserve kind changes in `MembershipChange`
+even for empty collections. Reject absent, inconsistent or malformed
+classification under the current report contract. Neither the target
+contract nor the current root can supply a missing input tag.
+
+The key of an attribute change is the stable attribute ID and subject
+key. Each side gives the complete member. For `One` a member contributes
+one value, for `Many` its elements, and for absence no values. Compare
+like representations by the [canonical rule](0006-storage.md#materialising-attributes)
+and report withdrawn and added values under the same step. Preserve
+both exact sides of a conversion without equating values across
+different shapes. Retiring an attribute records withdrawals with its
+input classification even when the target has no such declaration.
+A change cancelled inside one step has no net member change. Changes
+in different steps retain their own reasons.
 
 Before records retain storage shape/value, not a fabricated old RootContract.
 The target contract is independently inspected and checked; decoded input views

@@ -59,7 +59,8 @@ by its complete lowercase UTF-8 hex. The escape prefix cannot occur in a pass-th
 name, and uppercase is escaped to avoid case-folding collisions. This keeps common
 paths such as `facts/todos/todo-001.dhall` readable without interpreting arbitrary
 IDs as paths. Original IDs remain in the envelopes and membership files. Membership
-preserves the guest list order.
+preserves the guest list order. Attribute collections have the canonical
+guest order defined below.
 RootStore rejects duplicate IDs, missing/unlisted files, malformed UTF-8 and
 path/envelope mismatches. File trees reject duplicate paths and file/directory
 collisions, and canonicalize entry order. RootOpening handles manifest-driven
@@ -80,6 +81,55 @@ the kernel. Stable `FactId`s address values, not list positions or display names
 An ordered collection preserves order explicitly if meaningful; an unordered
 collection has deterministic ID order. Generated routing detects ID/path
 collisions. Paths are not parsed to infer arbitrary domain meaning.
+
+### Materialising attributes
+
+Every collection index records its classification alongside its member
+IDs, even for an empty collection. The stored boundary is:
+
+```haskell
+data CollectionKind = OrdinaryCollection | AttributeCollection Cardinality
+data Membership = Membership CollectionKind [FactId]
+```
+
+Derive the tag from the checked root declaration on export. Check it
+against that declaration on typed loading. Before migration, validate
+the stored tag and member structure without loading an old application.
+A `Many` member must be a nonempty list. A `One` member can itself
+contain a list. A bare member list cannot establish its own kind.
+Missing or invalid tags are structural errors. This small piece of
+storage metadata preserves classification through removal without
+copying a historical Haskell contract.
+
+Use the [checked collection declaration](0005-contracts.md#attribute-declarations)
+for routing. An attribute has one envelope per subject with a current
+value. Absence means no member. A `Many` member must contain at least one
+value and no duplicates. Reject an empty member, duplicate subject,
+duplicate value or malformed reference during structural checking.
+Removing the final value removes that member. No separate entity file,
+inverse edge or product copy is required.
+
+For these collections, expose subjects in ascending order of the exact
+UTF-8 bytes of the ID. Expose set elements in ascending order of the
+canonical structural value. Compare scalar leaves by the UTF-8 bytes of
+their canonical wire spelling, lists lexicographically, records by fields
+in contract order, optionals absent first and unions by constructor name
+then payload. Use exact encoded strings before JSON escaping, with
+`false` before `true`. Compare entity IDs as text. Apply this recursively
+within a single value contract. Thus integer `10` precedes `9` in a
+set. This order has no numeric or business significance.
+
+The checked codec supplies the comparison key. Host and generated guest
+must compare those keys for equality and ordering, independent of any
+authored `Eq` or `Ord` instance. The generated handle carries the codec,
+so the public operations require no such constraints. Keep order inside
+list values. Both
+generated edits and target decoding return this deterministic order.
+Canonicalisation during target projection remains observable under
+[ADR 0010](0010-evolutions.md). Never silently discard duplicates.
+
+The per-collection layout implements the logical contract without making
+human-readable files a condition of [ADR 0031](0031-typed-assertions.md).
 
 The store makes snapshot selection explicit. These host operations use
 [Root and its wrappers](0004-knowledge-base.md), not the guest's domain types:
@@ -223,8 +273,7 @@ Use plain immutable file trees for `FactSnapshot`, `CodeSnapshot` and captured
 workspace material. Their owning store defines the path base and partitions;
 they contain bytes, not live paths or callbacks. `FileTree` is a representation,
 not a CAS service. Duplicate paths and file/directory collisions are errors.
-An empty collection is represented by its empty membership file, not an empty
-directory which Git cannot retain.
+An empty collection retains an index with its kind and an empty ID list.
 
 These pure host values, including repository/path primitives, live in
 `kyyn-domain`; plumbing may import the pure value modules the import checker names,
@@ -376,6 +425,14 @@ no duplicate-work coordinator is needed. Draft and acceptance working-tree
 responsibilities are specified in ADR 0012.
 
 ## Alternatives, consequences and verification
+
+Run the same equality and ordering vectors through the host codec and
+generated guest. Include integer 9 and 10, Unicode entity IDs, optionals,
+nested lists and products, and an authored type whose `Eq` equates
+distinct encoded values and whose `Ord` reverses their order. Require
+identical set membership, duplicate detection, selection, retraction and
+canonical output. Compare the guest edits with independently computed
+host differences, including rejection of a missing retraction.
 
 Reject event replay on reads and compilation of records as Haskell literals.
 Do not introduce a database until measured needs justify an interpreter change.

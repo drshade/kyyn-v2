@@ -36,6 +36,7 @@ Web has two kinds of page:
 | `GET /collections/<collection>` | The records of one collection |
 | `GET /records/<collection>/<id>` | One record as labelled fields, with links to references and retained history |
 | `GET /records/<collection>/<id>/history` | Accepted changes to this identity, including deleted records |
+| `GET /entities/<id>/history` | Accepted assertion changes across attributes for this subject |
 | `GET /types/<name>` | A schema type's fields, their types and descriptions |
 | `GET /queries/<name>` | Description, input and result types, the module that implements it and, when `input` is given, the result |
 | `GET /tools/<name>` | Description, input and result types, model selection and the module that implements it |
@@ -196,6 +197,30 @@ data RecordHistoryEntry = RecordHistoryEntry
   { evolution :: EvolutionId, step :: Natural, origin :: StepOrigin
   , change :: FactChange, rationale :: Rationale }
 ```
+
+```haskell
+entityHistory
+  :: (EvolutionStore :> es, Failure :> es)
+  => KnowledgeBase -> EntityId
+  -> Eff es ([RecordHistoryEntry], [Diagnostic])
+```
+
+For an [attribute](0031-typed-assertions.md), the existing history
+route takes its stable attribute ID and the subject's exact key. This
+answers “when did Acme's payment terms change?” across field renames.
+The entity history route calls `entityHistory` for the supplied key.
+Link to it from an attribute member and from direct entity references.
+Include a change once if either recorded member is classified as an
+attribute for that key. Keep the attribute ID and each side's recorded
+cardinality. An ordinary member contributes no assertions. A withdrawn
+attribute still appears after retirement. A same-key ordinary fact
+does not. Never classify earlier data from today's schema. A missing
+required tag makes that report unreadable under ADR 0010. No computed
+product has independent record history.
+
+Test the lookup after retiring Acme's terms and deleting the source
+workspace of the earlier agreement. Include a same-key ordinary order.
+Expect the withdrawal, exclude the order, and require no old code.
 
 Group by evolution ID in lexical order and preserve step order within each
 group. Label this as retained changes ordered by ID. Sequence numbers imply

@@ -39,6 +39,7 @@ data Shape
   | Union [(CaseName, Maybe Shape)]
   | Scalar ScalarKind
   | Reference CollectionId
+  | EntityReference
   | BlobReference
 
 data ScalarKind
@@ -119,7 +120,16 @@ value/contract agreement. Stored values decode against the current type.
 
 A nullary union arm has `Nothing` for its payload shape; that is separate from a
 value of an optional type. Checking rejects duplicate field/case names and invalid
-collection/ID descriptors. Reference shape checking verifies an ID's representation
+collection/ID descriptors. [ADR 0031](0031-typed-assertions.md) owns the
+logical attribute vocabulary. Check each attribute value against this
+same algebra and include its identity, cardinality and value contract in
+the root contract. The SDK's nominal `EntityId` lowers to
+`EntityReference`, including inside nested values. Use nonempty text
+with exact case and code points for storage and the JSON string on the
+wire. Reject empty keys. A text field never acquires this meaning by
+spelling. The same entity key denotes one subject across roles.
+The `Reference CollectionId` shape retains its narrower meaning for
+collection-local keys. Reference shape checking verifies an ID's representation
 and declared target; existence in a particular root is a validation concern.
 These constructors are Kyyn's checked algebra, not native Dhall types. Scalar
 mappings must carry a reviewed representation and codec, as specified below.
@@ -137,7 +147,8 @@ Carry forward kyyn-v1's distinction between KB-authored roles and a small
 host-understood affordance vocabulary. A title role names a fact, a timeline role
 selects its relevant date/instant, and a badge role selects a closed enum for
 presentation. Do not infer any of these from a field's spelling. These are field
-interpretation roles, not program capability grants.
+interpretation roles. They grant no program capability and have no
+connection to business memberships such as Supplier in ADR 0031.
 
 Authors attach roles through **pure Haskell data declarations alongside the
 schema**, in the schema module or a nearby imported metadata module. They do not
@@ -153,8 +164,9 @@ data RoleDecl = RoleDecl Text Text Affordance
 data FieldRole = FieldRole Text Text Text
 -- Qualified record type, field, role name.
 
-data CollectionDecl = CollectionDecl Text Text [(Text, Text)]
--- Collection name, root field, reference-field/target-collection pairs.
+data CollectionDecl
+  = CollectionDecl Text Text [(Text, Text)]  -- name, field, local references
+  | AttributeDecl Text Text Cardinality      -- attribute ID, field, One or Many
 
 data SchemaMetadata = SchemaMetadata [RoleDecl] [FieldRole] [CollectionDecl]
 ```
@@ -193,12 +205,54 @@ that checked type; identity is the envelope's `FactId`, not another selectable
 payload field. Reject a collection declaration on an incompatible root field.
 There is no `idField` metadata to keep consistent with a second identity model.
 
+### Attribute declarations
+
+An attribute uses a sparse collection in the concrete guest root. One
+member represents one subject's current value or set of values for that
+attribute. The following is one KB schema, with derivations omitted.
+
+```haskell
+data Root = Root
+  { organisationName :: [Fact Text]
+  , roles            :: [Fact [BusinessRole]]
+  , paymentTerms     :: [Fact PaymentTerms]
+  , accountManager   :: [Fact EntityId]
+  , dependsOn        :: [Fact [EntityId]]
+  , orders           :: [Fact Order]
+  }
+
+schemaMetadata = SchemaMetadata [] []
+  [ AttributeDecl "org-name"       "organisationName" One
+  , AttributeDecl "business-roles" "roles"            Many
+  , AttributeDecl "terms"          "paymentTerms"     One
+  , AttributeDecl "manager"        "accountManager"   One
+  , AttributeDecl "dependencies"   "dependsOn"        Many
+  , CollectionDecl "orders"        "orders" []
+  ]
+```
+
+The attribute ID is the stable logical collection name. Require one
+declaration per field, nonempty IDs and uniqueness across both kinds.
+For `One` derive the value contract from the payload `a` of `[Fact a]`.
+For `Many` require `[Fact [a]]` and derive it from the element. A list
+as a single ordered value therefore differs from a set, even when both
+have the same underlying shape. Include the declaration kind and
+cardinality in the checked identity. Retain the checked descriptors in
+`RootContract` through the same metadata path as ordinary collections.
+Reject a collection-local reference declaration targeting an attribute.
+Use `EntityReference` for links to subjects.
+
+The subject key occupies the envelope's `FactId`. In an attribute
+collection only, its exact text is the `EntityId` shared across attributes.
+No second key is stored in the payload. This layout states the guest
+contract independently of how a store indexes or encodes it.
+
 ### Build-derived guest description
 
 The GHC guest SDK derives contracts in the module defining the authored type,
 using ordinary `deriving (Generic, Contract)`. The single `Contract` class is
 upstream haskell-agentic's structural description, extended with an extensible
-scalar vocabulary. Kyyn supplies scalar definitions for FactId, exact decimals
+scalar vocabulary. Kyyn supplies scalar definitions for FactId, EntityId, exact decimals
 and blob references. Kyyn interpreters derive the checked description and value
 codecs, including distinct storage and model projections, from that same contract.
 This requires an upstream haskell-agentic change (ADR 0028), not a second Kyyn
