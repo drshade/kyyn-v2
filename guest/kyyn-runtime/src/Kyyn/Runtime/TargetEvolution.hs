@@ -126,7 +126,9 @@ targetEntry name (metadata,sources) recipes recipeBased choose = do
               ["after" .= Wire.encodeWith codec result, "steps" .= steps]])
   pure (pureEntry (EvolutionEntry name selected) run)
   where
-    encodeObservation (Observation origin (Rationale explanation evidence) before after) = do
+    encodeObservation (Observation origin (Rationale explanation evidence) claims before after) = do
+      -- The current host protocol cannot verify claims. Never erase them.
+      unless (null claims) (Left "Source declarations require host scope checking")
       old <- snapshotWire before
       new <- snapshotWire after
       pure (object ["origin" .= String (case origin of Authored -> "authored"; TargetProjection -> "target-projection"),

@@ -2,7 +2,7 @@
 -- Internal stored-data representation. Never exposed as an author mutation API.
 module Kyyn.Evolution.Stored
   ( StoredSnapshot(..), RecordedValue(..), StoredRecipe(..), Observation(..)
-  , StepOrigin(..), decodeStored, encodeStored, decodeFact, encodeFact, failure
+  , StepOrigin(..), declarationError, decodeStored, encodeStored, decodeFact, encodeFact, failure
   ) where
 
 import Data.Text (Text)
@@ -13,8 +13,9 @@ import Kyyn.Contract
 import Kyyn.Contract.Wire (toWire, fromWire)
 import Kyyn.Types.Fact (Fact(..), FactId(..), parseFactId)
 import Kyyn.Types.KnowledgeBase (Recipe)
-import Kyyn.Types.Evolution (EvolutionFailure(..), Rationale)
-import Kyyn.Types.Diagnostic (errorDiagnostic)
+import Kyyn.Types.Evolution (EvolutionFailure(..), Rationale, Declaration)
+import Kyyn.Types.Diagnostic (Diagnostic(location), DiagnosticLocation(SourceLocation), errorDiagnostic)
+import GHC.Stack (HasCallStack, callStack, getCallStack, SrcLoc(..))
 import Kyyn.Types.StoredShape
 
 -- Each recorded fact value includes the full id/value envelope.
@@ -24,7 +25,17 @@ data StoredSnapshot = StoredSnapshot
   [(Text,RecordedValue)] [(Text,[Fact RecordedValue])] [Fact StoredRecipe]
   deriving (Eq, Show)
 data StepOrigin = Authored | TargetProjection deriving (Eq, Show)
-data Observation = Observation StepOrigin Rationale StoredSnapshot StoredSnapshot deriving (Eq, Show)
+data Observation = Observation StepOrigin Rationale [Declaration Text] StoredSnapshot StoredSnapshot
+  deriving (Eq, Show)
+
+-- Freeze the caller's stack at the authoring operation, before evaluation.
+declarationError :: HasCallStack => Text -> Diagnostic
+declarationError reason = (errorDiagnostic "evolution.declarations" reason) { location = source }
+  where
+    source = case getCallStack callStack of
+      (_,site):_ -> Just (SourceLocation (Text.pack (srcLocFile site))
+        (fromIntegral (srcLocStartLine site)) (fromIntegral (srcLocStartCol site)))
+      [] -> Nothing
 
 decodeStored :: forall a. Contract a => RecordedValue -> Either EvolutionFailure a
 decodeStored (RecordedValue actual value) = do

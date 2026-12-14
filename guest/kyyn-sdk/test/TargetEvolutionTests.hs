@@ -8,10 +8,13 @@ import Kyyn.Types.KnowledgeBase (Lifetime(..))
 import Control.Monad (unless)
 import Data.Either (isLeft)
 import Data.Text (Text)
+import qualified Data.Text as Text
 import GHC.Generics (Generic)
 import Kyyn.Contract (Contract)
 import Kyyn.Types.Fact (Fact(..), FactId(..))
-import Kyyn.Types.Evolution (Rationale(..))
+import Kyyn.Types.Evolution (Rationale(..), EvolutionFailure(..), Declaration(..), Subject(..))
+import Kyyn.Types.Evidence (EvidenceRef(EvidenceRef))
+import Kyyn.Types.Diagnostic (Diagnostic(Diagnostic), DiagnosticLocation(SourceLocation))
 import Kyyn.Types.SchemaMetadata
 import Kyyn.Types.GuestBuild (RecipeReference(..))
 import Kyyn.Types.KnowledgeBase (Recipe(..), RecipeId(..))
@@ -42,7 +45,7 @@ main = do
     Typed.KnowledgeBase (Root [_] [] 0) [_] -> True
     _ -> False)
   assert "target projection is not explicitly observed" (case steps of
-    [Observation TargetProjection _ before (StoredSnapshot _ collections _)] ->
+    [Observation TargetProjection _ [] before (StoredSnapshot _ collections _)] ->
       before == initial && lookup "additional" collections == Just []
     _ -> False)
   let mutate = edit reason $ do
@@ -51,9 +54,47 @@ main = do
       evolution = prepare (putField reason (TargetField "total") (3 :: Integer)) mutate
   (changed,observations) <- right (evaluateEvolution binding reason evolution initial)
   assert "typed edits not applied after preparation" (case changed of Typed.KnowledgeBase (Root _ _ 4) _ -> True; _ -> False)
-  assert "step origins/order lost" ([origin | Observation origin _ _ _ <- observations] == [Authored,TargetProjection,Authored])
+  assert "step origins/order lost" ([origin | Observation origin _ [] _ _ <- observations] == [Authored,TargetProjection,Authored])
   assert "chain broken" (and [after == before |
-    (Observation _ _ _ after,Observation _ _ before _) <- zip observations (drop 1 observations)])
+    (Observation _ _ _ _ after,Observation _ _ _ before _) <- zip observations (drop 1 observations)])
+  let schema = [Modify (Module "Schema")]
+      registration = [Add (Query "totals"), Remove (View "old")]
+      why = Rationale "Review totals" [EvidenceRef "source" "connection" "items" ["one"]]
+      setTotal n = putField why (TargetField "total") (n :: Integer)
+      scoped = withSources schema $ do
+        original <- readField @Integer "total"
+        setTotal (original + 3)
+        readField @Integer "total"
+      mixed = step why registration $ do
+        Typed.KnowledgeBase (Root facts extras n) recipes <- get
+        put (Typed.KnowledgeBase (Root facts extras (n + 1)) recipes)
+      page = [Add (Page "views/totals.html")]
+      proposal = prepare (scoped >> pure ()) (mixed <> declare reason page)
+  (computed,_,_) <- right (runPreparation scoped initial)
+  assert "withSources discarded read result" (computed == 3)
+  (final,claimed) <- right (evaluateEvolution binding reason proposal initial)
+  assert "claims changed the data result" (final == changed)
+  assert "step scope, rationale or data boundaries lost" (case claimed of
+    [Observation Authored a ds start prepared,
+     Observation TargetProjection b [] input projected,
+     Observation Authored c ms previous edited,
+     Observation Authored d ps before after] ->
+       (a,b,c,d) == (why,reason,why,reason) && (ds,ms,ps) == (schema,registration,page)
+         && start == initial && prepared == input && projected == previous
+         && previous /= edited && edited == before && before == after
+    _ -> False)
+  (_,_,nested) <- right (runPreparation (setTotal 1 >> withSources schema (withSources page (setTotal 2))) initial)
+  assert "nested claims lost or attached to earlier mutation" (case nested of
+    [Observation Authored _ [] _ _,Observation Authored _ ds _ _] -> ds == schema ++ page
+    _ -> False)
+  let rejectsClaims label action = assert label (case evaluateEvolution binding reason action initial of
+        Left (EvolutionFailure [Diagnostic _ "evolution.declarations" _ (Just (SourceLocation file line column))]) ->
+          "TargetEvolutionTests.hs" `Text.isSuffixOf` file && line > 0 && column > 0
+        _ -> False)
+  rejectsClaims "empty declare" (prepare (pure ()) (declare reason []))
+  rejectsClaims "empty withSources" (prepare (withSources [] (setTotal 1)) mempty)
+  rejectsClaims "read counted as mutation" (prepare (withSources schema (readField @Integer "total" >> pure ())) mempty)
+  rejectsClaims "two mutations accepted" (prepare (withSources schema (setTotal 1 >> setTotal 2)) mempty)
   let reject label snapshot = assert label (isLeft (evaluateEvolution binding reason identityEvolution snapshot))
   reject "missing residual field defaulted" (StoredSnapshot [] [("people",[])] [])
   reject "extra residual field ignored" (StoredSnapshot [("total",count),("extra",count)] [] [])

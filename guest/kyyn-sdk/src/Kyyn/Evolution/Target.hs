@@ -1,8 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- | The pure preparation-to-target boundary. Bindings are compiler-generated;
--- authored code sees only Evolution, TargetEdits, prepare and edit.
+-- observations keep source claims alongside the edit that motivated them.
 module Kyyn.Evolution.Target
-  ( Evolution, TargetEdits, TargetBinding(..), prepare, edit, identityEvolution
+  ( Evolution, TargetEdits, TargetBinding(..), prepare, step, edit, declare, identityEvolution
   , evaluateEvolution
   ) where
 
@@ -13,10 +13,11 @@ import Data.Aeson (Value(..), toJSON)
 import qualified Data.Aeson.KeyMap as Keys
 import Data.Foldable (toList)
 import qualified Data.Aeson.Key as Key
-import Kyyn.Edit (Edit)
+import GHC.Stack (HasCallStack, withFrozenCallStack)
+import Kyyn.Edit (Edit, refuse)
 import Kyyn.Edit.Internal (execStateT)
 import Kyyn.Types.Fact (Fact(..), FactId(..), parseFactId)
-import Kyyn.Types.Evolution (EvolutionFailure(..), Rationale)
+import Kyyn.Types.Evolution (EvolutionFailure(..), Rationale, Declaration)
 import Kyyn.Types.Diagnostic (Diagnostic(..))
 import Kyyn.Types.StoredShape
 import qualified Kyyn.Recipe.Internal as Typed
@@ -31,7 +32,7 @@ data TargetBinding root = TargetBinding
   (StoredRecipe -> Either EvolutionFailure Typed.StoredRecipe)
   (Typed.StoredRecipe -> Either EvolutionFailure StoredRecipe)
 
-newtype TargetEdits root = TargetEdits [(Rationale, Edit (Typed.KnowledgeBase root) ())]
+newtype TargetEdits root = TargetEdits [(Rationale, [Declaration Text], Edit (Typed.KnowledgeBase root) ())]
 instance Semigroup (TargetEdits root) where
   TargetEdits left <> TargetEdits right = TargetEdits (left ++ right)
 instance Monoid (TargetEdits root) where
@@ -40,8 +41,16 @@ instance Monoid (TargetEdits root) where
 data Evolution root = Evolution (Preparation root ()) (TargetEdits root)
 prepare :: Preparation root () -> TargetEdits root -> Evolution root
 prepare = Evolution
+step :: Rationale -> [Declaration Text] -> Edit (Typed.KnowledgeBase root) () -> TargetEdits root
+step rationale claims action = TargetEdits [(rationale,claims,action)]
+
+declare :: HasCallStack => Rationale -> [Declaration Text] -> TargetEdits root
+declare why [] = step why [] (refuse [withFrozenCallStack (declarationError "declare requires at least one declaration")])
+declare why claims = step why claims (pure ())
+
 edit :: Rationale -> Edit (Typed.KnowledgeBase root) () -> TargetEdits root
-edit rationale action = TargetEdits [(rationale,action)]
+edit why = step why []
+
 identityEvolution :: Evolution root
 identityEvolution = prepare (pure ()) mempty
 
@@ -64,14 +73,14 @@ evaluatePrepared :: TargetBinding root -> Rationale -> Evolution root -> StoredS
 evaluatePrepared binding rationale (Evolution _ (TargetEdits edits)) before = do
   root <- project binding before
   projected <- record binding root
-  let observation = Observation TargetProjection rationale before projected
-  (result,_,observations) <- foldM step (root,projected,[observation]) edits
+  let observation = Observation TargetProjection rationale [] before projected
+  (result,_,observations) <- foldM applyStep (root,projected,[observation]) edits
   pure (result,observations)
   where
-    step (value,previous,observations) (reason,action) = do
+    applyStep (value,previous,observations) (reason,claims,action) = do
       changed <- execStateT action value
       current <- record binding changed
-      pure (changed,current,observations ++ [Observation Authored reason previous current])
+      pure (changed,current,observations ++ [Observation Authored reason claims previous current])
 
 project :: TargetBinding root -> StoredSnapshot -> Either EvolutionFailure (Typed.KnowledgeBase root)
 project (TargetBinding mappings shape decode _ decodeRecipe _) (StoredSnapshot residual collections recipes) = do
