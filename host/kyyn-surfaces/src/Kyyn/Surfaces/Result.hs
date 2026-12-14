@@ -14,6 +14,7 @@ import qualified Data.Text.Encoding as Text
 import Kyyn.Domain.Contract (describeRootContract)
 import Kyyn.Domain.Diagnostic
 import Kyyn.Domain.Evolution
+import Kyyn.Domain.EvolutionScope (Claim, SourceEffect, effectClaim, reviewScope)
 import Kyyn.Domain.EvolutionReport
 import Kyyn.Domain.SnapshotReport
 import qualified Kyyn.Domain.StoredSnapshot as Stored
@@ -27,7 +28,7 @@ import Kyyn.Domain.Publication
 import Kyyn.Domain.Root (Root(..), CheckedValue(..))
 import Kyyn.Domain.Workspace (EvolutionState(..))
 import Kyyn.Porcelain.Validated (Validated, validatedValue)
-import Kyyn.Types.Evolution (Rationale(..), EvolutionFailure(..))
+import Kyyn.Types.Evolution (Rationale(..), EvolutionFailure(..), declarationValue)
 import Kyyn.Types.Evidence (EvidenceRef(..))
 import Kyyn.Types.Fact (FactId(..))
 import Kyyn.Types.KnowledgeBase (FlowEntryRef(..))
@@ -65,7 +66,7 @@ pluginResult evolution (InstalledPlugin name location (PluginOrigin repository p
       instructions = "Copy the plugin guide's instance example to the configuration path, fill in your settings, then check the evolution. Existing configuration is preserved. " ++
         "In change/Evolution.hs declare the changed PluginPackage " ++ show (pluginNameText name) ++
         " and any changed PluginConfiguration " ++ show (pluginNameText name) ++
-        ". Use Add for new entries and Modify for updates."
+        ". Use Add for new entries, Modify for updates and Remove for deletions."
   in success
     (object ["name" .= pluginNameText name, "location" .= scopePath location,
       "origin" .= object ["repository" .= object ["kind" .= kind, "location" .= source],
@@ -262,19 +263,37 @@ summaryText (EvolutionSummary (EvolutionWorkspace _ identity) (EvolutionName nam
   evolutionIdName identity ++ "  " ++ show state ++ "  " ++ name
 
 reportJson :: EvolutionReport -> Value
-reportJson (EvolutionReport plugins steps _ _) = object
-  ["steps" .= map snapshotStepJson steps, "plugins" .= map pluginJson plugins]
+reportJson (EvolutionReport plugins steps scope _) = object
+  ["steps" .= zipWith (snapshotStepJson plugins) steps reviewed, "plugins" .= map pluginJson plugins,
+   "unclaimedChanges" .= map (effectJson plugins) unclaimed]
   where
+    (reviewed,unclaimed) = reviewScope scope
     pluginJson (PluginChange name old new paths) = object
       ["name" .= pluginNameText name, "before" .= fmap originJson old,
        "after" .= fmap originJson new, "files" .= map relativeName paths]
+claimJson :: Claim -> Value
+claimJson = declarationValue (Text.pack . relativeName)
+
+effectJson :: [PluginChange] -> SourceEffect -> Value
+effectJson plugins effect = case claimJson (effectClaim effect) of
+  Object fields -> Object (Keys.insert "paths" (toJSON (effectPaths plugins effect)) fields)
+  value -> value
+
 reportText :: EvolutionReport -> [String]
-reportText (EvolutionReport plugins steps _ _) = concatMap pluginLines plugins ++ concatMap step steps
+reportText (EvolutionReport plugins steps scope _) =
+  concat (zipWith step steps reviewed) ++
+  (if null unclaimed then [] else "Unclaimed changes" : concatMap sourceLines unclaimed)
   where
-    step value@(SnapshotStep origin (Rationale explanation evidence) _) =
+    (reviewed,unclaimed) = reviewScope scope
+    sourceLines effect = ["  " ++ show (fmap relativeName (effectClaim effect))] ++
+      maybe ["    " ++ path | path <- effectPaths plugins effect] pluginLines (effectPlugin plugins effect)
+    step (SnapshotStep origin (Rationale explanation evidence) changes) (effects,unmatched) =
       [show origin ++ ": " ++ Text.unpack explanation]
       ++ (if null evidence then [] else "  Declared citations:" : concatMap citation evidence)
-      ++ ["  " ++ jsonText (snapshotStepJson value)]
+      ++ concatMap sourceLines effects
+      ++ ["  Unmatched declaration: " ++ show (fmap relativeName claim) | claim <- unmatched]
+      ++ ["  " ++ jsonText (changeJson change) | change <- changes]
+      ++ ["  No changes." | null changes && null effects && null unmatched]
     citation (EvidenceRef producer instanceName source references) =
       ["    " ++ Text.unpack producer ++ " / instance " ++ Text.unpack instanceName ++ " / " ++ Text.unpack source]
       ++ ["      " ++ Text.unpack reference | reference <- references]
@@ -285,12 +304,16 @@ pluginLines (PluginChange name old new paths) =
   ++ ["  changed: " ++ relativeName path | path <- paths]
   where revision = maybe "(absent)" (\(PluginOrigin _ _ selected) -> take 8 (revisionName selected))
 
-snapshotStepJson :: SnapshotStep -> Value
-snapshotStepJson (SnapshotStep origin (Rationale explanation evidence) changes) = object
-  ["origin" .= show origin, "explanation" .= explanation,
+snapshotStepJson :: [PluginChange] -> SnapshotStep -> ([SourceEffect],[Claim]) -> Value
+snapshotStepJson plugins (SnapshotStep origin (Rationale explanation evidence) changes) (effects,unmatched) = object
+  ["sourceEffects" .= map (effectJson plugins) effects, "unmatchedClaims" .= map claimJson unmatched,
+   "origin" .= show origin, "explanation" .= explanation,
    "evidence" .= [object ["producer" .= producer,"instance" .= connector,"source" .= source,
      "externalReferences" .= references] | EvidenceRef producer connector source references <- evidence],
-   "changes" .= map change changes]
+   "changes" .= map changeJson changes]
+
+changeJson :: SnapshotChange -> Value
+changeJson = change
   where
     change (SnapshotFactChange collection (FactId identity) before after) = object
       ["kind" .= String "Fact","collection" .= collection,"id" .= identity,

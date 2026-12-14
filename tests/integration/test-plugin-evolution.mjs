@@ -71,6 +71,9 @@ try {
   cli(install(next.id));
   declareSources(next, 'Change the local file plugin', ['Modify (PluginPackage "local-file")']);
   const report = cli(['evolution', 'check', next.id]).result.report;
+  const packageEffect = report.steps.flatMap(step => step.sourceEffects).find(e => e.subject.tag === 'PluginPackage');
+  assert.equal(packageEffect.operation, 'Modify');
+  assert.deepEqual(packageEffect.paths, report.plugins[0].files.map(file => packagePath + '/' + file));
   assert.equal(report.plugins[0].before.revision, originalRevision);
   assert.equal(report.plugins[0].after.revision, updatedRevision);
   assert(report.plugins[0].files.includes('source/README.md'));

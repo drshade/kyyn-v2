@@ -269,6 +269,17 @@ summary visible and reports the error. Run `kyyn-v2 evolution check ID` to
 evaluate the current workspace again before accepting it. Kyyn never
 converts the old report or supplies missing changes.
 
+Read each step in `evolution show ID` or on the web evolution page to see its
+reason, evidence, verified source operations and observed data changes. In
+JSON, each step lists `sourceEffects` with target-relative paths and
+`unmatchedClaims`. The report lists `unclaimedChanges` separately. A conflicting
+declaration leaves the observed change unverified. Correct the proposal and
+check it again.
+
+The web page links each source operation to its saved file diff. If someone
+later edits the retained target, Kyyn flags differences on recorded paths.
+It can still show the recorded changes after the target is removed.
+
 With a saved candidate, `show` and a passing `check` also list the paths
 acceptance would commit, grouped by why each is written:
 

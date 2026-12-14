@@ -18,14 +18,15 @@ import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text
-import Data.Text.Encoding.Error (lenientDecode)
+import qualified Data.ByteString as Bytes
 import Lucid
 import Network.HTTP.Types (urlEncode)
 import Kyyn.Domain.Contract
 import Kyyn.Domain.DataType
 import Kyyn.Domain.Diagnostic (Diagnostic(..), errorDiagnostic)
 import Kyyn.Domain.Evolution
-import Kyyn.Domain.EvolutionReport (EvolutionReport(..))
+import Kyyn.Domain.EvolutionReport (EvolutionReport(..), PluginChange(..), SourceDelta(..), deltaPath, effectPaths, effectPlugin)
+import Kyyn.Domain.EvolutionScope (reviewScope, effectClaim)
 import Kyyn.Domain.Git (revisionName, gitUrlText, TreePath(..))
 import Kyyn.Domain.Output (OutputDefinition(..), SinkReference(..))
 import Kyyn.Domain.Inspection
@@ -354,26 +355,61 @@ evolutionBody selected snapshot (EvolutionInspection (WorkspaceManifest base _ e
   p_ (toHtml (stateLabel state <> " · base " <> Text.pack (revisionName base)))
   p_ $ case source of
     SavedCapture -> "Source and report: saved capture."
+    RetainedCapture Nothing -> "Archived report. Retained target unavailable."
+    RetainedCapture (Just _) -> "Archived report. Only recorded paths compared with retained target."
     LiveWorkspace -> "Source: live workspace; no checked candidate."
   h2_ "Steps"
   case report of
     Nothing -> p_ "No checked step report."
-    Just (EvolutionReport _ steps _ _) -> forM_ (zip [1 :: Int ..] steps) $ \(number,SnapshotStep origin (Rationale why evidence) changed) -> section_ $ do
-      h3_ (toHtml (Text.pack (show number) <> " · " <> originLabel origin))
-      p_ (toHtml why)
-      forM_ evidence (evidenceBody references)
-      forM_ changed $ \change -> case change of
-        SnapshotFactChange name (FactId identity) before after -> do
-          h4_ $ recordLink name identity (name <> "/" <> identity)
-          comparison (recorded before) (recorded after)
-        SnapshotFieldChange name before after -> h4_ (toHtml name) >> comparison (recorded before) (recorded after)
-        SnapshotMembershipChange name before after -> h4_ (toHtml (name <> " membership")) >> comparison (members name <$> before) (members name <$> after)
-        SnapshotRecipeChange (FactId name) before after -> h4_ (toHtml ("Recipe " <> name)) >> comparison (recipeBody selected <$> before) (recipeBody selected <$> after)
+    Just (EvolutionReport plugins steps scope _) -> do
+      let (reviewed,unclaimed) = reviewScope scope
+          renderEffect effect = do
+            h4_ (toHtml (show (fmap relativeName (effectClaim effect))))
+            forM_ (effectPlugin plugins effect) $ \(PluginChange _ old new _) ->
+              comparison (originBody <$> old) (originBody <$> new)
+            ul_ $ forM_ (effectPaths plugins effect) $ \path ->
+              li_ (a_ [href_ ("#" <> anchor path)] (toHtml path))
+      forM_ (zip3 [1 :: Int ..] steps reviewed) $ \(number,SnapshotStep origin (Rationale why evidence) changed,(effects,unmatched)) ->
+        section_ [id_ ("step-" <> Text.pack (show number))] $ do
+          h3_ (toHtml (Text.pack (show number) <> " · " <> originLabel origin))
+          p_ (toHtml why)
+          forM_ evidence (evidenceBody references)
+          forM_ effects renderEffect
+          forM_ unmatched $ \claim -> p_ (toHtml ("Unmatched declaration: " ++ show (fmap relativeName claim)))
+          when (null changed && null effects && null unmatched) (p_ "No changes.")
+          forM_ changed $ \change -> case change of
+            SnapshotFactChange name (FactId identity) before after -> do
+              h4_ $ recordLink name identity (name <> "/" <> identity)
+              comparison (recorded before) (recorded after)
+            SnapshotFieldChange name before after -> h4_ (toHtml name) >> comparison (recorded before) (recorded after)
+            SnapshotMembershipChange name before after -> h4_ (toHtml (name <> " membership")) >> comparison (members name <$> before) (members name <$> after)
+            SnapshotRecipeChange (FactId name) before after -> h4_ (toHtml ("Recipe " <> name)) >> comparison (recipeBody selected <$> before) (recipeBody selected <$> after)
+      unless (null unclaimed) $ do
+        h3_ "Unclaimed changes"
+        forM_ unclaimed renderEffect
   h2_ "Source changes"
-  if null changes then p_ "No source changes." else forM_ changes $ \(SourceChange path before after) -> details_ $ do
-    summary_ (toHtml (relativeName path))
-    sourceDiff (Text.isSuffixOf ".hs" (Text.pack (relativeName path)) || Text.isSuffixOf ".lhs" (Text.pack (relativeName path))) (Text.decodeUtf8With lenientDecode <$> before) (Text.decodeUtf8With lenientDecode <$> after)
+  if null changes then p_ "No source changes." else forM_ changes $ \delta -> do
+    let path = deltaPath delta
+        name = relativeName path
+        (before,after) = case delta of
+          Added _ new -> (Nothing,Just new)
+          Removed _ old -> (Just old,Nothing)
+          Modified _ old new -> (Just old,Just new)
+        size = maybe "absent" (\bytes -> show (Bytes.length bytes) ++ " bytes")
+        decode bytes | Bytes.elem 0 bytes = Nothing
+                     | otherwise = either (const Nothing) Just (Text.decodeUtf8' bytes)
+    details_ [id_ (anchor name)] $ do
+      summary_ $ do
+        toHtml name
+        case source of
+          RetainedCapture (Just drift) | path `elem` drift -> strong_ " · retained target differs"
+          _ -> pure ()
+      case (traverse decode before,traverse decode after) of
+        (Just old,Just new) -> sourceDiff (any (\ext -> Text.isSuffixOf ext (Text.pack name)) [".hs",".lhs"]) old new
+        _ -> p_ (toHtml ("Binary file: " ++ size before ++ " → " ++ size after))
   where
+    anchors = Map.fromList [(relativeName (deltaPath delta),"source-" <> Text.pack (show n)) | (n,delta) <- zip [1 :: Int ..] changes]
+    anchor path = Map.findWithDefault "unknown-source" path anchors
     recorded = fmap (\(RecordedValue shape value) -> renderValue selected shape value)
     recordLink :: Text -> Text -> Text -> Html ()
     recordLink name identity label = case snapshot >>= (\s -> collection s (Text.unpack name)) of

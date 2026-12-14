@@ -1,4 +1,4 @@
-module Kyyn.Domain.EvolutionReport (EvolutionReport(..), PluginChange(..), SourceDelta(..), sourceDeltas, deltaPath, checkReportStructure) where
+module Kyyn.Domain.EvolutionReport (EvolutionReport(..), PluginChange(..), SourceDelta(..), sourceDeltas, effectPaths, effectPlugin, deltaPath, checkReportStructure) where
 
 import Control.Monad (unless)
 import Data.Foldable (toList)
@@ -16,6 +16,18 @@ import Kyyn.Domain.Path (RelativePath, relativeName)
 data EvolutionReport = EvolutionReport [PluginChange] [SnapshotStep] ScopeReport [SourceDelta] deriving (Eq, Show)
 data PluginChange = PluginChange PluginName (Maybe PluginOrigin) (Maybe PluginOrigin) [RelativePath]
   deriving (Eq, Show)
+
+effectPlugin :: [PluginChange] -> SourceEffect -> Maybe PluginChange
+effectPlugin plugins (PackageEffect claim) = lookup (subjectOf claim)
+  [(PluginPackage (Text.pack (pluginNameText name)),plugin) | plugin@(PluginChange name _ _ _) <- plugins]
+effectPlugin _ _ = Nothing
+
+effectPaths :: [PluginChange] -> SourceEffect -> [FilePath]
+effectPaths _ (SourceEffect _ paths) = map relativeName (toList paths)
+effectPaths plugins effect = case effectPlugin plugins effect of
+  Just (PluginChange name _ _ paths) ->
+    ["plugins/packages/" ++ pluginNameText name ++ "/" ++ relativeName path | path <- paths]
+  Nothing -> []
 
 data SourceDelta = Added RelativePath ByteString | Modified RelativePath ByteString ByteString
   | Removed RelativePath ByteString deriving (Eq, Show)
