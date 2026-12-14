@@ -169,7 +169,7 @@ const guestPackages = {
     'Control.Monad.Trans.Reader', 'Control.Monad.Trans.State.Strict', 'Data.Aeson', 'Data.Aeson.Key',
     'Data.Aeson.KeyMap', 'Data.ByteString', 'Data.ByteString.Lazy', 'Data.Fixed', 'Data.Foldable',
     'Data.Functor.Const', 'Data.Functor.Identity', 'Data.Generics.Product.Fields', 'Data.Kind', 'Data.List',
-    'Data.Proxy', 'Data.Text', 'Data.Text.Encoding', 'Data.Time', 'GHC.Generics', 'Kyyn.Contract',
+    'Data.Proxy', 'Data.Text', 'Data.Text.Encoding', 'Data.Time', 'GHC.Generics', 'GHC.Stack', 'Kyyn.Contract',
     'Kyyn.Contract.Scalars', 'Kyyn.Contract.Wire', 'Kyyn.Edit', 'Kyyn.Edit.Internal', 'Kyyn.Evolution',
     'Kyyn.Evolution.KnowledgeBase', 'Kyyn.Evolution.Preparation', 'Kyyn.Evolution.Proposal', 'Kyyn.Evolution.Stored',
     'Kyyn.Evolution.Target', 'Kyyn.Interactive.Control', 'Kyyn.Interactive.Event', 'Kyyn.Interactive.Internal',

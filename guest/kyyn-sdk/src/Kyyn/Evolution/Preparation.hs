@@ -1,13 +1,14 @@
 {-# LANGUAGE GeneralizedNewtypeDeriving, OverloadedStrings, ScopedTypeVariables, TypeApplications #-}
 -- Internal module; the facade exports abstract Preparation and TargetField types.
 module Kyyn.Evolution.Preparation
-  ( Preparation, TargetField(..), runPreparation
+  ( Preparation, TargetField(..), runPreparation, withSources
   , readCollection, migrateCollection, renameCollection, removeCollection, removeFact
   , readField, migrateField, putField, renameField, removeField
   , readRecipeState, migrateRecipe, retireRecipe
   ) where
 
-import Control.Monad (unless)
+import Control.Monad (unless, when)
+import GHC.Stack (HasCallStack, withFrozenCallStack)
 import Control.Monad.Trans.State.Strict (StateT(..), runStateT, get)
 import Control.Monad.Trans.Class (lift)
 import Data.List (nub, sort)
@@ -15,7 +16,7 @@ import Data.Text (Text)
 import Kyyn.Contract (Contract)
 import Kyyn.Types.Fact (Fact(..), FactId(..))
 import Kyyn.Types.KnowledgeBase (RecipeId(..), Recipe(..))
-import Kyyn.Types.Evolution (EvolutionFailure, Rationale)
+import Kyyn.Types.Evolution (EvolutionFailure(..), Rationale, Declaration)
 import Kyyn.Edit.Internal (Collection(..))
 import Kyyn.Recipe.Internal (KnowledgeBase, RecipeDefinition(..), RecipeType(..))
 import Kyyn.Evolution.Stored
@@ -31,6 +32,18 @@ runPreparation (Preparation action) snapshot = do
   (value,(result,observations)) <- runStateT action (snapshot,[])
   pure (value,result,observations)
 
+-- | Attach claims to exactly one mutation. Scope the observation list to
+-- this action so surrounding mutations do not count and reads retain their result.
+withSources :: HasCallStack => [Declaration Text] -> Preparation root a -> Preparation root a
+withSources claims action = Preparation $ StateT $ \(before,prior) -> do
+  let reject reason = Left (EvolutionFailure [withFrozenCallStack (declarationError reason)])
+  when (null claims) (reject "withSources requires at least one declaration")
+  (value,result,observed) <- runPreparation action before
+  case observed of
+    [Observation Authored why inner old new] ->
+      pure (value,(result,prior ++ [Observation Authored why (claims ++ inner) old new]))
+    _ -> reject "withSources requires exactly one preparation mutation"
+
 readSnapshot :: (StoredSnapshot -> Either EvolutionFailure a) -> Preparation root a
 readSnapshot action = Preparation $ do
   (snapshot,_) <- get
@@ -39,7 +52,7 @@ readSnapshot action = Preparation $ do
 mutate :: Rationale -> (StoredSnapshot -> Either EvolutionFailure StoredSnapshot) -> Preparation root ()
 mutate rationale action = Preparation $ StateT $ \(before,observations) -> do
   after <- action before
-  pure ((),(after, observations ++ [Observation Authored rationale before after]))
+  pure ((),(after, observations ++ [Observation Authored rationale [] before after]))
 
 required :: Eq k => Text -> k -> [(k,a)] -> Either EvolutionFailure a
 required label key entries = case [value | (name,value) <- entries, name == key] of

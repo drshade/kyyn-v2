@@ -57,7 +57,7 @@ main = do
   assert "field/state changes not visible" (total == 3 && remembered)
   assert "reads fabricate observations" (length observations == 4)
   assert "observation chain is discontinuous" (and
-    [after == before | (Observation _ _ _ after,Observation _ _ before _) <- zip observations (drop 1 observations)])
+    [after == before | (Observation _ _ _ _ after,Observation _ _ _ before _) <- zip observations (drop 1 observations)])
   let rejects label step = assert label (isLeft (runPreparation step initial))
   rejects "ID change accepted" (migrateCollection reason "people" target
     (\(_ :: [Fact Old]) -> Right [Fact (FactId "new") (New "Ada" True)]))
