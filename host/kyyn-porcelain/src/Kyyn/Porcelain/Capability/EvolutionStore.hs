@@ -26,7 +26,7 @@ newtype StoredCandidate = StoredCandidate RelativePath deriving (Eq, Show)
 
 data EvolutionStore :: Effect where
   ReadEvolutionSummary :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] EvolutionSummary)
-  ReadArchivedReport :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] (Maybe EvolutionReport))
+  ReadArchivedReport :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] EvolutionReport)
   ListEvolutions :: KnowledgeBase -> EvolutionFilter -> EvolutionStore m (Either [Diagnostic] [EvolutionSummary])
   ResolveEvolution :: KnowledgeBase -> EvolutionId -> EvolutionStore m (Either [Diagnostic] EvolutionWorkspace)
   ReadEvolutionState :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] EvolutionState)
@@ -46,7 +46,7 @@ type instance DispatchOf EvolutionStore = Dynamic
 readEvolutionSummary :: EvolutionStore :> es => EvolutionWorkspace -> Eff es (Either [Diagnostic] EvolutionSummary)
 readEvolutionSummary = send . ReadEvolutionSummary
 
-readArchivedReport :: EvolutionStore :> es => EvolutionWorkspace -> Eff es (Either [Diagnostic] (Maybe EvolutionReport))
+readArchivedReport :: EvolutionStore :> es => EvolutionWorkspace -> Eff es (Either [Diagnostic] EvolutionReport)
 readArchivedReport = send . ReadArchivedReport
 
 inspectEvolution :: EvolutionStore :> es => EvolutionWorkspace
@@ -61,7 +61,7 @@ inspectEvolutionCandidate workspace = do
   case summary of
     Left diagnostics -> pure (Left diagnostics)
     Right value@(EvolutionSummary _ _ state) -> case state of
-      Accepted -> fmap (\report -> (value, report, Nothing)) <$> readArchivedReport workspace
+      Accepted -> fmap (\report -> (value, Just report, Nothing)) <$> readArchivedReport workspace
       _ -> fmap (\saved -> (value, fmap (\(Candidate _ report _) -> report) saved, saved)) <$> loadCandidate workspace
 
 readWorkspace :: EvolutionStore :> es => EvolutionWorkspace -> Eff es (Either [Diagnostic] WorkspaceSnapshot)

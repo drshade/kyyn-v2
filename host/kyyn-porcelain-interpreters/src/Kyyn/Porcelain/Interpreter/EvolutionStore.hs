@@ -2,7 +2,7 @@
 module Kyyn.Porcelain.Interpreter.EvolutionStore (runEvolutionStore) where
 
 import Control.Monad (unless, forM_)
-import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
+import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE, withExceptT)
 import Data.Aeson (withObject, (.:))
 import Data.Aeson.Types (parseEither)
 import qualified Data.ByteString.Char8 as Bytes
@@ -10,7 +10,7 @@ import Data.List (stripPrefix, sort)
 import qualified Data.Text as Text
 import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret)
-import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
+import Kyyn.Domain.Diagnostic (Diagnostic(Diagnostic), errorDiagnostic)
 import Kyyn.Domain.Contract (RootContract)
 import Kyyn.Domain.Evolution
 import Kyyn.Domain.SnapshotReport
@@ -46,10 +46,13 @@ runEvolutionStore = interpret $ \_ -> \case
   ReadArchivedReport workspace@(EvolutionWorkspace (KnowledgeBase (Repository scope) _) identity) -> runExceptT $ do
     path <- checked (workspaceLocation workspace >>= \p -> relativePath (relativeName p ++ "/result.dhall"))
     bytes <- ExceptT (Right <$> FileSystem.readOptionalBytes scope path)
-    traverse (\source -> do
+    let locate (Diagnostic level code message location) =
+          Diagnostic level code (Text.pack (relativeName path ++ ": ") <> message) location
+    withExceptT (map locate) $ do
+      source <- maybe (throwE [errorDiagnostic "evolution.missing-report" "Accepted evolution has no archived report"]) pure bytes
       (owner,_,report) <- ExceptT (decodeReport source)
       unless (owner == identity) (throwE [errorDiagnostic "evolution.invalid-report" "Archived report belongs to another evolution"])
-      pure report) bytes
+      pure report
   ListEvolutions kb@(KnowledgeBase (Repository scope) _) selection -> runExceptT $ do
     path <- checked (relativePath "evolutions" >>= knowledgeBasePath kb)
     location <- checked (directoryScope (scopedPath scope path))

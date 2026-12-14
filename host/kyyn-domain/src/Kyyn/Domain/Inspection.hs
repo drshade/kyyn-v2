@@ -22,7 +22,7 @@ import Kyyn.Domain.Query (QueryDefinition, QueryDescriptor)
 import Kyyn.Domain.Tool (ToolDefinition, ToolDescriptor)
 import Kyyn.Domain.Recipe (StoredRecipe)
 import Kyyn.Domain.Root (Root, RootDefinition)
-import Kyyn.Domain.Evolution (EvolutionId)
+import Kyyn.Domain.Evolution (EvolutionId, EvolutionSummary)
 import Kyyn.Domain.EvolutionReport (EvolutionReport)
 import Kyyn.Domain.Git (GitRevision)
 import Kyyn.Domain.Path (RelativePath)
@@ -36,7 +36,9 @@ data SourceChange = SourceChange RelativePath (Maybe ByteString) (Maybe ByteStri
 
 data SourceOrigin = SavedCapture | LiveWorkspace deriving (Eq, Show)
 
-data EvolutionInspection = EvolutionInspection WorkspaceManifest SourceOrigin (Maybe EvolutionReport) [SourceChange]
+data EvolutionInspection
+  = EvolutionInspection WorkspaceManifest SourceOrigin (Maybe EvolutionReport) [SourceChange]
+  | UnreadableArchive EvolutionSummary [Diagnostic]
 
 -- Requests describe entries; only QueryRequest with an input executes a query.
 data DeclarationRequest = QueryRequest String (Maybe Text) | ToolRequest String | RecipeRequest Text | PluginRequest Text | OutputRequest String
