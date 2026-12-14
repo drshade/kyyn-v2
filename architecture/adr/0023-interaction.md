@@ -32,7 +32,7 @@ Web has two kinds of page:
 | Route | Shows |
 | --- | --- |
 | `GET /` | Index: evolutions, collections, types, queries, tools, recipes, local runs and a link to `/kb/` |
-| `GET /evolutions/<id>` | Explanation, lifecycle state, the step report with each changed record's before and after values, and the source diff against the base |
+| `GET /evolutions/<id>` | Explanation, lifecycle state, changes grouped by rationale, before/after values and linked source diffs against the base |
 | `GET /collections/<collection>` | The records of one collection |
 | `GET /records/<collection>/<id>` | One record as labelled fields, with references to other records as links |
 | `GET /types/<name>` | A schema type's fields, their types and descriptions |
@@ -74,10 +74,47 @@ The evolution page takes its step report from that candidate, or from the
 archived report of an accepted evolution. The report carries each change's
 before and after values, so removed records and intermediate steps are shown
 there. A changed record links to its record page only when it exists in the
-context shown. The source diff is that candidate's captured source against
-the base. An evolution with no checked candidate shows its explanation and a
+context shown. Render the source diff from the report's recorded deltas. The
+base label is informative. A missing Git revision or unavailable current
+record page must not prevent inspection of the retained change.
+An evolution with no checked candidate shows its explanation and a
 source diff of the live target, labelled as unchecked. Check diagnostics are
 not stored; the command that ran the check reports them.
+
+On the index, identify each evolution by name, lifecycle state and link.
+On the evolution page, start with the workspace explanation, base and capture
+status. Use the ordered [step report](0010-evolutions.md#observation-and-report-contract)
+as the table of contents for review. Each authored step leads with its
+rationale, then its evidence and all verified source effects and observed
+data changes. Give the step a stable fragment within the displayed report.
+For example:
+
+```text
+1  Ask owners about promises without access dates
+   Evidence (1)
+   Added query       missingAccessDates    kb.dhall
+   Added module      Review                src/Review.hs
+   Created recipe    weeklyReview          definition and initial state
+
+2  Show outstanding promises to Support
+   Added view        outstanding           kb.dhall
+   Added page        views/outstanding.html
+```
+
+For an unreadable accepted report show its located error and any readable
+workspace summary. Never substitute a live draft diff. When a retained target
+is available, flag paths whose current bytes or absence differ from a recorded
+after-value, including a reappearing deletion. This comparison covers only
+recorded paths. Show binary changes by path and sizes.
+
+Expand data changes to their recorded before/after values. Link source paths
+to one expandable diff per file, including shared files. Show plugin origin
+changes beside the package. For a saved mismatch show an “Unclaimed changes”
+group and flag stale or conflicting claims on their steps. Compute these
+from the saved comparison, independently of transient check diagnostics.
+Keep system projection distinct from authored reasons, with its own position
+and changes. Label an empty step explicitly. Never attach a live edit to an
+earlier saved rationale. No render path evaluates archived code or fetches evidence.
 
 Connector and evidence pages show this machine's current local capture and use
 accepted connector configuration; `?evolution` does not select their data. The
@@ -141,44 +178,29 @@ Executable examples are KB material written under
 
 ### Record history
 
-Record history is a read operation on the existing EvolutionStore, not a new
-provenance service or a guest query that executes archived code:
+Use the retained reports in EvolutionStore to answer which steps changed
+a record. Each entry identifies its evolution, step position, origin,
+rationale, evidence references and recorded fact change. Link to the step
+on the evolution page.
 
 ```haskell
 recordHistory
   :: (EvolutionStore :> es, Failure :> es)
-  => KnowledgeBase -> GitRevision -> CollectionId -> FactId
-  -> Eff es [RecordHistoryEntry]
+  => KnowledgeBase -> CollectionId -> FactId
+  -> Eff es ([RecordHistoryEntry], [Diagnostic])
 
 data RecordHistoryEntry = RecordHistoryEntry
-  { revision  :: GitRevision
-  , evolution :: Maybe EvolutionId
-  , step      :: Maybe Natural
-  , change    :: HistoricalChange
-  , rationale :: Maybe Rationale
-  }
-
-data HistoricalChange
-  = RecordedChange FactChange
-  | UnannotatedChange GitDiff
-
-data GitDiff  -- available repository diff, not a claim of typed historical decoding
+  { evolution :: EvolutionId, step :: Natural, origin :: StepOrigin
+  , change :: FactChange, rationale :: Rationale }
 ```
 
-The revision fixes the history being inspected. Return matching accepted steps
-newest-first, with reverse step order within a commit; preserve Git parent links
-when presenting merges, rather than inventing a linear causal chain across them.
-The initial implementation reads Git and archived reports directly. For ordinary
-Git edits without a report, expose the available diff with absent rationale; if
-record correspondence cannot be established, state the gap instead of pretending
-the history is complete. Stable record IDs support lookup, but ID changes and
-splits/merges do not gain inferred lineage. A missing evidence cache entry leaves
-the explanation/reference visible and its content explicitly unavailable.
-
-`Maybe Rationale` distinguishes absent provenance from an authored explanation
-whose evidence list is empty. Source-only changes remain available in workspace
-and Git review; a per-record timeline does not claim to explain every change in
-the algorithms that interpret that record.
+Group by evolution ID in lexical order and preserve step order within each
+group. Label this as retained changes ordered by ID. Sequence numbers imply
+neither ancestry nor completeness. Show per-report diagnostics alongside
+readable matches and flag incomplete results even when the match list is
+empty. Keep evidence references visible when their local content is gone.
+A direct file edit or a removed evolution can leave no trace here. Repository
+diffs remain available separately to users of Git.
 
 ## Boundaries and alternatives
 

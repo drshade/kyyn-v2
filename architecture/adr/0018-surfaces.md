@@ -542,6 +542,22 @@ checkout synchronization supplies Git repair instructions under ADR 0012.
 Inspection never implicitly fetches
 evidence, accepts a candidate or invokes a sink.
 
+For checked and archived reports, `evolution show` and the report returned by
+`evolution check` preserve [ADR 0010](0010-evolutions.md#observation-and-report-contract)
+step order and origin. Human output groups verified source operations and
+observed data changes under the step rationale and evidence. JSON exposes
+`sourceEffects` on each step with operation, subject kind, identity where
+applicable and backing paths. Preserve existing data changes and plugin
+details. Resolve package references via the report's plugin list. Use
+`[]` for a checked empty list. An unreadable report is a located error.
+History listings preserve readable entries and report failures by evolution
+ID and path. A direct request for the broken report returns that error.
+Expose unmatched claims by step and unclaimed changes at report level.
+A scope mismatch fails validation and saves the new report for inspection.
+A failure to evaluate leaves any earlier capture explicitly identified.
+The existing `commit.paths` format is unchanged. Every backing path resolves
+to a repository-relative entry in that preview when available.
+
 `evolution show` for an unaccepted evolution with a saved candidate, and a passing
 `evolution check`, report the paths acceptance would commit under ADR 0012's
 [planned commit paths](0012-acceptance.md#planned-commit-paths). JSON carries them
