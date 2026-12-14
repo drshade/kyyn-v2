@@ -19,6 +19,8 @@ data Role = Customer | Supplier deriving stock (Show, Generic) deriving anyclass
 instance Eq Role where _ == _ = True
 instance Ord Role where compare _ _ = EQ
 
+newtype Sku = Sku Text deriving stock (Show, Eq, Generic) deriving anyclass Contract
+
 data Terms = Cash | Days Integer | Limit { amount :: Fixed E2, approver :: EntityId }
   deriving stock (Show, Eq, Generic) deriving anyclass Contract
 
@@ -63,6 +65,7 @@ main = do
     && isLeft (H.withdrawOne e names cleared))
   let address = Address "Main" "Cape Town" [Just "x",Nothing,Just "x"]
   roundTrip address
+  roundTrip (Sku "ACME-001")
   roundTrip (Just (Nothing :: Maybe Integer))
   roundTrip (fromGregorian 2026 12 15)
   roundTrip (BlobRef (T.replicate 64 "a") 20 "text/plain" (Just "evidence"))

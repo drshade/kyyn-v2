@@ -78,6 +78,31 @@ main = do
   let escaped = encodeUtf8 "[\"雪\",\"name\",\"\\u000a\\u0000\\\"\\\\🌍\"]"
   x <- right (parseRow escaped)
   check "canonical string" (rowBytes x == escaped)
+  -- UTF-16 code-unit ordering would reverse these two subjects.
+  bmp <- right (parseRow (encodeUtf8 "[\"\xffff\",\"name\",\"Acme\"]"))
+  astral <- right (parseRow (encodeUtf8 "[\"\x10000\",\"name\",\"Acme\"]"))
+  check "UTF-8 tuple order" (bmp < astral)
+  let prefix = "[\"acme\",\"name\","
+      unsorted = prefix <> "[\"record\",[[\"z\",true],[\"a\",\"\\u0041\"]]]]\n"
+      canonical = "[\"acme\",\"name\",[\"record\",[[\"a\",\"A\"],[\"z\",true]]]]"
+  unorderedFields <- snapshot unsorted
+  case loadStored unorderedFields of
+    Left [Diagnostic Error "assertion.canonical" msg _] ->
+      check "canonical field order and escaping" (T.isSuffixOf canonical msg)
+    _ -> fail "expected corrected record"
+  repeated <- snapshot (row <> "\n" <> second <> "\n" <> row <> "\n")
+  case loadStored repeated of
+    Left [Diagnostic Error "assertion.duplicate" _ _] -> pure ()
+    _ -> fail "duplicates must not displace distinct rows"
+  broken <- snapshot (second <> "\n!\n" <> row <> "\n" <> row <> "\n?\n[\"acme\",\"unknown\",true]\n")
+  case loadChecked [one] broken of
+    Left issues -> do
+      let locations code = [i | Diagnostic Error c _ (Just (SourceLocation _ i _)) <- issues, c == code]
+      check "all malformed" (locations "assertion.invalid" == [2,5])
+      check "duplicate among valid rows" (locations "assertion.duplicate" == [4])
+      check "reversed valid rows" (all (\i -> elem i (locations "assertion.canonical")) [1,3])
+      check "typed failures at original positions" (locations "assertion.contract" == [1,6])
+    Right _ -> fail "accepted mixed corruption"
   let inputs = [row,second,escaped,"[\"\\u0001\",\"a\",true]","[\"a\",\"a\",false]","[\"a\",\"a\",true]"]
   universe <- traverse (right . parseRow) inputs
   states <- traverse (right . knowledge) (subsequences universe)
