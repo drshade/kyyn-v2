@@ -344,10 +344,10 @@ typeFields wanted description = case description of
     fields inner = typeFields wanted inner
 
 evolutionBody :: Maybe EvolutionId -> Either [Diagnostic] SnapshotInspection -> EvolutionInspection -> [(EvidenceRef,Either [Diagnostic] ())] -> Html ()
-evolutionBody _ _ (UnreadableArchive (EvolutionSummary _ (EvolutionName name) state) diagnostics) _ = do
+evolutionBody _ _ (UnreadableReport (EvolutionSummary _ (EvolutionName name) state) diagnostics) _ = do
   h2_ (toHtml name)
   p_ (toHtml (stateLabel state))
-  h3_ "Archived report unavailable"
+  h3_ (if state == Accepted then "Archived report unavailable" else "Saved candidate unavailable")
   diagnosticsBody diagnostics
 evolutionBody selected snapshot (EvolutionInspection (WorkspaceManifest base _ explanation state _) source report changes) references = do
   p_ (toHtml explanation)
@@ -358,7 +358,7 @@ evolutionBody selected snapshot (EvolutionInspection (WorkspaceManifest base _ e
   h2_ "Steps"
   case report of
     Nothing -> p_ "No checked step report."
-    Just (EvolutionReport _ steps) -> forM_ (zip [1 :: Int ..] steps) $ \(number,SnapshotStep origin (Rationale why evidence) changed) -> section_ $ do
+    Just (EvolutionReport _ steps _ _) -> forM_ (zip [1 :: Int ..] steps) $ \(number,SnapshotStep origin (Rationale why evidence) changed) -> section_ $ do
       h3_ (toHtml (Text.pack (show number) <> " · " <> originLabel origin))
       p_ (toHtml why)
       forM_ evidence (evidenceBody references)

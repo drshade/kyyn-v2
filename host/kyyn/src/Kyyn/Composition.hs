@@ -281,12 +281,16 @@ dispatchEvolution host request (SelectedKb kb@(KnowledgeBase (Repository scope) 
     Cli.ListEvolutions selection -> finish $ runMetadata host $
       either refusal summariesResult <$> Store.listEvolutions kb selection
     Cli.ShowEvolution identity -> finish $ runMetadata host . runRootPublication $ do
-      inspected <- Store.inspectEvolutionCandidate (workspace identity)
-      case inspected of
+      summary <- Store.readEvolutionSummary (workspace identity)
+      case summary of
         Left diagnostics -> pure (refusal diagnostics)
-        Right (summary, report, saved) -> do
-          (planned, problems) <- maybe (pure (Nothing, [])) plannedCommit saved
-          pure (withWarnings problems (inspectionResult (summary, report) planned))
+        Right value -> do
+          inspected <- Store.inspectEvolutionCandidate value
+          case inspected of
+            Left diagnostics -> pure (inspectionRefusal value diagnostics)
+            Right (report, saved) -> do
+              (planned, problems) <- maybe (pure (Nothing, [])) plannedCommit saved
+              pure (withWarnings problems (inspectionResult (value, report) planned))
     Cli.ReadyEvolution identity -> finish $ runMetadata host $
       either refusal (const (stateResult identity Workspace.Ready)) <$> Store.markReady (workspace identity)
     Cli.DraftEvolution identity -> finish $ runMetadata host $

@@ -2,7 +2,7 @@
 module Kyyn.Porcelain.Interpreter.EvolutionExecution (runEvolutionExecution) where
 
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
-import Kyyn.Porcelain.Interpreter.EvolutionScope (pluginChanges)
+import Kyyn.Porcelain.Interpreter.EvolutionScope (checkScope)
 import qualified Data.Text as Text
 import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret)
@@ -68,11 +68,11 @@ runEvolutionExecution = interpret $ \_ -> \case
     source <- checked "evolution.capture" (captureEvolutionSources (selection Nothing) target lowered)
     compiled <- proposed (compileGuest source)
     described <- proposed (describeGuest compiled)
-    (root@(Root schema _ _ states),steps) <- proposed
+    (root@(Root schema _ _ states),steps,claims) <- proposed
       (executeStoredEvolution compiled described target (Rationale (Text.pack explanation) []) (fst <$> selected) stored)
     value <- proposed (loadRootValueForChecking root)
-    plugins <- proposed (pluginChanges accepted target)
-    pure (EvaluatedEvolution captured (After schema) (Value.KnowledgeBase value states) (EvolutionReport plugins steps))
+    (scope,plugins,deltas) <- proposed (checkScope accepted target claims)
+    pure (EvaluatedEvolution captured (After schema) (Value.KnowledgeBase value states) (EvolutionReport plugins steps scope deltas))
 
 proposed :: Eff es (Either [Diagnostic] a) -> ExceptT PreviewRejection (Eff es) a
 proposed = ExceptT . fmap (either (Left . ProposedCodeRejected) Right)

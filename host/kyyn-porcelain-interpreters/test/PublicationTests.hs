@@ -25,6 +25,7 @@ import Effectful.Dispatch.Dynamic (interpret, send)
 import Kyyn.Domain.Contract
 import Kyyn.Domain.Diagnostic
 import Kyyn.Domain.Evolution
+import Kyyn.Domain.EvolutionScope (ScopeReport(..))
 import Kyyn.Domain.EvolutionReport
 import Kyyn.Domain.FileTree
 import Kyyn.Domain.Git
@@ -288,8 +289,8 @@ publicationTests (Root contract facts _ _) = forM_ [False, True] $ \interrupt ->
     assert "Published root is not the checked candidate" (reopened == candidateRoot && validatedValueRoot checked == candidateRoot)
     archive <- publication (Git.readTreeAt repo accepted (Subtree (path workspacePath))) >>= right
     recordBytes <- maybe (fail "Missing archive report") pure (lookup (path "result.dhall") (files archive))
-    (owner,targetContract,plugins,steps) <- right (runPureEff (runDhallHandling (decodeSnapshotArchive recordBytes)))
-    assert "Archive lost fixed report/contracts" (owner == identity && targetContract == contract && EvolutionReport plugins steps == report)
+    (owner,targetContract,archivedReport) <- right (runPureEff (runDhallHandling (decodeSnapshotArchive recordBytes)))
+    assert "Archive lost fixed report/contracts" (owner == identity && targetContract == contract && archivedReport == report)
     forM_ (files facts) $ \(p,_) -> when (relativeName p == "facts/todos/a.dhall") $ do
       exists <- doesPathExist (directory </> relativeName rootPath </> relativeName p)
       assert "Deleted fact remains in checkout" (not exists)
@@ -368,7 +369,7 @@ evaluationMock contract output = interpret $ \_ -> \case
     after <- readStoredSnapshot facts >>= either (error . show) pure
     let report = EvolutionReport []
           [SnapshotStep TargetProjection (Rationale (Text.pack explanation) []) [],
-           SnapshotStep Authored (Rationale "Clear completed work" []) (snapshotChanges input after)]
+           SnapshotStep Authored (Rationale "Clear completed work" []) (snapshotChanges input after)] (ScopeReport [[],[]] []) []
     pure (Right (EvaluatedEvolution captured (After contract) (KB.KnowledgeBase checked []) report))
 
 gitHook :: (Git.Git :> es, IOE :> es) => (String -> IO ()) -> Eff (Git.Git : es) a -> Eff es a

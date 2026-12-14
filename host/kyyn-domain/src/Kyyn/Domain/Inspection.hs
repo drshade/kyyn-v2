@@ -38,7 +38,7 @@ data SourceOrigin = SavedCapture | LiveWorkspace deriving (Eq, Show)
 
 data EvolutionInspection
   = EvolutionInspection WorkspaceManifest SourceOrigin (Maybe EvolutionReport) [SourceChange]
-  | UnreadableArchive EvolutionSummary [Diagnostic]
+  | UnreadableReport EvolutionSummary [Diagnostic]
 
 -- Requests describe entries; only QueryRequest with an input executes a query.
 data DeclarationRequest = QueryRequest String (Maybe Text) | ToolRequest String | RecipeRequest Text | PluginRequest Text | OutputRequest String

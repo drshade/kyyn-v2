@@ -1,26 +1,25 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Kyyn.Porcelain.Interpreter.EvolutionScope (checkScope, pluginChanges) where
+module Kyyn.Porcelain.Interpreter.EvolutionScope (checkScope) where
 
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE, withExceptT)
-import Data.List (nub, sort, stripPrefix, isSuffixOf)
+import Data.List (nub, sort, stripPrefix)
 import Data.List.NonEmpty (NonEmpty(..))
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import qualified Data.Text as Text
 import Effectful (Eff, (:>))
 import Kyyn.Domain.Diagnostic (Diagnostic(Diagnostic), errorDiagnostic)
-import Kyyn.Domain.EvolutionReport (PluginChange(..))
+import Kyyn.Domain.EvolutionReport (PluginChange(..), SourceDelta, deltaPath, sourceDeltas)
 import Kyyn.Domain.EvolutionScope
-import Kyyn.Domain.FileTree (FileTree, files, treeChanges)
+import Kyyn.Domain.FileTree (FileTree, files)
 import qualified Kyyn.Domain.Model as Model
 import Kyyn.Domain.Output (OutputDefinition(..))
-import Kyyn.Domain.Path (RelativePath, relativeName, relativePath)
+import Kyyn.Domain.Path (relativeName, relativePath)
 import Kyyn.Domain.Plugin (MethodName(..), pluginName, pluginNameText)
 import Kyyn.Domain.Query (QueryDefinition(..))
 import Kyyn.Domain.Root (RootDefinition(..), isRootMaterial, pluginPackagesLocation, pluginOriginLocation)
-import Kyyn.Domain.StoragePath (decodeComponent)
 import Kyyn.Domain.Tool (ToolDefinition(..))
-import Kyyn.Domain.View (ViewDefinition(..), isViewPath)
+import Kyyn.Domain.View (ViewDefinition(..))
 import Kyyn.Plumbing.Capability.DhallHandling (DhallHandling)
 import qualified Kyyn.Plumbing.Protocol.Plugin as Plugin
 import Kyyn.Porcelain.Interpreter.RootStore (readDefinition)
@@ -29,12 +28,13 @@ import Kyyn.Types.Evolution (Declaration(..), Subject(..))
 -- Claims never select the paths to compare. Return mismatches as evidence
 -- in the report. Only failures to construct the comparison belong in Left.
 checkScope :: DhallHandling :> es => FileTree -> FileTree -> [[Claim]]
-  -> Eff es (Either [Diagnostic] (ScopeReport,[PluginChange]))
+  -> Eff es (Either [Diagnostic] (ScopeReport,[PluginChange],[SourceDelta]))
 checkScope before after claims = runExceptT $ do
   old <- withExceptT (map (context "base")) (readDefinition before)
   new <- withExceptT (map (context "target")) (readDefinition after)
   plugins <- ExceptT (pluginChanges before after)
-  let changed = [p | (p,_) <- treeChanges before after, not (isRootMaterial p)]
+  let deltas = sourceDeltas before after
+      changed = map deltaPath deltas
       grouped = Map.fromListWith (<>) [(subject,p :| []) | p <- reverse changed,
         Just subject <- [classify p]]
       earlier = subjects before
@@ -54,7 +54,7 @@ checkScope before after claims = runExceptT $ do
           (Nothing,Just _) -> Add subject
           (Just _,Nothing) -> Remove subject
           _ -> Modify subject)
-  pure (ScopeReport claims (concatMap observe (Map.toAscList grouped) ++ map package plugins),plugins)
+  pure (ScopeReport claims (concatMap observe (Map.toAscList grouped) ++ map package plugins),plugins,deltas)
   where
     subjects tree = Set.fromList [subject | (p,_) <- files tree, not (isRootMaterial p), Just subject <- [classify p]]
     context side (Diagnostic level code message location) =
@@ -86,28 +86,6 @@ definitionChanges (RootDefinition s m v qs ts _ os,vs,model)
       (Nothing,Just _) -> [Add subject]
       (Just _,Nothing) -> [Remove subject]
       _ -> [Modify subject | old /= new]
-
--- Package paths are compared once by pluginChanges.
-classify :: RelativePath -> Maybe (Subject RelativePath)
-classify path
-  | Just rest <- stripPrefix (relativeName pluginPackagesLocation ++ "/") name
-  , '/' `elem` rest = Nothing
-  | otherwise = Just subject
-  where
-    name = relativeName path
-    subject
-      | name == "kb.dhall" = DefinitionSource
-      | name == "flake.nix" = BuildDefinition
-      | name == "flake.lock" = DependencyLock
-      | isViewPath path = Page path
-      | Just source <- stripPrefix "src/" name
-      , let ext = if ".lhs" `isSuffixOf` source then ".lhs" else ".hs"
-      , Just stem <- Text.stripSuffix ext (Text.pack source) = Module (Text.replace "/" "." stem)
-      | Just rest <- stripPrefix "examples/" name, (directory,'/':_) <- break (== '/') rest
-      , Right logical <- decodeComponent directory = Example logical
-      | Just file <- stripPrefix "plugins/config/" name, '/' `notElem` file
-      , Just plugin <- Text.stripSuffix ".dhall" (Text.pack file) = PluginConfiguration plugin
-      | otherwise = SupportingFile path
 
 pluginChanges :: DhallHandling :> es => FileTree -> FileTree -> Eff es (Either [Diagnostic] [PluginChange])
 pluginChanges before after = runExceptT $ traverse change changed

@@ -16,6 +16,7 @@ import qualified Kyyn.Types.Contract as D
 import Kyyn.Domain.Diagnostic
 import Kyyn.Domain.Evolution
 import Kyyn.Domain.SnapshotReport (SnapshotStep(..), StepOrigin(..))
+import Kyyn.Domain.EvolutionScope (ScopeReport(..))
 import Kyyn.Domain.EvolutionReport (EvolutionReport(..))
 import Kyyn.Domain.FileTree (fileTree)
 import Kyyn.Domain.Git
@@ -140,8 +141,8 @@ main = do
       workspace = EvolutionWorkspace kb identity
       captured = EvolutionContext kb identity (Before revision)
         (WorkspaceSnapshot (WorkspaceManifest revision "Example" "" Draft AdHoc) empty empty empty)
-      candidate = Candidate captured (EvolutionReport [] []) root
-      citedCandidate = Candidate captured (EvolutionReport [] [SnapshotStep Authored (Rationale "Because" [citation]) []]) root
+      candidate = Candidate captured (EvolutionReport [] [] (ScopeReport [] []) []) root
+      citedCandidate = Candidate captured (EvolutionReport [] [SnapshotStep Authored (Rationale "Because" [citation]) []] (ScopeReport [[]] []) []) root
       assert label condition = unless condition (fail label)
       runRoot :: RootCommand -> (Response, [String])
       runRoot request = runPureEff . runState ([] :: [String]) . storeRoot value . execution
@@ -162,6 +163,12 @@ main = do
       (checked, checkCalls) = runRoot CheckRoot
       (candidateChecked, candidateCalls) = runCandidate (Just candidate)
       (missing, missingCalls) = runCandidate Nothing
+  let unavailable = errorDiagnostic "test.unreadable" "Check again"
+  case inspectionRefusal (EvolutionSummary workspace (EvolutionName "Example") Draft) [unavailable] of
+    Response Refused result ["abc  Draft  Example"] [problem] _ ->
+      assert "Unreadable candidate lost summary or fabricated a report" (problem == unavailable &&
+        result == object ["evolution" .= object ["id" .= String "abc","name" .= String "Example","state" .= String "Draft"]])
+    _ -> fail "Unreadable candidate lost its refusal"
   case candidateResult citedCandidate of
     Response _ payload messages _ _ -> unless (checkInstanceKeys payload && hasInstance payload
       && "  Declared citations:" `elem` messages)

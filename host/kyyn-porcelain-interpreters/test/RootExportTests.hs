@@ -18,6 +18,7 @@ import Kyyn.Domain.Path
 import Kyyn.Domain.Root
 import Kyyn.Domain.Evolution
 import Kyyn.Domain.SnapshotReport (SnapshotStep(..), StepOrigin(..))
+import Kyyn.Domain.EvolutionScope (ScopeReport(..))
 import Kyyn.Domain.EvolutionReport (EvolutionReport(..))
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..))
 import Kyyn.Domain.Workspace
@@ -93,7 +94,7 @@ rootExportTests original@(Root contract facts code _) = withSystemTempDirectory 
   let kb = KnowledgeBase repo (Subtree (path "kb"))
       changeSource = tree [(path "Evolution.hs","captured change source")]
       captured = WorkspaceSnapshot (WorkspaceManifest parent "Export" "Fixed proposal" Ready AdHoc) completeCode changeSource (tree [])
-      report = EvolutionReport [] [SnapshotStep TargetProjection (Rationale "Retain this explanation" []) []]
+      report = EvolutionReport [] [SnapshotStep TargetProjection (Rationale "Retain this explanation" []) []] (ScopeReport [[]] []) []
       candidate = Candidate (EvolutionContext kb workspaceId (Before parent) captured) report checked
   createDirectoryIfMissing True (directory </> "kb/evolutions/e001/notes")
   Bytes.writeFile (directory </> "kb/evolutions/e001/notes/review.md") "later review note"
@@ -121,8 +122,7 @@ rootExportTests original@(Root contract facts code _) = withSystemTempDirectory 
   unless (reopenedArchive == archiveFiles) (fail "Committed archive differed from exported capture/report/notes")
   recordBytes <- maybe (fail "Committed archive lacks result.dhall") pure (lookup (path "result.dhall") (files reopenedArchive))
   decodedRecord <- either (fail . show) pure (runPureEff (runDhallHandling (decodeSnapshotArchive recordBytes)))
-  let EvolutionReport plugins steps = report
-  unless (decodedRecord == (workspaceId,contract,plugins,steps)) (fail "Committed record changed contracts/report")
+  unless (decodedRecord == (workspaceId,contract,report)) (fail "Committed record changed contracts/report")
   opened <- runEff . runFailure . runProcessExecutionIO . runGit executable [] . schemaMock (rootSchema contract)
     . runDhallHandling . runRootStore . noGuest . runRootOpening $ openCapturedRoot reopened
   unless (opened == Right (Right (validatedValue checked))) (fail "Reopened Root differs from the validated input")

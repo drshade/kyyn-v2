@@ -51,18 +51,18 @@ readArchivedReport = send . ReadArchivedReport
 
 inspectEvolution :: EvolutionStore :> es => EvolutionWorkspace
   -> Eff es (Either [Diagnostic] (EvolutionSummary, Maybe EvolutionReport))
-inspectEvolution workspace = fmap (\(summary, report, _) -> (summary, report)) <$> inspectEvolutionCandidate workspace
-
--- As inspectEvolution, with the saved candidate an unaccepted evolution's report came from.
-inspectEvolutionCandidate :: EvolutionStore :> es => EvolutionWorkspace
-  -> Eff es (Either [Diagnostic] (EvolutionSummary, Maybe EvolutionReport, Maybe (Candidate Root)))
-inspectEvolutionCandidate workspace = do
+inspectEvolution workspace = do
   summary <- readEvolutionSummary workspace
   case summary of
     Left diagnostics -> pure (Left diagnostics)
-    Right value@(EvolutionSummary _ _ state) -> case state of
-      Accepted -> fmap (\report -> (value, Just report, Nothing)) <$> readArchivedReport workspace
-      _ -> fmap (\saved -> (value, fmap (\(Candidate _ report _) -> report) saved, saved)) <$> loadCandidate workspace
+    Right value -> fmap (\(report,_) -> (value,report)) <$> inspectEvolutionCandidate value
+
+-- Read the summary first so inspection can retain it if the report fails.
+inspectEvolutionCandidate :: EvolutionStore :> es => EvolutionSummary
+  -> Eff es (Either [Diagnostic] (Maybe EvolutionReport, Maybe (Candidate Root)))
+inspectEvolutionCandidate (EvolutionSummary workspace _ state) = case state of
+  Accepted -> fmap (\report -> (Just report, Nothing)) <$> readArchivedReport workspace
+  _ -> fmap (\saved -> (fmap (\(Candidate _ report _) -> report) saved, saved)) <$> loadCandidate workspace
 
 readWorkspace :: EvolutionStore :> es => EvolutionWorkspace -> Eff es (Either [Diagnostic] WorkspaceSnapshot)
 readWorkspace = send . ReadWorkspace

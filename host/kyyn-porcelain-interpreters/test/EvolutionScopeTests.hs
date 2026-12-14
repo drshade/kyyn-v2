@@ -9,7 +9,7 @@ import Data.List.NonEmpty (NonEmpty(..))
 import qualified Data.Text as Text
 import Effectful (runPureEff)
 import Kyyn.Domain.Diagnostic (Diagnostic(Diagnostic))
-import Kyyn.Domain.EvolutionReport (PluginChange(..))
+import Kyyn.Domain.EvolutionReport (PluginChange(..), SourceDelta(..))
 import Kyyn.Domain.EvolutionScope
 import Kyyn.Domain.FileTree (fileTree)
 import Kyyn.Domain.Git (TreePath(WholeTree), gitRevision)
@@ -36,17 +36,17 @@ evolutionScopeTests manifest = do
       target = code (override (queries "one" "two" <> ", model = Some { provider = < OpenAI | Anthropic >.OpenAI, model = \"fixture\", credential = \"TEST\" }")) []
       declarations = [[],[Add (Query "one"),Add (Query "two")],[Add ModelConfiguration]]
       kb = path "kb.dhall" :| []
-  (report@(ScopeReport retained effects),_) <- compareTrees base target declarations
+  (report@(ScopeReport retained effects),_,_) <- compareTrees base target declarations
   assert "registration or model lost" (retained == declarations && null (scopeProblems report) &&
     length effects == 3 && all (\claim -> SourceEffect claim kb `elem` effects) (concat declarations))
-  (incomplete@(ScopeReport _ observed),_) <- compareTrees base target [[],[Add (Query "one")]]
+  (incomplete@(ScopeReport _ observed),_,_) <- compareTrees base target [[],[Add (Query "one")]]
   assert "claims controlled observation" (observed == effects && length (scopeProblems incomplete) == 2)
   let edited = code (override "validator = \"New.validate\", views = [{ name = \"summary\", description = \"Test\", path = \"views/home/index.html\" }]") [("views/home/index.html","page")]
-  (viewReport,_) <- compareTrees edited base [[Modify ValidatorBinding,Remove (View "summary"),Remove (Page (path "views/home/index.html"))]]
+  (viewReport,_,_) <- compareTrees edited base [[Modify ValidatorBinding,Remove (View "summary"),Remove (Page (path "views/home/index.html"))]]
   assert "registration removal, page removal and validator change conflated" (null (scopeProblems viewReport))
-  (cosmetic,_) <- compareTrees (code (override (queries "one" "two")) []) (code (override (queries "two" "one")) []) []
+  (cosmetic,_,_) <- compareTrees (code (override (queries "one" "two")) []) (code (override (queries "two" "one")) []) []
   assert "registration order changed semantics" (cosmetic == ScopeReport [] [SourceEffect (Modify DefinitionSource) kb])
-  (unchanged,_) <- compareTrees base base [[Modify DefinitionSource]]
+  (unchanged,_,_) <- compareTrees base base [[Modify DefinitionSource]]
   assert "identical definition justified a declaration" (length (scopeProblems unchanged) == 1)
   forM_ [("base",tree [],base),("target",base,code "True" [])] $ \(side,before,after) ->
     assert "unreadable definition treated as empty" (case check before after [] of
@@ -60,9 +60,10 @@ evolutionScopeTests manifest = do
       shared = [Add (Module "A.B"),Add (Page (path "views/home/index.html")),Add (SupportingFile (path "support"))]
       exclusive = [Remove (Module "Old"),Modify (Example "weekly review"),Add BuildDefinition,Add DependencyLock,
         Add (PluginConfiguration "mail")]
-  (filesReport@(ScopeReport _ changes),_) <- compareTrees old new [shared,[],exclusive ++ shared]
+  (filesReport@(ScopeReport _ changes),_,fileDiff) <- compareTrees old new [shared,[],exclusive ++ shared]
   assert "file classification or cross-step sharing" (null (scopeProblems filesReport) &&
     sort (map effectClaim changes) == sort (exclusive ++ shared))
+  assert "materialised files leaked into the source diff" (length fileDiff == 9)
   assert "example paths lost" (SourceEffect (Modify (Example "weekly review"))
     (path (example ++ "arguments.dhall") :| [path (example ++ "expected.dhall")]) `elem` changes)
   let one = Add (Query "one")
@@ -77,10 +78,11 @@ evolutionScopeTests manifest = do
   bytes <- either (fail . show) pure (runPureEff (runDhallHandling (encodeOrigin origin)))
   let package content = code manifest [("plugins/packages/mail/origin.dhall",bytes),("plugins/packages/mail/source/M.hs",content)]
       packageName = PluginPackage "mail"
-  (packageReport,plugins) <- compareTrees (package "old") (package "new") [[Modify packageName]]
+  (packageReport,plugins,packageDiff) <- compareTrees (package "old") (package "new") [[Modify packageName]]
   assert "package paths or provenance lost" (packageReport == ScopeReport [[Modify packageName]] [PackageEffect (Modify packageName)]
+    && packageDiff == [Modified (path "plugins/packages/mail/source/M.hs") "old" "new"]
     && plugins == [PluginChange name (Just origin) (Just origin) [path "source/M.hs"]])
   forM_ [(base,package "new",Add packageName),(package "old",base,Remove packageName)] $ \(before,after,operation) -> do
-    (scope,_) <- compareTrees before after [[operation]]
+    (scope,_,_) <- compareTrees before after [[operation]]
     assert "package presence lost" (scope == ScopeReport [[operation]] [PackageEffect operation])
   putStrLn "Independent evolution source comparison and declaration matching passed."

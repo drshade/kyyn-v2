@@ -1,14 +1,17 @@
+{-# LANGUAGE OverloadedStrings #-}
 module Kyyn.Domain.EvolutionScope
-  ( Claim, ScopeReport(..), SourceEffect(..), scopeProblems, effectClaim, subjectOf ) where
+  ( Claim, ScopeReport(..), SourceEffect(..), scopeProblems, effectClaim, subjectOf, classify ) where
 
 import Data.Foldable (toList)
-import Data.List (intercalate, nub)
+import Data.List (intercalate, nub, stripPrefix, isSuffixOf)
 import Data.List.NonEmpty (NonEmpty)
 import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
 import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Domain.Path (RelativePath, relativeName)
-import Kyyn.Domain.StoragePath (encodeComponent)
+import Kyyn.Domain.Root (pluginPackagesLocation)
+import Kyyn.Domain.View (isViewPath)
+import Kyyn.Domain.StoragePath (encodeComponent, decodeComponent)
 import Kyyn.Types.Evolution (Declaration(..), Subject(..))
 
 type Claim = Declaration RelativePath
@@ -76,3 +79,25 @@ expectedPath subject = case subject of
   BuildDefinition -> "flake.nix"
   DependencyLock -> "flake.lock"
   _ -> "kb.dhall"
+
+-- Package paths are compared once by pluginChanges.
+classify :: RelativePath -> Maybe (Subject RelativePath)
+classify path
+  | Just rest <- stripPrefix (relativeName pluginPackagesLocation ++ "/") name
+  , '/' `elem` rest = Nothing
+  | otherwise = Just subject
+  where
+    name = relativeName path
+    subject
+      | name == "kb.dhall" = DefinitionSource
+      | name == "flake.nix" = BuildDefinition
+      | name == "flake.lock" = DependencyLock
+      | isViewPath path = Page path
+      | Just source <- stripPrefix "src/" name
+      , let ext = if ".lhs" `isSuffixOf` source then ".lhs" else ".hs"
+      , Just stem <- Text.stripSuffix ext (Text.pack source) = Module (Text.replace "/" "." stem)
+      | Just rest <- stripPrefix "examples/" name, (directory,'/':_) <- break (== '/') rest
+      , Right logical <- decodeComponent directory = Example logical
+      | Just file <- stripPrefix "plugins/config/" name, '/' `notElem` file
+      , Just plugin <- Text.stripSuffix ".dhall" (Text.pack file) = PluginConfiguration plugin
+      | otherwise = SupportingFile path

@@ -8,7 +8,7 @@ import qualified Data.Aeson.KeyMap as Keys
 import Data.List (sort)
 import Kyyn.Runtime.Entry (Entry, pureEntry)
 import Kyyn.Types.Guest (GuestEntry(..), EvolutionContracts(..), describeContract)
-import Kyyn.Types.Evolution (Rationale(..))
+import Kyyn.Types.Evolution (Rationale(..), declarationValue)
 import Kyyn.Types.Evidence (EvidenceRef(..))
 import Kyyn.Runtime.Snapshot (snapshotWire, fromSnapshotWire)
 import Kyyn.Runtime.Evolution (knowledgeBaseCodec, rejectionValue)
@@ -127,11 +127,10 @@ targetEntry name (metadata,sources) recipes recipeBased choose = do
   pure (pureEntry (EvolutionEntry name selected) run)
   where
     encodeObservation (Observation origin (Rationale explanation evidence) claims before after) = do
-      -- The current host protocol cannot verify claims. Never erase them.
-      unless (null claims) (Left "Source declarations require host scope checking")
       old <- snapshotWire before
       new <- snapshotWire after
       pure (object ["origin" .= String (case origin of Authored -> "authored"; TargetProjection -> "target-projection"),
+        "declarations" .= map (declarationValue id) claims,
         "rationale" .= object ["explanation" .= explanation, "evidence" .= map encodeEvidence evidence],
         "before" .= toJSON old, "after" .= toJSON new])
     encodeEvidence (EvidenceRef producer connector source references) = object
