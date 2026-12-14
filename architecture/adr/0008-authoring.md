@@ -34,9 +34,10 @@ paths to runtime artifacts or printer callbacks for ordinary KB tools.
 
 Group the installed author API by concept:
 
-- `Kyyn.Schema`: identified facts and schema metadata/roles.
+- `Kyyn.Schema`: identified facts, entity keys, cardinality and schema metadata/roles.
 - `Kyyn.Validation`: diagnostics, locations, severities and validation reports.
-- `Kyyn.Query`: the abstract Query and CollectionBinding types plus collection/fact reads.
+- `Kyyn.Query`: abstract queries, collection reads and the projection and
+  attribute reads of [ADR 0031](0031-typed-assertions.md).
 - `Kyyn.Evolution`: evolution composition, the guest KnowledgeBase/recipe vocabulary,
   rationale and evidence, reexporting editing vocabulary.
 - `Kyyn.Edit` and `Kyyn.Optics`: focused editing and optics sub-vocabularies.
@@ -184,8 +185,9 @@ contracts. An empty metadata value can be shared where appropriate. Type aliases
 can give scalar/list/optional contracts an exported name.
 
 The generated `KyynQueryBindings` module exports the KB-specific `Query a` alias
-and a typed binding for each collection, named after its Haskell root field while
-retaining its declared collection identity. The Root schema must not import its own
+and a typed binding for each ordinary collection, named after its Haskell
+root field while retaining its declared collection identity. Attribute
+collections expose the typed handles below in the same position. The Root schema must not import its own
 derived bindings: a schema-only prepass generates them for query modules. This
 does not require other authored types to be separated from their consumers. Source collisions with generated adapter modules are diagnostics,
 not silent overwrites. Discovery inspects contracts without executing queries;
@@ -201,6 +203,23 @@ operation directly.
 KB helpers call generated bindings for registered plugin methods. Provider interpretation belongs inside the
 plugin or its generated provider client, not in the KB. Generated plugin proxies expose concrete input/output types
 while routing calls through the host and the plugin's own capability context.
+
+### Attribute bindings
+
+The schema declares the root fields and metadata once under
+[ADR 0005](0005-contracts.md#attribute-declarations). Generate a common
+KB-specific attribute handle for each declared attribute, named after
+its root field and indexed by cardinality and element type. Re-export
+those handles for queries, validation and fact editing. Authors can qualify
+the generated imports to disambiguate field selectors. The schema itself
+never imports a derived binding.
+
+The query bindings specialise `Query`, `Projection` and the local runner
+to the selected root. The fact edit bindings specialise `assert` and
+`retract` to that same root. Derive these operations from the same
+declaration as the preparation handles. Keep collection handles for
+migration in their own qualified namespace. Provide no second author
+registration or writable projection.
 
 ### Composed KB investigation tools
 

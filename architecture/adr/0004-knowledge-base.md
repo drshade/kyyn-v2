@@ -19,9 +19,13 @@ its schema, executable meaning/dependency identities and materialized fact tree.
 The guest's `Root` is the concrete KB-owned data type, potentially a record of
 several identified collections. They are not the same Haskell representation.
 
-[ADR 0031](0031-typed-assertions.md) defines the logical assertions
-represented by the facts and the products a query can assemble from them.
-The guest root layout does not determine the set of business projections.
+The guest root can contain ordinary collections, attribute collections
+and residual fields together. [ADR 0031](0031-typed-assertions.md) defines
+the logical assertions represented by the attribute collections. These
+are part of the one fact snapshot, with no second store beside the root.
+Ordinary facts keep their collection-local identities. A matching key in
+an ordinary collection does not turn its fact into an entity. Link it
+explicitly with an `EntityId` value when the domain needs that relationship.
 
 On the **host**, we can describe the contents without importing the KB's `Todo`,
 `Forecast` or the guest's authored `Root` type:

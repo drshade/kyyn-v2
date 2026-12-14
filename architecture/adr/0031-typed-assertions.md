@@ -31,160 +31,161 @@ recipe definitions and execution state under their own contracts.
 collection or file used to encode assertions does not define the business
 roles of an entity. A projected record has no independently writable copy.
 
-### Identity and schema
+### Entities and business roles
 
-An entity has one stable KB-local identity across roles. An attribute has
-one stable KB-local identity across entities. Neither identity depends on
-a display label, Haskell field spelling, file path or Git revision. A
-reference is an entity identity. Inverse lookup follows the same assertion
-in the other direction. It does not maintain a second authored link.
-
-The KB declares attributes in Haskell. Kyyn checks the declarations with
-the root contract and exposes typed handles to the guest. The following
-signatures describe the KB-specific guest boundary. Private constructors,
-codec arguments and the generated module layout are omitted.
+An entity is the subject of one or more current assertions. The KB author
+chooses a stable nonempty text key, for example `"acme"`. Construction
+checks syntax only. The first assertion introduces the subject. Removing
+the last leaves no current subject, though references and retained history
+can still mention it. An incoming reference alone creates no subject.
+Authors must keep a key for the same subject across roles and time. Kyyn
+cannot establish that two uses really mean the same organisation, especially
+after pruning. It never merges identities on the strength of matching names.
 
 ```haskell
 data EntityId
+entityId :: Text -> Either Diagnostic EntityId
+entityKey :: EntityId -> Text
+
 data AttributeId
 data Cardinality = One | Many
 data Attribute (c :: Cardinality) a
-
 attributeId :: Attribute c a -> AttributeId
+```
 
+These are guest types. `Attribute` has nominal roles for both parameters
+and private constructors. The KB-specific handles below come from the
+[checked declarations](0005-contracts.md#attribute-declarations).
+
+A business role is a KB-defined predicate. When membership itself is
+knowledge, assert it explicitly. Here `BusinessRole` is a KB enum with
+`Customer`, `Supplier` and `ApprovedPayee` cases. These are independent
+memberships. An organisation can have several. A KB that needs to
+distinguish a known refusal from an unknown status must model the refusal
+as a value. Removing a membership merely withdraws that assertion.
+
+```haskell
+roles            :: Attribute 'Many BusinessRole
 organisationName :: Attribute 'One Text
 paymentTerms     :: Attribute 'One PaymentTerms
 accountManager   :: Attribute 'One EntityId
 dependsOn        :: Attribute 'Many EntityId
 ```
 
-Each declaration binds an explicit attribute ID to one cardinality and
-one value contract. Reject duplicate IDs. Include these bindings in the
-checked root contract identity so edits to the vocabulary invalidate
-dependent bindings. A handle belongs to that vocabulary. The author
-cannot coerce its cardinality or value type to bypass checking. Use the checked values and exact
-codecs of [ADR 0005](0005-contracts.md). Distinguish an entity reference
-from ordinary text and from a collection-local fact key. A reference carries
-no implicit promise about the business role of its target. The KB owns
-those requirements.
-
-A value can itself be a product or sum. For example, an address can be
-one value if it changes as a unit. Give a separately maintained address
-its own identity and refer to it when several organisations share it.
+A reference carries no guarantee about the target's role or existence.
+An address can be a single product value if it changes as a unit. Give a
+separately maintained address its own identity when organisations share it.
 The choice determines what can be changed and explained independently.
 
 ### Write through evolutions
 
-The guest edits the selected proposal through the fact edit capability of
-[ADR 0010](0010-evolutions.md). The generated workspace bindings specialise `Edit`
-to the concrete target `Root` inside a fact edit. They grant no publication or external IO authority.
+A generated guest edit changes the proposal's concrete `Root`. It grants
+no external effects or publication authority. [ADR 0010](0010-evolutions.md#typed-target-editing)
+owns the enclosing step, migration and observation rules.
 
 ```haskell
 assert  :: EntityId -> Attribute c a -> a -> Edit Root ()
 retract :: EntityId -> Attribute c a -> a -> Edit Root ()
 ```
 
-For `One`, asserting a different value replaces the previous assertion.
-For `Many`, it adds a distinct value to an unordered set. Retracting
-removes only the specified assertion. Reasserting a present value or
-retracting an absent one leaves the set unchanged. Equality uses the
-checked value, never the printed syntax. Preserve meaningful order inside
-an ordered value or model it explicitly in the domain.
+For `One`, asserting a different value replaces the current assertion.
+For `Many`, it adds a distinct value to a set. Reasserting the same
+value leaves the set unchanged. Equality uses the checked value, including
+its exact scalar representation. Keep meaningful order inside a list
+value or express it in the domain.
 
-The compiler checks the supplied value type. The host checks persisted
-values and cardinalities against the selected contract. An undeclared
-attribute, malformed value or two distinct stored values for `One` is a
-structural error. Missing information alone is permitted. Removing one
-role does not delete the entity's other assertions or cascade through
-references. Reusing an identity for a different subject is invalid.
+Retraction requires the exact assertion to be present. Otherwise refuse
+the edit with the entity and attribute, as for a missing collection member.
+An instruction to remove Alice must not silently succeed if Bob has taken
+over. Retraction never cascades into another attribute or entity.
 
-### Read a product for a purpose
+### Construct a product on one snapshot
 
-All reads in a query refer to the same immutable snapshot under
-[ADR 0009](0009-capabilities.md). The KB-specific query interface is:
+A generated `Query` reads one immutable root. The same program can run
+on the root passed to a pure validator under
+[ADR 0009](0009-capabilities.md). A projection composes required inputs
+applicatively. Missing information is a typed result, distinct from a
+structural decoding error.
 
 ```haskell
+data Missing = Missing EntityId AttributeId
+data Projection a                         -- abstract, Applicative
+project     :: Projection a -> Query (Either (NonEmpty Missing) a)
+require     :: EntityId -> Attribute 'One a -> Projection a
+include     :: Query a -> Projection a
 optional    :: EntityId -> Attribute 'One a -> Query (Maybe a)
-require     :: EntityId -> Attribute 'One a -> Query a
 values      :: EntityId -> Attribute 'Many a -> Query [a]
+subjects    :: Attribute c a -> Query [EntityId]
+having      :: Attribute c a -> a -> Query [EntityId]
 referencing :: Attribute c EntityId -> EntityId -> Query [EntityId]
+referencing = having
 ```
 
-Absence yields `Nothing` or an empty result. A required read fails with
-a diagnostic identifying the entity and attribute. Invalid stored values
-never appear as absence. Multi-value and inverse reads return distinct
-results without business ordering. An author must supply the ordering
-when it matters.
+`project` runs each input left to right and collects all missing required
+pairs in that order. `include` lifts an ordinary result, including a
+computed answer, without making it required. Missing optional and
+many-valued attributes yield `Nothing` and `[]`. `subjects` lists subjects
+with a value, and `having` selects subjects asserting that exact value.
+For `Many` this tests membership. Inverse lookup covers direct references
+only. A query must explicitly traverse references nested inside a product
+or list value. [ADR 0006](0006-storage.md) defines deterministic ordering.
 
 ```haskell
 data CustomerAccount = CustomerAccount Text EntityId
 data Payee = Payee Text PaymentTerms
 
-customerAccount :: EntityId -> Query CustomerAccount
+customerAccount :: EntityId -> Projection CustomerAccount
 customerAccount e =
   CustomerAccount <$> require e organisationName <*> require e accountManager
 
-payee :: EntityId -> Query Payee
+payee :: EntityId -> Projection Payee
 payee e = Payee <$> require e organisationName <*> require e paymentTerms
+
+approvedPayees :: Query [EntityId]
+approvedPayees = having roles ApprovedPayee
 ```
 
-Both queries use the same name. A successful `payee` query establishes
-that these inputs were available. Eligibility to receive a payment is a
-separate business rule. Product construction alone confers no authority.
-There is no general inverse from a computed product to a set of edits.
-
-### Completeness and meaning
-
-A KB can accept incomplete knowledge while requiring a complete product
-for a specific operation. A rule that must hold for every accepted root
-belongs in the pure validator of [ADR 0011](0011-validation.md). It checks
-the supplied facts directly, without invoking an effectful query. For
-example, require payment terms for every approved payee. A validator can
-also require a reference to resolve to a person with a particular role.
-
-Absence means no current assertion. To distinguish an explicit refusal,
-a dispute or a known negative answer, model it as a value. In particular,
-an empty result alone does not establish that no dependency exists in
-the business.
+A successful `project (payee acme)` establishes completeness of these two
+inputs only. A caller asking whether Acme is a supplier looks for
+`Supplier` in `values acme roles` independently. This distinguishes a known
+supplier with missing terms from an organisation with no supplier assertion.
+Payment approval is a separate decision. A KB can require complete inputs
+for every approved payee by running the same projection in
+[validation](0011-validation.md). A computed product has no general inverse
+back to edits.
 
 ### Evolution and explanation
 
-Adding a new attribute does not populate it for existing entities.
-Renaming a Haskell binding while keeping its ID and meaning preserves
-identity. A change to value representation or cardinality requires an
-explicit evolution accounting for existing values. A new meaning gets a
-new ID. Do not infer identity from matching names or values.
+Adding an attribute does not populate it for existing entities. A binding
+rename preserves the attribute ID. Changing value representation or
+cardinality requires an explicit evolution accounting for existing values.
+A new meaning gets a new ID. Never infer lineage from similar values.
 
-For each step compare the assertions before and after the edit. A
-replacement explains both the old assertion's removal and the new one's
-addition under the same rationale and evidence. Keep changes from separate
-steps even when they cancel. A no-op keeps its reason without inventing
-an assertion. A newly computed answer alone creates no stored change.
-
-A retained step can explain an observed change. It cannot establish when
-the underlying business event happened. Model effective dates explicitly.
-Use the retention rules of [ADR 0010](0010-evolutions.md). Reading current
-knowledge requires no historical replay. A gap in retained reports cannot
-supply an earlier value, reason or complete historical snapshot.
+[ADR 0010](0010-evolutions.md#observation-and-report-contract) records
+the actual changes under each rationale. A computed answer alone creates
+no stored change. The recorded step explains what changed, while the
+effective date of an agreement is a business value. History may be
+incomplete. Current knowledge stands on its own.
 
 ## Worked example and verification
 
-Use one identity for Acme throughout. Each row describes a separate
-evolution and the reason its author gives.
+Use the same Acme identity in every evolution.
 
-| Evolution | Change | Observable result |
+| Reason | Asserted change | Observable result |
 | --- | --- | --- |
-| 1. Register the account | Assert Acme's name and Alice as account manager. | The customer account reads successfully. The payee query identifies missing terms. |
-| 2. Sign a supply agreement | Assert Net30 terms for Acme and cite the agreement. | Both products read the same name. Neither needs a duplicate organisation. |
-| 3. Track delivery commitments | Assert that two commitments depend on release R. | Inverse lookup from R returns both identities. |
-| 4. Correct the agreement | Replace Net30 with Net60 and cite the amendment. | The payee sees Net60. The account is unchanged. The retained step explains both changes. |
-| 5. End account management | Retract Alice as Acme's manager. | The account query reports the missing manager. The payee still reads successfully. |
+| Register the account | Assert Customer, Acme's name and manager Alice. | The account reads successfully. No supplier membership is established. |
+| Begin procurement | Add Supplier to the same entity. | Acme has both roles. The payee projection reports missing terms. Approval would fail validation. |
+| Sign a supply agreement | Assert Net30 terms and ApprovedPayee, citing the agreement. | Both products read the same name. The approval rule passes. |
+| Track delivery commitments | Assert that two commitments depend on release R. | Inverse lookup from R returns both identities. |
+| Correct the agreement | Replace Net30 with Net60 and cite the amendment. | The payee sees Net60. The account is unchanged. The retained step explains both removal and addition. |
+| End account management | Retract Customer and Alice as manager. | Supplier and ApprovedPayee remain. The account projection reports the missing manager. |
 
-Verify that a date supplied as payment terms fails to type-check. Verify
-that adding a second dependency preserves the first and that retracting
-one preserves the other. Rename the terms binding and check that its
-identity survives. Remove the amendment report and confirm that the
-current payee still has Net60 without attributing it to the old agreement.
+Verify that a date supplied as payment terms fails to type-check. With
+neither name nor terms, report both omissions. Reject retracting a
+different manager. Check that removing one dependency preserves the other.
+Rename the terms binding and retain its ID. Remove the amendment report
+and confirm that Net60 is still visible without attributing it to the old
+agreement.
 
 ## Alternatives and consequences
 

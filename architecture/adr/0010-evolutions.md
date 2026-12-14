@@ -288,6 +288,33 @@ no ID-remapping operation, automatic reference rewrite or inferred lineage.
 Reference semantics belong to the target's declared validation. Do not claim
 that every arbitrary FactId field has generic dangling-reference protection.
 
+### Attribute preparation
+
+An [attribute declaration](0005-contracts.md#attribute-declarations)
+uses its stable attribute ID as the collection name. Use `readCollection`
+and `migrateCollection` with that ID and the whole member payload.
+For example, to change single-valued terms from text to a domain type,
+use a KB-authored `parseTerms :: Text -> Either EvolutionFailure PaymentTerms`
+and the generated target collection handle:
+
+```haskell
+convert :: [Fact Text] -> Either EvolutionFailure [Fact PaymentTerms]
+convert = traverse (\(Fact key old) -> Fact key <$> parseTerms old)
+
+convertTerms :: Preparation Root ()
+convertTerms = migrateCollection (Rationale "Distinguish payment terms." [])
+  "terms" Collections.paymentTerms convert
+```
+
+A `Many` input is a list per subject. Changing cardinality needs an
+explicit conversion of the member payloads. Refuse an ambiguous reduction
+unless the author supplies a rule. Remove whole members explicitly before
+conversion if necessary. A binding rename keeping the logical ID requires
+no data rewrite. A new meaning has a new ID. Do not use a rename to
+claim continuity between different meanings. An ordinary collection
+becomes an attribute only by explicit migration to a distinct attribute
+ID, with the author responsible for reconciling local keys to subjects.
+
 ### Residual root fields
 
 Residual fields are addressed by their stored field names. Target-generated
@@ -372,6 +399,23 @@ remove :: FactId -> CollectionEdit a ()
 append :: Fact a -> CollectionEdit a ()
 refuse :: [Diagnostic] -> Edit root a
 ```
+
+The [attribute edits](0031-typed-assertions.md#write-through-evolutions)
+focus on the target facts. The enclosing step still edits
+`KnowledgeBase Root`. For example, with `acme :: EntityId`:
+
+```haskell
+approve :: TargetEdits Root
+approve = edit (Rationale "Approve Acme under the signed agreement." []) $
+  zoom facts $ do
+    assert acme Attributes.paymentTerms Net30
+    assert acme Attributes.roles ApprovedPayee
+```
+
+A step changing source as well uses `step` with its declarations and
+the same focused edit. Recipe fact edits use `editFacts` directly and
+retain the prohibition on source changes. No attribute operation edits
+the accepted root.
 
 `current`, `update` and `remove` require exactly one matching ID. Append refuses
 an existing ID. Handles for ad hoc work focus through the facts lens of
@@ -462,6 +506,19 @@ change rather than an invented payload edit. Residual fields and recipe state
 have first-class report entries. Two absent or equal values produce no change.
 A changed stored type/union alternative set is visible even if the current
 constructor/value text happens to be unchanged.
+
+For attributes, `FactChange` already has the required key: attribute ID
+and subject key. Its two sides are the complete member before and after
+that step. For a typed target edit, show replacement as withdrawal and
+addition, and a set edit as the difference of the two member sets.
+An absent member contributes an empty set. Keep one stored change per
+member, even when both withdrawal and addition are shown. Retain the
+target attribute descriptors with the report via its target contract.
+Use them only for boundaries known to have that contract. A preparation
+conversion from text to terms retains its exact earlier text and later
+value. Never interpret an earlier list as a set using later metadata.
+A change cancelled inside one step has no net member change. Changes
+in different steps retain their own reasons.
 
 Before records retain storage shape/value, not a fabricated old RootContract.
 The target contract is independently inspected and checked; decoded input views

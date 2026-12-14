@@ -197,6 +197,24 @@ data RecordHistoryEntry = RecordHistoryEntry
   , change :: FactChange, rationale :: Rationale }
 ```
 
+```haskell
+entityHistory
+  :: (EvolutionStore :> es, Failure :> es)
+  => KnowledgeBase -> EntityId
+  -> Eff es ([RecordHistoryEntry], [Diagnostic])
+```
+
+For an [attribute](0031-typed-assertions.md), the existing history
+route takes its stable attribute ID and the subject's exact key. This
+answers “when did Acme's payment terms change?” across field renames.
+For a subject across attributes, select all matching `FactChange` entries
+whose collection is identified as an attribute in that report. Keep
+the attribute ID on each match. Never include a same-key ordinary fact
+or infer an earlier attribute from today's schema. If a change cannot
+be classified after a migration, retain the exact collection history
+and flag the limit on the subject result. No projection has independent
+record history.
+
 Group by evolution ID in lexical order and preserve step order within each
 group. Label this as retained changes ordered by ID. Sequence numbers imply
 neither ancestry nor completeness. Show per-report diagnostics alongside

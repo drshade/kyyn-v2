@@ -129,7 +129,7 @@ imports or separate module rule is needed. Nonempty enums can derive `Options`,
 or supply ordinary instances for custom labels, descriptions and order.
 
 Upstream haskell-agentic's `Contract` is the single structural authority. Extend
-it upstream with an extensible scalar vocabulary so Kyyn can supply FactId,
+it upstream with an extensible scalar vocabulary so Kyyn can supply FactId, EntityId,
 exact decimals and blob references without maintaining a competing contract class.
 Kyyn's describe, storage and model-codec interpreters all consume this same
 representation. Authors write exactly one `deriving (Generic, Contract)` per type;
@@ -202,12 +202,16 @@ data FactEdit a
   | Replace { factId :: FactId, replacement :: a }
   | Remove FactId
 
+data AssertionEdit a = Assert EntityId a | Retract EntityId a
+
 data ProposedStep edits = ProposedStep Rationale [edits]
 
 -- Generated for an example root's domain fact collections.
 data RootEdit
   = Edit_todos (FactEdit Todo)
   | Edit_meetings (FactEdit Meeting)
+  | Edit_roles (AssertionEdit BusinessRole)
+  | Edit_paymentTerms (AssertionEdit PaymentTerms)
 ```
 
 `Rationale` already carries evidence citations. Generated root-specific sums
@@ -217,6 +221,15 @@ not a serialized update function. Interpret operations in their listed order
 through the existing `append`, `update` and `remove` SDK combinators, with one
 annotated evolution step per proposed step. Reuse their missing/ambiguous-ID and
 duplicate-append failures; a failed application produces no partial edited root.
+
+For an [attribute declaration](0005-contracts.md#attribute-declarations)
+generate the `AssertionEdit` alternative instead of a whole-member
+`FactEdit`. Its payload is one attribute value even for `Many`. The
+constructor selects the checked handle. Interpret it with the same
+[assertion edits](0031-typed-assertions.md#write-through-evolutions)
+in the listed order, preserving strict retraction and the step rationale.
+Freezing the proposal retains those typed inputs, never the handle or a
+query result as a writable product.
 
 The current executable `CollectionEdit` is not a wire value. These data
 constructors describe its operations, and generated bindings supply the pure

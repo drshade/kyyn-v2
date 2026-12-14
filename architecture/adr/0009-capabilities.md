@@ -229,6 +229,26 @@ the storage/transport interpreter must not force business queries to handle wire
 values or continuations themselves. Neither paging nor plugin calls are implicit
 capabilities of SnapshotRead.
 
+Attribute operations use the existing snapshot reads. For a known
+subject, read its fact in the selected attribute collection. Enumeration,
+value selection and direct inverse lookup read that collection. Record
+the logical accesses under the existing trace rules, even if an index
+answers a selection. The generated aliases specialise the following
+library boundary to the KB root.
+
+```haskell
+data Projection root a                 -- Applicative in a
+project :: Projection root a -> Query root (Either (NonEmpty Missing) a)
+runQueryOn :: root -> Query root a -> a
+runQueryOn root (Query program) = fst (runLocally root program)
+```
+
+[ADR 0031](0031-typed-assertions.md) specifies how independent inputs
+combine. A missing input is a value in the query result. `runQueryOn`
+is pure and accepts only a supplied root. It opens no store and cannot
+select another revision. Validators may use it on the concrete candidate
+they receive, without gaining a host capability or a validation marker.
+
 Plugin acquisition composes capability algebras using a typed sum:
 
 ```haskell

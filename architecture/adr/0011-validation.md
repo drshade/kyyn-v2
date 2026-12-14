@@ -89,6 +89,29 @@ row. The native host's execution capability invokes that code on decoded data:
 validate :: Root -> ValidationReport
 ```
 
+Reuse the same [product](0031-typed-assertions.md) as the business
+operation. For example, a KB can check the inputs of every approved
+payee with one pure program, where `missingInputs` is the KB's function
+from a subject and missing attributes to located error diagnostics.
+
+```haskell
+validate root = ValidationReport (runQueryOn root checks)
+  where
+    checks = concat <$> (approvedPayees >>= traverse checkPayee)
+    checkPayee entity = do
+      result <- project (payee entity)
+      pure (either (missingInputs entity) (const []) result)
+```
+
+An unapproved supplier may lack terms. Being able to construct a
+`Payee` does not itself grant approval. A rule requiring approval
+to imply supplier membership is a separate KB predicate. Report a
+missing attribute against the subject and stable attribute ID even
+when that member has no stored document. The
+[local query runner](0009-capabilities.md) reads only the supplied
+root. Structural errors, including malformed attribute sets, fail
+before this business rule runs.
+
 On the **host**, `Root` is instead the opaque snapshot from
 [ADR 0004](0004-knowledge-base.md). These selected execution constructors make
 evaluation distinct from persisting or publishing its output:
