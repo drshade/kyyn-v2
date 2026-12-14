@@ -13,6 +13,7 @@ import Kyyn.Domain.Evolution
 import Kyyn.Domain.Inspection (EvolutionInspection(..), DeclarationRequest(..), LocalInspection(..), CatalogueInspection(..), ConfigurationInspection(..))
 import Kyyn.Domain.EvolutionReport (EvolutionReport(..))
 import Kyyn.Domain.SnapshotReport (SnapshotStep(..))
+import Kyyn.Types.Fact (FactId(..))
 import Kyyn.Types.Evolution (Rationale(..))
 import Kyyn.Domain.Evidence (EvidenceId(..))
 import Kyyn.Domain.KnowledgeBase (knowledgeBaseScope)
@@ -85,12 +86,15 @@ inspectPage host scope path parameters = case selection of
                   connector <- ExceptT (pure (connectorFor (LocalInspection connectors Nothing []) plugin name))
                   Just <$> ExceptT (inspectEvidenceItem connector (EvidenceId key))
                 _ -> pure Nothing
+              history <- case route of
+                RecordPage name identity -> ExceptT (Right <$> Store.recordHistory kb (Text.pack name) (FactId identity))
+                _ -> pure ([],[])
               let evidence = case details of
                     Just (EvolutionInspection _ _ (Just (EvolutionReport _ steps _ _)) _) ->
                       concat [refs | SnapshotStep _ (Rationale _ refs) _ <- steps]
                     _ -> []
               references <- ExceptT (Right <$> inspectEvidenceReferences kb revision evidence)
-              ExceptT (pure (renderInspection shown snapshot route summaries details declaration (LocalInspection connectors item references) (CatalogueInspection configuration)))
+              ExceptT (pure (renderInspection shown snapshot route history summaries details declaration (LocalInspection connectors item references) (CatalogueInspection configuration)))
           pure $ case result of
             Left response -> failed selected response
             Right (Left failure) -> failed selected (operationalFailure failure)

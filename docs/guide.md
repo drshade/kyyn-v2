@@ -423,7 +423,7 @@ back to the index and related pages.
 | `/flows/ID` | Parent/children, waits, reply origins, delivery outcomes and execution attempts |
 | `/evolutions/ID` | Explanation, lifecycle state, recorded step values and source changes against the base |
 | `/collections/NAME` | Collection records and their titles |
-| `/records/COLLECTION/ID` | Labelled record fields and links for declared references |
+| `/records/COLLECTION/ID` | Labelled fields, references and retained changes by evolution ID |
 | `/types/NAME` | Checked fields, types, descriptions and presentation roles |
 | `/queries/NAME` | Description, input/result types, captured implementation module and optional query result |
 | `/tools/NAME` | Description, input/result types, model selection and captured implementation module |
@@ -451,6 +451,12 @@ source remains readable without JavaScript.
 
 URL-encode each name or ID as a path segment. For example,
 `/records/people/alex?evolution=000009-update-people` shows a draft record.
+Its history lists accepted changes to the same collection and record ID.
+Follow a step link to see its rationale alongside the rest of the proposal.
+Kyyn orders retained reports by evolution ID and preserves step order within
+each report. An unreadable report leaves other matches visible and marks the
+history incomplete. Direct edits and removed reports can leave gaps even when
+every retained report is readable.
 `?evolution=ID` selects the last successfully checked candidate for inspection
 pages; without it they show the accepted KB. Links retain that selection.
 A draft evolution page selects its own candidate for changed-record links,

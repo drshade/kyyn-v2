@@ -2,14 +2,19 @@
 module Kyyn.Porcelain.Capability.EvolutionStore
   ( EvolutionStore(..), StoredCandidate(..), readWorkspace, matchesCapturedInputs, saveCandidate, loadCandidate
   , saveCheckedCandidate, loadCheckedCandidate
-  , listEvolutions, resolveEvolution, readEvolutionState, markReady, markDraft, exportAcceptedWorkspace, previewAcceptedWorkspace, workspaceLocation
+  , listEvolutions, recordHistory, resolveEvolution, readEvolutionState, markReady, markDraft, exportAcceptedWorkspace, previewAcceptedWorkspace, workspaceLocation
   , readEvolutionSummary, retainedSource, readArchivedReport, inspectEvolution, inspectEvolutionCandidate ) where
 
+import Data.Text (Text)
+import qualified Data.Text as Text
+import Kyyn.Types.Fact (FactId)
+import Kyyn.Domain.Inspection (RecordHistoryEntry(..))
+import Kyyn.Domain.SnapshotReport (SnapshotStep(..), SnapshotChange(..))
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
 import Effectful.Dispatch.Dynamic (send)
-import Kyyn.Domain.Diagnostic (Diagnostic)
-import Kyyn.Domain.Evolution (EvolutionId, evolutionIdName, EvolutionWorkspace(..), EvolutionContext, Candidate(..), EvolutionFilter, EvolutionSummary(..))
-import Kyyn.Domain.EvolutionReport (EvolutionReport, SourceDelta)
+import Kyyn.Domain.Diagnostic (Diagnostic(..))
+import Kyyn.Domain.Evolution (EvolutionId, evolutionIdName, EvolutionWorkspace(..), EvolutionContext, Candidate(..), EvolutionFilter(..), EvolutionSummary(..))
+import Kyyn.Domain.EvolutionReport (EvolutionReport(..), SourceDelta)
 import Kyyn.Domain.Workspace (EvolutionState(..), WorkspaceManifest, WorkspaceSnapshot)
 import Kyyn.Domain.Root (Root)
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase, knowledgeBasePath)
@@ -28,7 +33,7 @@ data EvolutionStore :: Effect where
   ReadEvolutionSummary :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] EvolutionSummary)
   RetainedSource :: EvolutionWorkspace -> [SourceDelta] -> EvolutionStore m (Either [Diagnostic] (WorkspaceManifest,Maybe [RelativePath]))
   ReadArchivedReport :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] EvolutionReport)
-  ListEvolutions :: KnowledgeBase -> EvolutionFilter -> EvolutionStore m (Either [Diagnostic] [EvolutionSummary])
+  ListEvolutionIds :: KnowledgeBase -> EvolutionStore m (Either [Diagnostic] [EvolutionId])
   ResolveEvolution :: KnowledgeBase -> EvolutionId -> EvolutionStore m (Either [Diagnostic] EvolutionWorkspace)
   ReadEvolutionState :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] EvolutionState)
   MarkReady :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] ())
@@ -82,7 +87,42 @@ loadCandidate :: EvolutionStore :> es => EvolutionWorkspace -> Eff es (Either [D
 loadCandidate = send . LoadCandidate
 
 listEvolutions :: EvolutionStore :> es => KnowledgeBase -> EvolutionFilter -> Eff es (Either [Diagnostic] [EvolutionSummary])
-listEvolutions kb = send . ListEvolutions kb
+listEvolutions kb selection = do
+  ids <- send (ListEvolutionIds kb)
+  case ids of
+    Left ds -> pure (Left ds)
+    Right names -> do
+      results <- traverse (readEvolutionSummary . EvolutionWorkspace kb) names
+      pure $ do
+        summaries <- sequence results
+        pure [summary | summary@(EvolutionSummary _ _ state) <- summaries, selection == AllEvolutions || state /= Draft]
+
+-- Scan accepted reports in ID order. Keep individual failures local so
+-- an unreadable manifest or report cannot erase other retained changes.
+recordHistory :: EvolutionStore :> es => KnowledgeBase -> Text -> FactId
+  -> Eff es ([RecordHistoryEntry],[Diagnostic])
+recordHistory kb collection wanted = do
+  ids <- send (ListEvolutionIds kb)
+  case ids of
+    Left ds -> pure ([],ds)
+    Right names -> mconcat <$> traverse inspect names
+  where
+    inspect identity = do
+      let workspace = EvolutionWorkspace kb identity
+          locate (Diagnostic level code message location) = Diagnostic level code
+            (Text.pack ("evolutions/" ++ evolutionIdName identity ++ "/manifest.dhall: ") <> message) location
+      summary <- readEvolutionSummary workspace
+      case summary of
+        Left ds -> pure ([],map locate ds)
+        Right (EvolutionSummary _ _ Accepted) -> do
+          archived <- readArchivedReport workspace
+          pure $ case archived of
+            Left ds -> ([],ds)
+            Right (EvolutionReport _ steps _ _) ->
+              ([RecordHistoryEntry identity number origin reason old new |
+                (number,SnapshotStep origin reason changes) <- zip [1..] steps,
+                SnapshotFactChange name key old new <- changes, name == collection, key == wanted],[])
+        Right _ -> pure ([],[])
 
 resolveEvolution :: EvolutionStore :> es => KnowledgeBase -> EvolutionId -> Eff es (Either [Diagnostic] EvolutionWorkspace)
 resolveEvolution kb = send . ResolveEvolution kb

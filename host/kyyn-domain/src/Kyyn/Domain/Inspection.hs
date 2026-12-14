@@ -1,6 +1,6 @@
 {-# LANGUAGE DuplicateRecordFields #-}
 module Kyyn.Domain.Inspection
-  ( SnapshotInspection(..), EvolutionInspection(..), SourceOrigin(..)
+  ( SnapshotInspection(..), EvolutionInspection(..), RecordHistoryEntry(..), SourceOrigin(..)
   , DeclarationRequest(..), DeclarationInspection(..), ImplementationSource(..)
   , ConfigurationInspection(..), ConnectorDeclarationInspection(..), ConnectorKind(..), CatalogueInspection(..)
   , ConnectorInspection(..), EvidenceItemInspection(..), LocalInspection(..) ) where
@@ -23,12 +23,19 @@ import Kyyn.Domain.Recipe (StoredRecipe)
 import Kyyn.Domain.Root (Root, RootDefinition)
 import Kyyn.Domain.Evolution (EvolutionId, EvolutionSummary)
 import Kyyn.Domain.EvolutionReport (EvolutionReport, SourceDelta)
+import Kyyn.Domain.SnapshotReport (StepOrigin)
+import Kyyn.Domain.StoredSnapshot (RecordedValue)
+import Kyyn.Types.Evolution (Rationale)
 import Kyyn.Domain.Git (GitRevision)
 import Kyyn.Domain.Path (RelativePath)
 import Kyyn.Domain.Workspace (WorkspaceManifest)
 
 -- Read-only structural data, not a freshly validated root.
 data SnapshotInspection = SnapshotInspection GitRevision (Maybe EvolutionId) Root Value RootDefinition
+
+-- The collection and record identity are fixed by the lookup.
+data RecordHistoryEntry = RecordHistoryEntry EvolutionId Int StepOrigin Rationale
+  (Maybe RecordedValue) (Maybe RecordedValue) deriving (Eq, Show)
 
 data SourceOrigin = SavedCapture | RejectedScope | RetainedCapture (Maybe [RelativePath]) | LiveWorkspace deriving (Eq, Show)
 

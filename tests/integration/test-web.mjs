@@ -196,6 +196,7 @@ ${recipeEdits}
   const listed=await page('/collections/todos'+selected);
   assert(listed.includes('First lesson'));assert(listed.includes('/records/todos/one'+selected));
   const record=await page('/records/todos/one'+selected);
+  assert(record.includes('No matching changes in readable reports.'), 'Draft changes leaked into retained history');
   assert(record.includes('<dt>title</dt>'));assert(record.includes('First lesson'));
   const typ=await page('/types/Schema.Todo'+selected);
   assert(typ.includes('related'));assert(typ.includes('Display title'));
@@ -353,6 +354,9 @@ ${recipeEdits}
   const second=await (await request(accepted,'/records/todos/two')).text();
   assert(second.includes('href="/records/todos/one"'));
   assert((await (await request(accepted,'/evolutions/'+d.id)).text()).includes('First lesson'));
+  assert(second.includes('Retained changes by evolution ID'));
+  assert(second.includes('href="/evolutions/'+e.id+'#step-2"') && second.includes('Second task'));
+  assert(!second.includes('First task') && !second.includes('History is incomplete.'));
   const archivedPage = async () => (await request(accepted,'/evolutions/'+d.id)).text();
   const notes = path.join(target,'src/Notes.txt');
   write(notes, 'EDITED RETAINED SOURCE');
@@ -366,6 +370,11 @@ ${recipeEdits}
   // An unreadable archive must not turn into a live diff or block the next evolution.
   const archive=path.join(d.path,'result.dhall');
   write(archive,'True');
+  const partial=await (await request(accepted,'/records/todos/two')).text();
+  assert(partial.includes('History is incomplete.') && partial.includes('evolutions/'+d.id+'/result.dhall'));
+  assert(partial.includes('Second task') && partial.includes('href="/evolutions/'+e.id+'#step-2"'));
+  const noMatch=await (await request(accepted,'/records/todos/one')).text();
+  assert(noMatch.includes('History is incomplete.') && noMatch.includes('No matching changes in readable reports.'));
   const broken=await (await request(accepted,'/evolutions/'+d.id)).text();
   assert(broken.includes('Archived report unavailable'));
   assert(broken.includes('domain-view') && broken.includes('evolutions/'+d.id+'/result.dhall'));
