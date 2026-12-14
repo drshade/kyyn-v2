@@ -39,7 +39,7 @@ data CheckResult a
 `DiagnosticLocation` identifies a fact/field, source span or example, rather than
 requiring callers to parse the message. `Passed` may contain warnings. These are
 pure values shared with the guest SDK; they do not contain native exceptions.
-The first shared representation uses `FactLocation collection factId field`,
+The first shared representation uses `AssertionLocation entityId attributeId field`,
 where the field is optional; `SourceLocation file line column`, a one-based source
 position; and `ExampleLocation name`. A compiler without a structured position
 leaves the diagnostic's location absent. `errorDiagnostic` constructs an error
@@ -74,18 +74,18 @@ checkRootAt
 inspectRootAt
   :: (RootOpening :> es, RootExecution :> es, RootStore :> es)
   => KnowledgeBase -> GitRevision
-  -> Eff es (CheckResult (Validated Root, CheckedValue))
+  -> Eff es (CheckResult (Validated Root, CheckedKnowledge))
 ```
 
 Both open and check the explicitly selected revision. Inspection obtains the
 structural browsing value only after checking succeeds, retaining warnings.
 Surfaces render the returned values; they do not implement this checking order.
 
-The authored validator consumes the **guest's concrete root**, with no capability
+The authored validator consumes the **guest's complete knowledge snapshot**, with no capability
 row. The native host's execution capability invokes that code on decoded data:
 
 ```haskell
--- Guest module; Root is an authoritative authored Haskell type for this KB.
+-- Guest module. Root is the SDK alias for opaque Knowledge.
 validate :: Root -> ValidationReport
 ```
 
@@ -107,10 +107,13 @@ An unapproved supplier may lack terms. Being able to construct a
 `Payee` does not itself grant approval. A rule requiring approval
 to imply supplier membership is a separate KB predicate. Report a
 missing attribute against the subject and stable attribute ID even
-when that member has no stored document. The
+when there is no assertion. The
 [local query runner](0009-capabilities.md) reads only the supplied
 root. Structural errors, including malformed attribute sets, fail
-before this business rule runs.
+before this business rule runs. Check each attribute against the
+candidate vocabulary, enforce at most one value per `One` pair and reject
+duplicates before set construction. Run complete validation even on a
+schema-only change. A projection's success never proves membership.
 
 On the **host**, `Root` is instead the opaque snapshot from
 [ADR 0004](0004-knowledge-base.md). These selected execution constructors make

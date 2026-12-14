@@ -75,12 +75,14 @@ kyyn
     schema
       list [--evolution <id>]
       show <name> [--evolution <id>]
-    collection
+    attribute
       list [--evolution <id>]
-      show <name> [--evolution <id>]
-    fact
-      list <collection>
-      show <collection> <id>
+      show <attribute> [--evolution <id>]
+    entity
+      show <entity>
+    assertion
+      list <attribute>
+      show <attribute> <entity>
     query
       list [--evolution <id>]
       show <name> [--evolution <id>]
@@ -298,10 +300,10 @@ kyyn-v2 --kb PATH guest module show Kyyn.Workspace.Evolution --evolution 000001-
 kyyn-v2 --kb PATH guest symbol show Kyyn.Workspace.Target.todos --evolution 000001-add-todos
 ```
 
-With `--evolution`, the catalogue also contains `Kyyn.Workspace.Evolution`,
-`Kyyn.Workspace.Target` and `Kyyn.Workspace.Target.Fields`, generated from the
-workspace's target source. The first exposes the preparation/edit API of ADR 0010;
-the others expose target collection and residual-field handles. Use the existing
+With `--evolution`, the catalogue also contains `Kyyn.Workspace.Evolution`
+and `Kyyn.Workspace.Target`, generated from the workspace's target source.
+The first exposes the preparation/edit API of ADR 0010 and the second
+exposes target attribute handles. Use the existing
 public-export projection, documentation and human/JSON renderers. A generated-module response
 identifies the selected workspace and its declared Before revision; it does not
 claim that a checked candidate or accepted result exists.
@@ -334,17 +336,16 @@ and structured output. Accepted discovery reads a fixed Git revision;
 `--evolution ID` selects that workspace's target source.
 
 `KyynQueryBindings` exposes the selected root's `Query` alias,
-collection bindings and [attribute bindings](0008-authoring.md#attribute-bindings).
-For each attribute expose its stable ID, root field, cardinality and
-element type. Distinguish references to entities from references to
-collection-local records. A successful projection does not establish
+and [attribute bindings](0008-authoring.md#attribute-bindings).
+For each attribute expose its stable ID, qualified declaration, cardinality
+and element type. Identify entity references. A successful projection does not establish
 a stored fact about the resulting product. Include the same generated source used by query execution when inspecting
 an authored module that imports it. Private generated codecs and execution wrappers
 are not catalogue entries.
 
 Recipe-flow modules receive the same root-specific fact-edit bindings used to
 check and execute closed recipes. Expose `Kyyn.Workspace.FactEdits` when the
-selected root has fact collections. Recipe inspection uses a same-schema binding
+selected root declares attributes. Recipe inspection uses a same-schema binding
 for that root (the target root in a draft); it must not merge those modules with
 the evolution's KnowledgeBase-focused target editing bindings. Inspect each context with
 its own generated sources.
@@ -356,30 +357,34 @@ The CLI exposes read-only knowledge inspection:
 ```text
 root schema list [--evolution ID]
 root schema show TYPE [--evolution ID]
-root collection list [--evolution ID]
-root collection show COLLECTION [--evolution ID]
-root fact list COLLECTION
-root fact show COLLECTION ID
+root attribute list [--evolution ID]
+root attribute show ATTRIBUTE [--evolution ID]
+root entity show ENTITY
+root assertion list ATTRIBUTE
+root assertion show ATTRIBUTE ENTITY
 ```
 
 Schema browsing uses the checked RootContract and lists reachable named types,
 not every helper type in the KB. Show concrete resolved type names, structural
-shape and associated field roles. Collection browsing shows logical names, root
-fields, payload types, roles and declared references. These operations use source
+shape and associated field roles. Attribute browsing shows checked IDs,
+bindings, cardinalities and element contracts. These operations use source
 loading and schema inspection without loading fact material or executing validators
 or model calls. Draft browsing checks the target source without running its evolution.
 
-Fact browsing loads and validates the accepted root through the existing path.
-List fact IDs and titles where the payload has a Title role; show the selected
-fact's payload. Preserve IDs exactly and refuse unknown collections or IDs. This
-is an effectful store read over an explicit validated root:
+Assertion browsing uses the validated accepted root. Use
+`ReadAttribute` from [ADR 0006](0006-storage.md) to list all subject/value
+pairs, or select all values for one exact subject. Show the stable keys
+and complete structural values, including reference links and available
+presentation roles. Diagnose unknown attributes and absent requested
+pairs. A declared attribute can list zero assertions.
 
-```haskell
-readCollection :: RootStore :> es => Validated Root -> String
-               -> Eff es (Either [Diagnostic] [Fact Value])
-```
+`root entity show ENTITY` uses `ReadEntity` on the same validated snapshot.
+Show the exact key, optional [title](0005-contracts.md), and every current
+attribute and value in canonical order. An empty result means the subject
+is absent, even when other entities refer to it. Return a not-found
+diagnostic. Neither lookup consults history.
 
-Fact commands refuse `--evolution`: target source is not a saved candidate.
+Entity and assertion commands refuse `--evolution`. A target source is not a saved candidate.
 The evolution report is the candidate review surface. JSON responses
 identify their kind and selected revision/evolution; human output remains concise.
 
@@ -473,12 +478,12 @@ codecs, entry adapters and private root bindings remain absent.
 The binding generator emits `-- |` documentation alongside its public declarations.
 Document `prepare`, migration operations and `edit` with their concrete target
 types, phase ordering and per-operation rationale/report rules from ADR 0010.
-Document each collection handle with its logical collection name, root field and
-fact type. Derive these details from the checked target contracts and metadata
+Document each attribute handle with its ID, cardinality, declaration and
+element type. Derive these details from the checked target contracts and metadata
 already used to generate the bindings, not a separate documentation manifest.
 Extend documentation coverage tests to these generated declarations.
 Generated public declarations spell their types in the facade vocabulary already
-presented by `guest module show` (`Collection`, `Edit`, `Evolution`, `Rationale`),
+presented by `guest module show` (`Attribute`, `Edit`, `Evolution`, `Rationale`),
 using full schema module names and importing internals only for constructors.
 
 The composition root supplies the selected SDK catalogue and workspace catalogue
@@ -495,17 +500,18 @@ selected this context. JSON retains a flat symbol list with exact origins.
 
 Prove discovery in a newly created
 workspace with an intentionally invalid evolution body; same-schema and changed-schema
-targets; empty and populated collections; repair after an invalid target schema;
+targets; empty and populated attributes; repair after an invalid target schema;
 stale bases without a HEAD restriction; uncompilable old application source; and absence of
 private generated exports. Assert that workspace-scoped declarations expose no
 internal module qualifiers. Recording handlers must show no fact reads, candidate
 operations, semantic validator calls or evolution execution. An installed CLI
-journey must discover `prepare`, `edit` and a Target collection handle, then use
+journey must discover `prepare`, `edit` and a Target attribute handle, then use
 those signatures to author and check a real evolution. Existing unscoped discovery
 must continue to work without a KB, Git or compiler sources.
 
-`kyyn-v2 --kb PATH kb init` creates an empty Haskell-schema KB and commits its
-validated root; PATH may not exist yet. It returns the commit revision, branch,
+`kyyn-v2 --kb PATH kb init` creates a KB with an empty attribute list and
+a zero-byte `root/assertions.jsonl`, then commits its validated root. PATH
+may not exist yet. It returns the commit revision, branch,
 absolute KB path and checkout synchronization status. Human output points to
 `evolution new` as the next step. Initialization follows the ordinary exit table:
 success 0, refusal 1, operational failure 3, published-but-unsynchronized 4.
@@ -762,7 +768,7 @@ throughout its execution, as ADR 0017 requires.
 
 #### Query transport and browser API
 
-Only named queries supply KB data to a domain view. No raw collection/fact,
+Only named queries supply KB data to a domain view. No raw assertion,
 connector, tool, recipe-run, secret, sink or mutation endpoints are exposed by
 this server. Handlers reuse root selection/checking, query lookup, argument
 checking and `RootExecution.queryRoot` through shared porcelain operations. They

@@ -37,6 +37,15 @@ inside semantic operations. If several KBs share a repository, whole-repository
 CAS conservatively conflicts even for unrelated changes. No cross-KB transaction
 or branch-per-KB federation is required in the first supported workflow.
 
+Consider Alice's name changing on one side while the other adds a role.
+Union would restore the withdrawn name. With a known common base, compare
+each side's additions and withdrawals against that base. Preserve the rename
+and new role and validate the combination. Without a base, absence alone
+cannot establish a withdrawal. Resolve competing names or violated business
+rules with evidence and human or agent judgement. Verify these cases after
+a text-clean merge too. Set comparison imposes no ancestry, clock or
+reconciliation service on ordinary reads.
+
 ## Alternatives and consequences
 
 Git does not determine whether a text-clean merge or deliberate overwrite is

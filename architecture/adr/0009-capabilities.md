@@ -199,26 +199,29 @@ first error because a slower earlier branch may not have reached its failure.
 The concurrent choice is deterministic for a fixed width and supplied response
 transcript, not invariant under changing width. Tests must exercise that distinction.
 
-The first snapshot interpreter is entirely local and pure. Its generated binding
-associates a collection's declared identity with its typed root selector:
+The first snapshot interpreter is entirely local and pure. Its typed
+instructions operate on the selected assertion set.
 
 ```haskell
-data CollectionBinding root fact = CollectionBinding Text (root -> [Fact fact])
-
 data SnapshotRead root a where
-  ReadCollection :: CollectionBinding root fact -> SnapshotRead root [Fact fact]
-  ReadFact :: CollectionBinding root fact -> FactId
-           -> SnapshotRead root (Maybe (Fact fact))
+  ReadValues :: EntityId -> Attribute c v -> SnapshotRead Knowledge [v]
+  ScanAttribute :: Attribute c v -> SnapshotRead Knowledge [(EntityId,v)]
 
 newtype Query root a = Query (Program (SnapshotRead root) a)
 
-runLocally :: root -> Program (SnapshotRead root) a -> (a, [ReadAccess])
-data ReadAccess = CollectionRead Text | FactRead Text FactId
+runLocally :: Knowledge -> Program (SnapshotRead Knowledge) a -> (a, [ReadAccess])
+data ReadAccess = AttributeRead AttributeId | SubjectRead EntityId AttributeId
 ```
+
+The SDK parameter `root` ties a program to its interpreter input.
+Only `Knowledge` has snapshot instructions. Generated code fixes that
+parameter for both queries and projections. Authors never supply a
+root type to read or project assertions. The same interpreter runs
+`queryEdit` on the in-progress knowledge supplied by the pure edit.
 
 The adapter receives the whole root and query arguments on stdin and returns the
 result and ordered logical read trace. There is no request wire encoding or host
-request loop in this implementation. Missing facts still appear as fact-read
+request loop in this implementation. Missing values still appear as subject-read
 requests; repeated reads and conditional branches retain their execution order.
 This is execution information, not declared evolution evidence, a cache key, or
 a claim that arbitrary Haskell computation is statically understandable. It does
@@ -229,11 +232,11 @@ the storage/transport interpreter must not force business queries to handle wire
 values or continuations themselves. Neither paging nor plugin calls are implicit
 capabilities of SnapshotRead.
 
-Attribute operations use the existing snapshot reads. For a known
-subject, read its fact in the selected attribute collection. Enumeration,
-value selection and direct inverse lookup read that collection.
-Subject existence probes only declared attributes in declaration
-order, stopping at the first present member. Record
+Use `ReadValues` for one subject and attribute, including absence. It
+returns at most one element for `One`. Use `ScanAttribute` for enumeration,
+selection and direct inverse lookup. Return distinct subjects in ID order.
+Subject existence probes declared attributes in ascending ID order,
+stopping at the first present value. Record
 the logical accesses under the existing trace rules, even if an index
 answers a selection. The generated aliases specialise the following
 library boundary to the KB root.
@@ -241,7 +244,7 @@ library boundary to the KB root.
 ```haskell
 data Projection root a                 -- Applicative in a
 project :: Projection root a -> Query root (Either (NonEmpty Missing) a)
-runQueryOn :: root -> Query root a -> a
+runQueryOn :: Knowledge -> Query Knowledge a -> a
 runQueryOn root (Query program) = fst (runLocally root program)
 ```
 

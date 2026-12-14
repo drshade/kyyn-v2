@@ -84,7 +84,7 @@ Preserve compiler messages and source locations where available.
 The SDK owns generic contract derivation, compiler-checked export inspection and
 private entry adapters (ADR 0005). Contract instances live with authored types;
 there is no generated-contract import cycle. A narrow Root-schema prepass produces
-collection/edit bindings for their consumers. After authored exports type-check,
+attribute/edit bindings for their consumers. After authored exports type-check,
 the build generates and compiles the private entry adapters. All stages use the
 same compiler, SDK and lock inside one Nix derivation, not a host
 describe/codegen/rebuild round trip. Codecs and embedded descriptions use the same

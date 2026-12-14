@@ -129,7 +129,7 @@ imports or separate module rule is needed. Nonempty enums can derive `Options`,
 or supply ordinary instances for custom labels, descriptions and order.
 
 Upstream haskell-agentic's `Contract` is the single structural authority. Extend
-it upstream with an extensible scalar vocabulary so Kyyn can supply FactId, EntityId,
+it upstream with an extensible scalar vocabulary so Kyyn can supply EntityId,
 exact decimals and blob references without maintaining a competing contract class.
 Kyyn's describe, storage and model-codec interpreters all consume this same
 representation. Authors write exactly one `deriving (Generic, Contract)` per type;
@@ -193,52 +193,42 @@ the input state or record whatever the recipe chooses, without host interpretati
 
 ### Describe fact edits as data
 
-A closed agent returns ordered operations, not executable mutation functions or
-a replacement root. Use a small typed description of existing collection edits:
+A closed agent returns ordered operations on typed attribute values.
 
 ```haskell
-data FactEdit a
-  = Append (Fact a)
-  | Replace { factId :: FactId, replacement :: a }
-  | Remove FactId
-
 data AssertionEdit a = Assert EntityId a | Retract EntityId a
 
 data ProposedStep edits = ProposedStep Rationale [edits]
 
--- Generated for an example root's domain fact collections.
+-- Generated from the selected vocabulary.
 data RootEdit
-  = Edit_todos (FactEdit Todo)
-  | Edit_meetings (FactEdit Meeting)
-  | Edit_roles (AssertionEdit BusinessRole)
+  = Edit_roles (AssertionEdit BusinessRole)
   | Edit_paymentTerms (AssertionEdit PaymentTerms)
+  | Withdraw_paymentTerms EntityId
 ```
 
 `Rationale` already carries evidence citations. Generated root-specific sums
-preserve each collection's payload type without an untyped patch language.
-`Replace` supplies the complete new payload and retains the selected ID; it is
-not a serialized update function. Interpret operations in their listed order
-through the existing `append`, `update` and `remove` SDK combinators, with one
-annotated evolution step per proposed step. Reuse their missing/ambiguous-ID and
-duplicate-append failures; a failed application produces no partial edited root.
-
-For an [attribute declaration](0005-contracts.md#attribute-declarations)
-generate the `AssertionEdit` alternative instead of a whole-member
-`FactEdit`. Its payload is one attribute value even for `Many`. The
+preserve each element type. A proposal may use only the generated
+alternatives. A failed operation produces no partial edited root.
+Generate one alternative per [attribute](0005-contracts.md#attribute-declarations).
+Its payload is one value even for `Many`. Generate an additional
+`Withdraw_` constructor only for `One`. It selects `withdrawOne`,
+refuses absence and needs no copy of a potentially large product.
+Use exact `Retract` when replacement by another value should fail.
+A frozen withdrawal expresses the intent to remove whatever value is
+present at that step, including after an explicit rebase. The
 constructor selects the checked handle. Interpret it with the same
 [assertion edits](0031-typed-assertions.md#write-through-evolutions)
 in the listed order, preserving strict retraction and the step rationale.
 Freezing the proposal retains those typed inputs, never the handle or a
 query result as a writable product.
 
-The current executable `CollectionEdit` is not a wire value. These data
-constructors describe its operations, and generated bindings supply the pure
-interpreter. No per-recipe applicator is required. The generated edit type
-contains domain fact collections only, not recipe definitions, schema, code,
-plugin configuration or other root artifacts. The separately typed next state
-updates only the selected recipe. A root with no domain collections still permits
-a state-only proposal with an empty step list; do not require a dummy fact collection. The accepted schema and associated
-metadata stay fixed; equal endpoint Haskell types alone would not establish that.
+Generated bindings supply the pure interpreter. Proposals cannot change
+recipe definitions, schema, code, plugin configuration or any other
+root artifacts. The separately typed next state updates only the selected
+recipe. For an empty vocabulary the only legal steps list is empty.
+Generate a state-only proposal with no edit payload or dummy attribute.
+Keep the accepted vocabulary and metadata fixed throughout.
 
 ### Freeze the result, then use the existing evolution path
 

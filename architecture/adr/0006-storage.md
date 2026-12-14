@@ -1,8 +1,8 @@
 ---
 id: 0006
-title: 'Materialized facts and runtime data loading'
+title: 'Assertion storage and runtime data loading'
 ---
-# Materialized facts and runtime data loading
+# Assertion storage and runtime data loading
 
 ## Context
 
@@ -12,24 +12,22 @@ also must not execute the history of every past mutation.
 
 ## Decision
 
-Keep one current materialized fact tree, readable without replay. Use
-data-only Dhall files per identified fact, parsed and structurally checked by
-the host's library. Encoding and normalizing fact files is host plumbing. Guest
-functions receive decoded typed values through ADR 0007, never Dhall source.
-Use Dhall consistently for persisted structured data, including workspace
-manifests, candidate records and accepted reports. Disposable storage is not a
-format exception. JSON remains the guest protocol representation where the guest
-cannot practically handle Dhall; CLI/MCP JSON responses are interface projections,
-not a second persistence format. DhallHandling supplies the real host
-library for these files and ADR 0016's plugin configuration; it is not a guest
-parser or another schema authority. The runtime wire remains a separate decision.
+Persist the current [knowledge set](0031-typed-assertions.md) independently
+of history. Use one canonical file at `root/assertions.jsonl`. This is the
+first interpreter's representation. A different store must preserve set
+equality, validated snapshot reads, deterministic enumeration, portable
+export and the changes observed by evolutions. No physical ordering,
+offsets, indexes or database operations enter authored programs.
 
+Keep data-only Dhall for manifests, configuration, examples, recipe
+material and evolution documents. Guest code receives decoded inputs
+through [ADR 0007](0007-wire.md). The host handles both formats.
 DhallHandling is shape-directed: its decode operation takes a `Shape` and text,
 returning a structurally checked value; its encode operation takes a `Shape` and
 runtime wire value, returning self-contained Dhall text. The library adapter lives
 in `kyyn-plumbing-interpreters`; its API exposes no Dhall types or dependency.
 It performs no file reads or import resolution. Local, environment and remote
-imports in fact contents are rejected before normalization. Exact integers become
+imports in Dhall inputs are rejected before normalization. Exact integers become
 canonical decimal strings on the wire; optionals and unions use tagged values.
 Encoding uses the library AST and pretty-printer, not concatenated source.
 Semantic values round-trip; authored formatting and comments do not.
@@ -37,99 +35,87 @@ Semantic values round-trip; authored formatting and comments do not.
 Malformed inputs return diagnostics. Unexpected conversion failure after successful
 type checking is `dhall.internal-conversion`; an ill-typed generated expression is
 `dhall.internal-encoding`. These indicate kernel defects, not invalid authored
-data. The format adapter knows shapes, not collection layout or whole-contract
-identity. RootStore supplies shapes from the selected contract and kernel-owned
-storage structures such as the membership list.
+data. RootStore supplies shapes from checked contracts or fixed SDK formats.
 
 RootStore owns checking runtime values, materialization into
 immutable file trees, and reopening those trees. It tags a checked value with the
 whole contract identity and compares that identity before materialization. A
 role-only contract change therefore rejects an old checked value. Materialization
 does not confer semantic validation, execute guest code or write files. Its
-porcelain interpreter requires only DhallHandling, with no IOE. Code and supporting
-files are preserved verbatim in a separate tree; code paths cannot overlap `facts/`
-or the recipe definitions and typed state in [ADR 0014](0014-evidence.md).
-
-Fact-tree paths are relative to `root/`. Reserved file `facts/root.dhall` retains
-non-collection root fields (an empty record when there are none). Each collection
-uses `facts/<collection>/index.dhall` plus `<id>.dhall` files. Nonempty names made
-only of lowercase ASCII letters, digits, hyphens and underscores pass through,
-except `index` and Windows device names. Every other name is encoded as `~` followed
-by its complete lowercase UTF-8 hex. The escape prefix cannot occur in a pass-through
-name, and uppercase is escaped to avoid case-folding collisions. This keeps common
-paths such as `facts/todos/todo-001.dhall` readable without interpreting arbitrary
-IDs as paths. Original IDs remain in the envelopes and membership files. Membership
-preserves the guest list order. Attribute collections have the canonical
-guest order defined below.
-RootStore rejects duplicate IDs, missing/unlisted files, malformed UTF-8 and
-path/envelope mismatches. File trees reject duplicate paths and file/directory
-collisions, and canonicalize entry order. RootOpening handles manifest-driven
-schema inspection from a captured tree or Git revision. Supporting configuration
-validation belongs to preparation; publication belongs to ADR 0012.
-
-Dhall's structural checks do not establish domain validity: exact decimal,
-date and money conventions still need their semantic checks. Storage contracts
-are generated from the checked Haskell declarations under ADR 0005.
-Dhall is the chosen implementation path, not a conditional default requiring
-parallel JSON support. Revisit it only if concrete authoring, compatibility or
-performance evidence makes a case against it. Measure parsing/normalization costs
-in the existing representative tests; hypothetical concerns do not keep the
-decision permanently open or justify a storage-backend abstraction in advance.
-
-Collection routing belongs to the root contract/store, not business names in
-the kernel. Stable `FactId`s address values, not list positions or display names.
-An ordered collection preserves order explicitly if meaningful; an unordered
-collection has deterministic ID order. Generated routing detects ID/path
-collisions. Paths are not parsed to infer arbitrary domain meaning.
+porcelain interpreter uses pure assertion codecs and DhallHandling, with
+no IOE. Keep the assertion path and recipe material out of code captures.
 
 ### Materialising attributes
 
-Every collection index records its classification alongside its member
-IDs, even for an empty collection. The stored boundary is:
+Reserve the assertion path for data and reject a residual `facts/` tree
+so a partial conversion cannot silently hide knowledge.
 
-```haskell
-data CollectionKind = OrdinaryCollection | AttributeCollection Cardinality
-data Membership = Membership CollectionKind [FactId]
+Check the complete vocabulary on typed loading. Reject undeclared IDs and
+more than one value per subject for a single-valued attribute. A multi-valued
+attribute has one triple per distinct value. No assertion means absence.
+
+Each line is one JSON array `[entity,attribute,value]`. For example:
+
+```json
+["acme","name","Acme"]
+["acme","role",["case","Customer"]]
+["acme","role",["case","Supplier"]]
+["alice","manager",["ref","bob"]]
 ```
 
-Derive the tag from the checked root declaration on export. Check it
-against that declaration on typed loading. Before migration, validate
-the stored tag and member structure without loading an old application.
-A `Many` member must be a nonempty list. A `One` member can itself
-contain a list. A bare member list cannot establish its own kind.
-Missing or invalid tags are structural errors. This small piece of
-storage metadata preserves classification through removal without
-copying a historical Haskell contract.
+Use a closed structural encoding so preparation and retained reports can
+distinguish a reference, a number and text even without an old application.
+IDs and labels are exact strings. Apply these cases recursively:
 
-Use the [checked collection declaration](0005-contracts.md#attribute-declarations)
-for routing. An attribute has one envelope per subject with a current
-value. Absence means no member. A `Many` member must contain at least one
-value and no duplicates. Reject an empty member, duplicate subject,
-duplicate value or malformed reference during structural checking.
-Removing the final value removes that member. No separate entity file,
-inverse edge or product copy is required.
+| Value | Stored form |
+| --- | --- |
+| Text, boolean | JSON string or boolean |
+| Entity reference | `["ref",id]` |
+| Other scalar | `["scalar",codec,parameters,spelling]` with the SDK scalar kind name, ordered list of canonical string parameters and ADR 0007 exact string spelling |
+| Record | `["record",[[field,value],…]]` in ascending UTF-8 field name order, unique names |
+| List | `["list",[value,…]]` preserving order and duplicates |
+| Optional | `["none"]` or `["some",value]` |
+| Union | `["case",name]` or `["case",name,value]` |
+| Blob reference | `["blob",record]` using ADR 0029's checked fields in the record encoding |
 
-For these collections, expose subjects in ascending order of the exact
-UTF-8 bytes of the ID. Expose set elements in ascending order of the
-canonical structural value. Compare scalar leaves by the UTF-8 bytes of
-their canonical wire spelling, lists lexicographically, records by fields
-in contract order, optionals absent first and unions by constructor name
-then payload. Use exact encoded strings before JSON escaping, with
-`false` before `true`. Compare entity IDs as text. Apply this recursively
-within a single value contract. Thus integer `10` precedes `9` in a
-set. This order has no numeric or business significance.
+Scalar tags and parameters identify the selected codec including resolution,
+never a display name. Use empty parameter lists for unparameterised kinds.
+Reject unknown tags or codecs, wrong arity, invalid IDs, malformed scalar
+spellings and malformed recursive values. No full schema, unused alternatives
+or authored type names are stored per assertion. Empty lists and absent
+optionals carry no inferred element type. On ordinary reads check every value
+against its declared attribute, including the complete nested contract.
 
-The checked codec supplies the comparison key. Host and generated guest
-must compare those keys for equality and ordering, independent of any
-authored `Eq` or `Ord` instance. The generated handle carries the codec,
-so the public operations require no such constraints. Keep order inside
-list values. Both
-generated edits and target decoding return this deterministic order.
-Canonicalisation during target projection remains observable under
-[ADR 0010](0010-evolutions.md). Never silently discard duplicates.
+Encode compact UTF-8 without BOM or whitespace outside strings. Escape quote
+and backslash with a backslash and U+0000 through U+001F as lowercase
+four-digit Unicode escapes. Leave other Unicode scalar values unchanged.
+Terminate every row with LF. Sort ascending by the tuple of decoded entity
+and attribute UTF-8 bytes then canonical **value bytes**, without relying
+on the escaped line order. Require strictly increasing keys. The empty
+set has a present zero-byte file. Missing files, blank lines, noncanonical
+bytes, out-of-order rows and duplicates are diagnostics with file and line
+where available. Check before constructing a set. No silent repair.
+For decodable but noncanonical input, show the canonical row and its
+one-based destination line in the sorted output. Identify both original
+lines of a duplicate and reject it. For example, if two valid rows are
+reversed, the diagnostic gives both corrected lines and positions.
+Print corrections for the selected file without rewriting it. For a
+malformed value show the location and expected grammar instead of
+inventing a value. The owner or agent can correct the file directly. Neither a Git ancestor
+nor a historical report supplies missing data.
 
-The per-collection layout implements the logical contract without making
-human-readable files a condition of [ADR 0031](0031-typed-assertions.md).
+Use one canonical comparison everywhere. Order subjects and attributes
+by their exact UTF-8 bytes and values by the canonical encoded bytes
+above. Use this same tuple order for enumeration, preparation, reports
+within each direction, wire transfer and file export. The file implements
+that order. A different store may arrange its own bytes arbitrarily but
+must return the same sequence. Renaming a Haskell binding or reordering
+record declarations cannot reorder the result. List element order is
+significant. This comparison carries no business or numeric meaning.
+
+The generated handle carries the checked codec. Both peers compare the
+canonical keys for equality and ordering, independent of authored `Eq`
+or `Ord`. The public operations need no such constraints.
 
 The store makes snapshot selection explicit. These host operations use
 [Root and its wrappers](0004-knowledge-base.md), not the guest's domain types:
@@ -142,12 +128,15 @@ data RootStore :: Effect where
     :: [(TypeRef, CheckedContract)] -> FileTree
     -> RootStore m (Either [Diagnostic] [StoredRecipe])
   CheckRootValue
-    :: RootContract -> Value -> RootStore m (Either [Diagnostic] CheckedValue)
+    :: RootContract -> [Assertion] -> RootStore m (Either [Diagnostic] CheckedKnowledge)
   LoadRootValueForChecking
-    :: Root -> RootStore m (Either [Diagnostic] CheckedValue)
-  ReadCollection
-    :: Validated Root -> String
-    -> RootStore m (Either [Diagnostic] [Fact Value])
+    :: Root -> RootStore m (Either [Diagnostic] CheckedKnowledge)
+  ReadAttribute
+    :: Validated Root -> AttributeId
+    -> RootStore m (Either [Diagnostic] [(EntityId, Value)])
+  ReadEntity
+    :: Validated Root -> EntityId
+    -> RootStore m (Either [Diagnostic] [(AttributeId, Value)])
   ReadExamples
     :: Root -> [QueryDescriptor] -> RootStore m (Either [Diagnostic] [Example])
   EncodeExample
@@ -155,7 +144,7 @@ data RootStore :: Effect where
   ExportRootFiles
     :: Validated Root -> RootStore m (Either [Diagnostic] FileTree)
   MaterializeRoot
-    :: RootContract -> CodeSnapshot -> KnowledgeBase CheckedValue
+    :: RootContract -> CodeSnapshot -> KnowledgeBase CheckedKnowledge
     -> RootStore m (Either [Diagnostic] Root)
 
 runRootStore
@@ -197,21 +186,20 @@ runRootOpening
   -> Eff (RootOpening : es) a -> Eff es a
 ```
 
-`LoadRootMaterialAt` adds the selected revision's undecoded fact files and decoded
+`LoadRootMaterialAt` adds the selected revision's undecoded assertion file and decoded
 recipe material to an already prepared `SourceRoot`, without inspecting its
-schema again. Its file reads are scoped to those host-material locations; an absent
-facts directory yields an empty fact tree. A declared recipe with missing state
-is invalid; absence of all recipes is an empty recipe set.
+schema again. Require the assertion file and every declared recipe's
+state. Absence of all recipes is an empty recipe set.
 Evolution capture uses it after preparing both source endpoints. This operation
 does not claim structural or semantic validation of the facts. Ordinary
 `LoadRootAt` also checks structural fact decoding.
 
-The manifest is `kb.dhall` inside the selected root subtree. Its fields are
-`schemaType`, `schemaMetadata`, `validator`, the `queries` and `tools` registration
+The manifest is `kb.dhall` inside the selected root subtree. Its fields include
+`attributes`, `schemaMetadata`, `validator`, the `queries` and `tools` registration
 lists defined in [authoring](0008-authoring.md), and the named `outputs`
 registrations defined in [outputs](0017-outputs.md). Recipes are separate typed root
 material in `recipes.dhall` and per-recipe state files, as defined in [ADR 0014](0014-evidence.md), not manifest fields. The first three select qualified exports
-such as `Schema.Root`, `Schema.schemaMetadata` and `Validate.validate`.
+such as `[ "Schema.roles" ]`, `Schema.schemaMetadata` and `Validate.validate`.
 It selects declarations, not a second schema. Authored modules are under `src/`;
 RootStore's `ReadRootDefinition` decodes the manifest and strips that prefix,
 returning the selected exports and authored source tree. RootOpening and
@@ -220,7 +208,7 @@ layout. The selected root's `flake.nix` and `flake.lock` supply the SDK and
 dependencies to the guest build; callers do not append an installed host SDK tree.
 The locked SDK participates in compilation identity under ADR 0002. Duplicate
 compiler paths fail. ADR 0005 owns schema capture and inspection.
-`kb.dhall`, `flake.nix`, `flake.lock`, `src/`, `facts/`, `examples/` and `plugins/`
+`kb.dhall`, `flake.nix`, `flake.lock`, `src/`, `assertions.jsonl`, `examples/` and `plugins/`
 are distinct reserved layout locations; the manifest
 is retained verbatim in the supporting-code snapshot alongside source and other
 supporting files. FileTree rejects overlapping file/directory paths.
@@ -244,8 +232,11 @@ nonempty and unique; their contracts are inspected on discovery/invocation, not
 by the opener. Plugin packages/configuration have their own declarations under
 `plugins/`; the opener preserves those files without validating them.
 
-Examples occupy `examples/<encoded-name>/`, using the same readable-name/UTF-8
-escape as facts. Each contains exactly `example.dhall`, `arguments.dhall` and
+Examples occupy `examples/<encoded-name>/`. Pass nonempty names made of
+lowercase ASCII letters, digits, hyphens and underscores through unchanged
+except `index` and Windows device names. Otherwise prefix the lowercase hex
+of the complete UTF-8 bytes with `~`. Each contains exactly `example.dhall`,
+`arguments.dhall` and
 `expected.dhall`. Metadata retains the original name and it must match the directory;
 stray/missing files and name/path mismatches reject loading. `EncodeExample`
 returns those files as a FileTree, not a disk mutation or a changed/validated Root.
@@ -273,7 +264,7 @@ Use plain immutable file trees for `FactSnapshot`, `CodeSnapshot` and captured
 workspace material. Their owning store defines the path base and partitions;
 they contain bytes, not live paths or callbacks. `FileTree` is a representation,
 not a CAS service. Duplicate paths and file/directory collisions are errors.
-An empty collection retains an index with its kind and an empty ID list.
+The fact snapshot contains exactly the assertion file.
 
 These pure host values, including repository/path primitives, live in
 `kyyn-domain`; plumbing may import the pure value modules the import checker names,
@@ -291,9 +282,9 @@ without the [checker](0011-validation.md). `MaterializeRoot` verifies that the
 value matches the target root contract, produces an in-memory file tree and never
 advances the accepted ref. Its signature requires no guest evaluation. Its inputs
 contain no implicit current schema or code. DhallHandling owns plugin-config
-and fact decoding; neither leaks into the domain API. SchemaInspection
+decoding. RootStore owns assertion decoding. SchemaInspection
 derives the contract from the selected authored schema under ADR 0005; that is
-separate from parsing fact files. `MaterializeRoot` does not write a second
+separate from parsing assertions. `MaterializeRoot` does not write a second
 temporary root: `SaveCandidate` owns persistence of that returned value, context
 and report. Loading a saved candidate reconstructs these same value representations.
 Preparation for a validated root includes its plugin configuration. Raw opening
@@ -335,12 +326,12 @@ not empty snapshots. Nonzero infrastructure outcomes remain GitUnavailable; the
 interpreter does not classify errors by parsing human-readable stderr. Commit
 construction and publication are described in [ADR 0012](0012-acceptance.md).
 
-ReadCollection takes the logical collection name and returns its complete identified
-values from the explicit validated snapshot. Unknown collections, corrupt data and
-inaccessible storage return diagnostics or operational failures, not empty results.
-Listing IDs/titles and selecting an ID are projections of that result; a missing
-requested ID receives a not-found diagnostic. Reads remain effects even when the
-interpreter answers from an already loaded snapshot.
+`ReadAttribute` enumerates checked subject/value pairs in canonical
+order, returning an empty list for a declared attribute with no values.
+`ReadEntity` returns every attribute/value pair for an exact subject in
+the same order, empty when there is no such subject.
+An unknown attribute is a diagnostic. The read remains an effect even
+when answered from an already loaded snapshot.
 `LoadRootValueForChecking` is the explicit diagnostic/execution path for a
 structurally readable but not yet semantically validated root. It is not used to
 silently weaken the validation requirement on ordinary fact browsing.
@@ -348,24 +339,6 @@ Ad hoc evolution input instead uses the structurally checked stored snapshot
 specified in ADR 0010, without compiling or validating an old application.
 Domain-invalid but structurally readable data may become a valid target. Ordinary
 root browsing still requires the current application's normal validation.
-
-On the guest side, identity remains outside the typed payload so migration can
-change payload shape without accidentally replacing record identity:
-
-```haskell
-newtype FactId = FactId Text
-data Fact a = Fact FactId a
-
--- SnapshotRead's two-parameter binding is owned by ADR 0009; not redefined here.
-```
-
-The generated binding is consumed by [SnapshotRead](0009-capabilities.md).
-The positional SDK constructor avoids introducing a selector named `id` into
-author imports. Its generated data representation is still the `id`/`value`
-record envelope. The recognised SDK `FactId` projects and encodes as plain text,
-not a tagged constructor; unrelated authored newtypes retain their normal encoding.
-No native host function imports the payload type `a`; its corresponding data is
-checked structurally through the collection contract.
 
 Use one complete `root/` subtree for accepted executable knowledge:
 
@@ -375,7 +348,7 @@ root/
   flake.nix                guest build and declared dependencies
   flake.lock               locked compiler, SDK and external inputs
   src/                     current authored Haskell modules
-  facts/<collection>/      identified Dhall fact files
+  assertions.jsonl         current business knowledge
   examples/                persistent executable assertions
   plugins/                 vendored source, origins and non-secret configuration
 evolutions/<evolution>/     editable workspaces and retained accepted archives
@@ -391,16 +364,6 @@ from the new tree means deletion; acceptance does not guess which old files to k
 KB-local tap declarations and disposable `.kyyn/taps/` downloads follow
 [ADR 0015](0015-plugins.md#discover-packages-through-kb-local-taps); being Git-tracked
 does not make discovery configuration part of the accepted root.
-The schema and collection declarations distinguish an empty collection from missing
-data; use an explicit ordered ID list per collection to record membership/order,
-including the empty list. A listed fact must exist; duplicate IDs and unlisted fact
-files are errors. For unordered collections the list is sorted by ID.
-
-Each fact file encodes the full `Fact` envelope, not only its payload.
-The path is derived from its collection and ID, using an unambiguous filename
-encoding; a path/envelope mismatch is an error. The payload's title is never an ID.
-The collection's membership list is storage structure, not another authored schema.
-
 Secrets and machine-local configuration never become facts or committed defaults.
 Non-secret connector configuration is different: RootStore persists named instances
 beneath their plugin in `root/plugins/config/<plugin>.dhall`, checked against that
@@ -419,7 +382,7 @@ rules for particular edits.
 
 Schema inspection reuse belongs to [ADR 0005](0005-contracts.md); metadata
 evaluation and complete validation remain part of loading/checking. Whole-root
-evaluation is in memory; collection reads do not promise lazy or incremental
+evaluation is in memory; assertion reads do not promise lazy or incremental
 guest evaluation. Multiple processes may duplicate preparation work;
 no duplicate-work coordinator is needed. Draft and acceptance working-tree
 responsibilities are specified in ADR 0012.
@@ -428,21 +391,23 @@ responsibilities are specified in ADR 0012.
 
 Run the same equality and ordering vectors through the host codec and
 generated guest. Include integer 9 and 10, Unicode entity IDs, optionals,
-nested lists and products, and an authored type whose `Eq` equates
+nested lists and products, reordered record declarations, escaped text, and an authored type whose `Eq` equates
 distinct encoded values and whose `Ord` reverses their order. Require
 identical set membership, duplicate detection, selection, retraction and
-canonical output. Compare the guest edits with independently computed
+canonical output. Compare the order in generated queries, migration
+input views, exported rows, reports and wire snapshots. Check diagnostic
+positions on an unsorted input containing escaped text. Compare the guest edits with independently computed
 host differences, including rejection of a missing retraction.
 
-Reject event replay on reads and compilation of records as Haskell literals.
-Do not introduce a database until measured needs justify an interpreter change.
-Deleting caches must not delete accepted knowledge. Reopen tests must preserve
-record deletions and distinguish an empty collection from a missing/corrupt file.
-Changing one fact must not rebuild unchanged guest code. Measure runtime memory
-and validation time separately from compilation on representative synthetic sizes.
-Include many-small-file Dhall parsing/normalization in that measurement rather
-than attributing all loading cost to guest execution. ADR 0021 places this proof
-before the first product slice relies on whole-root performance. If representative
-interactive work is impractical, revisit the execution/storage choice then.
-Whole-collection reads are not a claim that whole-root computation scales; do not add
-storage-streaming or incremental-validation APIs in anticipation.
+A file per fact imposed paths, membership and ordering on every schema.
+An event log needs a baseline or complete chain after pruning. A single
+file makes small edits rewrite the file and concurrent line edits can
+conflict. Accept that cost initially. Do not select an index, partitioner,
+history engine or database without a demonstrated workload. Revisit this
+interpreter if full validation or rewriting becomes impractical.
+
+Verify byte-stable round trips, control characters, empty and missing files,
+invalid order and duplicates, deletion of the last assertion and reopening
+without caches, Git history or reports from captured files. Compare public
+answers before and after export. Changes to data alone must not recompile
+the guest. Measure decoding and validation separately from compilation.

@@ -36,40 +36,33 @@ uniqueness still applies within the target-plus-helper build.
 
 ### Stored snapshot and decoding views
 
-The host reads the storage layout owned by ADR 0006:
+The host reads the complete [assertion file](0006-storage.md#materialising-attributes)
+and recipe definitions and state. Check structural encoding and uniqueness,
+recipe-definition structure and state presence. An empty set is distinct
+from missing data. At this boundary neither an old application nor its
+vocabulary is required. Multiple distinct values for one pair are readable
+before the target decides cardinality.
 
-- residual root fields from `facts/root.dhall`;
-- collections keyed by stored logical name, with classified membership indexes and full
-  identified fact documents;
-- recipe definitions and their always-present state documents.
-
-It checks hermetic Dhall syntax/types, supported storage shapes, unique IDs,
-index membership, file/envelope agreement, recipe-definition structure and state
-presence. Missing listed files, unlisted fact files, duplicate IDs and malformed
-data are diagnostics. An empty index is an existing empty collection, not a
-missing collection. These checks need no old Root metadata, flow or validator.
-They do not establish the old application's business validity.
-
-A stored document has its own inferred structural type and exact value. It does
-not carry an authoritative historical Haskell contract. In particular, textual
-storage cannot recover whether a field originally meant Text, Day or a custom
-newtype. Migration input types are author-selected decoding views, labelled as
-such in discovery and reports. They must strictly decode the documents to which
-they are applied: unknown fields and storage-shape mismatches are errors, not
-projection or defaulting opportunities. Ordinary target scalar codecs apply when
-selected. There is no extra decode/re-encode equality gate and no assertion that
-an input type reproduces an old nominal contract.
+A migration helper selects a strict decoding view for existing values.
+Require exact fields, tags and scalar codecs. Never coerce, project away
+unknown fields or default missing values. The stored form identifies the
+individual assertions, not a historical nominal type or all possible cases.
+An empty value set proves nothing about the old declaration.
 
 ADR 0014 owns recipe state declarations and current-type decoding.
 
-All retained fields, facts and recipe states must eventually decode under the
+All retained assertions and recipe states must eventually decode under the
 complete target application and pass its normal validation. Untouched data does
 not bypass that check. Semantic repairs may start from structurally readable but
 business-invalid data; there is no prerequisite run of the old validator.
 
 ### Preparation followed by typed edits
 
-The public guest entry has only the target root type parameter. Both phases are
+The public guest entry uses `Root`, the SDK alias for `Knowledge`.
+In the combinators below `root` relates the preparation, target edits,
+recipe state wrapper and result to the same snapshot type. `Edit` also
+focuses on smaller values or the whole `KnowledgeBase root`. These
+parameters do not call for a KB-specific product. Both phases are
 pure, fallible SDK computations. Preparation works on stored data; typed edits
 work on the resulting target value. A preparation cannot be inserted after typed
 editing has begun.
@@ -85,6 +78,7 @@ data TargetEdits root         -- ordered Semigroup/Monoid of target steps
 data Evolution root          -- one preparation followed by target edits
 
 prepare :: Preparation root () -> TargetEdits root -> Evolution root
+prepareWith :: Preparation root a -> (a -> TargetEdits root) -> Evolution root
 withSources :: [Declaration] -> Preparation root a -> Preparation root a
 step :: Rationale -> [Declaration] -> Edit (KnowledgeBase root) () -> TargetEdits root
 edit :: Rationale -> Edit (KnowledgeBase root) () -> TargetEdits root
@@ -103,30 +97,24 @@ is an empty sequence. The generated `Kyyn.Workspace.Evolution` facade specialize
 these operations to the target Root and supplies private encoding bindings.
 Authors do not construct host values, encode Dhall or write protocol wrappers.
 
-For example, an input module declares the old persisted Person fields while the
-live schema keeps its existing module name:
+For example, convert a text attribute into a typed business value
+under the same stable ID. Here the declaration changes in place and the
+manifest still selects the same export.
 
 ```haskell
-import Kyyn.Workspace.Evolution
-import Training.Schema (Root)
-import Kyyn.Schema (Fact)
-import qualified Input.Person as Input
-import qualified Training.Schema as Target
-import qualified Kyyn.Workspace.Target as Collections
-
 evolution :: Evolution Root
 evolution = prepare
   (withSources [Modify (Module "Training.Schema")] $
-    migrateCollection (Rationale "Split stored names into their new fields" [])
-      "people" Collections.people (\old -> traverse convertPerson old))
+    migrateAttribute (Rationale "Distinguish payment terms." [])
+      "terms" Attributes.paymentTerms convert)
   mempty
 
-convertPerson :: Fact Input.Person -> Either EvolutionFailure (Fact Target.Person)
--- Authored conversion preserves each FactId and supplies the target payload.
+convert :: EntityId -> [Text] -> Either EvolutionFailure [PaymentTerms]
+convert _ = traverse parseTerms
 ```
 
-A same-shape or code-only change uses `prepare (pure ())`; ordinary corrections
-use `edit` and the existing collection operations. Source/dependency changes still
+A same-shape or code-only change uses `prepare (pure ())`. Corrections
+use `edit` and typed assertion operations. Source/dependency changes still
 re-decode every retained value and run target validation, even with no fact diff.
 
 ### One rationale per authored step
@@ -153,7 +141,7 @@ Here the first step registers a query, supplies its implementation and a flow
 in one module, and creates a recipe. The recipe and its initial state come from
 the observed edit. A second `Add Recipe` would duplicate that instruction.
 One edit may create several recipes or change multiple records. The same rule
-covers updates, removal, recipe state and collection membership. A registration
+covers updates, removal, recipe state and assertions. A registration
 alone can use `prepare (pure ()) (declare why [Add (Query name)])` when its
 implementation already exists. `identityEvolution` declares no target changes.
 
@@ -177,7 +165,7 @@ publishing an output are separate from changing their definitions.
 data Declaration = Add Subject | Modify Subject | Remove Subject
 data Subject
   = Query Text | Tool Text | View Text | Output Text
-  | SchemaBinding | MetadataBinding | ValidatorBinding | ModelConfiguration
+  | AttributeBinding Text | MetadataBinding | ValidatorBinding | ModelConfiguration
   | PluginPackage Text | PluginConfiguration Text
   | Module Text | Page RelativePath | Example Text
   | BuildDefinition | DependencyLock | SupportingFile RelativePath
@@ -204,7 +192,12 @@ operations, duplicates within a step and repeated claims on exclusive subjects.
 Identify the subject, path and relevant step positions. Renames are removal and addition. A valid scope
 is a condition of checking, independent of the advisory commit preview.
 
-- Compare decoded `kb.dhall` registrations by kind and name and singleton
+- Compare attribute registrations by qualified export, e.g.
+  `Add (AttributeBinding "Schema.roles")`. A renamed export requires
+  removal and addition even when its stored ID survives. A change to a
+  declaration inside a module requires the module claim. Host scope
+  checking never evaluates the old module to infer semantic changes.
+  Compare other decoded `kb.dhall` registrations by kind and name and singleton
   settings by role, including views and model settings. For example, adding a
   query and changing the model in the same file requires both declarations.
   Show the full file diff once, linked from both effects. Use
@@ -235,129 +228,38 @@ If the proposed program cannot compile, the live diff still exists but its
 declarations are unavailable. This check verifies the scope claimed by a
 proposal; it cannot protect the build or certify the author's motivation.
 
-### Collection preparation
-
-Output handles are generated from the target Root and its collection metadata.
-They use the same logical-name/field/type association as ordinary typed edits.
-Source names refer to the working stored snapshot, not old Haskell field names.
-
-```haskell
-readCollection
-  :: Contract input => Text -> Preparation root [Fact input]
-
-migrateCollection
-  :: (Contract input, Contract output)
-  => Rationale -> Text -> Collection (KnowledgeBase root) output
-  -> ([Fact input] -> Either EvolutionFailure [Fact output])
-  -> Preparation root ()
-
-renameCollection
-  :: Rationale -> Text -> Collection (KnowledgeBase root) output
-  -> Preparation root ()
-
-removeCollection :: Rationale -> Text -> Preparation root ()
-removeFact :: Rationale -> Text -> FactId -> Preparation root ()
-```
-
-Reads and migration decode every member with the selected input type and preserve
-membership order. Reads see preceding preparation operations, not a mutable live
-KB. A missing source is an error. For an empty collection no payload type can be
-established from a fact, but the typed conversion still compiles and empty input
-is valid.
-
-`migrateCollection` replaces the selected collection with its encoded output. In
-the initial API its output must contain exactly the input ID set, with no duplicate
-IDs; order may change. It cannot disguise identity changes as payload edits.
-When source and target logical names differ, it also renames the collection; a
-pre-existing different destination is an error. `renameCollection` changes only
-the collection name, with the same collision rule. Its payloads must subsequently
-decode under the target handle's type. `removeCollection` requires an existing
-source and explicitly removes its data. `removeFact` explicitly removes one
-existing identified source fact before conversion; it refuses a missing ID. This
-allows removal of obsolete records without manufacturing target-shaped placeholders.
-
-New target collections with no source after preparation are assembled as empty,
-then may be populated by typed edits. A remaining source collection that is not
-declared in the target is an error: remove or rename it explicitly. The target's
-metadata supplies the mapping from logical collection names to Root fields; no
-old mapping is reconstructed.
-
-Fact additions and further removals/splits/merges use ordinary explicit typed edits after
-preparation. An ID change is a removal plus an addition in the report. There is
-no ID-remapping operation, automatic reference rewrite or inferred lineage.
-Reference semantics belong to the target's declared validation. Do not claim
-that every arbitrary FactId field has generic dangling-reference protection.
-
 ### Attribute preparation
 
-An [attribute declaration](0005-contracts.md#attribute-declarations)
-uses its stable attribute ID as the collection name. Use `readCollection`
-and `migrateCollection` with that ID and the whole member payload.
-For example, to change single-valued terms from text to a domain type,
-use a KB-authored `parseTerms :: Text -> Either EvolutionFailure PaymentTerms`
-and the generated target collection handle:
-
 ```haskell
-convert :: [Fact Text] -> Either EvolutionFailure [Fact PaymentTerms]
-convert = traverse (\(Fact key old) -> Fact key <$> parseTerms old)
-
-convertTerms :: Preparation Root ()
-convertTerms = migrateCollection (Rationale "Distinguish payment terms." [])
-  "terms" Collections.paymentTerms convert
+readAttributeValues
+  :: Contract a => Text -> Preparation root [(EntityId,a)]
+migrateAttribute
+  :: Contract a => Rationale -> Text -> Attribute c b
+  -> (EntityId -> [a] -> Either EvolutionFailure [b])
+  -> Preparation root ()
+removeAttribute :: Rationale -> Text -> Preparation root ()
 ```
 
-Each preparation observation carries [classified membership](0006-storage.md#materialising-attributes)
-on both boundaries. Reads and removals preserve the input kind for
-surviving collections. Conversion writes the target handle's kind.
-A rename preserves kind and cardinality. Reject a mismatch at target
-projection rather than reinterpreting a collection or list silently.
+Source names are stored attribute IDs. Check the text as for an
+`AttributeId` and read the working snapshot after preceding operations.
+Group by subject in ascending ID order, with values in canonical
+assertion order. Decode every matching value with the authored input
+view. A missing ID reads as empty. There is no stored empty declaration.
+Migration calls the conversion once per nonempty group and replaces the
+source assertions with its checked output for the same subject. Empty
+output withdraws that group. Reject duplicate outputs, a second value
+for `One`, or a populated different destination. In-place conversion is
+allowed. A conversion of an empty source does nothing. Removal withdraws
+all matching assertions and refuses an empty selection. Use a source
+declaration alone to retire an unused binding.
 
-A `Many` input is a list per subject. Changing cardinality needs an
-explicit conversion of the member payloads. Refuse an ambiguous reduction
-unless the author supplies a rule. Remove whole members explicitly before
-conversion if necessary. A binding rename keeping the logical ID requires
-no data rewrite. A new meaning has a new ID. Do not use a rename to
-claim continuity between different meanings. An ordinary collection
-becomes an attribute only by explicit migration to a distinct attribute
-ID, with the author responsible for reconciling local keys to subjects.
-
-### Residual root fields
-
-Residual fields are addressed by their stored field names. Target-generated
-`Kyyn.Workspace.Target.Fields` handles cover exactly the non-collection Root
-fields, using their actual Haskell types. A collection cannot be modified through
-a residual-field handle. There is no generated old Root or separate authored
-record duplicating the complete residual schema.
-
-```haskell
-data TargetField root value  -- generated target field identity and codecs
-
-readField :: Contract input => Text -> Preparation root input
-migrateField
-  :: (Contract input, Contract output)
-  => Rationale -> Text -> TargetField root output
-  -> (input -> Either EvolutionFailure output) -> Preparation root ()
-putField
-  :: Contract output
-  => Rationale -> TargetField root output -> output -> Preparation root ()
-renameField :: Rationale -> Text -> TargetField root output -> Preparation root ()
-removeField :: Rationale -> Text -> Preparation root ()
-```
-
-`readField`/`migrateField` strictly decode the entire selected field, including a
-nested record/list. Migration may change both its stored name and value; a different
-existing destination is an error. Rename preserves the stored value. Remove and
-rename require an existing source. `putField` explicitly creates or replaces a
-target field and records either addition or replacement; it is not an implicit
-default. Missing target residual fields are errors even for Optional or list
-fields: supply `Nothing`, `[]` or another value explicitly. Remaining undeclared
-source fields must be removed or renamed explicitly. Collections have a defined
-zero-member starting point; residual fields carry domain meaning, so even an empty
-list or absent Optional requires an explicit choice through `putField`.
-
-Independent field operations allow arbitrary restructuring without reconstructing
-old Root metadata: read the needed old fields, write their new target fields,
-and explicitly remove the superseded ones. All writes remain typed and observed.
+For a split, merge or identity change, use `prepareWith` to read
+inputs, withdraw obsolete attributes in preparation and construct typed
+edits using the captured inputs. Changing `Many` to `One` with competing values requires an explicit
+selection or combination. Never silently keep the first value. When
+existing assertions already satisfy a changed schema, record the source
+change alone. Newly declared attributes start without assertions. Reject
+any remaining undeclared ID at target projection.
 
 ### Recipe preparation
 
@@ -398,18 +300,12 @@ premature business validation; typed edits can repair remaining business errors.
 Do not substitute the author-selected input types for this target check.
 
 ```haskell
-within :: Collection root a -> CollectionEdit a r -> Edit root r
-current :: FactId -> CollectionEdit a a
-update :: FactId -> Edit a r -> CollectionEdit a ()
-remove :: FactId -> CollectionEdit a ()
-append :: Fact a -> CollectionEdit a ()
 refuse :: [Diagnostic] -> Edit root a
 ```
 
 The [attribute edits](0031-typed-assertions.md#write-through-evolutions)
-focus on the target facts. Unlike a collection handle already
-specialised to the ad hoc wrapper, these operations must also work
-unchanged inside a recipe's `editFacts`. Use `zoom facts` once for a
+focus on the target knowledge. The same operations work unchanged
+inside a recipe's `editFacts`. Use `zoom facts` once for a
 group of such operations in an ad hoc step. The enclosing step edits
 `KnowledgeBase Root`. For example, with `acme :: EntityId`:
 
@@ -426,10 +322,7 @@ the same focused edit. Recipe fact edits use `editFacts` directly and
 retain the prohibition on source changes. No attribute operation edits
 the accepted root.
 
-`current`, `update` and `remove` require exactly one matching ID. Append refuses
-an existing ID. Handles for ad hoc work focus through the facts lens of
-`KnowledgeBase root`. Ordinary optics use the maintained lens/generic-lens
-libraries; rationale is attached to an edit step, not every field assignment.
+Attach the rationale to the step. The set remains opaque to authors.
 Any failed phase returns no candidate or partial successful result. After all
 edits, perform full target validation and the existing example/recipe/plugin
 checks before a candidate is eligible for acceptance.
@@ -441,7 +334,7 @@ separate authoring work. The host supplies an explicit stored snapshot to the
 private adapter and receives the resulting target value and observations.
 
 ```haskell
-data StoredSnapshot -- structurally checked named documents, identities and order
+data StoredSnapshot -- structurally checked assertions and recipe documents
 -- Host type: storage structure, not an old Haskell contract or a filesystem handle.
 data EvolutionOutput root  -- target KnowledgeBase plus ordered observations
 
@@ -460,9 +353,9 @@ separate implementations of that protocol, not linked KB Haskell types.
 
 The SDK records an ordered observation for each preparation mutation and each
 typed edit. Each contains its rationale and complete structural data at its
-input/output boundary. Read-only helper values have no observation. Canonical
-comparison uses inferred storage types, normalized exact values, identities,
-collection order and recipe definitions; it ignores Dhall formatting/comments.
+input/output boundary. Read-only helper values have no observation.
+Compare exact assertion sets, recipe definitions and typed state,
+ignoring Dhall formatting and comments.
 It never equates two values merely because their rendered text looks similar.
 
 The host checks the entire chain: first input equals the independently captured
@@ -473,12 +366,11 @@ valid only when no data change occurred beyond the explicit target projection
 rules below. A missing boundary, duplicate identity or inconsistent final value
 is a rejection, not a successful candidate with an inferred rationale.
 
-Target projection records a distinct system-labelled observation for newly
-introduced empty collections and any data/type representation change caused by
-target decoding/encoding. It carries the workspace explanation, not an invented
-author claim. Thus default empty collections, canonical scalar normalization and
-code-only work cannot create an unobserved gap. It does not infer original scalar
-semantics or claim that target metadata is historical metadata.
+Target projection checks all prepared assertions under the target
+vocabulary. It may not silently change a triple. A new unused attribute
+or compatible union extension produces no assertion diff. Preserve a
+system-labelled observation with the workspace explanation for any
+recipe representation change caused by target decoding and encoding.
 
 ```haskell
 data StepOrigin = Authored | TargetProjection
@@ -486,14 +378,9 @@ data StepOrigin = Authored | TargetProjection
 data StepReport = StepReport
   { origin :: StepOrigin, rationale :: Rationale
   , changes :: [Change] }
-data RecordedValue -- inferred storage shape plus exact value, readable without GHC
-
-data RecordedMember = RecordedMember CollectionKind RecordedValue
-
+data AssertionChange = Asserted Assertion | Withdrawn Assertion
 data Change
-  = FactChange Text FactId (Maybe RecordedMember) (Maybe RecordedMember)
-  | MembershipChange Text (Maybe Membership) (Maybe Membership)
-  | FieldChange Text (Maybe RecordedValue) (Maybe RecordedValue)
+  = KnowledgeChange AssertionChange
   | RecipeChange RecipeId (Maybe RecordedRecipe) (Maybe RecordedRecipe)
 data RecordedRecipe -- method, state storage shape and exact state value
 
@@ -510,32 +397,25 @@ data SourceDelta
   | Removed RelativePath ByteString
 ```
 
-The host derives changes from the observed actual values, never a supplied list
-of claimed changed IDs. Record keys are collection name plus FactId. ID or
-collection-name changes appear as removals/additions; reordering is a membership
-change rather than an invented payload edit. Residual fields and recipe state
-have first-class report entries. Two absent or equal values produce no change.
-A changed stored type/union alternative set is visible even if the current
-constructor/value text happens to be unchanged.
+For each step the host computes withdrawals as input minus output,
+then additions as output minus input, each in canonical storage order.
+Emit one `KnowledgeChange` per triple. Encode the complete canonical
+triple as JSON text in the Dhall report, using ADR 0006's row codec
+without the LF. Check it on read. Keeping one self-contained report
+avoids a second file whose entries must remain aligned to steps.
+Accept the extra escaping on disk. Inspection renders decoded values. Neither cardinality nor an old
+declaration is needed to interpret a withdrawal. A replacement appears
+as a withdrawal and addition, and retiring an attribute keeps its
+withdrawals inspectable. Compare each recipe independently by ID with
+its complete before and after definitions and state, retaining a missing
+side for creation or deletion.
 
-For every present side of a `FactChange`, record the kind from that
-side's checked membership, including during preparation. A kind change
-counts as a change even with equal payload bytes. Check tag agreement
-with the observed index and preserve kind changes in `MembershipChange`
-even for empty collections. Reject absent, inconsistent or malformed
-classification under the current report contract. Neither the target
-contract nor the current root can supply a missing input tag.
-
-The key of an attribute change is the stable attribute ID and subject
-key. Each side gives the complete member. For `One` a member contributes
-one value, for `Many` its elements, and for absence no values. Compare
-like representations by the [canonical rule](0006-storage.md#materialising-attributes)
-and report withdrawn and added values under the same step. Preserve
-both exact sides of a conversion without equating values across
-different shapes. Retiring an attribute records withdrawals with its
-input classification even when the target has no such declaration.
-A change cancelled inside one step has no net member change. Changes
-in different steps retain their own reasons.
+A change cancelled inside a step has no net assertion change. Preserve
+the step and its rationale. Keep changes across separate steps even
+when they cancel. Removing withdrawals and adding assertions to that
+step's input must produce its exact output set. Reversing the delta
+recovers its input only when starting from that output. This property
+does not establish ancestry or authorise replay over a divergent set.
 
 Before records retain storage shape/value, not a fabricated old RootContract.
 The target contract is independently inspected and checked; decoded input views
@@ -546,9 +426,9 @@ Equal stored facts are not all relabelled as per-fact changes merely because the
 target Haskell module name changed. Historical semantic metadata cannot be
 recovered without old code and is not manufactured for the report.
 
-Reports can retain whole boundary values during checking and before/after values
-for each changed record in the archive. Changed values are archived as a union
-over that report's inferred shapes; alternative names are local to that report.
+Reports can retain whole boundary values during checking. Archive
+only changed assertions and changed recipes in the step differences.
+Retain recipe values using a report-local union over inferred shapes.
 No incremental-memory or archive-size
 promise is made. Measure these costs rather than adding a history database or
 reconstruction service. A report proves data continuity and captures declared
@@ -591,7 +471,7 @@ There is no copied `before/` source tree. Creation copies accepted code/configur
 and examples to target, without building the old application. Target is a complete
 replacement subtree for code; removing a target file proposes deletion. Fact and
 recipe material is produced through the evolution, not through parallel editable
-`target/facts`, `target/recipes` or `target/recipes.dhall` overrides. Snapshot data
+`target/assertions.jsonl`, `target/recipes` or `target/recipes.dhall` overrides. Snapshot data
 preservation is not an overlay rule for source publication. Change helpers are
 archived, not installed into the accepted root.
 
@@ -620,14 +500,11 @@ not required for creation, checking or migration. Normal creation performs no
 old code inspection. The scaffold also uses stored structure, never old application
 imports, helpers, validators, plugins or custom deriving dependencies.
 
-Inspect all stored members of a collection for a consistent representable shape;
-do not guess from the first record. Preserve field names and full union alternatives
-with deterministic legal Haskell names and ordinary supported Contract derivation.
-Empty lists and None within a document carry type annotations. An empty top-level
-collection has no fact payload declaration to recover: report that omission and
-use target types or an authored input type. Textual carriers do not claim to
-reconstruct old scalar meaning; authors can substitute target types wherever
-strict decoding accepts the stored shape, converting only what changed.
+Inspect every value of an attribute. Emit carriers only for observed
+compatible structures. Include the observed union cases without claiming
+exhaustiveness. Empty lists and absent optionals alone provide no element
+type. Diagnose insufficient evidence and ask for an authored view. No
+declaration can be recovered for an attribute with no assertions.
 
 Unsupported, heterogeneous or unrepresentable shapes produce precise diagnostics;
 no partial invented schema or implicit old build is substituted. A failed flagged
@@ -747,7 +624,7 @@ sources were equal. Never substitute it for unknown changes or invent prior
 claims. A later change to the contract can make retained reports unreadable
 again. The same rule applies.
 
-Look up changes by collection and FactId. Preserve step order within each
+Look up changes by attribute ID and subject. Preserve step order within each
 report. Identity changes imply no lineage. A gap or a direct edit cannot be
 explained by borrowing an adjacent rationale. Reading a report and compiling
 a retained transformation are independent operations. A frozen proposal
@@ -785,17 +662,16 @@ Repeat with no history. Verify that a broken current candidate still fails.
 Verify a populated schema migration with an uncompilable old application and a
 closed recipe whose state changes. It must complete in one evolution, retain
 stable live module names and preserve identities/state except explicit changes.
-Cover unchanged shapes, lock-only changes, empty/new collections, explicit
-collection removal/rename, residual field splitting/merging/removal, target scalar
-substitution, missing/extra fields, inconsistent collection shapes, missing states,
-duplicate IDs, destination collisions and ID-set changes in migration helpers.
+Cover binding renames, lock-only changes, unused declarations, retirement,
+explicit reduction to `One`, incompatible scalar changes, missing/extra
+fields, missing states, duplicate triples and destination collisions.
 Verify every retained item is checked under target contracts and validation.
 
 Check report continuity for preparation, target projection and typed edits;
-include additions of empty collections, membership reorder, schema-only edits,
+include schema-only edits, cancelled replacements, strict withdrawals,
 recipe retirement, missing observations and a forged final value. Exercise normal
 recipe-based runs, frozen proposal rechecking, stale-base refusal and acceptance
 failure/cancellation under ADR 0012. Optional scaffolding must work without old
-Haskell, preserve nested empty/None type annotations, diagnose absent payload
+Haskell, diagnose ambiguous empty/None input shapes and absent payload
 types and never overwrite authored work implicitly. Reopening accepted results
 must not require the migration helpers or historical executable to run.

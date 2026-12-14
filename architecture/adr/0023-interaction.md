@@ -9,7 +9,7 @@ title: 'Web is a read-only surface for showing a KB'
 
 Kyyn is a set of tools for whoever works on a KB, human or AI. Those working
 together on a KB need a way to show each other the thing under discussion: a
-record, a type, a query, a flow or a proposed change. Dhall facts, Haskell
+record, a type, a query, a flow or a proposed change. Assertion files, Haskell
 source and evolution directories are a poor way to see it.
 
 ## Decision
@@ -31,11 +31,12 @@ Web has two kinds of page:
 
 | Route | Shows |
 | --- | --- |
-| `GET /` | Index: evolutions, collections, types, queries, tools, recipes, local runs and a link to `/kb/` |
+| `GET /` | Index: evolutions, attributes, types, queries, tools, recipes, local runs and a link to `/kb/` |
 | `GET /evolutions/<id>` | Explanation, lifecycle state, changes grouped by rationale, before/after values and linked source diffs against the base |
-| `GET /collections/<collection>` | The records of one collection |
-| `GET /records/<collection>/<id>` | One record as labelled fields, with links to references and retained history |
-| `GET /records/<collection>/<id>/history` | Accepted changes to this identity, including deleted records |
+| `GET /attributes/<attribute>` | Current assertions for this attribute |
+| `GET /records/<attribute>/<id>` | All values of one attribute on this entity, links to references and history |
+| `GET /records/<attribute>/<id>/history` | Retained changes to this pair, even after withdrawal |
+| `GET /entities/<id>` | Entity key, optional title, current assertions and retained history link |
 | `GET /entities/<id>/history` | Accepted assertion changes across attributes for this subject |
 | `GET /types/<name>` | A schema type's fields, their types and descriptions |
 | `GET /queries/<name>` | Description, input and result types, the module that implements it and, when `input` is given, the result |
@@ -190,12 +191,12 @@ on the evolution page.
 ```haskell
 recordHistory
   :: (EvolutionStore :> es, Failure :> es)
-  => KnowledgeBase -> CollectionId -> FactId
+  => KnowledgeBase -> AttributeId -> EntityId
   -> Eff es ([RecordHistoryEntry], [Diagnostic])
 
 data RecordHistoryEntry = RecordHistoryEntry
   { evolution :: EvolutionId, step :: Natural, origin :: StepOrigin
-  , change :: FactChange, rationale :: Rationale }
+  , change :: AssertionChange, rationale :: Rationale }
 ```
 
 ```haskell
@@ -205,22 +206,26 @@ entityHistory
   -> Eff es ([RecordHistoryEntry], [Diagnostic])
 ```
 
-For an [attribute](0031-typed-assertions.md), the existing history
-route takes its stable attribute ID and the subject's exact key. This
-answers “when did Acme's payment terms change?” across field renames.
-The entity history route calls `entityHistory` for the supplied key.
-Link to it from an attribute member and from direct entity references.
-Include a change once if either recorded member is classified as an
-attribute for that key. Keep the attribute ID and each side's recorded
-cardinality. An ordinary member contributes no assertions. A withdrawn
-attribute still appears after retirement. A same-key ordinary fact
-does not. Never classify earlier data from today's schema. A missing
-required tag makes that report unreadable under ADR 0010. No computed
-product has independent record history.
+The entity page uses the same snapshot and subject grouping as
+[`root entity show`](0018-surfaces.md#root-browsing), using the checked
+candidate in draft context. Link every entity reference to this page,
+including nested references. Preserve the selected context. If there are
+no assertions, show the missing key and offer the retained history link.
+Never infer membership or fabricate a target from the reference.
 
+A record page groups assertions by stable attribute ID and exact subject
+key. Filter retained additions and withdrawals by both keys for
+`recordHistory`, or only by subject for `entityHistory`. Link from direct
+references and record pages. Each matching assertion change appears once,
+including withdrawals after retirement. No current schema is needed.
+A computed product has no independent record history.
+
+Test entity navigation with and without a title, including a reference
+to a missing entity and a subject with multiple roles.
 Test the lookup after retiring Acme's terms and deleting the source
-workspace of the earlier agreement. Include a same-key ordinary order.
-Expect the withdrawal, exclude the order, and require no old code.
+workspace of the earlier agreement. Expect the withdrawal without old
+code. Exclude another subject's terms and, on the pair route, Acme's
+other attributes.
 
 Group by evolution ID in lexical order and preserve step order within each
 group. Label this as retained changes ordered by ID. Sequence numbers imply

@@ -43,7 +43,7 @@ typed output renderers and sink publication retain their existing semantics.
 
 ### Root data and authored declarations
 
-The guest's Root is the concrete state type. Query and renderer implementations
+The guest's Root is the SDK alias for opaque Knowledge. Query and renderer implementations
 belong to authored code, not function-valued fields serialized into facts.
 Register outputs in `kb.dhall` by naming a registered query and a configured plugin
 sink. The query registration owns the authored export under
