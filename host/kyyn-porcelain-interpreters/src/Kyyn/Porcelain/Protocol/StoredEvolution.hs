@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedRecordDot #-}
 -- | Execute a captured target guest against immutable stored data. No old code
 -- or historical contract participates in evaluation or projection verification.
-module Kyyn.Porcelain.Protocol.StoredEvolution (executeStoredEvolution) where
+module Kyyn.Porcelain.Protocol.StoredEvolution (executeStoredEvolution, ObservationSource(..), parseObservation) where
 
 import Kyyn.Domain.EvolutionScope (Claim)
 import Kyyn.Plumbing.Protocol.ScopeArchive (parseDeclaration)
@@ -79,13 +79,15 @@ executeStoredEvolution program guest targetCode reason selectedRecipe input = ru
       let Rationale explanation _ = reason
       bytes <- ExceptT (Right <$> executeEntry entry (object (["snapshot" .= wire,"explanation" .= explanation] ++
         ["recipe" .= identity | name == "Evolution.evolution", Just (RecipeId identity) <- [selectedRecipe]])))
-      decoded <- either bad pure (decodeWire bytes >>= parseEither reply)
+      let source = case (name,selectedRecipe) of
+            ("Evolution.evolution",Nothing) -> AdHocSource
+            ("Evolution.evolution",Just _) -> RecipeSource
+            _ -> ProjectionSource
+      decoded <- either bad pure (decodeWire bytes >>= parseEither (reply source))
       case decoded of
         Left (EvolutionFailure diagnostics) -> throwE diagnostics
         Right (value,steps) -> do
           observed <- traverse (\(origin,rationale,claims,before,after) -> do
-            unless (null claims || (origin == Authored && selectedRecipe == Nothing && name == "Evolution.evolution"))
-              (bad "Only authored ad hoc steps can carry source declarations")
             observation <- SnapshotObservation origin rationale <$> ExceptT (decodeSnapshotWire before) <*> ExceptT (decodeSnapshotWire after)
             pure (observation,claims)) steps
           let (observations,claims) = unzip observed
@@ -118,8 +120,10 @@ executeStoredEvolution program guest targetCode reason selectedRecipe input = ru
     bad = throwE . pure . errorDiagnostic "evolution.stored"
 
 type WireObservation = (StepOrigin,Rationale,[Claim],SnapshotWire,SnapshotWire)
-reply :: Value -> Parser (Either EvolutionFailure (KnowledgeBase Value ProposedRecipe,[WireObservation]))
-reply = exact "Evolution reply" ["tag","value"] $ \fields -> do
+data ObservationSource = AdHocSource | RecipeSource | ProjectionSource deriving Eq
+
+reply :: ObservationSource -> Value -> Parser (Either EvolutionFailure (KnowledgeBase Value ProposedRecipe,[WireObservation]))
+reply source = exact "Evolution reply" ["tag","value"] $ \fields -> do
   tag <- fields .: "tag" :: Parser Text.Text
   value <- fields .: "value"
   case tag of
@@ -127,19 +131,26 @@ reply = exact "Evolution reply" ["tag","value"] $ \fields -> do
       ValidationReport diagnostics <- parseReport value
       pure (Left (EvolutionFailure diagnostics))
     "Succeeded" -> Right <$> exact "Evolution output" ["after","steps"] (\output ->
-      (,) <$> (output .: "after" >>= parseKnowledgeBase) <*> (output .: "steps" >>= list observation)) value
+      (,) <$> (output .: "after" >>= parseKnowledgeBase) <*> (output .: "steps" >>= list (parseObservation source))) value
     _ -> fail "Unknown evolution outcome"
+
+parseObservation :: ObservationSource -> Value -> Parser WireObservation
+parseObservation source = exact "Observation" ["origin","rationale","declarations","before","after"] $ \fields -> do
+  label <- fields .: "origin" :: Parser Text.Text
+  origin <- case label of "authored" -> pure Authored; "target-projection" -> pure TargetProjection; _ -> fail "Unknown observation origin"
+  claims <- fields .: "declarations" >>= list parseDeclaration
+  unless (null claims || (origin == Authored && source == AdHocSource))
+    (fail "Only authored ad hoc steps can carry source declarations")
+  (origin,,claims,,) <$> (fields .: "rationale" >>= rationale) <*>
+    (fields .: "before" >>= parseJSON) <*> (fields .: "after" >>= parseJSON)
   where
-    observation = exact "Observation" ["origin","rationale","declarations","before","after"] $ \fields -> do
-      label <- fields .: "origin" :: Parser Text.Text
-      origin <- case label of "authored" -> pure Authored; "target-projection" -> pure TargetProjection; _ -> fail "Unknown observation origin"
-      (origin,,,,) <$> (fields .: "rationale" >>= rationale) <*> (fields .: "declarations" >>= list parseDeclaration) <*>
-        (fields .: "before" >>= parseJSON) <*> (fields .: "after" >>= parseJSON)
     rationale = exact "Rationale" ["explanation","evidence"] $ \fields ->
       Rationale <$> fields .: "explanation" <*> (fields .: "evidence" >>= list evidence)
     evidence = exact "Evidence" ["producer","connector","source","externalReferences"] $ \fields ->
       EvidenceRef <$> fields .: "producer" <*> fields .: "connector" <*> fields .: "source" <*> fields .: "externalReferences"
-    list parser = withArray "List" (traverse parser . toList)
+
+list :: (Value -> Parser a) -> Value -> Parser [a]
+list parser = withArray "List" (traverse parser . toList)
 
 exact :: String -> [Key] -> (Object -> Parser a) -> Value -> Parser a
 exact label expected parse = withObject label $ \fields -> do

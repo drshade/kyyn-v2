@@ -12,16 +12,18 @@ import qualified Flows
 
 evolution :: Evolution Schema.Root
 evolution = prepare (do
-  migrateCollection reason "items" Collections.items
-    (traverse (\(Fact ident (Input.Item amount)) -> Right (Fact ident (Schema.Item amount "migrated"))))
+  withSources [Modify (Module "Schema")] $
+    migrateCollection reason "items" Collections.items
+      (traverse (\(Fact ident (Input.Item amount)) -> Right (Fact ident (Schema.Item amount "migrated"))))
   putField reason Fields.total 1
   migrateRecipe reason (RecipeId "weekly") Recipes.review
     (\(Input.State count) -> Right (Flows.State count True))
   retireRecipe reason (RecipeId "obsolete")
   retireRecipe reason (RecipeId "notAFlow")
   retireRecipe reason (RecipeId "noContract"))
-    (edit reason (do
+    (step reason [Modify (Module "Flows")] (do
       createInteractiveRecipe (RecipeId "conversation") Interactive.conversation
       createInteractiveRecipe (RecipeId "coordinator")
-        (withChildren [child (RecipeId "conversation") Interactive.conversation] Interactive.coordinator)))
+        (withChildren [child (RecipeId "conversation") Interactive.conversation] Interactive.coordinator))
+    <> declare reason [Add (Module "Annotations")])
   where reason = Rationale "Target-only migration" []

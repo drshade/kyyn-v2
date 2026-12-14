@@ -41,12 +41,19 @@ instance Monoid (TargetEdits root) where
 data Evolution root = Evolution (Preparation root ()) (TargetEdits root)
 prepare :: Preparation root () -> TargetEdits root -> Evolution root
 prepare = Evolution
-step :: Rationale -> [Declaration Text] -> Edit (Typed.KnowledgeBase root) () -> TargetEdits root
-step rationale claims action = TargetEdits [(rationale,claims,action)]
 
+-- | Record a typed edit and the source changes it depends on as one step.
+step :: HasCallStack => Rationale -> [Declaration Text] -> Edit (Typed.KnowledgeBase root) () -> TargetEdits root
+step rationale claims action = TargetEdits [(rationale,claims,checked)]
+  where
+    checked = case withFrozenCallStack (checkDeclarationPaths claims) of
+      Left (EvolutionFailure diagnostics) -> refuse diagnostics
+      Right () -> action
+
+-- | Record a source-only step with a nonempty declaration list.
 declare :: HasCallStack => Rationale -> [Declaration Text] -> TargetEdits root
 declare why [] = step why [] (refuse [withFrozenCallStack (declarationError "declare requires at least one declaration")])
-declare why claims = step why claims (pure ())
+declare why claims = withFrozenCallStack (step why claims (pure ()))
 
 edit :: Rationale -> Edit (Typed.KnowledgeBase root) () -> TargetEdits root
 edit why = step why []

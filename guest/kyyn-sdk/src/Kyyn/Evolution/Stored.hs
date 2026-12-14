@@ -2,7 +2,7 @@
 -- Internal stored-data representation. Never exposed as an author mutation API.
 module Kyyn.Evolution.Stored
   ( StoredSnapshot(..), RecordedValue(..), StoredRecipe(..), Observation(..)
-  , StepOrigin(..), declarationError, decodeStored, encodeStored, decodeFact, encodeFact, failure
+  , StepOrigin(..), declarationError, checkDeclarationPaths, decodeStored, encodeStored, decodeFact, encodeFact, failure
   ) where
 
 import Data.Text (Text)
@@ -15,7 +15,7 @@ import Kyyn.Types.Fact (Fact(..), FactId(..), parseFactId)
 import Kyyn.Types.KnowledgeBase (Recipe)
 import Kyyn.Types.Evolution (EvolutionFailure(..), Rationale, Declaration)
 import Kyyn.Types.Diagnostic (Diagnostic(location), DiagnosticLocation(SourceLocation), errorDiagnostic)
-import GHC.Stack (HasCallStack, callStack, getCallStack, SrcLoc(..))
+import GHC.Stack (HasCallStack, withFrozenCallStack, callStack, getCallStack, SrcLoc(..))
 import Kyyn.Types.StoredShape
 
 -- Each recorded fact value includes the full id/value envelope.
@@ -36,6 +36,18 @@ declarationError reason = (errorDiagnostic "evolution.declarations" reason) { lo
       (_,site):_ -> Just (SourceLocation (Text.pack (srcLocFile site))
         (fromIntegral (srcLocStartLine site)) (fromIntegral (srcLocStartCol site)))
       [] -> Nothing
+
+-- Reject bad paths while the authoring call site is still available.
+-- The host independently checks every path at the wire boundary.
+checkDeclarationPaths :: HasCallStack => [Declaration Text] -> Either EvolutionFailure ()
+checkDeclarationPaths = mapM_ (mapM_ checkPath)
+  where
+    checkPath path
+      | Text.any (`elem` ("\\\0:" :: String)) path
+        || any (`elem` ["",".",".."]) (Text.splitOn "/" path) =
+          Left (EvolutionFailure [withFrozenCallStack (declarationError
+            ("Expected a target-relative path without empty, . or .. components: " <> path))])
+      | otherwise = Right ()
 
 decodeStored :: forall a. Contract a => RecordedValue -> Either EvolutionFailure a
 decodeStored (RecordedValue actual value) = do
