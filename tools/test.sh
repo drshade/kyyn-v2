@@ -24,7 +24,7 @@ node tools/checks/check-plugin-catalogue.mjs
 node --test tools/checks/check-imports.test.mjs
 node tools/checks/check-imports.mjs
 cabal build all
-cabal test sync-timings cli-arguments cli-adapters guest-catalogue \
+cabal test assertion-values assertion-store sync-timings cli-arguments cli-adapters guest-catalogue \
   processes frames concurrent-execution dhall-values roots git-snapshots file-trees \
   plugin-packages recipe-run-store flow-journal flow-instances evidence-store blob-storage document-persistence file-acquisition \
   secret-store judgement-provider model-turn-provider contract-roles plugin-installation \

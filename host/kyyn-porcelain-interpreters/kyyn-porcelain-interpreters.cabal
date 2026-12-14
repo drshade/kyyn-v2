@@ -169,3 +169,12 @@ test-suite flow-instances
   build-depends: time, base, kyyn-domain, kyyn-types, kyyn-porcelain, kyyn-porcelain-interpreters,
     kyyn-plumbing, kyyn-plumbing-interpreters, effectful-core, aeson, bytestring, text,
     temporary, async
+
+test-suite assertion-store
+  type: exitcode-stdio-1.0
+  main-is: AssertionStoreTests.hs
+  hs-source-dirs: test
+  default-language: GHC2021
+  ghc-options: -Wall -Werror
+  build-depends: base >=4.22 && <4.23, kyyn-domain, kyyn-types, kyyn-porcelain-interpreters,
+    bytestring, text

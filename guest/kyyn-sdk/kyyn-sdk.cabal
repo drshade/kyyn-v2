@@ -124,3 +124,11 @@ test-suite target-evolution
   default-language: GHC2021
   ghc-options: -Wall -Werror
   build-depends: base >=4.22 && <4.23, kyyn-sdk:internal, kyyn-sdk:runtime, kyyn-types, text
+
+test-suite assertion-values
+  type: exitcode-stdio-1.0
+  main-is: AssertionValues.hs
+  hs-source-dirs: test
+  default-language: GHC2021
+  ghc-options: -Wall -Werror
+  build-depends: base >=4.22 && <4.23, kyyn-sdk:internal, kyyn-types, text, bytestring, time
