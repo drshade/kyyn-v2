@@ -129,8 +129,8 @@ referencing = having
 pairs in that order. `subjectExists` tests whether any attribute
 has a member for that subject. An ordinary fact or an incoming reference
 with the same key is insufficient. `include` lifts an ordinary result, including a
-computed answer, without making it required. Missing optional and
-many-valued attributes yield `Nothing` and `[]`. `subjects` lists subjects
+computed answer, without making it required. For an absent attribute,
+`lookupOne` returns `Nothing` and `values` returns `[]`. `subjects` lists subjects
 with a value, and `having` selects subjects asserting that exact value.
 For `Many` this tests membership. Inverse lookup covers direct references
 only. A query must explicitly traverse references nested inside a product
@@ -210,9 +210,11 @@ travels to the guest. The design allows a different physical store
 behind that boundary. Changing the guest representation itself would
 also require changing authored schemas.
 
-Adopting this format requires owners to label existing collection
-indexes, including ordinary collections. Old reports without those
-labels need updating only if owners want to read them. Kyyn never
+Before Kyyn can open an existing root under this format, the owner
+or their agent must label every collection index, including ordinary
+collections, by editing the stored files. Kyyn provides no automatic
+upgrade. The owner or agent need only update older reports they want
+to read. Kyyn never
 guesses past classifications from today's schema. An unreadable
 report does not block reading the current root.
 
