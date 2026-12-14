@@ -326,7 +326,7 @@ not empty snapshots. Nonzero infrastructure outcomes remain GitUnavailable; the
 interpreter does not classify errors by parsing human-readable stderr. Commit
 construction and publication are described in [ADR 0012](0012-acceptance.md).
 
-`ReadAttribute` enumerates checked subject/value pairs in public query
+`ReadAttribute` enumerates checked subject/value pairs in canonical
 order, returning an empty list for a declared attribute with no values.
 `ReadEntity` returns every attribute/value pair for an exact subject in
 the same order, empty when there is no such subject.

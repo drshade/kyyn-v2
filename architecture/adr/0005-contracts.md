@@ -195,6 +195,8 @@ query or method metadata. Check this assignment at vocabulary scope,
 include it in the vocabulary identity and expose it in discovery.
 A record's own field title remains local to that product. Display the
 entity key alongside the title and use the key alone when absent.
+One optional title across all subjects is a deliberate initial limit.
+Use a domain query for role-specific labels on the same entity.
 
 ### Attribute declarations
 
