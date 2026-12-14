@@ -101,7 +101,11 @@ For example:
 
 Expand data changes to their recorded before/after values. Link source paths
 to one expandable diff per file, including shared files. Show plugin origin
-changes beside the package. Keep system projection distinct from authored
+changes beside the package. When scope is absent show the plugin list and
+source diffs as unattributed. For a saved mismatch show an “Unclaimed changes”
+group and flag stale or conflicting claims on their steps. Compute these
+from the saved comparison, independently of transient check diagnostics.
+Keep system projection distinct from authored
 reasons, with its own position and changes. Label an empty step explicitly.
 Keep unattributed diffs visible. Never attach a live edit to an earlier
 saved rationale. No render path evaluates archived code or fetches evidence.

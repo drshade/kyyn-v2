@@ -85,13 +85,11 @@ data TargetEdits root         -- ordered Semigroup/Monoid of target steps
 data Evolution root          -- one preparation followed by target edits
 
 prepare :: Preparation root () -> TargetEdits root -> Evolution root
-changes :: TargetEdits root -> Evolution root
-changes = prepare (pure ())
+withSources :: [Declaration] -> Preparation root a -> Preparation root a
 step :: Rationale -> [Declaration] -> Edit (KnowledgeBase root) () -> TargetEdits root
 edit :: Rationale -> Edit (KnowledgeBase root) () -> TargetEdits root
 edit why = step why []
-declare :: Rationale -> NonEmpty Declaration -> TargetEdits root
-declare why scope = step why (toList scope) (pure ())
+declare :: Rationale -> [Declaration] -> TargetEdits root
 identityEvolution :: Evolution root
 -- identityEvolution = prepare (pure ()) mempty
 
@@ -110,7 +108,6 @@ live schema keeps its existing module name:
 
 ```haskell
 import Kyyn.Workspace.Evolution
-import Data.List.NonEmpty (NonEmpty(..))
 import Training.Schema (Root)
 import Kyyn.Schema (Fact)
 import qualified Input.Person as Input
@@ -119,17 +116,16 @@ import qualified Kyyn.Workspace.Target as Collections
 
 evolution :: Evolution Root
 evolution = prepare
-  (migrateCollection (Rationale "Split stored names into their new fields" [])
-    "people" Collections.people
-    (\old -> traverse convertPerson old))
-  (declare (Rationale "Expose the split fields in the schema" [])
-    (Modify (Module "Training.Schema") :| []))
+  (withSources [Modify (Module "Training.Schema")] $
+    migrateCollection (Rationale "Split stored names into their new fields" [])
+      "people" Collections.people (\old -> traverse convertPerson old))
+  mempty
 
 convertPerson :: Fact Input.Person -> Either EvolutionFailure (Fact Target.Person)
 -- Authored conversion preserves each FactId and supplies the target payload.
 ```
 
-A same-shape or code-only change uses `changes`; ordinary corrections
+A same-shape or code-only change uses `prepare (pure ())`; ordinary corrections
 use `edit` and the existing collection operations. Source/dependency changes still
 re-decode every retained value and run target validation, even with no fact diff.
 
@@ -145,12 +141,12 @@ state is its own instruction. A change authored in the target tree has a
 declaration of intended scope. Both can belong to the same step:
 
 ```haskell
-evolution = changes $
+evolution = prepare (pure ()) $
   step (Rationale "Ask owners about promises without access dates" citations)
     [ Add (Query "missingAccessDates"), Add (Module "Review") ]
     (createInteractiveRecipe (RecipeId "weeklyReview") Review.weeklyReview)
   <> declare (Rationale "Show outstanding promises to Support" [])
-    (Add (View "outstanding") :| [Add (Page "views/outstanding.html")])
+    [Add (View "outstanding"), Add (Page "views/outstanding.html")]
 ```
 
 Here the first step registers a query, supplies its implementation and a flow
@@ -158,8 +154,15 @@ in one module, and creates a recipe. The recipe and its initial state come from
 the observed edit. A second `Add Recipe` would duplicate that instruction.
 One edit may create several recipes or change multiple records. The same rule
 covers updates, removal, recipe state and collection membership. A registration
-alone can use `changes (declare why (Add (Query name) :| []))` when its
+alone can use `prepare (pure ()) (declare why [Add (Query name)])` when its
 implementation already exists. `identityEvolution` declares no target changes.
+
+`declare why ds` requires a nonempty list and otherwise behaves like
+`step why ds (pure ())`. In preparation, `withSources ds action` adds declarations
+to the one mutation observed inside the action, keeping its rationale, result
+and data boundaries. Reject empty declarations or zero or multiple mutations
+with a located diagnostic. This also covers a `migrateRecipe` changing its
+flow module. Reads do not count as mutations.
 
 Declarations describe the complete target relative to the base. They never
 sequence file installation between edits. All steps see the same compiled
@@ -182,15 +185,23 @@ data Subject
 
 checkScope :: DhallHandling :> es
            => FileTree -> FileTree -> [[Declaration]]
-           -> Eff es (Either [Diagnostic] [[SourceEffect]])
-data SourceEffect -- verified declaration and nonempty set of backing source paths
+           -> Eff es (Either [Diagnostic] ScopeReport)
+data ScopeReport = ScopeReport
+  { claims :: [[Declaration]]  -- aligned with all step positions
+  , observed :: [SourceEffect] -- each actual subject once, even when unclaimed
+  }
+data SourceEffect = SourceEffect Declaration (NonEmpty RelativePath)
+                  | PackageEffect Declaration  -- PluginPackage, references report.plugins
+scopeProblems :: ScopeReport -> [Diagnostic]
 ```
 
 The host compares the captured base code and target independently of the
-declarations. It matches each added, modified or removed subject to exactly one
-step, preserving author order in the result. Reject missing, duplicate,
-conflicting, stale and wrong-operation declarations with the subject, path
-and relevant step positions. Renames are removal and addition. A valid scope
+declarations. Each observed operation must match one claim, except that
+distinct steps may share a module, page or supporting file by claiming the
+same operation on it. Display its single diff from every claiming step.
+No hunk ownership is inferred. Flag missing, stale, conflicting and incorrect
+operations, duplicates within a step and repeated claims on exclusive subjects.
+Identify the subject, path and relevant step positions. Renames are removal and addition. A valid scope
 is a condition of checking, independent of the advisory commit preview.
 
 - Compare decoded `kb.dhall` registrations by kind and name and singleton
@@ -198,22 +209,28 @@ is a condition of checking, independent of the advisory commit preview.
   query and changing the model in the same file requires both declarations.
   Show the full file diff once, linked from both effects. Use
   `Modify DefinitionSource` for a source-only rewrite with equal declarations
-  (including registration order alone). It cannot cover a semantic change.
-- A module is identified by its target source path relative to the source
+  (including registration order alone). It is stale alongside a semantic change or when the bytes are equal.
+- A module is identified by its source path (base for removal) relative to the source
   root, expressed as a module name. Compare its bytes independently of any
-  registrations. A shared implementation edit needs one module declaration;
-  do not infer which callers changed behaviour. Pages have their own paths.
+  registrations. Do not infer which callers changed behaviour. Pages have their own paths.
   Group an example or vendored plugin package by its owning name, retaining
-  every changed path and plugin origin. Configuration is scoped to the named
+  every changed path and plugin origin. The existing report plugin list
+  alone records package origins and paths. Resolve each package reference
+  against exactly one entry by name and derive the operation from presence
+  before and after. Reject dangling or duplicate entries and inconsistent
+  operations. Configuration is scoped to the named
   plugin, separate from its package. Show all changed instance settings.
 - Classify build inputs and lock changes separately. Use an exact supporting
-  file path only for otherwise unclassified authored files. Every authored
-  path must be covered. Formatting of materialized data, file modes, generated
+  file path only for otherwise unclassified authored files. Cover every authored
+  target path, excluding workspace helpers in `change/` and `notes/`.
+  Formatting of materialized data, file modes, generated
   bindings and the retained workspace do not require author declarations.
 
 Compare definitions using host-readable data, without compiling the old
 application. If a definition cannot be decoded, report the side and path;
-never substitute an empty definition. Preserve the direct Git repair path.
+never substitute an empty definition. An unreadable base definition requires
+explicit Git repair before a new evolution can compare it. No build of the
+base is required.
 If the proposed program cannot compile, the live diff still exists but its
 declarations are unavailable. This check verifies the scope claimed by a
 proposal; it cannot protect the build or certify the author's motivation.
@@ -415,7 +432,7 @@ data StepOrigin = Authored | TargetProjection
 
 data StepReport = StepReport
   { origin :: StepOrigin, rationale :: Rationale
-  , sourceEffects :: [SourceEffect], changes :: [Change] }
+  , changes :: [Change] }
 data RecordedValue -- inferred storage shape plus exact value, readable without GHC
 
 data Change
@@ -427,6 +444,7 @@ data RecordedRecipe -- method, state storage shape and exact state value
 
 data EvolutionReport = EvolutionReport
   { steps :: [StepReport]
+  , plugins :: [PluginChange], scope :: Maybe ScopeReport
   , targetContract :: RootContract
   }
 ```
@@ -591,18 +609,31 @@ persisted Stale state.
 
 ## Declared rationale and record history
 
-The guest returns declarations on the corresponding authored target
+The guest returns declarations on the corresponding preparation or target
 observations. The host checks scope and snapshot continuity independently.
 A declaration-only step has equal data boundaries and verified source effects.
-Preparation, projection and recipe-based observations carry no declarations.
+Projection and recipe-based observations carry empty declaration lists.
 Projection remains system-labelled even when its explanation equals an
 authored rationale. Keep the ordered report, including empty steps, through
 check and publication. Rebase requires fresh checking against its new
 base. Editing declarations changes captured inputs just like editing an action.
-An existing draft without a scope check requires a fresh check before
-acceptance. A readable historical report without attribution retains its
-recorded steps and shows the available diffs as unattributed. Never manufacture
-past declarations.
+A successful comparison returns both lists even for a mismatch. Save that
+candidate before validation. Derive scope problems from claims and observations
+on every validation, including acceptance. Report unclaimed actual changes
+separately and mark unmatched claims on their steps. Any discrepancy blocks
+acceptance. An inability to construct the comparison (e.g. unreadable input)
+is an evaluation failure; do not replace the previous candidate.
+
+Keep the exact snapshot archive shape for steps, plugin changes and target
+contract. Store scope in a separate `scope.dhall` in the same candidate or
+archive tree, bound to the evolution ID, base revision and digest of the
+exact snapshot report bytes. Require positional alignment with every step.
+Reject malformed, mismatched or dangling records. A missing file means
+`Nothing`: show existing steps, plugins and unattributed source diffs, and
+require a fresh check before accepting a draft. New candidates always have
+`Just`, even with no source changes. A recipe run has empty claims at each
+position and no source effects. This keeps one decoder per document and
+requires no inference of historical intent.
 
 Rationale and evidence references are author declarations attached to actual
 steps. Repeated changes to one record retain each step even if the final changes
@@ -627,13 +658,20 @@ source as a migration prerequisite, a historical-contract registry and a paralle
 raw-filesystem editing API. Migration input records are normal editable source;
 they are not permanent compatibility readers in the accepted application.
 
+A host-readable manifest of claims would permit checking before compilation,
+but would split declarations from the operations and rationales that justify
+them. Keep them together in the guest and expose raw source diffs before
+evaluation. Coverage establishes acknowledgement, not prior intent.
+
 Verify a query-only registration with unchanged data, then add an undeclared
 model change in the same file. Check deletion, duplicate claims, a source-only
 rewrite, plugin updates and a shared module separately. Combine a declaration
 and multiple interactive recipe creations under one rationale. Verify the
 recorded order, evidence, before/after values and linked paths across CLI,
 Web and archive. Repeat with identical rationale text on separate steps and
-a later edit reversing an earlier one. Reject declarations in a recipe run.
+a later edit reversing an earlier one. Check a recipe run's empty scope,
+shared module claims, one migration with a module change, a saved mismatch
+that cannot be accepted, absent and corrupt scope records, and plugin links.
 
 Verify a populated schema migration with an uncompilable old application and a
 closed recipe whose state changes. It must complete in one evolution, retain

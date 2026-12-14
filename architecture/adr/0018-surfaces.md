@@ -548,9 +548,13 @@ step order and origin. Human output groups verified source operations and
 observed data changes under the step rationale and evidence. JSON exposes
 `sourceEffects` on each step with operation, subject kind, identity where
 applicable and backing paths. Preserve existing data changes and plugin
-details. Distinguish unavailable attribution from a checked empty list.
-Report a scope mismatch as a check failure even if a commit preview is
-unavailable. Never present an older saved report as the failed attempt.
+details. Resolve package references via the report's plugin list. Use
+`null` for unavailable attribution and `[]` for a checked empty list.
+Expose unmatched claims by step and unclaimed changes at report level.
+A scope mismatch fails validation and saves the new report for inspection.
+A failure to evaluate leaves any earlier capture explicitly identified.
+The existing `commit.paths` format is unchanged. Every backing path resolves
+to a repository-relative entry in that preview when available.
 
 `evolution show` for an unaccepted evolution with a saved candidate, and a passing
 `evolution check`, report the paths acceptance would commit under ADR 0012's
