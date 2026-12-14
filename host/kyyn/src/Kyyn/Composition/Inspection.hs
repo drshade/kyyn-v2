@@ -86,7 +86,7 @@ inspectPage host scope path parameters = case selection of
                   Just <$> ExceptT (inspectEvidenceItem connector (EvidenceId key))
                 _ -> pure Nothing
               let evidence = case details of
-                    Just (EvolutionInspection _ _ (Just (EvolutionReport _ steps)) _) ->
+                    Just (EvolutionInspection _ _ (Just (EvolutionReport _ steps _ _)) _) ->
                       concat [refs | SnapshotStep _ (Rationale _ refs) _ <- steps]
                     _ -> []
               references <- ExceptT (Right <$> inspectEvidenceReferences kb revision evidence)

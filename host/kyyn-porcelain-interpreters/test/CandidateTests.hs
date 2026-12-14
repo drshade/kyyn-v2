@@ -22,6 +22,7 @@ import Kyyn.Domain.Contract
 import Kyyn.Types.Contract (Description(..), TypeIdentity(..), FieldDescription(..), ScalarKind(..))
 import Kyyn.Domain.Diagnostic
 import Kyyn.Domain.Evolution
+import Kyyn.Domain.EvolutionScope (ScopeReport(..), SourceEffect(..))
 import Kyyn.Domain.EvolutionReport
 import Kyyn.Domain.Failure (OperationalFailure(..), StorageDiagnostic(..), StorageOperation(ReplaceFile))
 import Kyyn.Domain.FileTree
@@ -31,7 +32,7 @@ import Kyyn.Domain.Path
 import Kyyn.Domain.Plugin (pluginName, PluginOrigin(..), PluginRepository(..))
 import Kyyn.Domain.Root
 import Kyyn.Domain.Workspace
-import Kyyn.Types.Evolution (Rationale(..))
+import Kyyn.Types.Evolution (Rationale(..), Declaration(Add), Subject(PluginPackage))
 import Kyyn.Types.Evidence (EvidenceRef(..))
 import Kyyn.Types.Fact (Fact(..), FactId(..))
 import Kyyn.Types.SchemaMetadata
@@ -88,6 +89,8 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
         (Just (PluginOrigin (LocalRepository scope) WholeTree revision)) [either error id (relativePath "source/README.md")]]
         [SnapshotStep TargetProjection (Rationale "Keep rationale λ" [EvidenceRef "graph" "mail" "inbox" ["https://example.test/mail/1"]])
           [SnapshotFactChange "todos" (FactId "a") (Just (recordedFact previousValue)) (Just (recordedFact factValue))]]
+        (ScopeReport [[]] [PackageEffect (Add (PluginPackage "local-file"))])
+        [Added (either error id (relativePath "plugins/packages/local-file/source/README.md")) "readme"]
       root = Root schema facts code recipeValues
       candidate = Candidate context report root
       execute :: Eff StoreEffects a -> IO (Either OperationalFailure a)
@@ -160,7 +163,7 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
       migratedContext = EvolutionContext kb migratedId (Before revision) migratedSnapshot
       migratedCapture = CapturedEvolution migratedContext (StoredSnapshot [] [] []) code
       migratedReport = EvolutionReport [] [SnapshotStep TargetProjection (Rationale "New schema" [])
-        [SnapshotFieldChange "confirmed" Nothing (Just (RecordedValue (Shape.Scalar Shape.BoolScalar) (Bool True)))]]
+        [SnapshotFieldChange "confirmed" Nothing (Just (RecordedValue (Shape.Scalar Shape.BoolScalar) (Bool True)))]] (ScopeReport [[]] []) []
   migratedChecked <- runEff . runDhallHandling . runRootStore $ checkRootValue migratedSchema migratedValue
   migratedInput <- right migratedChecked
   migrated <- execute (evaluationMock migratedCapture
@@ -217,8 +220,7 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
       let entries = [(relativeName p,b) | (p,b) <- files exported]
       recordBytes <- maybe (fail "Missing archive record") pure (lookup "result.dhall" entries)
       decoded <- right (runPureEff (runDhallHandling (decodeSnapshotArchive recordBytes)))
-      let EvolutionReport plugins steps = report
-      unless (decoded == (identity,schema,plugins,steps)) (fail "Archive changed contract identities, step report or rationale")
+      unless (decoded == (identity,schema,report)) (fail "Archive changed contract identities, step report or rationale")
       workspaceFiles <- right (fileTree [(p,b) | (p,b) <- files exported, relativeName p /= "result.dhall"])
       archived <- runEff . runDhallHandling . runWorkspaceSnapshotCodec $ readWorkspaceSnapshot workspaceFiles
       currentNotes <- right (fileTree [(either error id (relativePath "new.md"),noteBytes)])

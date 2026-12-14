@@ -1,4 +1,4 @@
--- | Atomic report encoding. The value union is local to this document and is
+-- | Self-contained report encoding. The value union is local to this document and is
 -- inferred by Dhall when read; no historical executable or global registry.
 module Kyyn.Plumbing.Protocol.SnapshotArchive (encodeSnapshotArchive, decodeSnapshotArchive) where
 
@@ -15,7 +15,8 @@ import Kyyn.Domain.Contract (RootContract)
 import Kyyn.Domain.DataType (Shape(..), ScalarKind(..))
 import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Domain.Evolution (EvolutionId, evolutionId, evolutionIdName)
-import Kyyn.Domain.EvolutionReport (PluginChange(..))
+import Kyyn.Domain.EvolutionReport (EvolutionReport(..), PluginChange(..), checkReportStructure)
+import Kyyn.Plumbing.Protocol.ScopeArchive
 import Kyyn.Domain.SnapshotReport
 import Kyyn.Domain.StoredSnapshot
 import Kyyn.Domain.Plugin (pluginName, pluginNameText)
@@ -31,18 +32,19 @@ import Kyyn.Plumbing.Protocol.Plugin (originShape, originValue, parseOrigin)
 type Catalogue = [(String,Shape)]
 
 encodeSnapshotArchive :: DhallHandling :> es
-  => EvolutionId -> RootContract -> [PluginChange] -> [SnapshotStep] -> Eff es (Either [Diagnostic] ByteString)
-encodeSnapshotArchive identity target plugins steps = case catalogue steps of
+  => EvolutionId -> RootContract -> EvolutionReport -> Eff es (Either [Diagnostic] ByteString)
+encodeSnapshotArchive identity target report@(EvolutionReport plugins steps scope deltas) = case checkReportStructure report >> catalogue steps of
   Left message -> pure (bad message)
   Right types -> fmap (fmap Text.encodeUtf8) (encodeValue (archiveShape types) (object
     ["identity" .= evolutionIdName identity,
      "target" .= snapshotValue target, "steps" .= map (stepValue types) steps,
+     "scope" .= scopeValue scope, "sourceDiff" .= map deltaValue deltas,
      "plugins" .= map pluginValue plugins]))
 
 -- inferValue typechecks the whole document once. The catalogue comes from the
 -- inferred value union, including alternatives not used by any current value.
 decodeSnapshotArchive :: DhallHandling :> es
-  => ByteString -> Eff es (Either [Diagnostic] (EvolutionId,RootContract,[PluginChange],[SnapshotStep]))
+  => ByteString -> Eff es (Either [Diagnostic] (EvolutionId,RootContract,EvolutionReport))
 decodeSnapshotArchive bytes = case Text.decodeUtf8' bytes of
   Left problem -> pure (bad (show problem))
   Right source -> do
@@ -74,6 +76,7 @@ changeValues change = case change of
 archiveShape :: Catalogue -> Shape
 archiveShape types = Record
   [("identity",text),("target",snapshotShape),("plugins",List pluginShape),
+   ("scope",scopeShape),("sourceDiff",List deltaShape),
    ("steps",List (Record [("origin",Union [("Authored",Nothing),("TargetProjection",Nothing)]),
      ("explanation",text),("evidence",List evidenceShape),("changes",List change)]))]
   where
@@ -115,13 +118,17 @@ stepValue types (SnapshotStep origin (Rationale explanation evidence) changes) =
         (["collection" .= collection] ++ sides ids before after)))
       SnapshotRecipeChange (FactId ident) before after -> tagged "Recipe" (Just (object (["id" .= ident] ++ sides recipe before after)))
 
-parseArchive :: Catalogue -> Value -> Parser (Either [Diagnostic] (EvolutionId,RootContract,[PluginChange],[SnapshotStep]))
+parseArchive :: Catalogue -> Value -> Parser (Either [Diagnostic] (EvolutionId,RootContract,EvolutionReport))
 parseArchive types = withObject "Stored report" $ \fields -> do
   identity <- fields .: "identity" >>= either fail pure . evolutionId
   target <- fields .: "target" >>= restoreSnapshot
   plugins <- fields .: "plugins" >>= list parsePlugin
   steps <- fields .: "steps" >>= list step
-  pure ((\contract -> (identity,contract,plugins,steps)) <$> target)
+  scope <- fields .: "scope" >>= parseScope
+  deltas <- fields .: "sourceDiff" >>= list parseDelta
+  let report = EvolutionReport plugins steps scope deltas
+  either fail pure (checkReportStructure report)
+  pure ((\contract -> (identity,contract,report)) <$> target)
   where
     recorded = withObject "Recorded value" $ \fields -> do
       name <- fields .: "tag"

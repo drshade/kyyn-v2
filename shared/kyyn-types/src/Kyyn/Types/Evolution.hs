@@ -1,6 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Kyyn.Types.Evolution (Rationale(..), EvolutionFailure(..), Declaration(..), Subject(..)) where
+module Kyyn.Types.Evolution (Rationale(..), EvolutionFailure(..), Declaration(..), Subject(..), declarationValue) where
 
+import Data.Aeson (Value(..), object, (.=))
 import Data.Text (Text)
 
 import Kyyn.Types.Diagnostic (Diagnostic)
@@ -28,3 +29,32 @@ data Subject path
   | BuildDefinition | DependencyLock | SupportingFile path
   | DefinitionSource
   deriving (Eq, Ord, Show)
+
+-- | The guest observation and typed archive use the same tagged value.
+declarationValue :: (path -> Text) -> Declaration path -> Value
+declarationValue render declaration = case declaration of
+  Add subject -> encode "Add" subject
+  Modify subject -> encode "Modify" subject
+  Remove subject -> encode "Remove" subject
+  where
+    encode operation subject = object ["operation" .= String operation, "subject" .= value subject]
+    named kind name = object ["tag" .= String kind, "value" .= String name]
+    single kind = object ["tag" .= String kind]
+    value subject = case subject of
+      Query name -> named "Query" name
+      Tool name -> named "Tool" name
+      View name -> named "View" name
+      Output name -> named "Output" name
+      SchemaBinding -> single "SchemaBinding"
+      MetadataBinding -> single "MetadataBinding"
+      ValidatorBinding -> single "ValidatorBinding"
+      ModelConfiguration -> single "ModelConfiguration"
+      PluginPackage name -> named "PluginPackage" name
+      PluginConfiguration name -> named "PluginConfiguration" name
+      Module name -> named "Module" name
+      Page path -> named "Page" (render path)
+      Example name -> named "Example" name
+      BuildDefinition -> single "BuildDefinition"
+      DependencyLock -> single "DependencyLock"
+      SupportingFile path -> named "SupportingFile" (render path)
+      DefinitionSource -> single "DefinitionSource"

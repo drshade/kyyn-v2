@@ -1,9 +1,10 @@
--- Hermetic atomic report archive: heterogeneous changed values retain inferred
+-- Hermetic report archive: heterogeneous changed values retain inferred
 -- types, including unused empty/None annotations, without an old Root contract.
 {-# LANGUAGE OverloadedStrings #-}
 module Main (main) where
 import Kyyn.Types.KnowledgeBase (Lifetime(..))
 import Control.Monad (unless)
+import Data.Aeson.Types (parseEither)
 import Data.Aeson (object, (.=), Value(..))
 import qualified Data.ByteString as Bytes
 import Data.Either (isLeft)
@@ -12,11 +13,17 @@ import Kyyn.Domain.Contract (checkContract, checkRootLayout)
 import Kyyn.Domain.Evolution (evolutionId)
 import Kyyn.Domain.DataType (Shape(..), ScalarKind(..))
 import Kyyn.Domain.StoredSnapshot
+import Kyyn.Domain.EvolutionScope (ScopeReport(..), SourceEffect(..))
+import Kyyn.Domain.EvolutionReport (EvolutionReport(..), SourceDelta(..))
+import Kyyn.Domain.Path (relativePath)
+import Data.List.NonEmpty (NonEmpty(..))
 import Kyyn.Domain.SnapshotReport
 import Kyyn.Domain.Recipe (RecipeDefinition(..))
 import qualified Kyyn.Types.Contract as D
 import Kyyn.Types.SchemaMetadata (SchemaMetadata(..))
-import Kyyn.Types.Evolution (Rationale(..))
+import Kyyn.Types.Evolution (Rationale(..), Declaration(..), Subject(..), declarationValue)
+import Kyyn.Types.Wire (encodeWire, parseWire)
+import Kyyn.Plumbing.Protocol.ScopeArchive (parseDeclaration)
 import Kyyn.Types.Fact (FactId(..))
 import Kyyn.Plumbing.Interpreter.DhallHandling (runDhallHandling)
 import Kyyn.Plumbing.Protocol.SnapshotArchive
@@ -39,17 +46,40 @@ main = do
          SnapshotFieldChange "optional" (Just (none text)) (Just (none (Scalar BoolScalar))),
          SnapshotRecipeChange (FactId "review") Nothing (Just (RecordedRecipe (OpenRecipe Ordinary "Review" "State") state))],
         SnapshotStep TargetProjection reason [SnapshotMembershipChange "new" Nothing (Just [])]]
-      encode = runPureEff . runDhallHandling . encodeSnapshotArchive identity target []
+      encode = runPureEff . runDhallHandling . encodeSnapshotArchive identity target
       decode = runPureEff . runDhallHandling . decodeSnapshotArchive
-  bytes <- right (encode steps)
-  (owner,contract,plugins,restored) <- right (decode bytes)
-  assert "archive identity/target changed" (owner == identity && contract == target && null plugins)
-  assert "stored shape/value report changed" (restored == steps)
+      path = either error id . relativePath
+      modulePath = path "src/Review.hs"
+      pagePath = path "views/old.html"
+      file = path "binary"
+      claim = Modify (Module "Review")
+      scope = ScopeReport [[claim,Add (Query "stale"),Modify SchemaBinding],[]]
+        [SourceEffect claim (modulePath :| []), SourceEffect (Remove (Page pagePath)) (pagePath :| []),
+         SourceEffect (Add (SupportingFile file)) (file :| [])]
+      deltas = [Modified modulePath "before" "after", Removed pagePath "", Added file (Bytes.pack [0,255,1])]
+      report = EvolutionReport [] steps scope deltas
+      throughWire declaration = encodeWire (declarationValue id declaration) >>= parseWire . Bytes.concat >>= parseEither parseDeclaration
+  assert "guest path claim lost" (throughWire (Add (Page "views/old.html")) == Right (Add (Page pagePath)))
+  assert "guest singleton lost" (throughWire (Modify ValidatorBinding) == Right (Modify ValidatorBinding))
+  assert "guest name lost" (throughWire (Remove (Query "obsolete")) == Right (Remove (Query "obsolete")))
+  assert "unsafe claim path accepted" (isLeft (throughWire (Add (SupportingFile "../outside"))))
+  bytes <- right (encode report)
+  (owner,contract,restored) <- right (decode bytes)
+  assert "archive identity/target changed" (owner == identity && contract == target)
+  assert "stored shape/value report changed" (restored == report)
   repeated <- right (encode restored)
   assert "archive bytes are nondeterministic" (bytes == repeated)
-  empty <- right (encode [])
-  (_,_,_,emptySteps) <- right (decode empty)
-  assert "empty catalogue cannot roundtrip" (null emptySteps)
+  let emptyReport = EvolutionReport [] [] (ScopeReport [] []) []
+      reject label reportScope diff = assert label (isLeft (encode (EvolutionReport [] steps reportScope diff)))
+  empty <- right (encode emptyReport)
+  (_,_,emptySteps) <- right (decode empty)
+  assert "empty catalogue cannot roundtrip" (emptySteps == emptyReport)
+  reject "duplicate delta" scope (deltas ++ deltas)
+  reject "missing delta" scope (drop 1 deltas)
+  reject "missing claims" (ScopeReport [] []) []
+  reject "projection claim" (ScopeReport [[],[claim]] []) []
+  reject "invalid package link" (ScopeReport [[],[]] [PackageEffect (Add (PluginPackage "mail"))]) []
+  reject "mismatched paths" (ScopeReport [[],[]] [SourceEffect claim (file :| [])]) [Added file "x"]
   assert "imported report accepted" (isLeft (decode "./external.dhall"))
   assert "truncated report accepted" (isLeft (decode (Bytes.take (Bytes.length bytes `div` 2) bytes)))
   assert "wrong report format accepted" (isLeft (decode "{ format = \"other\" }"))

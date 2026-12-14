@@ -3,6 +3,8 @@
 -- or historical contract participates in evaluation or projection verification.
 module Kyyn.Porcelain.Protocol.StoredEvolution (executeStoredEvolution) where
 
+import Kyyn.Domain.EvolutionScope (Claim)
+import Kyyn.Plumbing.Protocol.ScopeArchive (parseDeclaration)
 import Kyyn.Types.Wire (decodeWire)
 import Control.Monad (unless)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
@@ -43,19 +45,19 @@ import Kyyn.Porcelain.Protocol.SnapshotWire (encodeSnapshotWire, decodeSnapshotW
 
 executeStoredEvolution :: (GuestExecution :> es, DhallHandling :> es, RootStore :> es, Failure :> es)
   => CompiledProgram -> CheckedGuest -> FileTree -> Rationale -> Maybe RecipeId -> StoredSnapshot
-  -> Eff es (Either [Diagnostic] (Root,[SnapshotStep]))
+  -> Eff es (Either [Diagnostic] (Root,[SnapshotStep],[[Claim]]))
 executeStoredEvolution program guest targetCode reason selectedRecipe input = runExceptT $ do
   target <- case [schema.contract | G.EvolutionEntry "Evolution.evolution" (G.TargetEvolutionContracts schema) <- checkedEntries guest] of
     [contract] -> checked (checkRootLayout contract)
     _ -> bad "Expected one target-only evolution entry"
   unless ([contractId schema.contract | G.EvolutionEntry "$evolution.project" (G.TargetEvolutionContracts schema) <- checkedEntries guest]
     == [contractId (rootSchema target)]) (bad "Projection entry does not describe the same target contract")
-  (returned,observations) <- invoke "Evolution.evolution" input
+  (returned,observations,claims) <- invoke "Evolution.evolution" input
   prepared <- case [before | SnapshotObservation TargetProjection _ before _ <- observations] of
     [before] -> pure before
     _ -> bad "Expected exactly one target projection"
   -- A new process, no authored preparation/edit action, same target codecs.
-  (projectedValue,projectionSteps) <- invoke "$evolution.project" prepared
+  (projectedValue,projectionSteps,_) <- invoke "$evolution.project" prepared
   projected <- case projectionSteps of
     [SnapshotObservation TargetProjection explanation before after]
       | explanation == reason && equivalentSnapshots before prepared -> pure after
@@ -66,7 +68,7 @@ executeStoredEvolution program guest targetCode reason selectedRecipe input = ru
   result <- materialize target returned
   final <- snapshotOf result
   report <- checked (checkSnapshotContinuity reason input canonicalProjection final observations)
-  pure (result,report)
+  pure (result,report,claims)
   where
     invoke name snapshot = do
       entry <- case [selected | selected <- compiledEntries program guest,
@@ -81,9 +83,13 @@ executeStoredEvolution program guest targetCode reason selectedRecipe input = ru
       case decoded of
         Left (EvolutionFailure diagnostics) -> throwE diagnostics
         Right (value,steps) -> do
-          observations <- traverse (\(origin,rationale,before,after) ->
-            SnapshotObservation origin rationale <$> ExceptT (decodeSnapshotWire before) <*> ExceptT (decodeSnapshotWire after)) steps
-          pure (value,observations)
+          observed <- traverse (\(origin,rationale,claims,before,after) -> do
+            unless (null claims || (origin == Authored && selectedRecipe == Nothing && name == "Evolution.evolution"))
+              (bad "Only authored ad hoc steps can carry source declarations")
+            observation <- SnapshotObservation origin rationale <$> ExceptT (decodeSnapshotWire before) <*> ExceptT (decodeSnapshotWire after)
+            pure (observation,claims)) steps
+          let (observations,claims) = unzip observed
+          pure (value,observations,claims)
     materialize target (KnowledgeBase value recipes) = do
       root <- ExceptT (checkRootValue target value)
       states <- traverse checkState recipes
@@ -111,7 +117,7 @@ executeStoredEvolution program guest targetCode reason selectedRecipe input = ru
     checked = either throwE pure
     bad = throwE . pure . errorDiagnostic "evolution.stored"
 
-type WireObservation = (StepOrigin,Rationale,SnapshotWire,SnapshotWire)
+type WireObservation = (StepOrigin,Rationale,[Claim],SnapshotWire,SnapshotWire)
 reply :: Value -> Parser (Either EvolutionFailure (KnowledgeBase Value ProposedRecipe,[WireObservation]))
 reply = exact "Evolution reply" ["tag","value"] $ \fields -> do
   tag <- fields .: "tag" :: Parser Text.Text
@@ -124,10 +130,10 @@ reply = exact "Evolution reply" ["tag","value"] $ \fields -> do
       (,) <$> (output .: "after" >>= parseKnowledgeBase) <*> (output .: "steps" >>= list observation)) value
     _ -> fail "Unknown evolution outcome"
   where
-    observation = exact "Observation" ["origin","rationale","before","after"] $ \fields -> do
+    observation = exact "Observation" ["origin","rationale","declarations","before","after"] $ \fields -> do
       label <- fields .: "origin" :: Parser Text.Text
       origin <- case label of "authored" -> pure Authored; "target-projection" -> pure TargetProjection; _ -> fail "Unknown observation origin"
-      (origin,,,) <$> (fields .: "rationale" >>= rationale) <*>
+      (origin,,,,) <$> (fields .: "rationale" >>= rationale) <*> (fields .: "declarations" >>= list parseDeclaration) <*>
         (fields .: "before" >>= parseJSON) <*> (fields .: "after" >>= parseJSON)
     rationale = exact "Rationale" ["explanation","evidence"] $ \fields ->
       Rationale <$> fields .: "explanation" <*> (fields .: "evidence" >>= list evidence)

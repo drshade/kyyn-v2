@@ -358,7 +358,7 @@ evolutionBody selected snapshot (EvolutionInspection (WorkspaceManifest base _ e
   h2_ "Steps"
   case report of
     Nothing -> p_ "No checked step report."
-    Just (EvolutionReport _ steps) -> forM_ (zip [1 :: Int ..] steps) $ \(number,SnapshotStep origin (Rationale why evidence) changed) -> section_ $ do
+    Just (EvolutionReport _ steps _ _) -> forM_ (zip [1 :: Int ..] steps) $ \(number,SnapshotStep origin (Rationale why evidence) changed) -> section_ $ do
       h3_ (toHtml (Text.pack (show number) <> " · " <> originLabel origin))
       p_ (toHtml why)
       forM_ evidence (evidenceBody references)

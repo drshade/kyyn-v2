@@ -221,7 +221,7 @@ requireWorkspace :: Maybe a -> ExceptT [Diagnostic] (Eff es) a
 requireWorkspace = maybe (throwE [errorDiagnostic "evolution.unknown" "No evolution workspace manifest was found"]) pure
 
 checkSavedReport :: (DhallHandling.DhallHandling :> es, Failure :> es) => StorageOperation -> EvolutionReport -> Eff es ()
-checkSavedReport operation (EvolutionReport _ steps) = do
+checkSavedReport operation (EvolutionReport _ steps _ _) = do
   unless (length [() | SnapshotStep TargetProjection _ _ <- steps] == 1)
     (storageFailure operation "candidate.dhall" "Stored report must contain one target projection")
   forM_ steps $ \(SnapshotStep _ _ changes) -> forM_ changes $ \change -> case change of
@@ -275,9 +275,8 @@ checked = either (throwE . pure . errorDiagnostic "evolution.capture") pure
 
 encodeReport :: DhallHandling.DhallHandling :> es => EvolutionId -> Before -> RootContract -> EvolutionReport
   -> Eff es (Either [Diagnostic] Bytes.ByteString)
-encodeReport identity _ target (EvolutionReport plugins steps) = encodeSnapshotArchive identity target plugins steps
+encodeReport identity _ = encodeSnapshotArchive identity
 
 decodeReport :: DhallHandling.DhallHandling :> es => Bytes.ByteString
   -> Eff es (Either [Diagnostic] (EvolutionId,RootContract,EvolutionReport))
-decodeReport bytes = fmap (fmap (\(identity,target,plugins,steps) -> (identity,target,EvolutionReport plugins steps)))
-  (decodeSnapshotArchive bytes)
+decodeReport = decodeSnapshotArchive

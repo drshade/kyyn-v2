@@ -63,8 +63,8 @@ main = do
         input <- ExceptT (readStoredSnapshot stored)
         guest <- ExceptT (describeGuest program)
         ExceptT (executeStoredEvolution program guest code (Rationale "Native target migration" []) Nothing input)
-    (Root _ _ _ recipes,steps) <- right result >>= right
-    unless (length recipes == 3 && length steps == 8) (fail "Wrong recipe or observation membership")
+    (Root _ _ _ recipes,steps,claims) <- right result >>= right
+    unless (length recipes == 3 && length steps == 8 && claims == replicate 8 []) (fail "Wrong recipe or observation membership")
     unless ([origin | SnapshotStep origin _ _ <- steps] == [Authored,Authored,Authored,Authored,Authored,Authored,TargetProjection,Authored])
       (fail "Lost the target projection boundary")
   putStrLn "Native stored evolution and independent target projection verification passed"

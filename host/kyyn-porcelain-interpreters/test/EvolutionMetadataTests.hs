@@ -12,6 +12,7 @@ import Kyyn.Domain.Contract (RootContract)
 import qualified Data.Text as Text
 import Kyyn.Domain.Diagnostic
 import Kyyn.Domain.Evolution
+import Kyyn.Domain.EvolutionScope (ScopeReport(..))
 import Kyyn.Domain.EvolutionReport (EvolutionReport(..))
 import Kyyn.Domain.Failure (OperationalFailure(..), StorageDiagnostic(..), StorageOperation(ReplaceFile))
 import Kyyn.Domain.FileTree
@@ -125,8 +126,8 @@ evolutionMetadataTests contract = withSystemTempDirectory "kyyn-evolution-metada
   writeWorkspace "e001" (WorkspaceSnapshot (WorkspaceManifest base "Accepted locally" "Reason" Accepted AdHoc) t c ns)
   repaired <- Bytes.readFile livePath
   let old = Bytes.concat ["(",repaired,").{before, name, explanation, state}"]
-      report = EvolutionReport [] []
-  bytes <- right $ runPureEff $ runDhallHandling (encodeSnapshotArchive identity contract [] [])
+      report = EvolutionReport [] [] (ScopeReport [] []) []
+  bytes <- right $ runPureEff $ runDhallHandling (encodeSnapshotArchive identity contract report)
   Bytes.writeFile reportPath bytes
   Bytes.writeFile livePath old
   _ <- process ["add","nested/kb/evolutions"]
@@ -142,7 +143,7 @@ evolutionMetadataTests contract = withSystemTempDirectory "kyyn-evolution-metada
   assert "Archived report requires history/cache/compiler" (inspected == (summary,Just report))
   expectDiagnostic (markReady workspace)
   expectDiagnostic (markDraft workspace)
-  wrongOwner <- right $ runPureEff $ runDhallHandling (encodeSnapshotArchive secondId contract [] [])
+  wrongOwner <- right $ runPureEff $ runDhallHandling (encodeSnapshotArchive secondId contract report)
   let reportFailure = runLifecycle (inspectEvolution workspace) >>= \case
         Left (Diagnostic _ kind reason _ : _) -> do
           assert "Report error lacks archive path" ("nested/kb/evolutions/e001/result.dhall" `Text.isInfixOf` reason)

@@ -46,6 +46,7 @@ assert.deepEqual(interactive.value.state, {});
 const parent = result.value.after.recipes.find(r => r.id === 'coordinator');
 assert.deepEqual(parent.value.definition.value.lifetime.value.children, [{recipe: 'conversation', flow: 'Flows.conversation'}]);
 assert.deepEqual(result.value.steps.map(s => s.origin), ['authored', 'authored', 'authored', 'authored', 'authored', 'authored', 'target-projection', 'authored']);
+assert(result.value.steps.every(step => Array.isArray(step.declarations) && step.declarations.length === 0));
 assert.deepEqual(result.value.steps[0].before, snapshot);
 for (let i = 1; i < result.value.steps.length; i++) assert.deepEqual(result.value.steps[i].before, result.value.steps[i-1].after);
 const projection = result.value.steps.find(s => s.origin === 'target-projection');

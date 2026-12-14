@@ -255,14 +255,14 @@ summaryText (EvolutionSummary (EvolutionWorkspace _ identity) (EvolutionName nam
   evolutionIdName identity ++ "  " ++ show state ++ "  " ++ name
 
 reportJson :: EvolutionReport -> Value
-reportJson (EvolutionReport plugins steps) = object
+reportJson (EvolutionReport plugins steps _ _) = object
   ["steps" .= map snapshotStepJson steps, "plugins" .= map pluginJson plugins]
   where
     pluginJson (PluginChange name old new paths) = object
       ["name" .= pluginNameText name, "before" .= fmap originJson old,
        "after" .= fmap originJson new, "files" .= map relativeName paths]
 reportText :: EvolutionReport -> [String]
-reportText (EvolutionReport plugins steps) = concatMap pluginLines plugins ++ concatMap step steps
+reportText (EvolutionReport plugins steps _ _) = concatMap pluginLines plugins ++ concatMap step steps
   where
     step value@(SnapshotStep origin (Rationale explanation evidence) _) =
       [show origin ++ ": " ++ Text.unpack explanation]

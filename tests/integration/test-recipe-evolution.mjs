@@ -31,6 +31,7 @@ const request = snapshot => ({operation: 'invoke', entry: 'Evolution.evolution',
 const result = await invoke(request(snapshot));
 assert.equal(result.tag, 'Succeeded', JSON.stringify(result));
 assert.deepEqual(result.value.steps.map(s => s.origin), ['target-projection', 'authored']);
+assert(result.value.steps.every(step => Array.isArray(step.declarations) && step.declarations.length === 0));
 assert.deepEqual(result.value.steps[0].before, snapshot);
 assert.deepEqual(result.value.steps[1].before, result.value.steps[0].after);
 assert.deepEqual(result.value.after.facts, {items: [{id: 'new', value: {amount: '9', note: 'new'}}], total: '0'});
