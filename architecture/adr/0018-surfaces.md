@@ -550,6 +550,8 @@ observed data changes under the step rationale and evidence. JSON exposes
 applicable and backing paths. Preserve existing data changes and plugin
 details. Resolve package references via the report's plugin list. Use
 `[]` for a checked empty list. An unreadable report is a located error.
+History listings preserve readable entries and report failures by evolution
+ID and path. A direct request for the broken report returns that error.
 Expose unmatched claims by step and unclaimed changes at report level.
 A scope mismatch fails validation and saves the new report for inspection.
 A failure to evaluate leaves any earlier capture explicitly identified.

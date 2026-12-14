@@ -101,6 +101,12 @@ For example:
    Added page        views/outstanding.html
 ```
 
+For an unreadable accepted report show its located error and any readable
+workspace summary. Never substitute a live draft diff. When a retained target
+is available, flag paths whose current bytes or absence differ from a recorded
+after-value, including a reappearing deletion. This comparison covers only
+recorded paths. Show binary changes by path and sizes.
+
 Expand data changes to their recorded before/after values. Link source paths
 to one expandable diff per file, including shared files. Show plugin origin
 changes beside the package. For a saved mismatch show an “Unclaimed changes”
@@ -181,17 +187,18 @@ on the evolution page.
 recordHistory
   :: (EvolutionStore :> es, Failure :> es)
   => KnowledgeBase -> CollectionId -> FactId
-  -> Eff es (Either [Diagnostic] [RecordHistoryEntry])
+  -> Eff es ([RecordHistoryEntry], [Diagnostic])
 
 data RecordHistoryEntry = RecordHistoryEntry
   { evolution :: EvolutionId, step :: Natural, origin :: StepOrigin
   , change :: FactChange, rationale :: Rationale }
 ```
 
-Group by evolution and preserve step order. Label the result as retained
-changes. A directory sequence number cannot establish ancestry or completeness.
-An empty result means no matching retained change. Surface unreadable records
-by location. Keep evidence references visible when their local content is gone.
+Group by evolution ID in lexical order and preserve step order within each
+group. Label this as retained changes ordered by ID. Sequence numbers imply
+neither ancestry nor completeness. Show per-report diagnostics alongside
+readable matches and flag incomplete results even when the match list is
+empty. Keep evidence references visible when their local content is gone.
 A direct file edit or a removed evolution can leave no trace here. Repository
 diffs remain available separately to users of Git.
 

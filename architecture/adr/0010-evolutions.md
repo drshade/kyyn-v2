@@ -20,8 +20,7 @@ under the target `flake.nix` and `flake.lock`. It does not compile the accepted
 application, import its schema, discover its old flow signatures or rebuild its
 old dependencies. The input is a fixed snapshot of stored data and source.
 For Git-backed authoring the host reads that snapshot at the selected revision.
-For explicit re-materialisation it uses the supplied baseline or preceding
-result. Neither requires a historical Haskell Root type.
+The input requires no historical Haskell Root type.
 
 The host supplies a structurally checked snapshot at runtime. Facts,
 recipe state, evidence and secrets do not become Nix compilation inputs. The
@@ -641,46 +640,45 @@ observed subjects, plugin references and changed paths. A recipe run carries
 empty claims at each position and an empty source diff.
 
 Capture a single delta per changed authored path from the same trees used for
-scope comparison. Record exact contents, including deleted files. Multiple
-steps or subjects can refer to the same delta. Retain the compared bytes even
-when a later edit to a migration helper or target is needed to compile it.
-The report answers what was observed at check time. Inspecting it requires
-neither its parent, a Git object, a run recording nor a guest build.
+scope comparison. Include deletions and vendored plugin files. Record exact
+bytes as base64 text in Dhall, once per side, even if several steps cite the
+same path. This duplicates changed after-values in the retained target, but
+keeps the comparison readable if the target is edited later. Measure that
+cost for package upgrades and lock changes. The report itself is editable
+evidence. It cannot certify its own authenticity.
 
 Keep intermediate changes even if the final values cancel. Preserve no-op
 rationales and references to unavailable evidence. The host archives the report
 with the captured target, transformation and base selection under ADR 0012.
-A malformed report produces a located current-contract diagnostic. The agent
-can repair the retained files or the owner can discard the record. Never
-invent missing evidence or attribution. There is no alternate archive decoder
-or special repair operation.
+Inspection of a retained report requires only that report under the current
+contract. It never requires a parent, Git object, guest build or run recording.
 
-### Retention and explicit re-materialisation
+### Retention and unreadable reports
 
 The materialised root is authoritative. Opening, validating and evolving it
-does not depend on retaining any past evolution or proving that history
-reproduces it. Owners may keep a subset, including isolated records. Look up
-record changes by collection and FactId in retained reports. Preserve step
-order within each report. Identity changes imply no lineage. A gap or a
-direct edit cannot be explained by borrowing an adjacent rationale.
+must work with all, some or none of the past reports, even with unreadable
+reports left in place indefinitely. This applies to history only. An invalid
+candidate cannot be accepted.
 
-An explicit history check starts with a supplied baseline and a
-selected sequence of transformations. Compile each retained target and its
-change program under current contracts, apply it to the preceding result in
-isolation and validate before continuing. Use the complete target even for a
-data identity. For a frozen proposal the saved edits are the input. No step
-reruns the workflow that produced the proposal, contacts a model or requires
-an execution journal. Report the failing evolution and compiler or validation
-diagnostic so the author can correct it and try again.
+When a requested report is missing or fails the current contract, identify the
+evolution, path and specific failure. Keep the error local to that record.
+Return readable results alongside diagnostics for history scans. State that
+the result is incomplete even if no readable record matched. An absent
+evolution directory alone establishes nothing about earlier history.
 
-Compare the completed result with the selected root without replacing it.
-Use the snapshot comparison rules above for stored data and exact paths and
-bytes for authored files. Exclude workspace archives and local runtime state.
-The history check neither calls acceptance nor rewrites the recorded reports.
-Report missing inputs separately from a completed comparison with differences.
-Even a match establishes only that the selected programs as they stand now
-reproduce that root from the given baseline. Inspecting an individual change
-requires substantially less information than reconstructing a sequence.
+The owner or agent decides whether to correct, truncate or leave history
+alone. Kyyn neither rewrites reports nor supplies defaults, historical
+decoders or a repair operation. An empty comparison asserts that the checked
+sources were equal. Never substitute it for unknown changes or invent prior
+claims. A later change to the contract can make retained reports unreadable
+again. The same rule applies.
+
+Look up changes by collection and FactId. Preserve step order within each
+report. Identity changes imply no lineage. A gap or a direct edit cannot be
+explained by borrowing an adjacent rationale. Reading a report and compiling
+a retained transformation are independent operations. A frozen proposal
+carries the edits needed by the transformation independently of the workflow
+that produced them.
 
 ## Alternatives and verification
 
@@ -704,10 +702,11 @@ a later edit reversing an earlier one. Check a recipe run's empty scope,
 shared module claims, one migration with a module change, a saved mismatch
 that cannot be accepted, invalid report diagnostics and plugin links.
 Copy a retained evolution without Git, neighbouring records or local caches.
-Verify its explanations, deleted source bytes and intermediate values. Remove
-all history and check the current root independently. For a selected sequence
-exercise a broken migration, an agent correction and a frozen proposal with
-no provider access. Confirm that comparison leaves the current root alone.
+Verify its explanations, deleted source bytes, binary package changes and
+intermediate values. Leave a malformed report between two readable ones.
+Inspect both, check the located error and partial history, then check the
+current root and accept a new evolution with the broken file untouched.
+Repeat with no history. Verify that a broken current candidate still fails.
 
 Verify a populated schema migration with an uncompilable old application and a
 closed recipe whose state changes. It must complete in one evolution, retain
