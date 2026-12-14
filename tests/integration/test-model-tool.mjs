@@ -51,7 +51,7 @@ summary input = interpret summarise input
 `);
   fs.writeFileSync(path.join(target, 'src/Summary.hs'),
     '{-# LANGUAGE DeriveGeneric, DeriveAnyClass, DerivingStrategies #-}\nmodule Summary where\nimport GHC.Generics (Generic)\nimport Agentic.Contract (Contract)\nimport Data.Text (Text)\ndata Summary = Summary { text :: Text } deriving stock Generic deriving anyclass Contract\n');
-  declareSources(draft, 'Summarise using the selected model', ['Add (Module "Helpers")', 'Add (Tool "summary")', 'Add ModelConfiguration']);
+  declareSources(draft, 'Summarise using the selected model', ['Add (Module "Helpers")', 'Add (Module "Summary")', 'Add (Tool "summary")', 'Add ModelConfiguration']);
   cli(['evolution', 'check', draft.id]);
   cli(['evolution', 'ready', draft.id]);
   cli(['evolution', 'accept', draft.id]);
