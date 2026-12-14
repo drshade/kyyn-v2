@@ -542,6 +542,16 @@ checkout synchronization supplies Git repair instructions under ADR 0012.
 Inspection never implicitly fetches
 evidence, accepts a candidate or invokes a sink.
 
+For checked and archived reports, `evolution show` and the report returned by
+`evolution check` preserve [ADR 0010](0010-evolutions.md#observation-and-report-contract)
+step order and origin. Human output groups verified source operations and
+observed data changes under the step rationale and evidence. JSON exposes
+`sourceEffects` on each step with operation, subject kind, identity where
+applicable and backing paths. Preserve existing data changes and plugin
+details. Distinguish unavailable attribution from a checked empty list.
+Report a scope mismatch as a check failure even if a commit preview is
+unavailable. Never present an older saved report as the failed attempt.
+
 `evolution show` for an unaccepted evolution with a saved candidate, and a passing
 `evolution check`, report the paths acceptance would commit under ADR 0012's
 [planned commit paths](0012-acceptance.md#planned-commit-paths). JSON carries them

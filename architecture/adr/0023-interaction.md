@@ -32,7 +32,7 @@ Web has two kinds of page:
 | Route | Shows |
 | --- | --- |
 | `GET /` | Index: evolutions, collections, types, queries, tools, recipes, local runs and a link to `/kb/` |
-| `GET /evolutions/<id>` | Explanation, lifecycle state, the step report with each changed record's before and after values, and the source diff against the base |
+| `GET /evolutions/<id>` | Explanation, lifecycle state, changes grouped by rationale, before/after values and linked source diffs against the base |
 | `GET /collections/<collection>` | The records of one collection |
 | `GET /records/<collection>/<id>` | One record as labelled fields, with references to other records as links |
 | `GET /types/<name>` | A schema type's fields, their types and descriptions |
@@ -78,6 +78,33 @@ context shown. The source diff is that candidate's captured source against
 the base. An evolution with no checked candidate shows its explanation and a
 source diff of the live target, labelled as unchecked. Check diagnostics are
 not stored; the command that ran the check reports them.
+
+On the index, identify each evolution by name, lifecycle state and link.
+On the evolution page, start with the workspace explanation, base and capture
+status. Use the ordered [step report](0010-evolutions.md#observation-and-report-contract)
+as the table of contents for review. Each authored step leads with its
+rationale, then its evidence and all verified source effects and observed
+data changes. Give the step a stable fragment within the displayed report.
+For example:
+
+```text
+1  Ask owners about promises without access dates
+   Evidence (1)
+   Added query       missingAccessDates    kb.dhall
+   Added module      Review                src/Review.hs
+   Created recipe    weeklyReview          definition and initial state
+
+2  Show outstanding promises to Support
+   Added view        outstanding           kb.dhall
+   Added page        views/outstanding.html
+```
+
+Expand data changes to their recorded before/after values. Link source paths
+to one expandable diff per file, including shared files. Show plugin origin
+changes beside the package. Keep system projection distinct from authored
+reasons, with its own position and changes. Label an empty step explicitly.
+Keep unattributed diffs visible. Never attach a live edit to an earlier
+saved rationale. No render path evaluates archived code or fetches evidence.
 
 Connector and evidence pages show this machine's current local capture and use
 accepted connector configuration; `?evolution` does not select their data. The

@@ -81,11 +81,17 @@ data EvolutionFailure = EvolutionFailure [Diagnostic]
 
 data Preparation root a       -- pure Monad over the working stored snapshot
 -- Constructors and raw document mutation are not public.
-data TargetEdits root         -- ordered Semigroup/Monoid of typed edit steps
+data TargetEdits root         -- ordered Semigroup/Monoid of target steps
 data Evolution root          -- one preparation followed by target edits
 
 prepare :: Preparation root () -> TargetEdits root -> Evolution root
+changes :: TargetEdits root -> Evolution root
+changes = prepare (pure ())
+step :: Rationale -> [Declaration] -> Edit (KnowledgeBase root) () -> TargetEdits root
 edit :: Rationale -> Edit (KnowledgeBase root) () -> TargetEdits root
+edit why = step why []
+declare :: Rationale -> NonEmpty Declaration -> TargetEdits root
+declare why scope = step why (toList scope) (pure ())
 identityEvolution :: Evolution root
 -- identityEvolution = prepare (pure ()) mempty
 
@@ -104,6 +110,7 @@ live schema keeps its existing module name:
 
 ```haskell
 import Kyyn.Workspace.Evolution
+import Data.List.NonEmpty (NonEmpty(..))
 import Training.Schema (Root)
 import Kyyn.Schema (Fact)
 import qualified Input.Person as Input
@@ -115,15 +122,101 @@ evolution = prepare
   (migrateCollection (Rationale "Split stored names into their new fields" [])
     "people" Collections.people
     (\old -> traverse convertPerson old))
-  mempty
+  (declare (Rationale "Expose the split fields in the schema" [])
+    (Modify (Module "Training.Schema") :| []))
 
 convertPerson :: Fact Input.Person -> Either EvolutionFailure (Fact Target.Person)
 -- Authored conversion preserves each FactId and supplies the target payload.
 ```
 
-A same-shape or code-only change uses `prepare (pure ()) ...`; ordinary corrections
+A same-shape or code-only change uses `changes`; ordinary corrections
 use `edit` and the existing collection operations. Source/dependency changes still
 re-decode every retained value and run target validation, even with no fact diff.
+
+### One rationale per authored step
+
+The workspace explanation describes the whole proposal. Each authored step gives
+one reason, its evidence references and the work justified by that reason.
+Step position identifies the group within the captured evolution. Equal prose or
+citations never merge steps. Use separate steps when the reasons differ.
+
+There are two ways to express work. An operation that already changes typed
+state is its own instruction. A change authored in the target tree has a
+declaration of intended scope. Both can belong to the same step:
+
+```haskell
+evolution = changes $
+  step (Rationale "Ask owners about promises without access dates" citations)
+    [ Add (Query "missingAccessDates"), Add (Module "Review") ]
+    (createInteractiveRecipe (RecipeId "weeklyReview") Review.weeklyReview)
+  <> declare (Rationale "Show outstanding promises to Support" [])
+    (Add (View "outstanding") :| [Add (Page "views/outstanding.html")])
+```
+
+Here the first step registers a query, supplies its implementation and a flow
+in one module, and creates a recipe. The recipe and its initial state come from
+the observed edit. A second `Add Recipe` would duplicate that instruction.
+One edit may create several recipes or change multiple records. The same rule
+covers updates, removal, recipe state and collection membership. A registration
+alone can use `changes (declare why (Add (Query name) :| []))` when its
+implementation already exists. `identityEvolution` declares no target changes.
+
+Declarations describe the complete target relative to the base. They never
+sequence file installation between edits. All steps see the same compiled
+target. Preparation still runs before projection and retains a rationale per
+mutation. Recipe-based and frozen proposals keep their restricted operations
+and cannot declare target changes. Running a flow, fetching evidence and
+publishing an output are separate from changing their definitions.
+
+### Checking semantic scope
+
+```haskell
+data Declaration = Add Subject | Modify Subject | Remove Subject
+data Subject
+  = Query Text | Tool Text | View Text | Output Text
+  | SchemaBinding | MetadataBinding | ValidatorBinding | ModelConfiguration
+  | PluginPackage Text | PluginConfiguration Text
+  | Module Text | Page RelativePath | Example Text
+  | BuildDefinition | DependencyLock | SupportingFile RelativePath
+  | DefinitionSource
+
+checkScope :: DhallHandling :> es
+           => FileTree -> FileTree -> [[Declaration]]
+           -> Eff es (Either [Diagnostic] [[SourceEffect]])
+data SourceEffect -- verified declaration and nonempty set of backing source paths
+```
+
+The host compares the captured base code and target independently of the
+declarations. It matches each added, modified or removed subject to exactly one
+step, preserving author order in the result. Reject missing, duplicate,
+conflicting, stale and wrong-operation declarations with the subject, path
+and relevant step positions. Renames are removal and addition. A valid scope
+is a condition of checking, independent of the advisory commit preview.
+
+- Compare decoded `kb.dhall` registrations by kind and name and singleton
+  settings by role, including views and model settings. For example, adding a
+  query and changing the model in the same file requires both declarations.
+  Show the full file diff once, linked from both effects. Use
+  `Modify DefinitionSource` for a source-only rewrite with equal declarations
+  (including registration order alone). It cannot cover a semantic change.
+- A module is identified by its target source path relative to the source
+  root, expressed as a module name. Compare its bytes independently of any
+  registrations. A shared implementation edit needs one module declaration;
+  do not infer which callers changed behaviour. Pages have their own paths.
+  Group an example or vendored plugin package by its owning name, retaining
+  every changed path and plugin origin. Configuration is scoped to the named
+  plugin, separate from its package. Show all changed instance settings.
+- Classify build inputs and lock changes separately. Use an exact supporting
+  file path only for otherwise unclassified authored files. Every authored
+  path must be covered. Formatting of materialized data, file modes, generated
+  bindings and the retained workspace do not require author declarations.
+
+Compare definitions using host-readable data, without compiling the old
+application. If a definition cannot be decoded, report the side and path;
+never substitute an empty definition. Preserve the direct Git repair path.
+If the proposed program cannot compile, the live diff still exists but its
+declarations are unavailable. This check verifies the scope claimed by a
+proposal; it cannot protect the build or certify the author's motivation.
 
 ### Collection preparation
 
@@ -321,7 +414,8 @@ semantics or claim that target metadata is historical metadata.
 data StepOrigin = Authored | TargetProjection
 
 data StepReport = StepReport
-  { origin :: StepOrigin, rationale :: Rationale, changes :: [Change] }
+  { origin :: StepOrigin, rationale :: Rationale
+  , sourceEffects :: [SourceEffect], changes :: [Change] }
 data RecordedValue -- inferred storage shape plus exact value, readable without GHC
 
 data Change
@@ -348,7 +442,8 @@ constructor/value text happens to be unchanged.
 Before records retain storage shape/value, not a fabricated old RootContract.
 The target contract is independently inspected and checked; decoded input views
 may be labelled by their selected type but never replace the raw baseline. Code,
-metadata, lock and configuration changes are shown in the workspace comparison.
+metadata, lock and configuration changes are attributed through source effects
+and remain visible in the complete workspace comparison.
 Equal stored facts are not all relabelled as per-fact changes merely because the
 target Haskell module name changed. Historical semantic metadata cannot be
 recovered without old code and is not manufactured for the report.
@@ -496,6 +591,19 @@ persisted Stale state.
 
 ## Declared rationale and record history
 
+The guest returns declarations on the corresponding authored target
+observations. The host checks scope and snapshot continuity independently.
+A declaration-only step has equal data boundaries and verified source effects.
+Preparation, projection and recipe-based observations carry no declarations.
+Projection remains system-labelled even when its explanation equals an
+authored rationale. Keep the ordered report, including empty steps, through
+check and publication. Rebase requires fresh checking against its new
+base. Editing declarations changes captured inputs just like editing an action.
+An existing draft without a scope check requires a fresh check before
+acceptance. A readable historical report without attribution retains its
+recorded steps and shows the available diffs as unattributed. Never manufacture
+past declarations.
+
 Rationale and evidence references are author declarations attached to actual
 steps. Repeated changes to one record retain each step even if the final changes
 cancel. No-op rationales remain visible without inventing changed facts. The
@@ -518,6 +626,14 @@ Reject compiling old recipes to discover state types, copying old application
 source as a migration prerequisite, a historical-contract registry and a parallel
 raw-filesystem editing API. Migration input records are normal editable source;
 they are not permanent compatibility readers in the accepted application.
+
+Verify a query-only registration with unchanged data, then add an undeclared
+model change in the same file. Check deletion, duplicate claims, a source-only
+rewrite, plugin updates and a shared module separately. Combine a declaration
+and multiple interactive recipe creations under one rationale. Verify the
+recorded order, evidence, before/after values and linked paths across CLI,
+Web and archive. Repeat with identical rationale text on separate steps and
+a later edit reversing an earlier one. Reject declarations in a recipe run.
 
 Verify a populated schema migration with an uncompilable old application and a
 closed recipe whose state changes. It must complete in one evolution, retain
