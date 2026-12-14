@@ -369,6 +369,10 @@ evolution = prepare (pure ()) $ edit (Rationale "Remove second task" [])
   assert(!deleted.includes('href="/records/todos/two'+suffix+'"'));
   await request(accepted,'/records/todos/two'+suffix,{},404);
   assert((await (await request(accepted,'/records/todos/two')).text()).includes('Second lesson'));
+  cli(['evolution','ready',removed.id]);
+  cli(['evolution','accept',removed.id]);
+  assert.equal(fs.readFileSync(archive,'utf8'),'True');
+  assert.deepEqual((await query(accepted,'titles',{})).result,['First lesson']);
   console.log('Installed inspection pages: context selection, checked snapshots, reference links, deletions, escaping and read-only GETs passed.');
   console.log('Installed live draft views, last checked data, accepted refresh and view-only build reuse passed.');
 } finally {
