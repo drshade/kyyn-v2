@@ -58,6 +58,7 @@ library
     Kyyn.Porcelain.Interpreter.RecipeInspection
     Kyyn.Porcelain.Interpreter.EvolutionAuthoring
     Kyyn.Porcelain.Interpreter.EvolutionExecution
+    Kyyn.Porcelain.Interpreter.EvolutionScope
     Kyyn.Porcelain.Interpreter.RootExecution
   default-language: GHC2021
   default-extensions: NoFieldSelectors OverloadedStrings
@@ -98,7 +99,7 @@ test-suite recipe-state
 test-suite roots
   type: exitcode-stdio-1.0
   main-is: Main.hs
-  other-modules: GuestFixture DeliveryTests ExecutionTests QueryExecutionTests ValidationTests RootExportTests WorkspaceTests EvolutionCaptureTests CandidateTests EvolutionMetadataTests PublicationTests InitializationTests WorkspaceApiTests RecipeTests RecipeInspectionTests ToolBrokerTests
+  other-modules: GuestFixture DeliveryTests ExecutionTests QueryExecutionTests ValidationTests RootExportTests WorkspaceTests EvolutionCaptureTests CandidateTests EvolutionMetadataTests EvolutionScopeTests PublicationTests InitializationTests WorkspaceApiTests RecipeTests RecipeInspectionTests ToolBrokerTests
   hs-source-dirs: test
   default-language: GHC2021
   default-extensions: OverloadedStrings

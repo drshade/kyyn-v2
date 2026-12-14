@@ -1,0 +1,78 @@
+module Kyyn.Domain.EvolutionScope
+  ( Claim, ScopeReport(..), SourceEffect(..), scopeProblems, effectClaim, subjectOf ) where
+
+import Data.Foldable (toList)
+import Data.List (intercalate, nub)
+import Data.List.NonEmpty (NonEmpty)
+import qualified Data.Map.Strict as Map
+import qualified Data.Text as Text
+import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
+import Kyyn.Domain.Path (RelativePath, relativeName)
+import Kyyn.Domain.StoragePath (encodeComponent)
+import Kyyn.Types.Evolution (Declaration(..), Subject(..))
+
+type Claim = Declaration RelativePath
+
+-- Keep every position, including the projection and data-only edits.
+data ScopeReport = ScopeReport [[Claim]] [SourceEffect] deriving (Eq, Show)
+data SourceEffect = SourceEffect Claim (NonEmpty RelativePath) | PackageEffect Claim
+  deriving (Eq, Show)
+
+effectClaim :: SourceEffect -> Claim
+effectClaim (SourceEffect claim _) = claim
+effectClaim (PackageEffect claim) = claim
+
+subjectOf :: Declaration path -> Subject path
+subjectOf (Add subject) = subject
+subjectOf (Modify subject) = subject
+subjectOf (Remove subject) = subject
+
+-- Matching is deliberately separate from observation. Invalid scope still
+-- has a complete report for review, including unmatched declarations.
+scopeProblems :: ScopeReport -> [Diagnostic]
+scopeProblems (ScopeReport steps effects) = concatMap inspect (Map.toAscList grouped)
+  where
+    grouped = Map.fromListWith (++)
+      ([(subjectOf claim, [Left (position,claim)]) | (position,claims) <- zip [1 :: Int ..] steps, claim <- claims] ++
+       [(subjectOf (effectClaim effect), [Right effect]) | effect <- effects])
+    inspect (subject,entries) =
+      let claims = reverse [entry | Left entry <- entries]
+          actual = [effect | Right effect <- entries]
+          positions = map fst claims
+          paths = [relativeName p | SourceEffect _ ps <- actual, p <- toList ps]
+          context = show subject ++ " at " ++ intercalate ", " (if null paths then [expectedPath subject] else paths)
+          issue detail = errorDiagnostic "evolution.scope" (context ++ ": " ++ detail)
+          location = " at steps " ++ intercalate ", " (map show (nub positions))
+          repeated = [issue ("duplicate declaration at step " ++ show position) |
+            position <- nub positions, length (filter (== position) positions) > 1]
+          exclusive = [issue ("exclusive subject claimed" ++ location) |
+            not (shareable subject), length (nub positions) > 1]
+          conflicts = [issue ("conflicting operations" ++ location) | length (nub (map snd claims)) > 1]
+          mismatch = case actual of
+            [] -> [issue ("stale declaration" ++ location)]
+            [effect] ->
+              let observed = effectClaim effect
+              in [issue ("unclaimed " ++ show observed) | null claims] ++
+                 [issue ("step " ++ show position ++ " claims " ++ show claim ++ ", observed " ++ show observed) |
+                   (position,claim) <- claims, claim /= observed]
+            _ -> [issue "multiple observations of one subject"]
+      in mismatch ++ repeated ++ exclusive ++ conflicts
+
+shareable :: Subject path -> Bool
+shareable (Module _) = True
+shareable (Page _) = True
+shareable (SupportingFile _) = True
+shareable _ = False
+
+-- No observed paths exist for a stale claim. Identify the owning location.
+expectedPath :: Subject RelativePath -> FilePath
+expectedPath subject = case subject of
+  Module name -> "src/" ++ map (\c -> if c == '.' then '/' else c) (Text.unpack name) ++ ".{hs,lhs}"
+  Page path -> relativeName path
+  SupportingFile path -> relativeName path
+  Example name -> "examples/" ++ encodeComponent name ++ "/"
+  PluginPackage name -> "plugins/packages/" ++ Text.unpack name ++ "/"
+  PluginConfiguration name -> "plugins/config/" ++ Text.unpack name ++ ".dhall"
+  BuildDefinition -> "flake.nix"
+  DependencyLock -> "flake.lock"
+  _ -> "kb.dhall"

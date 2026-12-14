@@ -2,7 +2,7 @@
 module Kyyn.Porcelain.Interpreter.EvolutionExecution (runEvolutionExecution) where
 
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
-import Data.List (nub, sort, stripPrefix)
+import Kyyn.Porcelain.Interpreter.EvolutionScope (pluginChanges)
 import qualified Data.Text as Text
 import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret)
@@ -11,21 +11,19 @@ import Kyyn.Domain.Evolution
 import qualified Kyyn.Domain.StoredSnapshot as Stored
 import Kyyn.Types.Evolution (Rationale(..))
 import Kyyn.Porcelain.Protocol.StoredEvolution (executeStoredEvolution)
-import Kyyn.Domain.EvolutionReport (EvolutionReport(..), PluginChange(..))
+import Kyyn.Domain.EvolutionReport (EvolutionReport(..))
 import Kyyn.Domain.Contract (checkRootLayout)
 import Kyyn.Domain.Guest (InspectedSchema(..), checkedEntries)
 import qualified Kyyn.Types.Guest as G
 import Kyyn.Types.Fact (Fact(..), FactId(..))
 import Kyyn.Types.KnowledgeBase (RecipeId(..), Lifetime(..), FlowEntryRef(..))
-import Kyyn.Domain.Plugin (pluginName)
-import Kyyn.Domain.Path (relativePath, relativeName)
-import Kyyn.Domain.FileTree (FileTree, files)
-import Kyyn.Domain.Root (Root(..), pluginPackagesLocation, pluginOriginLocation)
+import Kyyn.Domain.Path (relativeName)
+import Kyyn.Domain.FileTree (files)
+import Kyyn.Domain.Root (Root(..))
 import qualified Kyyn.Domain.Recipe as Value
 import Kyyn.Domain.Workspace (WorkspaceSnapshot(..), WorkspaceManifest(..), EvolutionKind(..))
 import Kyyn.Plumbing.Capability.Failure (Failure)
 import Kyyn.Plumbing.Capability.DhallHandling (DhallHandling)
-import qualified Kyyn.Plumbing.Protocol.Plugin as Plugin
 import Kyyn.Plumbing.Capability.GuestCompilation (GuestCompilation, compileGuest, EvolutionSelection(..), RecipeReference(..))
 import Kyyn.Plumbing.Capability.GuestInspection (GuestInspection, describeGuest)
 import Kyyn.Plumbing.Protocol.EvolutionSources (captureEvolutionSources)
@@ -75,31 +73,6 @@ runEvolutionExecution = interpret $ \_ -> \case
     value <- proposed (loadRootValueForChecking root)
     plugins <- proposed (pluginChanges accepted target)
     pure (EvaluatedEvolution captured (After schema) (Value.KnowledgeBase value states) (EvolutionReport plugins steps))
-
-pluginChanges :: DhallHandling :> es => FileTree -> FileTree -> Eff es (Either [Diagnostic] [PluginChange])
-pluginChanges before after = runExceptT $ traverse change changed
-  where
-    packages tree = [(name,(path,bytes)) | (file,bytes) <- files tree,
-      Just rest <- [stripPrefix (relativeName pluginPackagesLocation ++ "/") (relativeName file)],
-      (name,'/':path) <- [break (== '/') rest]]
-    old = packages before
-    new = packages after
-    package name = map snd . filter ((== name) . fst)
-    changed = [name | name <- sort (nub (map fst old ++ map fst new)), package name old /= package name new]
-    change name = do
-      identity <- either (bad . show) pure (pluginName name)
-      let earlier = package name old
-          later = package name new
-      b <- origin name earlier
-      a <- origin name later
-      paths <- traverse (either bad pure . relativePath)
-        [path | path <- sort (nub (map fst earlier ++ map fst later)), lookup path earlier /= lookup path later]
-      pure (PluginChange identity b a paths)
-    origin _ [] = pure Nothing
-    origin name entries = case lookup (relativeName pluginOriginLocation) entries of
-      Nothing -> bad ("Changed plugin " ++ name ++ " has no origin.dhall")
-      Just bytes -> Just <$> ExceptT (Plugin.decodeOrigin bytes)
-    bad = throwE . pure . errorDiagnostic "plugin.report-invalid"
 
 proposed :: Eff es (Either [Diagnostic] a) -> ExceptT PreviewRejection (Eff es) a
 proposed = ExceptT . fmap (either (Left . ProposedCodeRejected) Right)
