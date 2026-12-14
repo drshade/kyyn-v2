@@ -153,6 +153,7 @@ const guestPackages = {
     'Kyyn.Types.LiveQuery', 'Kyyn.Types.Plugin', 'Kyyn.Types.Program', 'Kyyn.Types.SchemaMetadata',
     'Language.Haskell.TH', 'System.Directory', 'System.FilePath', 'System.Process'],
   'kyyn-types': [
+    'Data.ByteString.Builder', 'Data.Set', 'Kyyn.Types.Assertion.Value', 'Kyyn.Types.Blob', 'Kyyn.Types.Wire',
     'Agentic.Codec', 'Agentic.Contract', 'Agentic.Journal', 'Agentic.Questions', 'Agentic.Schema', 'Agentic.Value',
     'Control.DeepSeq', 'Control.Monad', 'Crypto.Hash.SHA256', 'Data.Aeson', 'Data.Aeson.Key', 'Data.Aeson.KeyMap',
     'Data.Aeson.Parser', 'Data.Aeson.Types', 'Data.Attoparsec.ByteString.Char8', 'Data.ByteString',
@@ -164,6 +165,7 @@ const guestPackages = {
     'Kyyn.Types.SchemaMetadata', 'Kyyn.Types.StoredShape', 'Numeric', 'Numeric.Natural', 'Text.Read',
     'Type.Reflection'],
   'kyyn-sdk': [
+    'Kyyn.Attribute', 'Kyyn.Types.Assertion', 'Kyyn.Types.Assertion.Value',
     'Agentic', 'Agentic.Aeson', 'Agentic.Codec', 'Agentic.Contract', 'Agentic.Questions', 'Agentic.Schema',
     'Agentic.Value', 'Control.Lens', 'Control.Monad', 'Control.Monad.Trans.Class', 'Control.Monad.Trans.Except',
     'Control.Monad.Trans.Reader', 'Control.Monad.Trans.State.Strict', 'Data.Aeson', 'Data.Aeson.Key',

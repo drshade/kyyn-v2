@@ -1,0 +1,88 @@
+{-# LANGUAGE OverloadedStrings #-}
+-- | Snapshot-independent assertion algebra. File layout belongs to the host.
+module Kyyn.Types.Assertion
+  ( EntityId, entityId, entityKey, AttributeId, attributeIdFromText, attributeKey
+  , Descriptor(..), Cardinality(..), Assertion(..), Knowledge, assertions, knowledge, empty
+  , values, assert, retract, withdrawOne, Changes(..), difference
+  , rowBytes, parseRow, Value, valueBytes
+  ) where
+
+import qualified Data.Aeson as J
+import Data.ByteString (ByteString)
+import qualified Data.ByteString.Builder as B
+import qualified Data.ByteString.Lazy as L
+import Data.Foldable (toList)
+import Data.Set (Set)
+import qualified Data.Set as Set
+import Data.Text (Text)
+import qualified Data.Text as T
+import Kyyn.Types.Assertion.Value
+import Kyyn.Types.Contract (Description)
+import Kyyn.Types.Wire (parseWire)
+
+newtype AttributeId = AttributeId Text deriving (Eq, Ord, Show)
+
+attributeIdFromText :: Text -> Either Text AttributeId
+attributeIdFromText t | T.null t = Left "empty attribute ID"
+                      | otherwise = Right (AttributeId t)
+
+attributeKey :: AttributeId -> Text
+attributeKey (AttributeId t) = t
+
+data Cardinality = One | Many deriving (Eq, Show)
+data Descriptor = Descriptor AttributeId Cardinality Description deriving (Eq, Show)
+data Assertion = Assertion EntityId AttributeId Value deriving (Eq, Ord, Show)
+newtype Knowledge = Knowledge (Set Assertion) deriving (Eq, Show)
+
+empty :: Knowledge
+empty = Knowledge Set.empty
+
+assertions :: Knowledge -> [Assertion]
+assertions (Knowledge xs) = Set.toAscList xs
+
+-- Refuse duplicate input before a set can hide it.
+knowledge :: [Assertion] -> Either Text Knowledge
+knowledge xs
+  | length xs == Set.size unique = Right (Knowledge unique)
+  | otherwise = Left "duplicate assertion"
+  where unique = Set.fromList xs
+
+values :: EntityId -> AttributeId -> Knowledge -> [Value]
+values e a k = [v | Assertion s p v <- assertions k, (s,p) == (e,a)]
+
+assert :: Cardinality -> Assertion -> Knowledge -> Knowledge
+assert card x@(Assertion e a _) (Knowledge xs) = Knowledge (Set.insert x base)
+  where
+    base = case card of
+      One -> Set.filter (\(Assertion s p _) -> (s,p) /= (e,a)) xs
+      Many -> xs
+
+retract :: Assertion -> Knowledge -> Either Text Knowledge
+retract x (Knowledge xs)
+  | Set.member x xs = Right (Knowledge (Set.delete x xs))
+  | otherwise = Left "assertion not present"
+
+withdrawOne :: EntityId -> AttributeId -> Knowledge -> Either Text Knowledge
+withdrawOne e a k = case values e a k of
+  [v] -> retract (Assertion e a v) k
+  [] -> Left "attribute absent"
+  _ -> Left "expected a single value"
+
+data Changes = Changes { withdrawals :: [Assertion], additions :: [Assertion] } deriving (Eq, Show)
+
+difference :: Knowledge -> Knowledge -> Changes
+difference (Knowledge before) (Knowledge after) =
+  Changes (Set.toAscList (Set.difference before after)) (Set.toAscList (Set.difference after before))
+
+rowBytes :: Assertion -> ByteString
+rowBytes (Assertion e a v) = L.toStrict . B.toLazyByteString $
+  B.char8 '[' <> quoted (entityKey e) <> B.char8 ',' <> quoted (attributeKey a) <>
+  B.char8 ',' <> B.byteString (valueBytes v) <> B.char8 ']'
+
+-- The file reader compares canonical bytes and checks order across rows.
+parseRow :: ByteString -> Either Text Assertion
+parseRow bytes = case parseWire bytes of
+  Left message -> Left (T.pack message)
+  Right (J.Array xs) | [J.String s,J.String p,v] <- toList xs ->
+    Assertion <$> entityId s <*> attributeIdFromText p <*> parseValue v
+  _ -> Left "expected [entity,attribute,value]"

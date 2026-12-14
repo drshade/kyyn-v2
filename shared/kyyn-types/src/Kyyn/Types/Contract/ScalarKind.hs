@@ -11,7 +11,7 @@ import Text.Read (readMaybe)
 data ScalarKind
   = TextScalar | BoolScalar | IntegerScalar | IntScalar Integer Integer
   | NaturalScalar | DecimalScalar Integer | DateScalar | InstantScalar
-  | ProbabilityScalar | FactIdScalar | BlobRefScalar
+  | ProbabilityScalar | FactIdScalar | EntityIdScalar | BlobRefScalar
   deriving (Eq, Show, Generic, NFData)
 
 instance ToJSON ScalarKind where
@@ -25,6 +25,7 @@ instance ToJSON ScalarKind where
     DateScalar -> ["date"]
     InstantScalar -> ["instant"]
     ProbabilityScalar -> ["probability"]
+    EntityIdScalar -> ["entity-id"]
     FactIdScalar -> ["fact-id"]
     BlobRefScalar -> ["blob-ref"]
 
@@ -39,6 +40,7 @@ instance FromJSON ScalarKind where
     [String "date"] -> pure DateScalar
     [String "instant"] -> pure InstantScalar
     [String "probability"] -> pure ProbabilityScalar
+    [String "entity-id"] -> pure EntityIdScalar
     [String "fact-id"] -> pure FactIdScalar
     [String "blob-ref"] -> pure BlobRefScalar
     _ -> fail "unsupported scalar descriptor"
