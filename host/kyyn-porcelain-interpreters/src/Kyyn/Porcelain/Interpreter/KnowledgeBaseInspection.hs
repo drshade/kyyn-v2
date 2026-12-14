@@ -10,7 +10,7 @@ import qualified Kyyn.Porcelain.Capability.EvidenceInspection as EvidenceRead
 import qualified Kyyn.Porcelain.Capability.PluginPreparation as Plugins
 import qualified Kyyn.Domain.PreparedPlugin as Plugins
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
-import Data.List (nub, sort, isSuffixOf, stripPrefix)
+import Data.List (nub, isSuffixOf, stripPrefix)
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text
 import Effectful (Eff, (:>))
@@ -27,11 +27,13 @@ import Kyyn.Domain.DataType (definingModule)
 import Kyyn.Domain.Recipe (RecipeDefinition(..), recipeDefinition, DescriptionFormat(Mermaid))
 import Kyyn.Types.Fact (Fact(..), FactId(..))
 import Kyyn.Domain.Evolution
+import Kyyn.Domain.EvolutionScope (scopeProblems)
+import Kyyn.Domain.EvolutionReport (EvolutionReport(..), sourceDeltas)
 import Kyyn.Domain.FileTree (FileTree, files)
 import Kyyn.Domain.Git (TreePath(..))
 import Kyyn.Domain.Inspection
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..))
-import Kyyn.Domain.Root (Root(..), RootDefinition(..), SourceRoot(..), isRootMaterial)
+import Kyyn.Domain.Root (Root(..), RootDefinition(..), SourceRoot(..))
 import Kyyn.Domain.Value (CheckedValue(..))
 import Kyyn.Domain.Workspace (WorkspaceSnapshot(..), WorkspaceManifest(..), EvolutionState(..))
 import qualified Kyyn.Plumbing.Capability.Git as Git
@@ -190,32 +192,35 @@ runKnowledgeBaseInspection = interpret $ \_ -> \case
         pure (RecipeInspection name recipe flow)
   InspectEvolutionSource workspace@(EvolutionWorkspace kb@(KnowledgeBase repository _) _) -> runExceptT $ do
     summary@(EvolutionSummary _ _ state) <- ExceptT (Store.readEvolutionSummary workspace)
-    let compareSource (WorkspaceSnapshot (WorkspaceManifest base name explanation _ kind) target _ _) saved report = do
-          path <- checked (rootLocation kb)
-          previous <- ExceptT (Git.readTreeAt repository base (Subtree path))
-          let before = filter (not . isRootMaterial . fst) (files previous)
-              after = files target
-              changes = [SourceChange key old new | key <- sort (nub (map fst before ++ map fst after)),
-                let old = lookup key before, let new = lookup key after, old /= new]
-              selectedManifest = WorkspaceManifest base name explanation state kind
-          -- Lifecycle state is current; explanation/base/source belong to the labelled capture.
-          pure (EvolutionInspection selectedManifest saved report changes)
     case state of
       Accepted -> do
         archived <- ExceptT (Right <$> Store.readArchivedReport workspace)
         case archived of
           Left diagnostics -> pure (UnreadableReport summary diagnostics)
-          Right report -> do
-            live <- ExceptT (Store.readWorkspace workspace)
-            compareSource live SavedCapture (Just report)
+          Right report@(EvolutionReport _ _ _ deltas) -> do
+            (manifest,drift) <- ExceptT (Store.retainedSource workspace deltas)
+            pure (EvolutionInspection manifest (RetainedCapture drift) (Just report) deltas)
       _ -> do
-        candidate <- ExceptT (Right <$> Store.loadCheckedCandidate workspace)
-        case candidate of
+        -- A rejected scope has its own saved comparison. Only the review
+        -- page reads it. Record links and queries still use the checked root.
+        let saved origin (Candidate (EvolutionContext _ _ _ (WorkspaceSnapshot
+              (WorkspaceManifest base name explanation _ kind) _ _ _)) report@(EvolutionReport _ _ _ deltas) _) =
+              EvolutionInspection (WorkspaceManifest base name explanation state kind) origin (Just report) deltas
+        latest <- ExceptT (Right <$> Store.loadCandidate workspace)
+        case latest of
           Left diagnostics -> pure (UnreadableReport summary diagnostics)
-          Right (Just (Candidate (EvolutionContext _ _ _ snapshot) steps _)) -> compareSource snapshot SavedCapture (Just steps)
-          Right Nothing -> do
-            live <- ExceptT (Store.readWorkspace workspace)
-            compareSource live LiveWorkspace Nothing
+          Right (Just rejected@(Candidate _ (EvolutionReport _ _ scope _) _))
+            | not (null (scopeProblems scope)) -> pure (saved RejectedScope rejected)
+          _ -> do
+            candidate <- ExceptT (Right <$> Store.loadCheckedCandidate workspace)
+            case candidate of
+              Left diagnostics -> pure (UnreadableReport summary diagnostics)
+              Right (Just checkedCandidate) -> pure (saved SavedCapture checkedCandidate)
+              Right Nothing -> do
+                WorkspaceSnapshot manifest@(WorkspaceManifest base _ _ _ _) target _ _ <- ExceptT (Store.readWorkspace workspace)
+                path <- checked (rootLocation kb)
+                previous <- ExceptT (Git.readTreeAt repository base (Subtree path))
+                pure (EvolutionInspection manifest LiveWorkspace Nothing (sourceDeltas previous target))
   where checked = either (throwE . pure . errorDiagnostic "inspection.source") pure
 
 inspectOrigins :: Dhall.DhallHandling :> es => FileTree -> ExceptT [Diagnostic] (Eff es) [(PluginName,PluginOrigin)]

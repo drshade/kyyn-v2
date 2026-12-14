@@ -184,6 +184,11 @@ ${recipeEdits}
   fs.unlinkSync(target);fs.renameSync(movedTarget,target);
   write(manifest,m.replace('views/training/index.html','index.html'));
   await request(preview,'/kb/',{},400);write(manifest,m);
+  write(change,evolution.replace('Add (Module "Report")','Add (Module "Missing")'));
+  cli(['evolution','check',d.id],1);
+  const mismatch=await page('/evolutions/'+d.id);
+  assert(mismatch.includes('failed scope validation') && mismatch.includes('Unmatched declaration'));
+  assert(mismatch.includes('Unclaimed changes') && mismatch.includes('src/Report.hs'));
   write(change,evolution);cli(['evolution','check',d.id]);
   const selected='?evolution='+d.id;
   const index=await page('/'+selected);
@@ -195,6 +200,11 @@ ${recipeEdits}
   const typ=await page('/types/Schema.Todo'+selected);
   assert(typ.includes('related'));assert(typ.includes('Display title'));
   const report=await page('/evolutions/'+d.id+selected);
+  assert(report.includes('id="step-1"') && report.includes('id="step-2"'));
+  const manifestLinks = [...report.matchAll(/href="#(source-\d+)">kb\.dhall</g)];
+  assert(manifestLinks.length >= 3);
+  assert.equal(new Set(manifestLinks.map(link => link[1])).size, 1);
+  assert.equal(report.split('id="' + manifestLinks[0][1] + '"').length, 2);
   assert(report.includes('saved capture'));assert(report.includes('First lesson'));
   assert(report.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));assert(!report.includes('<script>alert'));
   assert(report.includes('/records/todos/one'+selected));
@@ -285,7 +295,8 @@ ${recipeEdits}
   // A semantic failure saves an inspectable candidate, but never replaces checked query data.
   const validate=path.join(target,'src/Validate.hs');const valid=fs.readFileSync(validate,'utf8');
   write(validate,'{-# LANGUAGE OverloadedStrings #-}\n'+valid.replace('ValidationReport []','ValidationReport [errorDiagnostic "test.invalid" "Invalid candidate"]'));
-  write(change,evolution.replace('First lesson','Rejected lesson'));
+  write(change,evolution.replace('First lesson','Rejected lesson')
+    .replace('Modify (Module "Schema")','Modify (Module "Schema"), Modify (Module "Validate")'));
   cli(['evolution','check',d.id],1);
   assert.deepEqual((await query(preview,'titles',{})).result,['First lesson']);
   assert((await page('/records/todos/one'+selected)).includes('First lesson'));
@@ -342,6 +353,16 @@ ${recipeEdits}
   const second=await (await request(accepted,'/records/todos/two')).text();
   assert(second.includes('href="/records/todos/one"'));
   assert((await (await request(accepted,'/evolutions/'+d.id)).text()).includes('First lesson'));
+  const archivedPage = async () => (await request(accepted,'/evolutions/'+d.id)).text();
+  const notes = path.join(target,'src/Notes.txt');
+  write(notes, 'EDITED RETAINED SOURCE');
+  const drift = await archivedPage();
+  assert(drift.includes('retained target differs') && drift.includes('&lt;script&gt;alert(1)'));
+  assert(!drift.includes('EDITED RETAINED SOURCE'));
+  fs.renameSync(target,movedTarget);
+  const withoutTarget = await archivedPage();
+  assert(withoutTarget.includes('Retained target unavailable') && withoutTarget.includes('First lesson'));
+  fs.renameSync(movedTarget,target);
   // An unreadable archive must not turn into a live diff or block the next evolution.
   const archive=path.join(d.path,'result.dhall');
   write(archive,'True');

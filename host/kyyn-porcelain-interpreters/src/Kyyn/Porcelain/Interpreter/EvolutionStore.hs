@@ -1,7 +1,7 @@
 {-# LANGUAGE GADTs, LambdaCase #-}
 module Kyyn.Porcelain.Interpreter.EvolutionStore (runEvolutionStore) where
 
-import Control.Monad (unless, forM_)
+import Control.Monad (unless, forM_, filterM)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE, withExceptT)
 import Data.Aeson (withObject, (.:))
 import Data.Aeson.Types (parseEither)
@@ -15,7 +15,7 @@ import Kyyn.Domain.Contract (RootContract)
 import Kyyn.Domain.Evolution
 import Kyyn.Domain.SnapshotReport
 import Kyyn.Domain.StoredSnapshot (RecordedValue(..))
-import Kyyn.Domain.EvolutionReport (EvolutionReport(..))
+import Kyyn.Domain.EvolutionReport (EvolutionReport(..), SourceDelta(..), deltaPath)
 import Kyyn.Domain.FileTree (FileTree, fileTree, files)
 import Kyyn.Domain.Failure (OperationalFailure(..), StorageDiagnostic(..), StorageOperation(..))
 import Kyyn.Domain.Git (Repository(..), TreePath(..))
@@ -43,6 +43,17 @@ runEvolutionStore
 runEvolutionStore = interpret $ \_ -> \case
   ReadEvolutionSummary (EvolutionWorkspace kb identity) ->
     runExceptT (workspaceSummary kb identity >>= requireWorkspace)
+  RetainedSource workspace@(EvolutionWorkspace (KnowledgeBase (Repository scope) _) _) deltas -> runExceptT $ do
+    manifest <- localManifest workspace >>= requireWorkspace
+    path <- checked (workspaceLocation workspace >>= \p -> relativePath (relativeName p ++ "/target"))
+    target <- checked (directoryScope (scopedPath scope path))
+    let after (Added _ bytes) = Just bytes
+        after (Modified _ _ bytes) = Just bytes
+        after (Removed _ _) = Nothing
+        differs delta = (/= after delta) <$> FileSystem.readOptionalBytes target (deltaPath delta)
+    available <- ExceptT (Right <$> FileSystem.directoryExists target)
+    drift <- if available then ExceptT (Right . Just . map deltaPath <$> filterM differs deltas) else pure Nothing
+    pure (manifest,drift)
   ReadArchivedReport workspace@(EvolutionWorkspace (KnowledgeBase (Repository scope) _) identity) -> runExceptT $ do
     path <- checked (workspaceLocation workspace >>= \p -> relativePath (relativeName p ++ "/result.dhall"))
     bytes <- ExceptT (Right <$> FileSystem.readOptionalBytes scope path)

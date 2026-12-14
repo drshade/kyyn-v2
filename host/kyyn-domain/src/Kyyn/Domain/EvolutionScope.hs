@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Kyyn.Domain.EvolutionScope
-  ( Claim, ScopeReport(..), SourceEffect(..), scopeProblems, effectClaim, subjectOf, classify ) where
+  ( Claim, ScopeReport(..), SourceEffect(..), scopeProblems, reviewScope, effectClaim, subjectOf, classify ) where
 
 import Data.Foldable (toList)
 import Data.List (intercalate, nub, stripPrefix, isSuffixOf)
@@ -33,12 +33,26 @@ subjectOf (Remove subject) = subject
 -- Matching is deliberately separate from observation. Invalid scope still
 -- has a complete report for review, including unmatched declarations.
 scopeProblems :: ScopeReport -> [Diagnostic]
-scopeProblems (ScopeReport steps effects) = concatMap inspect (Map.toAscList grouped)
+scopeProblems = concat . Map.elems . problemsBySubject
+
+-- A conflicting or duplicated claim cannot verify an observation, even
+-- when one of the declarations happens to have the right operation.
+reviewScope :: ScopeReport -> ([([SourceEffect], [Claim])], [SourceEffect])
+reviewScope scope@(ScopeReport steps effects) = (map review steps, filter invalid effects)
+  where
+    problems = problemsBySubject scope
+    invalid effect = Map.member (subjectOf (effectClaim effect)) problems
+    verified = Map.fromList [(effectClaim e,e) | e <- effects, not (invalid e)]
+    review claims = ([e | c <- claims, Just e <- [Map.lookup c verified]],
+                     filter (\c -> Map.notMember c verified) claims)
+
+problemsBySubject :: ScopeReport -> Map.Map (Subject RelativePath) [Diagnostic]
+problemsBySubject (ScopeReport steps effects) = Map.filter (not . null) (Map.mapWithKey inspect grouped)
   where
     grouped = Map.fromListWith (++)
       ([(subjectOf claim, [Left (position,claim)]) | (position,claims) <- zip [1 :: Int ..] steps, claim <- claims] ++
        [(subjectOf (effectClaim effect), [Right effect]) | effect <- effects])
-    inspect (subject,entries) =
+    inspect subject entries =
       let claims = reverse [entry | Left entry <- entries]
           actual = [effect | Right effect <- entries]
           positions = map fst claims

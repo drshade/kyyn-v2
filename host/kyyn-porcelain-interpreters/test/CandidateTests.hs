@@ -262,6 +262,14 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
   rechecked <- execute . validationMock root (ValidationReport []) $ checkSavedCandidate location
   unless (rechecked == Right (Rejected (ValidationReport [scopeFailure])))
     (fail "A saved mismatch passed the acceptance check")
+  let recipeContext = EvolutionContext kb identity (Before revision)
+        (WorkspaceSnapshot (WorkspaceManifest revision "Review λ" "Explain this" Draft
+          (RecipeBased (KB.RecipeId "syncTodos"))) code changeFiles capturedNotes)
+  recipeResult <- runEff . runDhallHandling . runRootStore . validationMock root (ValidationReport []) $
+    checkCandidate (Candidate recipeContext report root)
+  case recipeResult of
+    Rejected (ValidationReport [Diagnostic Error "evolution.recipe-scope" _ _]) -> pure ()
+    _ -> fail "Recipe candidate was allowed a correctly declared plugin installation"
   invalidResult <- runEff . runDhallHandling . runRootStore . validationMock root (ValidationReport [invalid]) $ checkCandidate candidate
   unless (invalidResult == Rejected (ValidationReport [invalid])) (fail "Invalid candidate earned validation")
   let compileError = [errorDiagnostic "test.compile" "Broken validator"]

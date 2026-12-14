@@ -52,17 +52,34 @@ echo = pure
   const declaration = (name, input) => `{ name = "${name}", description = "${name} query", implementation = "Reporting.${name}", inputType = "Reporting.${input}", inputMetadata = "Reporting.metadata", resultType = "Reporting.Output", resultMetadata = "Reporting.metadata" }`;
   fs.writeFileSync(manifest, original.replace(empty, `queries = [${declaration('hello', 'Unit')}, ${declaration('echo', 'Input')}]`));
   assert.deepEqual(cli(['root', 'query', 'list']).result.queries, []);
+  declareSources(draft, 'Invalid path', ['Add (Page "../page")']);
+  const badPath = cli(['evolution', 'check', draft.id], 1);
+  const location = badPath.diagnostics.find(d => d.code === 'evolution.declarations')?.location;
+  assert.match(location?.path ?? '', /(^|\/)Evolution\.hs$/, JSON.stringify(badPath));
+  assert.equal(location.line, fs.readFileSync(path.join(draft.path, 'change/Evolution.hs'), 'utf8')
+    .split('\n').findIndex(line => line.startsWith('evolution =')) + 1);
+
   // The target compiles, but its second query has no rationale yet.
-  declareSources(draft, 'Register hello', ['Add (Query "hello")', 'Add (Module "Reporting")']);
+  declareSources(draft, 'Register hello', ['Add (Query "unused")', 'Add (Query "hello")', 'Add (Module "Reporting")']);
   const rejected = cli(['evolution', 'check', draft.id], 1);
   assert.equal(rejected.result.candidateSaved, true);
   assert(rejected.diagnostics.some(d => d.code === 'evolution.scope' && d.message.includes('unclaimed Add (Query "echo")')));
+  const review = cli(['evolution', 'show', draft.id]).result.report;
+  const query = value => ({ operation: 'Add', subject: { tag: 'Query', value } });
+  assert.deepEqual(review.unclaimedChanges, [{ ...query('echo'), paths: ['kb.dhall'] }]);
+  assert.deepEqual(review.steps.flatMap(step => step.unmatchedClaims), [query('unused')]);
+  const shown = human(['evolution', 'show', draft.id], 0).stdout;
+  assert.match(shown, /Unmatched declaration: Add \(Query "unused"\)/);
+  assert.match(shown, /Unclaimed changes[\s\S]*Add \(Query "echo"\)/);
   cli(['evolution', 'ready', draft.id]);
   assert(cli(['evolution', 'accept', draft.id], 1).diagnostics.some(d => d.code === 'evolution.scope'));
   assert.deepEqual(cli(['root', 'query', 'list']).result.queries, []);
   cli(['evolution', 'draft', draft.id]);
   declareSources(draft, 'Register reporting queries', ['Add (Query "hello")', 'Add (Query "echo")', 'Add (Module "Reporting")']);
-  cli(['evolution', 'check', draft.id]);
+  const checked = cli(['evolution', 'check', draft.id]).result.report;
+  assert.deepEqual(checked.unclaimedChanges, []);
+  assert.deepEqual(checked.steps.flatMap(step => step.sourceEffects).filter(e => e.subject.tag === 'Query'),
+    ['hello', 'echo'].map(name => ({ ...query(name), paths: ['kb.dhall'] })));
   cli(['evolution', 'ready', draft.id]);
   cli(['evolution', 'accept', draft.id]);
   assert.deepEqual(cli(['root', 'query', 'list']).result.queries.map(q => q.name), ['hello', 'echo']);

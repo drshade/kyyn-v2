@@ -3,14 +3,14 @@ module Kyyn.Porcelain.Capability.EvolutionStore
   ( EvolutionStore(..), StoredCandidate(..), readWorkspace, matchesCapturedInputs, saveCandidate, loadCandidate
   , saveCheckedCandidate, loadCheckedCandidate
   , listEvolutions, resolveEvolution, readEvolutionState, markReady, markDraft, exportAcceptedWorkspace, previewAcceptedWorkspace, workspaceLocation
-  , readEvolutionSummary, readArchivedReport, inspectEvolution, inspectEvolutionCandidate ) where
+  , readEvolutionSummary, retainedSource, readArchivedReport, inspectEvolution, inspectEvolutionCandidate ) where
 
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
 import Effectful.Dispatch.Dynamic (send)
 import Kyyn.Domain.Diagnostic (Diagnostic)
 import Kyyn.Domain.Evolution (EvolutionId, evolutionIdName, EvolutionWorkspace(..), EvolutionContext, Candidate(..), EvolutionFilter, EvolutionSummary(..))
-import Kyyn.Domain.EvolutionReport (EvolutionReport)
-import Kyyn.Domain.Workspace (EvolutionState(..), WorkspaceSnapshot)
+import Kyyn.Domain.EvolutionReport (EvolutionReport, SourceDelta)
+import Kyyn.Domain.Workspace (EvolutionState(..), WorkspaceManifest, WorkspaceSnapshot)
 import Kyyn.Domain.Root (Root)
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase, knowledgeBasePath)
 import Kyyn.Domain.Path (RelativePath, relativePath)
@@ -26,6 +26,7 @@ newtype StoredCandidate = StoredCandidate RelativePath deriving (Eq, Show)
 
 data EvolutionStore :: Effect where
   ReadEvolutionSummary :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] EvolutionSummary)
+  RetainedSource :: EvolutionWorkspace -> [SourceDelta] -> EvolutionStore m (Either [Diagnostic] (WorkspaceManifest,Maybe [RelativePath]))
   ReadArchivedReport :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] EvolutionReport)
   ListEvolutions :: KnowledgeBase -> EvolutionFilter -> EvolutionStore m (Either [Diagnostic] [EvolutionSummary])
   ResolveEvolution :: KnowledgeBase -> EvolutionId -> EvolutionStore m (Either [Diagnostic] EvolutionWorkspace)
@@ -45,6 +46,10 @@ type instance DispatchOf EvolutionStore = Dynamic
 
 readEvolutionSummary :: EvolutionStore :> es => EvolutionWorkspace -> Eff es (Either [Diagnostic] EvolutionSummary)
 readEvolutionSummary = send . ReadEvolutionSummary
+
+retainedSource :: EvolutionStore :> es => EvolutionWorkspace -> [SourceDelta]
+  -> Eff es (Either [Diagnostic] (WorkspaceManifest,Maybe [RelativePath]))
+retainedSource workspace = send . RetainedSource workspace
 
 readArchivedReport :: EvolutionStore :> es => EvolutionWorkspace -> Eff es (Either [Diagnostic] EvolutionReport)
 readArchivedReport = send . ReadArchivedReport
