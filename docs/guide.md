@@ -423,7 +423,8 @@ back to the index and related pages.
 | `/flows/ID` | Parent/children, waits, reply origins, delivery outcomes and execution attempts |
 | `/evolutions/ID` | Explanation, lifecycle state, recorded step values and source changes against the base |
 | `/collections/NAME` | Collection records and their titles |
-| `/records/COLLECTION/ID` | Labelled fields, references and retained changes by evolution ID |
+| `/records/COLLECTION/ID` | Labelled fields, references and a link to retained history |
+| `/records/COLLECTION/ID/history` | Retained changes by evolution ID, including deleted records |
 | `/types/NAME` | Checked fields, types, descriptions and presentation roles |
 | `/queries/NAME` | Description, input/result types, captured implementation module and optional query result |
 | `/tools/NAME` | Description, input/result types, model selection and captured implementation module |
@@ -451,7 +452,8 @@ source remains readable without JavaScript.
 
 URL-encode each name or ID as a path segment. For example,
 `/records/people/alex?evolution=000009-update-people` shows a draft record.
-Its history lists accepted changes to the same collection and record ID.
+Choose **View retained history** to scan accepted reports for the same
+collection and record ID. You can also open the history URL after deletion.
 Follow a step link to see its rationale alongside the rest of the proposal.
 Kyyn orders retained reports by evolution ID and preserves step order within
 each report. An unreadable report leaves other matches visible and marks the

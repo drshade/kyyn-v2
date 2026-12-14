@@ -196,7 +196,8 @@ ${recipeEdits}
   const listed=await page('/collections/todos'+selected);
   assert(listed.includes('First lesson'));assert(listed.includes('/records/todos/one'+selected));
   const record=await page('/records/todos/one'+selected);
-  assert(record.includes('No matching changes in readable reports.'), 'Draft changes leaked into retained history');
+  assert(record.includes('href="/records/todos/one/history'+selected+'"'));
+  assert((await page('/records/todos/one/history'+selected)).includes('No matching changes in readable reports.'), 'Draft changes leaked into retained history');
   assert(record.includes('<dt>title</dt>'));assert(record.includes('First lesson'));
   const typ=await page('/types/Schema.Todo'+selected);
   assert(typ.includes('related'));assert(typ.includes('Display title'));
@@ -354,9 +355,12 @@ ${recipeEdits}
   const second=await (await request(accepted,'/records/todos/two')).text();
   assert(second.includes('href="/records/todos/one"'));
   assert((await (await request(accepted,'/evolutions/'+d.id)).text()).includes('First lesson'));
-  assert(second.includes('Retained changes by evolution ID'));
-  assert(second.includes('href="/evolutions/'+e.id+'#step-2"') && second.includes('Second task'));
-  assert(!second.includes('First task') && !second.includes('History is incomplete.'));
+  assert(!second.includes('Retained changes by evolution ID'));
+  const history=async id => (await request(accepted,'/records/todos/'+id+'/history')).text();
+  const retained=await history('two');
+  assert(retained.includes('Retained changes by evolution ID'));
+  assert(retained.includes('href="/evolutions/'+e.id+'#step-2"') && retained.includes('Second task'));
+  assert(!retained.includes('First task') && !retained.includes('History is incomplete.'));
   const archivedPage = async () => (await request(accepted,'/evolutions/'+d.id)).text();
   const notes = path.join(target,'src/Notes.txt');
   write(notes, 'EDITED RETAINED SOURCE');
@@ -370,10 +374,10 @@ ${recipeEdits}
   // An unreadable archive must not turn into a live diff or block the next evolution.
   const archive=path.join(d.path,'result.dhall');
   write(archive,'True');
-  const partial=await (await request(accepted,'/records/todos/two')).text();
+  const partial=await history('two');
   assert(partial.includes('History is incomplete.') && partial.includes('evolutions/'+d.id+'/result.dhall'));
   assert(partial.includes('Second task') && partial.includes('href="/evolutions/'+e.id+'#step-2"'));
-  const noMatch=await (await request(accepted,'/records/todos/one')).text();
+  const noMatch=await history('one');
   assert(noMatch.includes('History is incomplete.') && noMatch.includes('No matching changes in readable reports.'));
   const broken=await (await request(accepted,'/evolutions/'+d.id)).text();
   assert(broken.includes('Archived report unavailable'));
@@ -403,6 +407,9 @@ evolution = prepare (pure ()) $ edit (Rationale "Remove second task" [])
   assert((await (await request(accepted,'/records/todos/two')).text()).includes('Second lesson'));
   cli(['evolution','ready',removed.id]);
   cli(['evolution','accept',removed.id]);
+  const deletedHistory=await history('two');
+  assert(deletedHistory.includes('Remove second task'));
+  assert(deletedHistory.indexOf('Second task') >= 0 && deletedHistory.indexOf('Second task') < deletedHistory.indexOf('Remove second task'));
   assert.equal(fs.readFileSync(archive,'utf8'),'True');
   assert.deepEqual((await query(accepted,'titles',{})).result,['First lesson']);
   console.log('Installed inspection pages: context selection, checked snapshots, reference links, deletions, escaping and read-only GETs passed.');

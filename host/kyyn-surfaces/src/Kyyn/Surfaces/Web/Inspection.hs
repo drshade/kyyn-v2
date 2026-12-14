@@ -51,7 +51,7 @@ import Kyyn.Types.Fact (FactId(..))
 import Kyyn.Types.SchemaMetadata
 
 data InspectionRoute = IndexPage | EvolutionPage EvolutionId | CollectionPage String
-  | RecordPage String Text | TypePage String
+  | RecordPage String Text | HistoryPage Text Text | TypePage String
   | QueryPage String (Maybe Text) | ToolPage String | RecipePage Text | RecipeTypePage Text String
   | PluginPage Text | PluginTypePage Text Text Text String | OutputPage String | OutputTypePage String Text String
   | ConnectorPage Text Text | EvidencePage Text Text Text | CaptureTypePage Text Text Text String
@@ -76,7 +76,8 @@ renderInspection selected snapshot route history summaries evolution declaration
       pure (identity, do
         p_ $ a_ [href_ (inspectionLink selected ["collections",Text.pack name])] (toHtml name)
         renderValue selected shape value
-        historyBody selected history)
+        p_ $ a_ [href_ (inspectionLink selected ["records",Text.pack name,identity,"history"])] "View retained history")
+    HistoryPage name identity -> Right (name <> " / " <> identity, historyBody selected history)
     TypePage name -> do
       SnapshotInspection _ _ (Root root _ _ _) _ _ <- snapshot
       target <- case [t | t@(Algebraic _ _ _) <- reachableTypes (rootType (rootSchema root)), haskellType t == name] of

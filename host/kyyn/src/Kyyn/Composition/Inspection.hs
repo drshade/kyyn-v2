@@ -87,7 +87,7 @@ inspectPage host scope path parameters = case selection of
                   Just <$> ExceptT (inspectEvidenceItem connector (EvidenceId key))
                 _ -> pure Nothing
               history <- case route of
-                RecordPage name identity -> ExceptT (Right <$> Store.recordHistory kb (Text.pack name) (FactId identity))
+                HistoryPage name identity -> ExceptT (Right <$> Store.recordHistory kb name (FactId identity))
                 _ -> pure ([],[])
               let evidence = case details of
                     Just (EvolutionInspection _ _ (Just (EvolutionReport _ steps _ _)) _) ->
@@ -114,6 +114,7 @@ inspectPage host scope path parameters = case selection of
         [] -> Right IndexPage
         ["evolutions",identity] -> EvolutionPage <$> checkedId identity
         ["collections",name] -> Right (CollectionPage (Text.unpack name))
+        ["records",name,identity,"history"] -> Right (HistoryPage name identity)
         ["records",name,identity] -> Right (RecordPage (Text.unpack name) identity)
         ["types",name] -> Right (TypePage (Text.unpack name))
         ["plugins",name] -> Right (PluginPage name)
