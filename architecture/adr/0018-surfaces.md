@@ -549,7 +549,7 @@ observed data changes under the step rationale and evidence. JSON exposes
 `sourceEffects` on each step with operation, subject kind, identity where
 applicable and backing paths. Preserve existing data changes and plugin
 details. Resolve package references via the report's plugin list. Use
-`null` for unavailable attribution and `[]` for a checked empty list.
+`[]` for a checked empty list. An unreadable report is a located error.
 Expose unmatched claims by step and unclaimed changes at report level.
 A scope mismatch fails validation and saves the new report for inspection.
 A failure to evaluate leaves any earlier capture explicitly identified.

@@ -110,11 +110,12 @@ history from the final diff. Later history reads can therefore explain intermedi
 changes without running archived code. No separate provenance commit, receipt or
 database is required.
 
-The [source scope record](0010-evolutions.md#declared-rationale-and-record-history)
-travels with the snapshot report. Save both in the same candidate write and
-archive them together. Validate the binding and coverage before publication.
-Missing scope requires a new check. The workspace preview includes
-`scope.dhall` and every verified source path appears in the root preview.
+The [retained report](0010-evolutions.md#a-self-contained-evolution-report)
+includes the scope comparison and exact source deltas. Validate their
+correspondence with the captured proposal before publication. Every backing
+path appears in the root preview. The Git base is required by this publication
+path only for its own operations. Reading a retained report is independent of
+the availability of that revision.
 
 Under the [recipe-state model](0014-evidence.md), root export includes each
 recipe's definition and checked state. Facts, state and archive publish through

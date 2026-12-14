@@ -18,11 +18,12 @@ merely to recover their saved-state types couples migration to obsolete code.
 An evolution compiles the complete target application and its migration helpers
 under the target `flake.nix` and `flake.lock`. It does not compile the accepted
 application, import its schema, discover its old flow signatures or rebuild its
-old dependencies. Before means an immutable Git revision and its stored data;
-it is not a guest Root type or an independently reconstructed historical contract.
+old dependencies. The input is a fixed snapshot of stored data and source.
+For Git-backed authoring the host reads that snapshot at the selected revision.
+For explicit re-materialisation it uses the supplied baseline or preceding
+result. Neither requires a historical Haskell Root type.
 
-The accepted data is read from that revision, never from ambient working-tree
-fact files. The host supplies a structurally checked snapshot at runtime. Facts,
+The host supplies a structurally checked snapshot at runtime. Facts,
 recipe state, evidence and secrets do not become Nix compilation inputs. The
 target schema, codecs, generated handles and entry adapters remain compiler-owned
 under ADRs 0002 and 0005.
@@ -229,7 +230,7 @@ is a condition of checking, independent of the advisory commit preview.
 Compare definitions using host-readable data, without compiling the old
 application. If a definition cannot be decoded, report the side and path;
 never substitute an empty definition. An unreadable base definition requires
-explicit Git repair before a new evolution can compare it. No build of the
+correction on disk by the author or agent before it can serve as a base. No build of the
 base is required.
 If the proposed program cannot compile, the live diff still exists but its
 declarations are unavailable. This check verifies the scope claimed by a
@@ -444,9 +445,15 @@ data RecordedRecipe -- method, state storage shape and exact state value
 
 data EvolutionReport = EvolutionReport
   { steps :: [StepReport]
-  , plugins :: [PluginChange], scope :: Maybe ScopeReport
+  , plugins :: [PluginChange], scope :: ScopeReport
+  , sourceDiff :: [SourceDelta]
   , targetContract :: RootContract
   }
+
+data SourceDelta
+  = Added RelativePath ByteString
+  | Modified RelativePath ByteString ByteString  -- before, after
+  | Removed RelativePath ByteString
 ```
 
 The host derives changes from the observed actual values, never a supplied list
@@ -477,7 +484,7 @@ rationale; it does not prove that a rationale or evidence citation is true.
 ### Host capture, workspace and candidate
 
 ```haskell
-newtype Before = Before { revision :: GitRevision }
+newtype Before = Before { revision :: GitRevision } -- Git-backed draft context
 data WorkspaceSnapshot -- base, authored metadata, exact target/change files, kind
 
 data EvolutionContext -- KB/base selection and captured workspace inputs
@@ -504,6 +511,7 @@ evolutions/<id>/
   target/          complete proposed code/configuration/examples for root/
   change/          Evolution.hs and optional Input/ migration helpers
   notes/           the author's working notes, excluded from evaluation inputs
+  result.dhall     accepted report, including scope and source differences
 ```
 
 There is no copied `before/` source tree. Creation copies accepted code/configuration
@@ -603,8 +611,9 @@ Persist only Draft, Ready and Accepted. Ready expresses intent to submit, not
 successful validation. Checking/evaluation alone never accepts. Acceptance requires
 Ready, a valid saved candidate, matching captured inputs and the expected current
 head. Notes and readiness changes do not invalidate unchanged evaluation inputs;
-source/base/configuration changes do. Accepted work is immutable history; new
-work uses a new workspace. There is no watcher, approval token, scheduler or
+source/base/configuration changes do. New work uses a new workspace.
+An accepted workspace cannot return to Draft. Owners choose which accepted
+records to retain and may correct their representation directly. There is no watcher, approval token, scheduler or
 persisted Stale state.
 
 ## Declared rationale and record history
@@ -624,32 +633,54 @@ separately and mark unmatched claims on their steps. Any discrepancy blocks
 acceptance. An inability to construct the comparison (e.g. unreadable input)
 is an evaluation failure; do not replace the previous candidate.
 
-Keep the exact snapshot archive shape for steps, plugin changes and target
-contract. Store scope in a separate `scope.dhall` in the same candidate or
-archive tree, bound to the evolution ID, base revision and digest of the
-exact snapshot report bytes. Require positional alignment with every step.
-Reject malformed, mismatched or dangling records. A missing file means
-`Nothing`: show existing steps, plugins and unattributed source diffs, and
-require a fresh check before accepting a draft. New candidates always have
-`Just`, even with no source changes. A recipe run has empty claims at each
-position and no source effects. This keeps one decoder per document and
-requires no inference of historical intent.
+### A self-contained evolution report
 
-Rationale and evidence references are author declarations attached to actual
-steps. Repeated changes to one record retain each step even if the final changes
-cancel. No-op rationales remain visible without inventing changed facts. The
-host archives the fixed report, captured target/change source and base selection
-atomically with the new root under ADR 0012. Reports are readable without running
-historical guest code. The host decodes the Dhall record against its current
-record type and reports a located decode error if it cannot be read; no requirement
-archives failed or abandoned attempts.
+Use one current report contract for candidates and accepted results. Scope is
+required. Align the claims with every step and check the correspondence between
+observed subjects, plugin references and changed paths. A recipe run carries
+empty claims at each position and an empty source diff.
 
-Record history uses Git revisions and `(collection name, FactId)` to find accepted
-report entries. Identity changes have no inferred lineage. Direct Git edits may
-lack a rationale; show that honestly rather than borrowing a neighbouring report.
-Conflict-resolution changes are not attributed to an ancestor's rationale.
-Unavailable evidence remains a visible unavailable reference, not a reason to
-retain evidence forever or reject already accepted knowledge.
+Capture a single delta per changed authored path from the same trees used for
+scope comparison. Record exact contents, including deleted files. Multiple
+steps or subjects can refer to the same delta. Retain the compared bytes even
+when a later edit to a migration helper or target is needed to compile it.
+The report answers what was observed at check time. Inspecting it requires
+neither its parent, a Git object, a run recording nor a guest build.
+
+Keep intermediate changes even if the final values cancel. Preserve no-op
+rationales and references to unavailable evidence. The host archives the report
+with the captured target, transformation and base selection under ADR 0012.
+A malformed report produces a located current-contract diagnostic. The agent
+can repair the retained files or the owner can discard the record. Never
+invent missing evidence or attribution. There is no alternate archive decoder
+or special repair operation.
+
+### Retention and explicit re-materialisation
+
+The materialised root is authoritative. Opening, validating and evolving it
+does not depend on retaining any past evolution or proving that history
+reproduces it. Owners may keep a subset, including isolated records. Look up
+record changes by collection and FactId in retained reports. Preserve step
+order within each report. Identity changes imply no lineage. A gap or a
+direct edit cannot be explained by borrowing an adjacent rationale.
+
+An explicit history check starts with a supplied baseline and a
+selected sequence of transformations. Compile each retained target and its
+change program under current contracts, apply it to the preceding result in
+isolation and validate before continuing. Use the complete target even for a
+data identity. For a frozen proposal the saved edits are the input. No step
+reruns the workflow that produced the proposal, contacts a model or requires
+an execution journal. Report the failing evolution and compiler or validation
+diagnostic so the author can correct it and try again.
+
+Compare the completed result with the selected root without replacing it.
+Use the snapshot comparison rules above for stored data and exact paths and
+bytes for authored files. Exclude workspace archives and local runtime state.
+The history check neither calls acceptance nor rewrites the recorded reports.
+Report missing inputs separately from a completed comparison with differences.
+Even a match establishes only that the selected programs as they stand now
+reproduce that root from the given baseline. Inspecting an individual change
+requires substantially less information than reconstructing a sequence.
 
 ## Alternatives and verification
 
@@ -671,7 +702,12 @@ recorded order, evidence, before/after values and linked paths across CLI,
 Web and archive. Repeat with identical rationale text on separate steps and
 a later edit reversing an earlier one. Check a recipe run's empty scope,
 shared module claims, one migration with a module change, a saved mismatch
-that cannot be accepted, absent and corrupt scope records, and plugin links.
+that cannot be accepted, invalid report diagnostics and plugin links.
+Copy a retained evolution without Git, neighbouring records or local caches.
+Verify its explanations, deleted source bytes and intermediate values. Remove
+all history and check the current root independently. For a selected sequence
+exercise a broken migration, an agent correction and a frozen proposal with
+no provider access. Confirm that comparison leaves the current root alone.
 
 Verify a populated schema migration with an uncompilable old application and a
 closed recipe whose state changes. It must complete in one evolution, retain
