@@ -1,6 +1,7 @@
 // Installed model-tool registration, configuration and Agentic API discovery.
 // Missing checkout-local credentials must refuse despite an ambient key; no live provider.
 
+import { declareSources } from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -50,6 +51,7 @@ summary input = interpret summarise input
 `);
   fs.writeFileSync(path.join(target, 'src/Summary.hs'),
     '{-# LANGUAGE DeriveGeneric, DeriveAnyClass, DerivingStrategies #-}\nmodule Summary where\nimport GHC.Generics (Generic)\nimport Agentic.Contract (Contract)\nimport Data.Text (Text)\ndata Summary = Summary { text :: Text } deriving stock Generic deriving anyclass Contract\n');
+  declareSources(draft, 'Summarise using the selected model', ['Add (Module "Helpers")', 'Add (Tool "summary")', 'Add ModelConfiguration']);
   cli(['evolution', 'check', draft.id]);
   cli(['evolution', 'ready', draft.id]);
   cli(['evolution', 'accept', draft.id]);

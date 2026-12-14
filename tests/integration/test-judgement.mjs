@@ -2,6 +2,7 @@
 // Type checks preserve query/validator isolation and applicative-only questions.
 // No live Jev call.
 
+import { declareSources } from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -60,6 +61,7 @@ assessment = A.judge (yesNo "Does this require a reply?")
 assess :: Input -> Tool (Either FetchError Output)
 assess = interpret assessment
 `);
+  declareSources(draft, 'Assess supplied messages', ['Add (Module "Helpers")', 'Add (Tool "assess")']);
   cli(['evolution', 'check', draft.id]);
   cli(['evolution', 'ready', draft.id]);
   cli(['evolution', 'accept', draft.id]);

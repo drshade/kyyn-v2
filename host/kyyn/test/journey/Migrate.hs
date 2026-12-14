@@ -9,7 +9,11 @@ import qualified Kyyn.Workspace.Target as Collections
 
 evolution :: Evolution Target.Root
 evolution = prepare
-  (migrateCollection (Rationale "Track completion only; unfinished work remains Open." [])
+  (withSources
+    [ Remove (Module "TodoSchemaV1"), Add (Module "TodoSchemaV2")
+    , Modify (Module "Queries"), Modify (Module "Validate")
+    , Modify SchemaBinding, Modify MetadataBinding, Add (Example "report-done")
+    ] $ migrateCollection (Rationale "Track completion only; unfinished work remains Open." [])
     "todos" Collections.todos
     (traverse (\(Fact identity (Input.Todo title status)) -> Right
       (Fact identity (Target.Todo title (case status of Input.Done -> Target.Done; _ -> Target.Open))))))

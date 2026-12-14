@@ -2,6 +2,7 @@
 // RSVP/Mail/Meetings/Files/Directory/blob payload discovery, shared delegated scope validation and missing-secret
 // failures. No live provider requests.
 
+import { declareSources } from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -75,6 +76,7 @@ try {
           { auth = Auth.ClientSecret { tenant = "fixture", clientId = "fixture", secretKey = "missing-graph-secret" }
           , scope = Scope.SiteLibrary { site = "site", library = "Documents" }
           , itemPath = "Reports", includeGlobs = [ "**/*.pdf" ] } } ]) : (${schema})`);
+  declareSources(draft, 'Configure the connector', ['Add (PluginPackage "microsoft-graph")', 'Add (PluginConfiguration "microsoft-graph")']);
   cli(['evolution', 'check', draft.id]);
   cli(['evolution', 'ready', draft.id]);
   cli(['evolution', 'accept', draft.id]);
@@ -154,6 +156,7 @@ try {
     ).replace('sharedCalendar = False', 'sharedCalendar = True');
   }
   fs.writeFileSync(delegatedPath, delegatedConfig('[ "Calendars.Read", "Mail.Read" ]'));
+  declareSources(delegated, 'Configure delegated scopes', ['Modify (PluginConfiguration "microsoft-graph")']);
   const missingScope = cli(['evolution', 'check', delegated.id], 1);
   assert.match(JSON.stringify(missingScope), /Calendars.Read.Shared/);
   fs.writeFileSync(delegatedPath, delegatedConfig('[ "https://graph.microsoft.com/Calendars.Read.Shared", "Mail.Read" ]'));

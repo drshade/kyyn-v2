@@ -73,7 +73,7 @@ import Kyyn.Schema
 import Results (Result(..))
 import qualified RootV2 as After
 evolution :: Evolution After.Root
-evolution = prepare (pure ()) $ edit (Rationale "Store confidence" []) (zoom facts (put
+evolution = prepare (pure ()) $ step (Rationale "Store confidence" []) [Add (Module "RootV2"), Modify (Module "Validate"), Modify SchemaBinding, Modify MetadataBinding, Add (Module "Results"), Add (Module "Tools"), Add (Tool "echo")] (zoom facts (put
   (After.Root [Fact (FactId "estimate") (Result 0.85 [0, 1])]
     [Fact (FactId "direct") 0.85])))
 `);

@@ -8,5 +8,6 @@ import qualified Kyyn.Workspace.Target as AfterCollections
 
 evolution :: Evolution Schema.Root
 evolution = prepare (pure ()) $
-  edit (Rationale "Retire the completed report." [])
+  step (Rationale "Retire the completed report and its example." [])
+    [Modify DefinitionSource, Remove (Example "report-done")]
     (within AfterCollections.todos $ remove (FactId "todo-001"))

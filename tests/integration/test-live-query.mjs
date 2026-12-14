@@ -90,7 +90,7 @@ import Kyyn.Interactive (createInteractiveRecipe)
 import qualified Kyyn.Workspace.Target.InteractiveFlows.Conversations as Flows
 import qualified Schema
 evolution :: Evolution Schema.Root
-evolution = prepare (pure ()) (edit (Rationale "Live query fixture" []) (do
+evolution = prepare (pure ()) (step (Rationale "Live query fixture" []) [Add (PluginPackage "live-fixture"), Add (PluginConfiguration "live-fixture"), Add (Module "Conversations")] (do
   createInteractiveRecipe (RecipeId "conversation") Flows.conversation
   createInteractiveRecipe (RecipeId "once") Flows.once
   createInteractiveRecipe (RecipeId "mismatch") Flows.contractMismatch))

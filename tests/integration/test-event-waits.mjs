@@ -100,7 +100,7 @@ import qualified Kyyn.Plugins.P_event_fixture.Updates as Updates
 import qualified Schema
 `;
  fs.writeFileSync(path.join(draft.path,'change/Evolution.hs'),imports+`evolution :: Evolution Schema.Root
-evolution = prepare (pure ()) (edit (Rationale "Synthetic event waits" []) $ do
+evolution = prepare (pure ()) (step (Rationale "Synthetic event waits" []) [Add (PluginPackage "event-fixture"), Add (PluginConfiguration "event-fixture"), Add (Module "Conversations")] $ do
   createInteractiveRecipe (RecipeId "conversation") (withEvents [event (Updates.question Connectors.updates)] Flows.conversation)
   createInteractiveRecipe (RecipeId "automatic") (withEvents [event (Updates.question Connectors.updates)] Flows.automatic)
   createInteractiveRecipe (RecipeId "autoPollOnly") (withEvents [event (Updates.updates Connectors.updates)] Flows.autoPollOnly)

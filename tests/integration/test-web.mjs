@@ -126,6 +126,7 @@ action _ = error "RECIPE_ACTION_MUST_NOT_RUN"
 
   const change=path.join(d.path,'change/Evolution.hs');
   write(path.join(target,'src/Notes.txt'),'<script>alert(1)</script> & source');
+  const firstStep='step (Rationale "First task" []) [Add (View "training"), Add (Page "views/training/index.html"), Add (Query "titles"), Add (Query "echo"), Add (Query "never"), Add (Tool "summarise"), Add ModelConfiguration, Modify (Module "Schema"), Add (Module "DemoTools"), Add (Module "DemoRecipe"), Add (Module "Checkpoint"), Add (Module "Report"), Add (SupportingFile "src/Notes.txt")]';
   const evolution=`{-# LANGUAGE OverloadedStrings #-}
 module Evolution where
 import Kyyn.Workspace.Evolution
@@ -135,7 +136,7 @@ import qualified Kyyn.Workspace.Target as Target
 import qualified Kyyn.Workspace.Target.RecipeFlows.DemoRecipe as DemoRecipe
 import qualified Checkpoint
 evolution :: Evolution Schema.Root
-evolution = prepare (pure ()) $ edit (Rationale "First task" []) $ do
+evolution = prepare (pure ()) $ ${firstStep} $ do
   within Target.todos (append (Fact (FactId "one") (Schema.Todo "First lesson" [])))
 ${recipeEdits}
 `;
@@ -319,6 +320,7 @@ ${recipeEdits}
   fs.writeFileSync(acceptedPage,committedPage);
   const e=cli(['evolution','new','next-lesson']);
   const nextEvolution=evolution
+    .replace(firstStep, 'edit (Rationale "Second task" [])')
     .replace('import qualified Checkpoint', 'import qualified Checkpoint\nimport qualified Kyyn.Workspace.Target.RecipeTypes.Checkpoint.State as State')
     .replace(recipeEdits, '  updateRecipe State.recipeType (RecipeId "closed") DemoRecipe.flow (const (Right (Checkpoint.State [Checkpoint.Seen "New checkpoint"] (Just Checkpoint.Pending))))')
     .replace('"one"','"two"').replace('First lesson','Second lesson')

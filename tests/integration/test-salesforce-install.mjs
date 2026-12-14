@@ -1,6 +1,7 @@
 // Install Salesforce source through the actual CLI; exercise schema discovery,
 // config validation/acceptance, captured-method discovery and missing-secret
 // failures. No provider requests or live credentials.
+import { declareSources } from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -46,6 +47,7 @@ try {
       , auth = Auth.ClientSecret { clientId = "client", secretKey = "missing-salesforce-secret" }
       , apiVersion = "v62.0", query = "SELECT Id, Amount FROM Opportunity", idField = "Id" } } ]`;
   fs.writeFileSync(configPath, `(${config}) : (${schema})`);
+  declareSources(draft, 'Configure the connector', ['Add (PluginPackage "salesforce")', 'Add (PluginConfiguration "salesforce")']);
   cli(['evolution', 'check', draft.id]);
   cli(['evolution', 'ready', draft.id]);
   cli(['evolution', 'accept', draft.id]);
@@ -58,6 +60,7 @@ try {
     assert(cli(args, 1).diagnostics.some(d => d.message.includes('Missing secret missing-salesforce-secret')));
   }
   const invalid = cli(['evolution', 'new', 'salesforce-validation']).result;
+  declareSources(invalid, 'Validate the authentication settings', ['Modify (PluginConfiguration "salesforce")']);
   const invalidPath = path.join(invalid.path, 'target/plugins/config/salesforce.dhall');
   for (const [from, to, code] of [
     ['https://example.my.salesforce.com', 'http://example.my.salesforce.com', 'salesforce.origin'],

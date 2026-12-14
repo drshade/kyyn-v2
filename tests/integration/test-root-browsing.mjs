@@ -73,7 +73,7 @@ import Kyyn.Workspace.Evolution
 import Kyyn.Schema
 import qualified Tasks as After
 evolution :: Evolution After.Root
-evolution = prepare (pure ()) $ edit (Rationale "Track tasks" []) (zoom facts (put
+evolution = prepare (pure ()) $ step (Rationale "Track tasks" []) [Add (Module "Tasks"), Modify (Module "Validate"), Modify SchemaBinding, Modify MetadataBinding, Remove (Module "Schema")] (zoom facts (put
   (After.Root [Fact (FactId "some/♥ id") (After.Todo (Just "Review λ") Nothing),
                Fact (FactId "untitled") (After.Todo Nothing (Just (FactId "some/♥ id")))])))
 `);

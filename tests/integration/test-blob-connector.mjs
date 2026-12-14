@@ -1,5 +1,6 @@
 // Installed loopback acquisition, generated BlobRef codecs, two-instance composed
 // tool paths and failed-fetch cleanup. No external network or credentials.
+import { declareSources } from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -71,6 +72,7 @@ both key = do
   two <- Files.attachment Connectors.two key
   pure (sequence [one,two])
 `);
+  declareSources(draft, 'Read captured attachments', ['Add (PluginPackage "blob-fixture")', 'Add (PluginConfiguration "blob-fixture")', 'Add (Tool "both")', 'Add (Module "Helpers")']);
   await cli(['evolution', 'check', draft.id]);
   await cli(['evolution', 'ready', draft.id]);
   await cli(['evolution', 'accept', draft.id]);

@@ -2,6 +2,7 @@
 // origins, nested symbols, derived Contract and checked explicit instances.
 // Checks CPP/qualified/constrained instance-only modules and ill-typed refusal.
 
+import { declareSources } from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -135,6 +136,7 @@ instance Show Bad where
   assert.equal(cli(['guest', 'module', 'show', 'Kyyn.Connectors', ...selection]).result.origin, 'generated');
   assert.equal(cli(['guest', 'module', 'show', 'Kyyn.Evolution']).result.origin, 'sdk');
   fs.unlinkSync(path.join(source, 'Broken.hs'));
+  declareSources(draft, 'Inspect authored helper modules', ['Add (PluginPackage "local-file")', 'Add (Module "Queries")', 'Add (Module "Helpers")', 'Add (Module "Instances")', 'Add (Module "ContractUser")', 'Add (Module "Helpers.Nested")']);
   cli(['evolution', 'check', draft.id]);
   cli(['evolution', 'ready', draft.id]);
   cli(['evolution', 'accept', draft.id]);

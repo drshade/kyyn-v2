@@ -2,6 +2,7 @@
 // and acceptance without rerunning the flow. Recipes are created through generated
 // flow-definition handles, deriving request/state types from authored signatures.
 // Documentation edits retain state; a genuinely incompatible state type fails.
+import { declareSources } from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -54,7 +55,7 @@ import qualified Kyyn.Workspace.Target.RecipeFlows.Flows as Flows
 import qualified Schema
 import qualified Review
 evolution :: Evolution Schema.Root
-evolution = prepare (pure ()) $ edit (Rationale "Teach review recipes" []) $ do
+evolution = prepare (pure ()) $ step (Rationale "Teach review recipes" []) [Add (Module "Review"), Add (Module "Flows")] $ do
   createRecipe (RecipeId "review") Flows.review (Review.State [])
   createRecipe (RecipeId "unit") Flows.unit ()
 `);
@@ -70,6 +71,7 @@ evolution = prepare (pure ()) $ edit (Rationale "Teach review recipes" []) $ do
   const stateSource = fs.readFileSync(path.join(kb, 'root/src/Review.hs'), 'utf8');
   fs.writeFileSync(path.join(documented.path, 'target/src/Review.hs'),
     stateSource.replace('data State =', '-- | Messages already reviewed.\ndata State ='));
+  declareSources(documented, 'Document the state', ['Modify (Module "Review")']);
   cli(['evolution', 'check', documented.id]);
   cli(['evolution', 'ready', documented.id]);
   cli(['evolution', 'accept', documented.id]);

@@ -54,7 +54,7 @@ import Kyyn.Workspace.Evolution
 import Kyyn.Schema
 import qualified RootV2 as After
 evolution :: Evolution After.Root
-evolution = prepare (pure ()) $ edit (Rationale "Store a unit marker" [])
+evolution = prepare (pure ()) $ step (Rationale "Store a unit marker" []) [Add (Module "RootV2"), Modify (Module "Validate"), Modify SchemaBinding, Modify MetadataBinding, Add (Module "Tools"), Add (Tool "echo")]
   (zoom facts (put (After.Root [Fact (FactId "ready") ()])))
 `);
   const shown = cli(['root', 'tool', 'show', 'echo', '--evolution', draft.id]).result;

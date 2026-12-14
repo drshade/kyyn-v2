@@ -1,6 +1,7 @@
 // Installed query discovery/execution over accepted code, typed and unit arguments,
 // and over a draft's checked candidate with warnings for work an accepted read omits.
 // Disposable KB; no live providers or output writes.
+import { declareSources } from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -51,6 +52,16 @@ echo = pure
   const declaration = (name, input) => `{ name = "${name}", description = "${name} query", implementation = "Reporting.${name}", inputType = "Reporting.${input}", inputMetadata = "Reporting.metadata", resultType = "Reporting.Output", resultMetadata = "Reporting.metadata" }`;
   fs.writeFileSync(manifest, original.replace(empty, `queries = [${declaration('hello', 'Unit')}, ${declaration('echo', 'Input')}]`));
   assert.deepEqual(cli(['root', 'query', 'list']).result.queries, []);
+  // The target compiles, but its second query has no rationale yet.
+  declareSources(draft, 'Register hello', ['Add (Query "hello")', 'Add (Module "Reporting")']);
+  const rejected = cli(['evolution', 'check', draft.id], 1);
+  assert.equal(rejected.result.candidateSaved, true);
+  assert(rejected.diagnostics.some(d => d.code === 'evolution.scope' && d.message.includes('unclaimed Add (Query "echo")')));
+  cli(['evolution', 'ready', draft.id]);
+  assert(cli(['evolution', 'accept', draft.id], 1).diagnostics.some(d => d.code === 'evolution.scope'));
+  assert.deepEqual(cli(['root', 'query', 'list']).result.queries, []);
+  cli(['evolution', 'draft', draft.id]);
+  declareSources(draft, 'Register reporting queries', ['Add (Query "hello")', 'Add (Query "echo")', 'Add (Module "Reporting")']);
   cli(['evolution', 'check', draft.id]);
   cli(['evolution', 'ready', draft.id]);
   cli(['evolution', 'accept', draft.id]);
@@ -91,6 +102,7 @@ echo = pure
   const unknownText = human(['root', 'query', 'show', 'draftOnly'], 1);
   assert(unknownText.stdout.includes(`Root at ${accepted.context.revision}`));
   assert(unknownText.stderr.includes('query.unknown') && unknownText.stderr.includes(edit.id) && unknownText.stderr.includes('--evolution'));
+  declareSources(edit, 'Add a draft greeting', ['Add (Query "draftOnly")', 'Modify (Module "Reporting")']);
   cli(['evolution', 'check', edit.id]);
   const preview = cli(['root', 'query', 'execute', 'hello', '--evolution', edit.id]);
   assert.equal(preview.result, 'Hello from the draft');

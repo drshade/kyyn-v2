@@ -2,6 +2,7 @@
 // Exercises local secrets, mixed host calls, bounded overlap at widths 1/4/8
 // and failed-fetch publication preservation; no real credentials.
 
+import { declareSources } from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -67,6 +68,7 @@ try {
   fs.writeFileSync(configPath, `([ { name = "test", binding = "test", connector =
     < Network : { endpoint : Text, secretKey : Text, localPath : Text } >.Network
       { endpoint = "http://127.0.0.1:${server.address().port}", secretKey = "test-token", localPath = ${JSON.stringify(localPath)} } } ]) : (${schema})`);
+  declareSources(draft, 'Configure the network fixture', ['Add (PluginPackage "network-fixture")', 'Add (PluginConfiguration "network-fixture")']);
   await cli(['evolution', 'check', draft.id]);
   await cli(['evolution', 'ready', draft.id]);
   await cli(['evolution', 'accept', draft.id]);
