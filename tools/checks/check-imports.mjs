@@ -138,6 +138,7 @@ function plumbingPermitted(moduleName) {
 // Guest packages: explicit lists, unchanged by the host layer rules.
 const guestPackages = {
   'kyyn-guest-build': [
+    'Kyyn.Build.Attributes', 'Kyyn.Types.Vocabulary',
     'Agentic', 'Agentic.Contract', 'Agentic.Questions', 'Agentic.Runtime', 'Control.Monad', 'Control.Monad.IO.Class',
     'Data.Aeson', 'Data.Bifunctor', 'Data.ByteString', 'Data.ByteString.Lazy', 'Data.Char', 'Data.Foldable',
     'Data.List', 'Data.Maybe', 'Data.Text', 'Data.Text.Encoding', 'Data.Text.IO', 'Data.Void', 'Dhall.Core',
@@ -153,6 +154,7 @@ const guestPackages = {
     'Kyyn.Types.LiveQuery', 'Kyyn.Types.Plugin', 'Kyyn.Types.Program', 'Kyyn.Types.SchemaMetadata',
     'Language.Haskell.TH', 'System.Directory', 'System.FilePath', 'System.Process'],
   'kyyn-types': [
+    'Control.Applicative', 'Kyyn.Types.Assertion',
     'Data.ByteString.Builder', 'Data.Set', 'Kyyn.Types.Assertion.Value', 'Kyyn.Types.Blob', 'Kyyn.Types.Wire',
     'Agentic.Codec', 'Agentic.Contract', 'Agentic.Journal', 'Agentic.Questions', 'Agentic.Schema', 'Agentic.Value',
     'Control.DeepSeq', 'Control.Monad', 'Crypto.Hash.SHA256', 'Data.Aeson', 'Data.Aeson.Key', 'Data.Aeson.KeyMap',
@@ -183,6 +185,7 @@ const guestPackages = {
     'Kyyn.Types.Program', 'Kyyn.Types.Query', 'Kyyn.Types.Scalar', 'Kyyn.Types.SchemaMetadata', 'Kyyn.Types.Sink',
     'Kyyn.Types.StoredShape', 'Numeric.Natural', 'Text.Read', 'Type.Reflection'],
   'kyyn-runtime': [
+    'Kyyn.Attribute',
     'Agentic.Aeson', 'Agentic.Contract', 'Agentic.Describe', 'Agentic.Journal', 'Agentic.Runtime', 'Agentic.Value',
     'Control.Monad', 'Control.Monad.Trans.State.Strict', 'Data.Aeson', 'Data.Aeson.Key', 'Data.Aeson.KeyMap',
     'Data.Aeson.Types', 'Data.ByteString', 'Data.ByteString.Lazy', 'Data.Foldable', 'Data.Functor.Identity',

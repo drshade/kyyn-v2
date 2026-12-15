@@ -3,6 +3,7 @@ module Kyyn.Types.SchemaMetadata
   ( Affordance(..), RoleDecl(..), FieldRole(..), CollectionDecl(..), SchemaMetadata(..)
   ) where
 
+import Control.Applicative ((<|>))
 import Data.Text (Text)
 import Data.Aeson (ToJSON(..), FromJSON(..), Value, object, (.=), (.:))
 import Data.Aeson.Types (Parser)
@@ -15,7 +16,7 @@ data Affordance = Title | Timeline | Badge deriving (Eq, Show)
 data RoleDecl = RoleDecl Text Text Affordance deriving (Eq, Show)
 
 -- | Assign a named role to a field: record type name, field name, role name.
-data FieldRole = FieldRole Text Text Text deriving (Eq, Show)
+data FieldRole = FieldRole Text Text Text | AttributeRole Text Text deriving (Eq, Show)
 
 -- | Describe a collection: logical name, root field, and reference-field/target-collection pairs.
 data CollectionDecl = CollectionDecl Text Text [(Text, Text)] deriving (Eq, Show)
@@ -27,20 +28,30 @@ instance ToJSON SchemaMetadata where
   toJSON (SchemaMetadata roles assignments collections) = object
     ["roles" .= [object ["name" .= name,"description" .= description,
       "affordance" .= object ["tag" .= affordanceName affordance]] | RoleDecl name description affordance <- roles],
-     "fields" .= [object ["type" .= record,"field" .= field,"role" .= role] | FieldRole record field role <- assignments],
+     "fields" .= map assignment assignments,
      "collections" .= [object ["name" .= name,"field" .= field,"references" .=
        [object ["field" .= f,"collection" .= c] | (f,c) <- references]] | CollectionDecl name field references <- collections]]
+
+    where
+      assignment (FieldRole record field role) = object ["type" .= record,"field" .= field,"role" .= role]
+      assignment (AttributeRole key role) = object ["attribute" .= key,"role" .= role]
 
 instance FromJSON SchemaMetadata where
   parseJSON = exactObject "schema metadata" ["roles","fields","collections"] $ \record -> SchemaMetadata
     <$> (record .: "roles" >>= traverse (exactObject "role" ["name","description","affordance"] (\role -> RoleDecl
       <$> role .: "name" <*> role .: "description" <*> (role .: "affordance" >>= parseAffordance))))
-    <*> (record .: "fields" >>= traverse (exactObject "field role" ["type","field","role"] (\field -> FieldRole
-      <$> field .: "type" <*> field .: "field" <*> field .: "role")))
+    <*> (record .: "fields" >>= traverse parseAssignment)
     <*> (record .: "collections" >>= traverse (exactObject "collection" ["name","field","references"] (\collection -> CollectionDecl
       <$> collection .: "name" <*> collection .: "field"
       <*> (collection .: "references" >>= traverse (exactObject "reference" ["field","collection"] (\ref ->
         (,) <$> ref .: "field" <*> ref .: "collection"))))))
+
+parseAssignment :: Value -> Parser FieldRole
+parseAssignment v =
+  exactObject "field role" ["type","field","role"] (\f -> FieldRole
+    <$> f .: "type" <*> f .: "field" <*> f .: "role") v <|>
+  exactObject "attribute role" ["attribute","role"] (\f -> AttributeRole
+    <$> f .: "attribute" <*> f .: "role") v
 
 affordanceName :: Affordance -> Text
 affordanceName Title = "Title"

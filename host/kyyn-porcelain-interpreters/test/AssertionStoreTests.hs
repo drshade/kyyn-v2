@@ -15,6 +15,8 @@ import Kyyn.Domain.Path
 import Kyyn.Porcelain.Protocol.AssertionStore
 import Kyyn.Types.Assertion
 import Kyyn.Types.Contract
+import Kyyn.Types.Vocabulary
+import Kyyn.Types.SchemaMetadata
 
 right :: Show e => Either e a -> IO a
 right = either (fail . show) pure
@@ -39,21 +41,30 @@ main = do
   zero <- snapshot ""
   noFile <- right (fileTree [])
   check "missing is not empty" (isLeft (loadStored noFile))
-  k0 <- right (loadChecked [] zero)
-  check "empty file" (exportChecked k0 == Right zero)
+  let vocab = checkVocabulary (SchemaMetadata [] [] [])
+  none <- right (vocab [])
+  single <- right (vocab [("Schema.name",one)])
+  multiple <- right (vocab [("Schema.name",many)])
+  renamed <- right (vocab [("Schema.newName",many)])
+  reference <- right (vocab [("Schema.name",Descriptor name One (scalar EntityIdScalar))])
+  k0 <- right (loadChecked none zero)
+  check "empty file" (exportChecked none k0 == Right zero)
   old <- right (relativePath "facts/root.dhall")
   mixed <- right (fileTree ((old,"{=}") : files zero))
   check "no mixed stores" (isLeft (loadStored mixed))
   two <- snapshot (row <> "\n" <> second <> "\n")
-  check "decode before applying cardinality" (isLeft (loadChecked [one] two))
-  check "unknown attribute" (isLeft (loadChecked [] two))
-  check "duplicate declaration" (isLeft (loadChecked [one,many] zero))
-  k <- right (loadChecked [many] two)
-  check "checked round trip" (exportChecked k == Right two)
+  check "decode before applying cardinality" (isLeft (loadChecked single two))
+  check "unknown attribute" (isLeft (loadChecked none two))
+  check "duplicate declaration" (isLeft (vocab [("Schema.name",one),("Schema.other",many)]))
+  k <- right (loadChecked multiple two)
+  check "checked round trip" (exportChecked multiple k == Right two)
+  check "cannot export under renamed binding" (isLeft (exportChecked renamed k))
+  fresh <- right (checkKnowledge renamed (checkedKnowledge k))
+  check "rechecking preserves triples" (exportChecked renamed fresh == Right two)
   check "structural read" (loadStored two == Right (checkedKnowledge k))
   wrong <- snapshot "[\"acme\",\"name\",[\"ref\",\"Acme\"]]\n"
-  check "reference is not text" (isLeft (loadChecked [one] wrong))
-  _ <- right (loadChecked [Descriptor name One (scalar EntityIdScalar)] wrong)
+  check "reference is not text" (isLeft (loadChecked single wrong))
+  _ <- right (loadChecked reference wrong)
   reversed <- snapshot (second <> "\n" <> row <> "\n")
   case loadStored reversed of
     Left [Diagnostic Error _ m (Just (SourceLocation "assertions.jsonl" 2 1)),
@@ -95,7 +106,7 @@ main = do
     Left [Diagnostic Error "assertion.duplicate" _ _] -> pure ()
     _ -> fail "duplicates must not displace distinct rows"
   broken <- snapshot (second <> "\n!\n" <> row <> "\n" <> row <> "\n?\n[\"acme\",\"unknown\",true]\n")
-  case loadChecked [one] broken of
+  case loadChecked single broken of
     Left issues -> do
       let locations code = [i | Diagnostic Error c _ (Just (SourceLocation _ i _)) <- issues, c == code]
       check "all malformed" (locations "assertion.invalid" == [2,5])

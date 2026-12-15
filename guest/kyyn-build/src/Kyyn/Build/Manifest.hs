@@ -1,7 +1,7 @@
-{-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE RankNTypes, OverloadedStrings #-}
 module Kyyn.Build.Manifest
   ( Manifest(..), Query(..), Tool(..), Output(..), Reference, referenceName
-  , referenceModule, parseManifest, parsePluginManifest, qualifiedReference, ConfiguredInstance(..), parseInstances
+  , referenceModule, parseAttributeManifest, parseManifest, parsePluginManifest, qualifiedReference, ConfiguredInstance(..), parseInstances
   ) where
 
 import Control.Monad (unless)
@@ -16,6 +16,8 @@ import qualified Dhall.Core as D
 import qualified Dhall.Map as Map
 import qualified Dhall.Parser as Parser
 import qualified Dhall.TypeCheck as TypeCheck
+
+import Kyyn.Types.Vocabulary (checkBindings)
 
 -- References are names, never Haskell expressions supplied to code generation.
 newtype Reference = Reference Text deriving (Eq, Show)
@@ -42,11 +44,32 @@ data Output = Output Text Text Text Text Text Text deriving (Eq, Show)
 
 parseManifest :: Text -> Either String Manifest
 parseManifest source = do
+  (root,metadata,validate,qs,ts,os) <- parseDefinition "schemaType" (refField True "schemaType") source
+  pure (Manifest root metadata validate qs ts os)
+
+-- Source-only discovery keeps the same strict manifest checks as a full build.
+parseAttributeManifest :: Text -> Either String ([Reference],Reference)
+parseAttributeManifest source = do
+  (attrs,metadata,_,_,_,_) <- parseDefinition "attributes" attributes source
+  pure (attrs,metadata)
+  where
+    attributes fields = do
+      expression <- field "attributes" fields
+      checkList D.Text expression
+      refs <- list expression >>= traverse selected
+      first Text.unpack (checkBindings (map referenceName refs))
+      pure refs
+    selected (D.TextLit (D.Chunks [] name)) = qualifiedReference False name
+    selected _ = Left "Expected a qualified attribute export"
+
+parseDefinition :: Text -> (forall s. Fields s -> Either String a) -> Text
+  -> Either String (a,Reference,Reference,[Query],[Tool],[Output])
+parseDefinition schemaField select source = do
   parsed <- first show (Parser.exprFromText "kb.dhall" source)
   closed <- traverse (const (Left "kb.dhall must be self-contained; imports are not supported")) parsed
   _ <- first show (TypeCheck.typeOf closed)
   fields <- record (D.normalize closed)
-  let required = ["schemaType","schemaMetadata","validator","queries","tools","views","outputs","model"]
+  let required = [schemaField,"schemaMetadata","validator","queries","tools","views","outputs","model"]
   unless (sort (Map.keys fields) == sort required)
     (Left "Unexpected or missing kb.dhall fields")
   checkList (textRecord ["name","description","implementation","inputType","inputMetadata","resultType","resultMetadata"])
@@ -69,7 +92,7 @@ parseManifest source = do
   unique "query" (map queryName declarations)
   unique "tool" [name | Tool name _ _ _ _ <- toolDeclarations]
   unique "output" [name | Output name _ _ _ _ _ <- outputDeclarations]
-  Manifest <$> refField True "schemaType" fields <*> refField False "schemaMetadata" fields
+  (,,,,,) <$> select fields <*> refField False "schemaMetadata" fields
     <*> refField False "validator" fields <*> pure declarations <*> pure toolDeclarations <*> pure outputDeclarations
   where
     query expression = do
