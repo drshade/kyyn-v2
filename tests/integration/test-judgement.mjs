@@ -76,9 +76,9 @@ assess = interpret assessment
   const invalid = cli(['evolution', 'new', 'invalid-effects']).result;
   const helper = path.join(invalid.path, 'target/src/Helpers.hs');
   const validSource = fs.readFileSync(helper, 'utf8')
-    .replace('import Control.Arrow', 'import qualified Agentic.Questions as Q\nimport qualified Kyyn.Types.Query as Query\nimport Control.Arrow');
+    .replace('import Control.Arrow', 'import qualified Agentic.Questions as Q\nimport qualified KyynQueryBindings as Query\nimport Control.Arrow');
   for (const [label,body,diagnostic] of [
-    ['query', 'invalid :: Query.Query () Integer\ninvalid = interpret assessment "x"', /Query|Tool/],
+    ['query', 'invalid :: Query.Query Integer\ninvalid = interpret assessment "x"', /Tool/],
     ['validator', 'invalid :: () -> Integer\ninvalid _ = interpret assessment "x"', /Integer|Tool/],
     ['dependent question', 'invalid :: Q.Questions Q.YesNo\ninvalid = Q.yesNo "q" >>= pure', /Monad/],
   ]) {
