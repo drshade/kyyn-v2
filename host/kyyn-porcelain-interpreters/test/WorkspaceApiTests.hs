@@ -50,7 +50,7 @@ workspaceApiTests = do
       snapshot targetCode change = WorkspaceSnapshot
         (WorkspaceManifest revision "Test" "" Draft AdHoc) targetCode change (tree [])
       expected = [ModuleDescription name ".kyyn-generated/Fixture.hs" Nothing [] [] |
-        name <- ["Kyyn.Workspace.Evolution","Kyyn.Workspace.Target","Kyyn.Workspace.Target.Fields"]]
+        name <- ["Kyyn.Workspace.Evolution","Kyyn.Workspace.Target","Kyyn.Workspace.FactEdits"]]
       program = fixtureProgram "not executed"
       checked = either (error . show) id (checkGuest (G.GuestDescription
         [G.ContractEntry "$evolution.target" (described "Target" "src/Target.hs")]

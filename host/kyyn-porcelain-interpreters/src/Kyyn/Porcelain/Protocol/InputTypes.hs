@@ -41,7 +41,7 @@ scaffoldInputTypes revision (StoredSnapshot knowledge recipes) = do
         "-- Edit these declarations to substitute compatible target scalar types."] ++
         ["import Data.Text (Text)" | "Text" `elem` words [if identifier c then c else ' ' | c <- unwords source]] ++
         [sourceImport | (marker,sourceImport) <-
-          [("EntityId","import Kyyn.Schema (EntityId)"),("Day","import Data.Time (Day)"),
+          [("BlobRef","import Kyyn.Plugin (BlobRef)"),("EntityId","import Kyyn.Schema (EntityId)"),("Day","import Data.Time (Day)"),
            ("UTCTime","import Data.Time (UTCTime)"),("Fixed","import Data.Fixed"),
            ("Probability","import Agentic.Questions (Probability)")],
           marker `elem` words [if identifier c then c else ' ' | c <- unwords source]] ++
@@ -172,6 +172,7 @@ observed values@(first:_) = case first of
       | all (== Nothing) vs = Right (label,Nothing)
       | Just xs <- sequence vs = (label,) . Just <$> observed xs
       | otherwise = incompatible
+    scalar [J.String "blob",_] = Right (Reference "BlobRef")
     scalar [J.String "ref",_] = Right (Reference "EntityId")
     scalar [J.String "scalar",J.String kind,params,_] = do
       args <- array params

@@ -3,11 +3,10 @@ module Evolution where
 
 import Kyyn.Workspace.Evolution
 import Kyyn.Schema
-import qualified TodoSchemaV2 as Schema
-import qualified Kyyn.Workspace.Target as AfterCollections
+import qualified Kyyn.Workspace.Target as Target
 
-evolution :: Evolution Schema.Root
+evolution :: Evolution Target.Root
 evolution = prepare (pure ()) $
   step (Rationale "Retire the completed report and its example." [])
     [Modify DefinitionSource, Remove (Example "report-done")]
-    (within AfterCollections.todos $ remove (FactId "todo-001"))
+    (zoom facts (Target.withdrawOne (either (error . show) id (entityId "todo-001")) Target.todo))

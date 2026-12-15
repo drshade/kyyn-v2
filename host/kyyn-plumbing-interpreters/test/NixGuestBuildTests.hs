@@ -62,7 +62,7 @@ main = do
     -- The compilation scope has already been removed; invocation uses its store output.
     invoked <- run (executeCompiledEntry "validate" program (Lazy.toStrict (encode (object
       ["operation" .= ("invoke" :: String),"entry" .= ("validate" :: String),
-       "argument" .= object ["items" .= ([] :: [Value])]]))))
+       "argument" .= ([] :: [Value])]))))
     response <- right invoked
     unless (response == "[]") (fail "Built guest validation failed")
     unchanged <- Bytes.readFile (scopePath fixture ++ "/flake.lock")
@@ -71,7 +71,7 @@ main = do
       then "module Queries where\nunfinished =\n" else bytes) | (p,bytes) <- files tree])
     schema <- run (Schema.inspectSchema schemaSelection) >>= right >>= right
     unless (map relativeName schema.rootSources == ["src/Annotations.hs","src/LanguageDefaults.hs","src/Main.hs"])
-      (fail "Host schema inspection included metadata-only or unfinished sources")
+      (fail "Host schema inspection lost a declaration or included unfinished sources")
     -- Module-export discovery: exactly the selected modules, without the Root's entries.
     let moduleExports code names = do
           selected <- right (guestSources (DiscoveryEntries (ModuleExports names)) (files code))

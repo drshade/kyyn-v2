@@ -76,6 +76,6 @@ dispatchAssertions host command (SelectedKb kb revision _) = withRuntime host $ 
               pairs <- ExceptT (readAttribute root key)
               let rows = [K.Assertion e key v | (e,v) <- pairs, maybe True (== K.entityKey e) subject]
               if null rows && subject /= Nothing then throwE [errorDiagnostic "assertion.unknown" ("No assertion for " ++ name)]
-                else pure (assertionResult attr rows)
+                else pure (assertionResult contract attr rows)
         let Response outcome value messages diagnostics context = either refusal (browsingContext revision Nothing) result
         pure (Response outcome value messages (warnings ++ diagnostics) context)

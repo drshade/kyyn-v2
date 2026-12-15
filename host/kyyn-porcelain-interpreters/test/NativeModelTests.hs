@@ -74,8 +74,8 @@ main = do
       then "(" <> bytes <> ") // { model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text } }" else bytes) | (name,bytes) <- files code])
     assert "Root refused an explicit absent model"
       (case runPureEff (runDhallHandling (runRootStore (readRootDefinition withoutModel))) of Right _ -> True; Left _ -> False)
-    forM_ ["schemaType,schemaMetadata,validator,queries,tools,views,outputs",
-      "schemaType,schemaMetadata,validator,queries,tools,views,model"] $ \projection -> do
+    forM_ ["attributes,schemaMetadata,validator,queries,tools,views,outputs",
+      "attributes,schemaMetadata,validator,queries,tools,views,model"] $ \projection -> do
       missingField <- right (fileTree [(name,if relativeName name == "kb.dhall"
         then "(" <> bytes <> ").{" <> projection <> "}" else bytes) | (name,bytes) <- files code])
       assert "Root accepted missing model or outputs"

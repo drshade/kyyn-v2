@@ -23,13 +23,14 @@ main = do
         knowledge <- traverse K.parseRow rows >>= K.knowledge
         pure (StoredSnapshot knowledge [])
   snapshot <- right (snapshotOf
-    ["[\"one\",\"name\",\"Lee\"]","[\"two\",\"count\",[\"scalar\",\"integer\",[],\"4\"]]",
+    ["[\"one\",\"attachment\",[\"blob\",[\"record\",[[\"mediaType\",\"text/plain\"],[\"name\",[\"none\"]],[\"sha256\",\"0000000000000000000000000000000000000000000000000000000000000000\"],[\"size\",[\"scalar\",\"integer\",[],\"0\"]]]]]]",
+     "[\"one\",\"name\",\"Lee\"]","[\"two\",\"count\",[\"scalar\",\"integer\",[],\"4\"]]",
      "[\"one\",\"person\",[\"record\",[[\"aliases\",[\"list\",[]]],[\"manager\",[\"none\"]],[\"status\",[\"case\",\"Pending\"]]]]]",
      "[\"two\",\"person\",[\"record\",[[\"aliases\",[\"list\",[\"B\"]]],[\"manager\",[\"some\",[\"ref\",\"one\"]]],[\"status\",[\"case\",\"Finished\",true]]]]]",
      "[\"two\",\"amount\",[\"scalar\",\"decimal\",[\"100\"],\"1.23\"]]"])
   (tree,warnings) <- right (scaffoldInputTypes "fixture-base" snapshot)
   assert "unexpected warning" (null warnings)
-  assert "unexpected partial carrier set" (length (files tree) == 4)
+  assert "unexpected partial carrier set" (length (files tree) == 5)
   withSystemTempDirectory "kyyn-input-types" $ \directory -> do
     forM_ (files tree) $ \(path,bytes) -> do
       let destination = directory </> relativeName path

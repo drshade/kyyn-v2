@@ -65,11 +65,11 @@ label (CheckedAttribute name key card contract) = Text.unpack (K.attributeKey ke
   ") :: " ++ show card ++ " " ++ haskellType (rootType contract)
 
 attributeResult :: CheckedVocabulary -> CheckedAttribute -> Text.Text -> Response
-attributeResult root selected@(CheckedAttribute _ _ _ contract) rendered = success
+attributeResult root selected rendered = success
   (object ["kind" .= String "attribute","attribute" .= summary selected,
     "dhallType" .= rendered,"roles" .= roles])
   ([label selected,Text.unpack rendered] ++ roleLines)
-  where (roles,roleLines) = fieldRoles (V.metadata (vocabulary root)) (rootType contract)
+  where (roles,roleLines) = roleInfo root selected
 
 entityTitle :: CheckedVocabulary -> [(K.AttributeId,K.Value)] -> Maybe Text.Text
 entityTitle root pairs = do
@@ -77,17 +77,31 @@ entityTitle root pairs = do
   String title <- K.valueJSON <$> lookup key pairs
   pure title
 
-rowJson :: K.Assertion -> Value
-rowJson row@(K.Assertion e a v) = object ["entity" .= K.entityKey e,"attribute" .= K.attributeKey a,
+roleInfo :: CheckedVocabulary -> CheckedAttribute -> ([Value],[String])
+roleInfo root (CheckedAttribute _ key _ contract) =
+  (fields ++ labels, messages ++ linesOfText)
+  where
+    meta@(SchemaMetadata declarations assignments) = V.metadata (vocabulary root)
+    (fields,messages) = fieldRoles meta (rootType contract)
+    selected = [(role,description,kind) | AttributeRole name role <- assignments,
+      name == K.attributeKey key, RoleDecl ident description kind <- declarations, ident == role]
+    labels = [object ["attribute" .= K.attributeKey key,"role" .= r,"description" .= d,
+      "affordance" .= show k] | (r,d,k) <- selected]
+    linesOfText = ["Role: " ++ Text.unpack r ++ " (" ++ show k ++ ")" | (r,_,k) <- selected]
+
+rowJson :: CheckedVocabulary -> K.Assertion -> Value
+rowJson root row@(K.Assertion e a v) = object ["entity" .= K.entityKey e,"attribute" .= K.attributeKey a,
+  "roles" .= maybe [] (fst . roleInfo root) (lookupAttribute a root),
+  "references" .= map K.entityKey (K.valueReferences v),
   "value" .= K.valueJSON v,"assertion" .= Text.decodeUtf8 (K.rowBytes row)]
 
-assertionResult :: CheckedAttribute -> [K.Assertion] -> Response
-assertionResult attr rows = success (object ["kind" .= String "assertions","attribute" .= summary attr,
-  "assertions" .= map rowJson rows]) (label attr : map (Text.unpack . Text.decodeUtf8 . K.rowBytes) rows)
+assertionResult :: CheckedVocabulary -> CheckedAttribute -> [K.Assertion] -> Response
+assertionResult root attr rows = success (object ["kind" .= String "assertions","attribute" .= summary attr,
+  "assertions" .= map (rowJson root) rows]) (label attr : snd (roleInfo root attr) ++ map (Text.unpack . Text.decodeUtf8 . K.rowBytes) rows)
 
 entityResult :: CheckedVocabulary -> K.EntityId -> [(K.AttributeId,K.Value)] -> Response
 entityResult root key pairs = success
-  (object ["kind" .= String "entity","entity" .= K.entityKey key,"title" .= title,"assertions" .= map rowJson rows])
+  (object ["kind" .= String "entity","entity" .= K.entityKey key,"title" .= title,"assertions" .= map (rowJson root) rows])
   (Text.unpack (K.entityKey key <> maybe "" (" — " <>) title) : map (Text.unpack . Text.decodeUtf8 . K.rowBytes) rows)
   where
     title = entityTitle root pairs

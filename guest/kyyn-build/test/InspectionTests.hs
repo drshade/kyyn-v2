@@ -218,8 +218,8 @@ checkInspection = do
   let rejects source = case parseManifest source of
         Left _ -> pure ()
         Right _ -> fail "Malformed manifest accepted"
-  rejects ("(" <> validManifest <> ").{schemaType,schemaMetadata,validator,queries,tools,views,outputs}")
-  rejects ("(" <> validManifest <> ").{schemaType,schemaMetadata,validator,queries,tools,views,model}")
+  rejects ("(" <> validManifest <> ").{attributes,schemaMetadata,validator,queries,tools,views,outputs}")
+  rejects ("(" <> validManifest <> ").{attributes,schemaMetadata,validator,queries,tools,views,model}")
   rejects ("(" <> validManifest <> ") // { model = None Text }")
   rejects ("(" <> validManifest <> ") // { model = { provider = < OpenAI | Anthropic >.Anthropic, model = \"fixture\", credential = \"KEY\" } }")
   rejects "./some-other-manifest.dhall"

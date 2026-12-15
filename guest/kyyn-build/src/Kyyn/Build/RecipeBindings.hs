@@ -36,12 +36,12 @@ writeRecipeBindings generated roots = do
   occupied <- or <$> traverse doesFileExist [source </> relative ++ ext | source <- roots, ext <- [".hs",".lhs"]]
   when occupied (fail ("Authored source collides with generated module " ++ relative))
   writeFile (generated </> relative ++ ".hs") (unlines
-    ["module Kyyn.Workspace.Evolution (module Kyyn.Evolution, module Preparation, Evolution, TargetEdits, prepare, prepareWith, withSources, step, edit, declare, identityEvolution) where",
-     "import Kyyn.Evolution hiding (Evolution, TargetEdits, prepare, withSources, step, edit, declare, identityEvolution, Preparation)",
+    ["module Kyyn.Workspace.Evolution (module Kyyn.Evolution, Evolution, TargetEdits, prepare, prepareWith, withSources, step, edit, declare, identityEvolution) where",
+     "import Kyyn.Evolution hiding (Evolution, TargetEdits, prepare, withSources, step, edit, declare, identityEvolution)",
+     "import qualified Kyyn.Schema",
      "import GHC.Stack (HasCallStack, withFrozenCallStack)",
      "import Data.Text (Text)",
      "import KyynQueryBindings (Root)",
-     "import Kyyn.Runtime.AssertionEvolution as Preparation (Preparation, readAttributeValues, migrateAttribute, removeAttribute)",
      "import Kyyn.Runtime.AssertionEvolution (Evolution, prepareWith)",
      "import qualified Kyyn.Runtime.AssertionEvolution as Assertions",
      "import Kyyn.Evolution (TargetEdits)",

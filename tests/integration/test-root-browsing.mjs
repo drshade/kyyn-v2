@@ -91,6 +91,9 @@ evolution = prepare (pure ()) $ step (Rationale "Track tasks" []) [Add (Module "
   const facts = cli(['root', 'assertion', 'list', 'tasks']).result;
   assert.deepEqual(facts.assertions.map(a => a.entity), ['some/♥ id', 'untitled']);
   assert.equal(cli(['root','entity','show','untitled']).result.title, null);
+  assert.deepEqual(facts.assertions[1].references, ['some/♥ id']);
+  assert.equal(facts.assertions[0].roles[0].affordance, 'Title');
+  assert.equal(cli(['root','attribute','show','label']).result.roles[0].attribute, 'label');
   assert.equal(facts.context.revision, git('rev-parse', 'HEAD').trim());
   assert.equal(facts.context.evolution, null);
   assert.match(cli(['root', 'entity', 'show', 'some/♥ id'], 0, false), /some\/♥ id — Review λ/);

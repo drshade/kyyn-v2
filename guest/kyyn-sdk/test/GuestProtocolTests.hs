@@ -584,7 +584,7 @@ checkRecipe executable = do
   unless (badGraph /= ExitSuccess && "InvalidRecursion" `Text.isInfixOf` Text.pack (show graphErrors))
     (fail "Invalid graph capture did not preserve structural failure")
   forM_ [object [],toJSON (G.RunRecipe (object []) (object []) (object ["runs" .= String "4"])),
-      toJSON (G.RunRecipe (object ["items" .= ([] :: [Value])]) (object []) (object ["runs" .= String "bad"]))] $ \malformed -> do
+      toJSON (G.RunRecipe (Array mempty) (object []) (object ["runs" .= String "bad"]))] $ \malformed -> do
     (bad,_,_) <- call executable (toJSON (G.Invoke entry malformed))
     unless (bad /= ExitSuccess) (fail "Malformed recipe invocation accepted")
   putStrLn "Recipe guest describes private state, renders flows and rejects malformed requests; scripted-host checks cover execution."

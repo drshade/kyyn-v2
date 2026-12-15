@@ -39,7 +39,8 @@ async function serve(extra=[]) {
   return url;
 }
 async function request(base,url,options={},status=200){
-  const r=await fetch(base+url,options);assert.equal(r.status,status,await r.clone().text());return r;
+  // Synchronous CLI builds can block Node past the server's idle timeout.
+  const r=await fetch(base+url,{...options,headers:{...options.headers,Connection:'close'}});assert.equal(r.status,status,await r.clone().text());return r;
 }
 async function query(base,name,args,status=200){return (await request(base,'/kb/queries/'+name,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(args)},status)).json();}
 const html='<script src="/kb/kyyn.js"></script><h1>Training</h1><script>kyyn.query("titles", {}).then(rows => document.body.append(rows.join(", ")));</script>';
@@ -302,7 +303,7 @@ ${recipeEdits}
   const validate=path.join(target,'src/Validate.hs');const valid=fs.readFileSync(validate,'utf8');
   write(validate,'{-# LANGUAGE OverloadedStrings #-}\n'+valid.replace('ValidationReport []','ValidationReport [errorDiagnostic "test.invalid" "Invalid candidate"]'));
   write(change,evolution.replace('First lesson','Rejected lesson')
-    .replace('Modify (Module "Schema")','Modify (Module "Schema"), Add (AttributeBinding "Schema.todos"), Modify (Module "Validate")'));
+    .replace('Modify (Module "Schema")','Modify (Module "Schema"), Modify (Module "Validate")'));
   cli(['evolution','check',d.id],1);
   assert.deepEqual((await query(preview,'titles',{})).result,['First lesson']);
   assert((await page('/records/todos/one'+selected)).includes('First lesson'));
