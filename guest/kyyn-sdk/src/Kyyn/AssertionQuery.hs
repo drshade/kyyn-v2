@@ -1,8 +1,8 @@
 {-# LANGUAGE DeriveFunctor, DataKinds, GADTs, GeneralizedNewtypeDeriving, OverloadedStrings #-}
 -- | Snapshot capabilities for generated attribute bindings.
 module Kyyn.AssertionQuery
-  ( Query, Projection, Missing(..), project, require, include, subjectExists
-  , lookupOne, values, subjects, having, referencing, runQueryOn, attributeId
+  ( Query, Projection, Missing(..), project, require, include, entityExists
+  , lookupOne, values, entities, having, referencing, runQueryOn, attributeId
   , Root(..), openRoot, runLocally, CheckedHandle(..)
   ) where
 
@@ -54,11 +54,11 @@ lookupOne e h = firstValue <$> Query (request (ReadValues e h))
 values :: EntityId -> Attribute 'Many a -> Query [a]
 values e h = Query (request (ReadValues e h))
 
-subjectExists :: EntityId -> Query Bool
-subjectExists = Query . request . Exists
+entityExists :: EntityId -> Query Bool
+entityExists = Query . request . Exists
 
-subjects :: Attribute c a -> Query [EntityId]
-subjects h = Query (request (ScanAttribute h Nothing))
+entities :: Attribute c a -> Query [EntityId]
+entities h = Query (request (ScanAttribute h Nothing))
 
 having :: Attribute c a -> a -> Query [EntityId]
 having h v = Query (request (ScanAttribute h (Just v)))

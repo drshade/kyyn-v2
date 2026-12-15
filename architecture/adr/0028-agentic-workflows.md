@@ -197,8 +197,8 @@ A closed agent returns ordered operations on typed attribute values.
 
 ```haskell
 data AssertionEdit a
-  = Assert  { subject :: EntityId, value :: a }
-  | Retract { subject :: EntityId, value :: a }
+  = Assert  { entity :: EntityId, value :: a }
+  | Withdraw { entity :: EntityId, value :: a }
 
 data ProposedStep edits = ProposedStep Rationale [edits]
 
@@ -216,12 +216,12 @@ Generate one alternative per [attribute](0005-contracts.md#attribute-declaration
 Its payload is one value even for `Many`. Generate an additional
 `Withdraw_` constructor only for `One`. It selects `withdrawOne`,
 refuses absence and needs no copy of a potentially large product.
-Use exact `Retract` when replacement by another value should fail.
+Use exact `Withdraw` when replacement by another value should fail.
 A frozen withdrawal expresses the intent to remove whatever value is
 present at that step, including after an explicit rebase. The
 constructor selects the checked handle. Interpret it with the same
 [assertion edits](0031-typed-assertions.md#write-through-evolutions)
-in the listed order, preserving strict retraction and the step rationale.
+in the listed order, preserving strict withdrawal and the step rationale.
 Freezing the proposal retains those typed inputs, never the handle or a
 query result as a writable product.
 

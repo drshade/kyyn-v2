@@ -185,7 +185,7 @@ exercise selectedVocabulary = do
   let invalid a e = J.object ["result" J..= expected,"trace" J..=
         [J.object ["tag" J..= J.String "Subject","attribute" J..= J.String a,"entity" J..= J.String e]]]
   check "unknown attribute in trace" (isLeft (decode (invalid "absent" "acme")))
-  check "empty subject in trace" (isLeft (decode (invalid "roles" "")))
+  check "empty entity in trace" (isLeft (decode (invalid "roles" "")))
   let missing e a = Diagnostic Error "payee.missing" "Missing payee input" (Just (AssertionLocation e a Nothing))
   Just report <- pure (Keys.lookup "report" reply)
   check "ordered missing inputs" (decodeReport (L.toStrict (J.encode report)) ==
@@ -239,7 +239,7 @@ exercise selectedVocabulary = do
       KnowledgeChange (Withdrawn _),KnowledgeChange (Asserted _)],SnapshotStep Authored _ [SnapshotRecipeChange{}]] -> True
     _ -> False)
   rejected <- run ["recipe"] candidate
-  check "failed retraction has no output" (case rejected of
+  check "failed withdrawal has no output" (case rejected of
     J.Object o -> Keys.lookup "tag" o == Just (J.String "Rejected") && not (Keys.member "after" o)
     _ -> False)
   -- Construct continuous replies so only the intended boundary rejects each one.

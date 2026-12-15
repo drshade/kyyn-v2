@@ -10,4 +10,4 @@ metadata :: SchemaMetadata
 metadata = SchemaMetadata [] []
 
 count :: Arguments -> Query Result
-count () = toInteger . length <$> subjects items
+count () = toInteger . length <$> entities items

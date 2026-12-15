@@ -93,7 +93,7 @@ validate :: Root -> ValidationReport
 Reuse the same [product](0031-typed-assertions.md) as the business
 operation. For example, a KB can check the inputs of every approved
 payee with one pure program, where `missingInputs` is the KB's function
-from a subject and missing attributes to located error diagnostics.
+from an entity and missing attributes to located error diagnostics.
 
 ```haskell
 validate root = ValidationReport (runQueryOn root checks)
@@ -107,7 +107,7 @@ validate root = ValidationReport (runQueryOn root checks)
 An unapproved supplier may lack terms. Being able to construct a
 `Payee` does not itself grant approval. A rule requiring approval
 to imply supplier membership is a separate KB predicate. Report a
-missing attribute against the subject and stable attribute ID even
+missing attribute against the entity and stable attribute ID even
 when there is no assertion. The
 [local query runner](0009-capabilities.md) reads only the supplied
 root. Structural errors, including malformed attribute sets, fail

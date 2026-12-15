@@ -69,12 +69,12 @@ evolution = prepare (pure ()) $ step (Rationale "Teach recipe" []) [Add (Module 
   const beforeRecipes = fs.readFileSync(path.join(kb, 'root/recipes.dhall'), 'utf8');
   const draft = cli(['evolution', 'new', 'frozen-proposal', '--recipe', 'sync']).result;
   const dataPath = path.join(draft.path, 'change/proposal.dhall');
-  const proposal = `let Change = { subject : Text, value : { title : Text } }
-let Edit = < Assert : Change | Retract : Change >
+  const proposal = `let Change = { entity : Text, value : { title : Text } }
+let Edit = < Assert : Change | Withdraw : Change >
 let RootEdit = < Edit_todos : Edit | Withdraw_todos : Text >
 in { steps = [ { rationale = { explanation = "Record useful work", evidence =
        [ { producer = "notes", connector = "inbox", source = "file:///tasks", externalReferences = [ "todo-1" ] } ] }
-     , edits = [ RootEdit.Edit_todos (Edit.Assert { subject = "todo-1", value = { title = "Do this" } }) ] } ]
+     , edits = [ RootEdit.Edit_todos (Edit.Assert { entity = "todo-1", value = { title = "Do this" } }) ] } ]
    , state = {=} }
 `;
   fs.writeFileSync(dataPath, proposal);

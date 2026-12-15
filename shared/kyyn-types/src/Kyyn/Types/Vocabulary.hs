@@ -46,11 +46,11 @@ uniqueBindings label pairs = forM_ (nub (map fst pairs)) $ \key -> do
   unless (length names == 1) (Left ("duplicate " <> label <> " " <> key <> ": " <> T.intercalate ", " names))
 
 queryExports :: [Text]
-queryExports = ["project","require","include","subjectExists","lookupOne","values","subjects","having",
+queryExports = ["project","require","include","entityExists","lookupOne","values","entities","having",
                 "referencing","runQueryOn","attributeId"]
 
 editExports :: [Text]
-editExports = ["queryEdit","assert","retract","withdrawOne"]
+editExports = ["queryEdit","assert","withdraw","withdrawOne"]
 
 checkBindings :: [Text] -> Either Text ()
 checkBindings names = do

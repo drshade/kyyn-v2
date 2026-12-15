@@ -174,7 +174,7 @@ validate :: Root -> ValidationReport
 validate root = ValidationReport
   [ Diagnostic Error "todo.title" "Todo title must not be empty"
       (Just (assertionLocation key (attributeId todos) (Just "title")))
-  | key <- runQueryOn root (subjects todos)
+  | key <- runQueryOn root (entities todos)
   , Just (Todo name) <- [runQueryOn root (lookupOne key todos)]
   , Text.null name
   ]
@@ -207,7 +207,7 @@ when preparation is the only authored work.
 
 An assertion is a triple of entity, attribute and value. Asserting a new
 `One` value replaces the previous value. `Target.withdrawOne` removes it.
-`Target.retract` removes an exact value. A `Todo` here is a single, strongly
+`Target.withdraw` removes an exact value. A `Todo` here is a single, strongly
 typed value. Independent attributes can also be combined on read. For example,
 `project (Person <$> require key name <*> require key email)` asks for both
 attributes and reports missing ones. Two projections requiring the same
@@ -227,8 +227,8 @@ its title. A `FieldRole` on a nested record field describes that field alone.
 Use `EntityId` for references. A reference can point to an entity with no
 current assertions.
 
-Use `subjects` to enumerate keys, `values` for a `Many` attribute, `having`
-to select an exact value, `referencing` for incoming links, and `subjectExists`
+Use `entities` to enumerate keys, `values` for a `Many` attribute, `having`
+to select an exact value, `referencing` for incoming links, and `entityExists`
 to check for any assertion about a key. Within a projection, `require`
 reports a missing `One` value. Use `include` to lift an ordinary query
 such as `include (values key roles)` into that projection. In an edit, `Target.queryEdit` sees
@@ -284,7 +284,7 @@ clash, import `Kyyn.Workspace.Evolution` qualified as `E` and write
 `E.Remove (E.Query "overdue")`.
 
 Keep schema module names stable. Only target code and the change helpers compile.
-For a changed attribute, use `migrateAttribute` to decode each subject’s
+For a changed attribute, use `migrateAttribute` to decode each entity’s
 values under their old shape and emit values for the target handle. Use
 `removeAttribute` to discard an obsolete attribute. Compatible assertions
 carry through unchanged. Use `migrateRecipe` for stored recipe state,
@@ -312,10 +312,16 @@ identifying the same thing.
 Update retained Haskell sources that you plan to compile. Import `Kyyn.Root`
 for the generated query functions and attribute handles. Import `Kyyn.Recipe`
 for proposal types and `Kyyn.Workspace.AssertionEdits` for the generated
-edit constructors. In an ad hoc
-evolution use `zoom assertions` to edit the data or `onAssertions` to
+edit constructors.
+In an ad hoc evolution use `zoom assertions` to edit the data or `onAssertions` to
 transform it while preserving recipes. Inside a recipe use `editAssertions`
 to preserve the selected recipe's state.
+
+For retained frozen proposals, update the assertion edit field from `subject`
+to `entity` and the exact removal constructor from `Retract` to `Withdraw`,
+including its Dhall union type. Keep `Withdraw_<attribute>` for removing
+the current value of a single-valued attribute. Source declarations still
+use `subject` to identify a module, query or other declared change.
 
 Write one compact JSON array per assertion in `root/assertions.jsonl`.
 For example, the rows below store a text label and a reference.
@@ -511,8 +517,8 @@ back to the index and related pages.
 | `/flows/ID` | Parent/children, waits, reply origins, delivery outcomes and execution attempts |
 | `/evolutions/ID` | Explanation, lifecycle state, recorded step values and source changes against the base |
 | `/attributes/NAME` | Assertions grouped by attribute |
-| `/entities/ID` | All assertions about one subject |
-| `/entities/ID/history` | Retained changes for one subject |
+| `/entities/ID` | All assertions about one entity |
+| `/entities/ID/history` | Retained changes for one entity |
 | `/records/ATTRIBUTE/ID` | Labelled fields, references and a link to retained history |
 | `/records/ATTRIBUTE/ID/history` | Retained changes by evolution ID, including withdrawn assertions |
 | `/types/NAME` | Checked fields, types, descriptions and presentation roles |

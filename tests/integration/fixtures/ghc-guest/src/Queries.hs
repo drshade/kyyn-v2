@@ -10,6 +10,6 @@ type Total = Fixed E2
 
 total :: Args -> Query Total
 total () = do
-  keys <- subjects items
+  keys <- entities items
   rows <- concat <$> traverse (\key -> values key items) keys
   pure (sum [item.amount | item <- rows])

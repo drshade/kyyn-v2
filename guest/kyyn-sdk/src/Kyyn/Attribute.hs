@@ -2,7 +2,7 @@
 -- | Internal bridge between authored declarations and checked value codecs.
 module Kyyn.Attribute
   ( AttributeDecl, attribute, Attribute, bind, descriptor, attributeId
-  , encodeValue, decodeValue, assert, retract, withdrawOne, values
+  , encodeValue, decodeValue, assert, withdraw, withdrawOne, values
   ) where
 
 import Control.Monad ((>=>))
@@ -52,10 +52,10 @@ assert e h@(Attribute key card _) x k = do
   v <- encodeValue h x
   pure (K.assert card (Assertion e key v) k)
 
-retract :: EntityId -> Attribute c a -> a -> Knowledge -> Either Text Knowledge
-retract e h@(Attribute key _ _) x k = do
+withdraw :: EntityId -> Attribute c a -> a -> Knowledge -> Either Text Knowledge
+withdraw e h@(Attribute key _ _) x k = do
   v <- encodeValue h x
-  K.retract (Assertion e key v) k
+  K.withdraw (Assertion e key v) k
 
 withdrawOne :: EntityId -> Attribute 'One a -> Knowledge -> Either Text Knowledge
 withdrawOne e handle = K.withdrawOne e (attributeId handle)

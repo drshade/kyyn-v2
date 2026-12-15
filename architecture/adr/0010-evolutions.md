@@ -243,11 +243,11 @@ removeAttribute :: Rationale -> Text -> Preparation root ()
 
 Source names are stored attribute IDs. Check the text as for an
 `AttributeId` and read the working snapshot after preceding operations.
-Group by subject in ascending ID order, with values in canonical
+Group by entity in ascending ID order, with values in canonical
 assertion order. Decode every matching value with the authored input
 view. A missing ID reads as empty. There is no stored empty declaration.
 Migration calls the conversion once per nonempty group and replaces the
-source assertions with its checked output for the same subject. Empty
+source assertions with its checked output for the same entity. Empty
 output withdraws that group. Reject duplicate outputs, a second value
 for `One`, or a populated different destination. In-place conversion is
 allowed. A conversion of an empty source does nothing. Removal withdraws
@@ -625,7 +625,7 @@ sources were equal. Never substitute it for unknown changes or invent prior
 claims. A later change to the contract can make retained reports unreadable
 again. The same rule applies.
 
-Look up changes by attribute ID and subject. Preserve step order within each
+Look up changes by attribute ID and entity. Preserve step order within each
 report. Identity changes imply no lineage. A gap or a direct edit cannot be
 explained by borrowing an adjacent rationale. Reading a report and compiling
 a retained transformation are independent operations. A frozen proposal

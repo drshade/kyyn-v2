@@ -222,7 +222,7 @@ by the pure edit.
 
 The adapter receives the whole root and query arguments on stdin and returns the
 result and ordered logical read trace. There is no request wire encoding or host
-request loop in this implementation. Missing values still appear as subject-read
+request loop in this implementation. Missing values still appear as entity-read
 requests; repeated reads and conditional branches retain their execution order.
 This is execution information, not declared evolution evidence, a cache key, or
 a claim that arbitrary Haskell computation is statically understandable. It does
@@ -233,14 +233,14 @@ the storage/transport interpreter must not force business queries to handle wire
 values or continuations themselves. Neither paging nor plugin calls are implicit
 capabilities of SnapshotRead.
 
-Use `ReadValues` for one subject and attribute, including absence. It
+Use `ReadValues` for one entity and attribute, including absence. It
 returns at most one element for `One`. Use `ScanAttribute` for enumeration,
-selection and direct inverse lookup. Return distinct subjects in ID order.
+selection and direct inverse lookup. Return distinct entities in ID order.
 Subject existence probes declared attributes in ascending ID order,
 stopping at the first present value. Record
 the logical accesses under the existing trace rules, even if an index
-answers a selection. `Nothing` scans all subjects for the attribute and
-`Just value` selects subjects with that exact value.
+answers a selection. `Nothing` scans all entities for the attribute and
+`Just value` selects entities with that exact value.
 
 ```haskell
 data Projection a                 -- Applicative in a

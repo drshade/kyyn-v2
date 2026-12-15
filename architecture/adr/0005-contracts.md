@@ -120,7 +120,7 @@ the root contract. The SDK's nominal `EntityId` lowers to
 with exact case and code points for storage and the JSON string on the
 wire. Reject empty keys. A text field never acquires this meaning by
 spelling. Stored triples use the explicit reference tag from ADR 0006.
-The same entity key denotes one subject across roles.
+The same entity key denotes one entity across roles.
 Reference checking establishes representation. Existence, target role and
 other relationships are validation concerns.
 These constructors are Kyyn's checked algebra, not native Dhall types. Scalar
@@ -195,7 +195,7 @@ query or method metadata. Check this assignment at vocabulary scope,
 include it in the vocabulary identity and expose it in discovery.
 A record's own field title remains local to that product. Display the
 entity key alongside the title and use the key alone when absent.
-One optional title across all subjects is a deliberate initial limit.
+One optional title across all entities is a deliberate initial limit.
 Use a domain query for role-specific labels on the same entity.
 
 ### Attribute declarations

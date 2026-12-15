@@ -212,7 +212,7 @@ from handles. The guest `Root` alias denotes opaque `Knowledge`.
 
 The query bindings specialise `Query`, `Projection` and the local runner
 to the selected root. The assertion edit bindings specialise `assert` and
-`retract` to that same root. Derive these operations from the same
+`withdraw` to that same root. Derive these operations from the same
 declaration as the preparation handles. No second registration, lens
 into a root record or writable projection is needed.
 

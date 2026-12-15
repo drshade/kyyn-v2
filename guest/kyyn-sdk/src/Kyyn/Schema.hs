@@ -16,7 +16,7 @@ import Kyyn.Contract (Contract(..))
 import Kyyn.Types.SchemaMetadata
   ( SchemaMetadata(..), RoleDecl(..), RoleAssignment(..), Affordance(..) )
 
--- | Check a stable subject key without requiring that the subject exists.
+-- | Check a stable entity key without requiring that the entity exists.
 parseEntityId :: Text -> Either Diagnostic EntityId
 parseEntityId = either (Left . errorDiagnostic "entity.invalid-id") Right . K.entityId
 

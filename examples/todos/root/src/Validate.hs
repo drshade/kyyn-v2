@@ -10,7 +10,7 @@ validate :: Root -> ValidationReport
 validate root = ValidationReport
   [ Diagnostic Error "todo.blank-title" "A todo needs a title."
       (Just (assertionLocation identity (attributeId todo) (Just "title")))
-  | identity <- runQueryOn root (subjects todo)
+  | identity <- runQueryOn root (entities todo)
   , Just (Schema.Todo title _) <- [runQueryOn root (lookupOne identity todo)]
   , Text.null title
   ]

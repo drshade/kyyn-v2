@@ -9,13 +9,13 @@ import qualified Kyyn.Types.Contract as D
 import Kyyn.Types.Vocabulary (bindingName)
 
 -- Mirror the generated RootEdit alternatives. Only One permits withdrawal
--- without a value. Retract always identifies the complete triple.
+-- without a value. Withdraw always identifies the complete triple.
 assertionEditShape :: CheckedVocabulary -> Shape
 assertionEditShape = Union . concatMap alternatives . rootSchema
   where
-    subject = Scalar (ExactScalar D.EntityIdScalar)
+    entity = Scalar (ExactScalar D.EntityIdScalar)
     alternatives (CheckedAttribute name _ card payload) =
       let field = Text.unpack (bindingName name)
-          row = Record [("subject",subject),("value",contractShape payload)]
-      in ("Edit_" ++ field,Just (Union [("Assert",Just row),("Retract",Just row)])) :
-         [("Withdraw_" ++ field,Just subject) | card == One]
+          row = Record [("entity",entity),("value",contractShape payload)]
+      in ("Edit_" ++ field,Just (Union [("Assert",Just row),("Withdraw",Just row)])) :
+         [("Withdraw_" ++ field,Just entity) | card == One]

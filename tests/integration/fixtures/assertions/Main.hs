@@ -51,14 +51,14 @@ main = withTransport $ \t -> do
   raw <- readJson t >>= either fail pure . W.parseValue
   args <- getArgs
   let forged = either (error . show) id (Runtime.bind (attribute "stale" :: AttributeDecl 'One Text))
-      broken root = runQueryOn root (subjects forged) `seq` ValidationReport []
+      broken root = runQueryOn root (entities forged) `seq` ValidationReport []
       validator = if args == ["stale"] then broken else validate
       result | args == ["evolve"] = E.executeEvolution v handles [] workspaceReason evolution raw
              | args == ["recipe"] = do
                  let state = either (error . show) id (Runtime.recipeType @Text "Data.Text.Text")
                      binding = definitionBinding (openRecipe state "Approve")
                      proposal = RecipeProposal [ProposedStep (why "Reclassify")
-                       [Edit_rolesOf (Retract acme "approved"), Edit_rolesOf (Assert acme "supplier"),
+                       [Edit_rolesOf (Withdraw acme "approved"), Edit_rolesOf (Assert acme "supplier"),
                         Withdraw_name acme]] "done"
                      codec = proposalCodec W.textCodec
                  frozen <- W.decodeWith codec (W.encodeWith codec proposal)
@@ -88,7 +88,7 @@ evolution = E.prepareWith preparation $ \old ->
   edit (why "Restore") (zoom assertions $ do
     T.withdrawOne acme name
     mapM_ (\(e,x) -> T.assert e name x) old) <>
-  edit (why "No net change") (zoom assertions $ T.assert acme rolesOf "temp" >> T.retract acme rolesOf "temp")
+  edit (why "No net change") (zoom assertions $ T.assert acme rolesOf "temp" >> T.withdraw acme rolesOf "temp")
   where
     preparation = do
       old <- readAttributeValues @Text "old"

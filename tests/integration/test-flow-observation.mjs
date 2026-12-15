@@ -162,7 +162,7 @@ const reviewed = await invoke('$recipe.Flows.review', {
 });
 assert.equal(reads, 1);
 assert.deepEqual(reviewed, {tag: 'Completed', result: tagged('Right', {
-  steps: [{rationale: {explanation: 'One recipe step', evidence: []}, edits: [tagged('Edit_items', tagged('Assert', {subject: 'recipe-item', value: {amount: '1'}}))]}],
+  steps: [{rationale: {explanation: 'One recipe step', evidence: []}, edits: [tagged('Edit_items', tagged('Assert', {entity: 'recipe-item', value: {amount: '1'}}))]}],
   state: {runs: '7'},
 })});
 assert.equal(reviewEvents[0].event.kind, 'entered');

@@ -84,7 +84,7 @@ metadata :: SchemaMetadata
 metadata = SchemaMetadata [] []
 titles :: Input -> Query Output
 titles () = do
-  ids <- subjects todos
+  ids <- entities todos
   rows <- traverse (\\key -> lookupOne key todos) ids
   pure [t | Just (Todo t _) <- rows]
 echoTask :: Todo -> Query Todo

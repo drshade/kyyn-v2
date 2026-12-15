@@ -3,7 +3,7 @@
 module Kyyn.Types.Assertion
   ( EntityId, entityId, entityKey, AttributeId, attributeIdFromText, attributeKey
   , Descriptor(..), Cardinality(..), Assertion(..), Knowledge, assertions, knowledge, empty
-  , values, assert, retract, withdrawOne, Changes(..), difference
+  , values, assert, withdraw, withdrawOne, Changes(..), difference
   , rowBytes, parseRow, parseTriple, Value, valueJSON, valueBytes, valueReferences
   ) where
 
@@ -65,14 +65,14 @@ assert card x@(Assertion e a _) (Knowledge xs) = Knowledge (Set.insert x base)
       One -> let (before,_,after) = splitPair e a xs in Set.union before after
       Many -> xs
 
-retract :: Assertion -> Knowledge -> Either Text Knowledge
-retract x (Knowledge xs)
+withdraw :: Assertion -> Knowledge -> Either Text Knowledge
+withdraw x (Knowledge xs)
   | Set.member x xs = Right (Knowledge (Set.delete x xs))
   | otherwise = Left "assertion not present"
 
 withdrawOne :: EntityId -> AttributeId -> Knowledge -> Either Text Knowledge
 withdrawOne e a k = case values e a k of
-  [v] -> retract (Assertion e a v) k
+  [v] -> withdraw (Assertion e a v) k
   [] -> Left "attribute absent"
   _ -> Left "expected a single value"
 

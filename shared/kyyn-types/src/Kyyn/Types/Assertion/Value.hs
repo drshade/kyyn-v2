@@ -21,7 +21,7 @@ import Kyyn.Types.Blob (checkDigest)
 import Kyyn.Types.Contract
 import Kyyn.Types.Scalar
 
--- | Stable subject identity shared by every role of an entity.
+-- | Stable key shared by every role of an entity.
 newtype EntityId = EntityId Text deriving (Eq, Ord, Show)
 
 entityId :: Text -> Either Text EntityId

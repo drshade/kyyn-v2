@@ -37,7 +37,7 @@ import System.Environment (getArgs, getExecutablePath)
 import System.Exit (ExitCode(..))
 import qualified System.Process.Typed as Process
 import Kyyn.Schema
-import Kyyn.Runtime.AssertionQuery (Query, values, subjects, CheckedHandle(..), CompiledRoot)
+import Kyyn.Runtime.AssertionQuery (Query, values, entities, CheckedHandle(..), CompiledRoot)
 import Kyyn.Runtime.Bindings (bind, descriptor)
 import Kyyn.Types.Vocabulary (checkVocabulary)
 import Kyyn.Types.Diagnostic (ValidationReport(..))
@@ -55,7 +55,7 @@ fixture = compiledRoot (either (Left . show) Right (checkVocabulary (SchemaMetad
 
 total :: () -> Query (Fixed E2)
 total () = do
-  keys <- subjects items
+  keys <- entities items
   rows <- concat <$> traverse (\key -> values key items) keys
   pure (sum [item.amount | item <- rows])
 

@@ -1,7 +1,7 @@
 {-# LANGUAGE GADTs, OverloadedStrings #-}
 -- | Run authored and recipe steps through the same all-or-nothing evaluator.
 module Kyyn.Runtime.AssertionEvolution
-  ( assert, retract, withdrawOne, queryEdit, AssertionEdit(..), applyAssertionEdit
+  ( assert, withdraw, withdrawOne, queryEdit, AssertionEdit(..), applyAssertionEdit
   , Preparation, readAttributeValues, migrateAttribute, removeAttribute
   , Evolution, prepare, prepareWith, identityEvolution, recipeEvolution
   , targetEvolutionEntry, targetRecipeEvolutionEntry, targetProjectionEntry

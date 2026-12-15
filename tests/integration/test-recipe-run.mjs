@@ -101,7 +101,7 @@ reconcileStep (RecipeInput root mode runs) = do
       citations = [EvidenceRef "local-file" "documents" key refs |
         (EvidenceId key, Just (Evidence _ refs _)) <- zip ids captured]
       edits = case texts of
-        [] -> [Withdraw_todos key | key <- QRoot.runQueryOn root (QRoot.subjects QRoot.todos)]
+        [] -> [Withdraw_todos key | key <- QRoot.runQueryOn root (QRoot.entities QRoot.todos)]
         text:_ -> [Edit_todos (Assert (entityLiteral "todo.txt") (RootV2.Todo text))]
       rationale = Rationale (Text.pack ("Read current evidence; price items=" ++ show (length prices))) citations
   pure (RecipeProposal [ProposedStep rationale edits] (runs + 1))

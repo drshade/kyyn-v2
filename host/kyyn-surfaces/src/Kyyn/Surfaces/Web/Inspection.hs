@@ -75,29 +75,29 @@ renderInspection selected snapshot route history summaries evolution declaration
     RecordPage key identity -> do
       (root,rows) <- snapshot >>= assertionRows
       let name = K.attributeKey key
-          subject = K.entityKey identity
+          entityKeyText = K.entityKey identity
           matching = [v | K.Assertion e a v <- rows,e == identity,a == key]
-      when (null matching) (missing "record" (Text.unpack subject))
-      pure (name <> " / " <> subject,do
-        p_ $ entityLink selected subject
+      when (null matching) (missing "record" (Text.unpack entityKeyText))
+      pure (name <> " / " <> entityKeyText,do
+        p_ $ entityLink selected entityKeyText
         case V.lookupAttribute key root of
           Just (V.CheckedAttribute _ _ _ c) | not (null matching) -> do
             p_ $ a_ [href_ (inspectionLink selected ["attributes",name])] (toHtml name)
             forM_ matching (renderValue selected (contractShape c) . K.valueJSON)
           _ -> p_ "No current assertions for this pair."
-        p_ $ a_ [href_ (inspectionLink selected ["records",name,subject,"history"])] "View retained history")
+        p_ $ a_ [href_ (inspectionLink selected ["records",name,entityKeyText,"history"])] "View retained history")
     EntityPage identity -> do
       (root,rows) <- snapshot >>= assertionRows
       let pairs = [(a,v) | K.Assertion e a v <- rows,e == identity]
-          subject = K.entityKey identity
-          title = subject <> maybe "" (" — " <>) (entityTitle root pairs)
+          entityKeyText = K.entityKey identity
+          title = entityKeyText <> maybe "" (" — " <>) (entityTitle root pairs)
       pure (title,do
         when (null pairs) (p_ "This entity has no current assertions.")
         dl_ $ forM_ pairs $ \(key,v) -> forM_ (V.lookupAttribute key root) $ \(V.CheckedAttribute _ _ _ c) -> do
           let name = K.attributeKey key
-          dt_ $ a_ [href_ (inspectionLink selected ["records",name,subject])] (toHtml name)
+          dt_ $ a_ [href_ (inspectionLink selected ["records",name,entityKeyText])] (toHtml name)
           dd_ $ renderValue selected (contractShape c) (K.valueJSON v)
-        p_ $ a_ [href_ (inspectionLink selected ["entities",subject,"history"])] "View retained history")
+        p_ $ a_ [href_ (inspectionLink selected ["entities",entityKeyText,"history"])] "View retained history")
     EntityHistoryPage identity -> Right (K.entityKey identity,historyBody selected history)
     HistoryPage name identity -> Right (K.attributeKey name <> " / " <> K.entityKey identity, historyBody selected history)
     TypePage name -> do
@@ -288,7 +288,7 @@ assertionRows (SnapshotInspection _ _ (Root root _ _ _) raw _) =
     (Right . (root,) . K.assertions) (parseSnapshot raw)
 
 entityLink :: Maybe EvolutionId -> Text -> Html ()
-entityLink selected subject = a_ [href_ (inspectionLink selected ["entities",subject])] (toHtml subject)
+entityLink selected entityKeyText = a_ [href_ (inspectionLink selected ["entities",entityKeyText])] (toHtml entityKeyText)
 
 attributeBody :: Maybe EvolutionId -> V.CheckedAttribute -> [K.Assertion] -> Html ()
 attributeBody selected (V.CheckedAttribute binding key card contract) rows = do
@@ -399,14 +399,14 @@ changeBody selected current delta = do
   let (label,row) = case delta of Asserted x -> ("Asserted",x); Withdrawn x -> ("Withdrawn",x)
       K.Assertion e a value = row
       name = K.attributeKey a
-      subject = K.entityKey e
+      entityKeyText = K.entityKey e
   h4_ $ do
     toHtml (label <> " " :: Text)
-    entityLink selected subject
+    entityLink selected entityKeyText
     " / "
-    a_ [href_ (inspectionLink selected ["records",name,subject,"history"])] (toHtml name)
+    a_ [href_ (inspectionLink selected ["records",name,entityKeyText,"history"])] (toHtml name)
   when (maybe False (any (\(K.Assertion key attr _) -> e == key && a == attr)) current) $
-    a_ [href_ (inspectionLink selected ["records",name,subject])] "Current values"
+    a_ [href_ (inspectionLink selected ["records",name,entityKeyText])] "Current values"
   -- The recorded tags survive retirement of both the attribute and its schema.
   maybe (toHtml (scalarText (K.valueJSON value))) display (decodeStrict' (K.valueBytes value))
   where

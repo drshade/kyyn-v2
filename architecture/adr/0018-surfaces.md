@@ -372,15 +372,15 @@ loading and schema inspection without loading fact material or executing validat
 or model calls. Draft browsing checks the target source without running its evolution.
 
 Assertion browsing uses the validated accepted root. Use
-`ReadAttribute` from [ADR 0006](0006-storage.md) to list all subject/value
-pairs, or select all values for one exact subject. Show the stable keys
+`ReadAttribute` from [ADR 0006](0006-storage.md) to list all entity/value
+pairs, or select all values for one exact entity. Show the stable keys
 and complete structural values, including reference links and available
 presentation roles. Diagnose unknown attributes and absent requested
 pairs. A declared attribute can list zero assertions.
 
 `root entity show ENTITY` uses `ReadEntity` on the same validated snapshot.
 Show the exact key, optional [title](0005-contracts.md), and every current
-attribute and value in canonical order. An empty result means the subject
+attribute and value in canonical order. An empty result means the entity
 is absent, even when other entities refer to it. Return a not-found
 diagnostic. Neither lookup consults history.
 
