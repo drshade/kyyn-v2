@@ -351,6 +351,7 @@ diagnosticText :: Diagnostic -> String
 diagnosticText (Diagnostic severity code message location) =
   show severity ++ " [" ++ Text.unpack code ++ "] " ++ Text.unpack message ++ maybe "" (\value -> " (" ++ locationText value ++ ")") location
   where
+    locationText (AssertionLocation entity identity field) = Text.unpack entity ++ "/" ++ Text.unpack identity ++ maybe "" (('.' :) . Text.unpack) field
     locationText (FactLocation collection identity field) = Text.unpack collection ++ "/" ++ Text.unpack identity ++ maybe "" (('.' :) . Text.unpack) field
     locationText (SourceLocation path line column) = Text.unpack path ++ ":" ++ show line ++ ":" ++ show column
     locationText (ExampleLocation name) = "example " ++ Text.unpack name
@@ -359,6 +360,8 @@ diagnosticJson :: Diagnostic -> Value
 diagnosticJson (Diagnostic severity code message location) = object
   ["severity" .= show severity, "code" .= code, "message" .= message, "location" .= fmap encodeLocation location]
   where
+    encodeLocation (AssertionLocation entity identity field) = object
+      ["kind" .= ("assertion" :: String), "entity" .= entity, "attribute" .= identity, "field" .= field]
     encodeLocation (FactLocation collection identity field) = object
       ["kind" .= ("fact" :: String), "collection" .= collection, "id" .= identity, "field" .= field]
     encodeLocation (SourceLocation path line column) = object

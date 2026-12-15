@@ -154,7 +154,7 @@ const guestPackages = {
     'Kyyn.Types.LiveQuery', 'Kyyn.Types.Plugin', 'Kyyn.Types.Program', 'Kyyn.Types.SchemaMetadata',
     'Language.Haskell.TH', 'System.Directory', 'System.FilePath', 'System.Process'],
   'kyyn-types': [
-    'Control.Applicative', 'Kyyn.Types.Assertion',
+    'Control.Applicative', 'Kyyn.Types.Vocabulary', 'Kyyn.Types.Assertion',
     'Data.ByteString.Builder', 'Data.Set', 'Kyyn.Types.Assertion.Value', 'Kyyn.Types.Blob', 'Kyyn.Types.Wire',
     'Agentic.Codec', 'Agentic.Contract', 'Agentic.Journal', 'Agentic.Questions', 'Agentic.Schema', 'Agentic.Value',
     'Control.DeepSeq', 'Control.Monad', 'Crypto.Hash.SHA256', 'Data.Aeson', 'Data.Aeson.Key', 'Data.Aeson.KeyMap',
@@ -167,7 +167,7 @@ const guestPackages = {
     'Kyyn.Types.SchemaMetadata', 'Kyyn.Types.StoredShape', 'Numeric', 'Numeric.Natural', 'Text.Read',
     'Type.Reflection'],
   'kyyn-sdk': [
-    'Kyyn.Attribute', 'Kyyn.Types.Assertion', 'Kyyn.Types.Assertion.Value',
+    'Kyyn.AssertionQuery', 'Data.List.NonEmpty', 'Kyyn.Types.Vocabulary', 'Kyyn.Types.Assertion.Snapshot', 'Kyyn.Attribute', 'Kyyn.Types.Assertion', 'Kyyn.Types.Assertion.Value',
     'Agentic', 'Agentic.Aeson', 'Agentic.Codec', 'Agentic.Contract', 'Agentic.Questions', 'Agentic.Schema',
     'Agentic.Value', 'Control.Lens', 'Control.Monad', 'Control.Monad.Trans.Class', 'Control.Monad.Trans.Except',
     'Control.Monad.Trans.Reader', 'Control.Monad.Trans.State.Strict', 'Data.Aeson', 'Data.Aeson.Key',
@@ -185,6 +185,7 @@ const guestPackages = {
     'Kyyn.Types.Program', 'Kyyn.Types.Query', 'Kyyn.Types.Scalar', 'Kyyn.Types.SchemaMetadata', 'Kyyn.Types.Sink',
     'Kyyn.Types.StoredShape', 'Numeric.Natural', 'Text.Read', 'Type.Reflection'],
   'kyyn-runtime': [
+    'Kyyn.AssertionQuery', 'Kyyn.Types.Vocabulary', 'Kyyn.Types.Assertion.Snapshot', 'Kyyn.Types.Assertion',
     'Kyyn.Attribute',
     'Agentic.Aeson', 'Agentic.Contract', 'Agentic.Describe', 'Agentic.Journal', 'Agentic.Runtime', 'Agentic.Value',
     'Control.Monad', 'Control.Monad.Trans.State.Strict', 'Data.Aeson', 'Data.Aeson.Key', 'Data.Aeson.KeyMap',

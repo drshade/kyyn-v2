@@ -4,7 +4,7 @@ module Kyyn.Types.Assertion
   ( EntityId, entityId, entityKey, AttributeId, attributeIdFromText, attributeKey
   , Descriptor(..), Cardinality(..), Assertion(..), Knowledge, assertions, knowledge, empty
   , values, assert, retract, withdrawOne, Changes(..), difference
-  , rowBytes, parseRow, Value, valueBytes
+  , rowBytes, parseRow, parseTriple, Value, valueBytes
   ) where
 
 import qualified Data.Aeson as J
@@ -48,13 +48,21 @@ knowledge xs
   where unique = Set.fromList xs
 
 values :: EntityId -> AttributeId -> Knowledge -> [Value]
-values e a k = [v | Assertion s p v <- assertions k, (s,p) == (e,a)]
+values e a (Knowledge xs) = [v | Assertion _ _ v <- Set.toAscList matching]
+  where (_,matching,_) = splitPair e a xs
+
+splitPair :: EntityId -> AttributeId -> Set Assertion -> (Set Assertion,Set Assertion,Set Assertion)
+splitPair e a xs = (before,matching,after)
+  where
+    key (Assertion s p _) = (s,p)
+    (before,rest) = Set.spanAntitone ((< (e,a)) . key) xs
+    (matching,after) = Set.spanAntitone ((== (e,a)) . key) rest
 
 assert :: Cardinality -> Assertion -> Knowledge -> Knowledge
 assert card x@(Assertion e a _) (Knowledge xs) = Knowledge (Set.insert x base)
   where
     base = case card of
-      One -> Set.filter (\(Assertion s p _) -> (s,p) /= (e,a)) xs
+      One -> let (before,_,after) = splitPair e a xs in Set.union before after
       Many -> xs
 
 retract :: Assertion -> Knowledge -> Either Text Knowledge
@@ -83,6 +91,10 @@ rowBytes (Assertion e a v) = L.toStrict . B.toLazyByteString $
 parseRow :: ByteString -> Either Text Assertion
 parseRow bytes = case parseWire bytes of
   Left message -> Left (T.pack message)
-  Right (J.Array xs) | [J.String s,J.String p,v] <- toList xs ->
+  Right value -> parseTriple value
+
+parseTriple :: J.Value -> Either Text Assertion
+parseTriple value = case value of
+  J.Array xs | [J.String s,J.String p,v] <- toList xs ->
     Assertion <$> entityId s <*> attributeIdFromText p <*> parseValue v
   _ -> Left "expected [entity,attribute,value]"

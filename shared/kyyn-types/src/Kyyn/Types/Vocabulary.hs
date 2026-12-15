@@ -3,7 +3,7 @@
 -- again, including its identity. No declaration order or source paths in the key.
 module Kyyn.Types.Vocabulary
   ( Vocabulary, checkVocabulary, attributes, vocabularyId, metadata, entityTitle
-  , elementMetadata, bindingName, checkBindings
+  , elementMetadata, bindingName, checkBindings, queryExports
   ) where
 
 import Control.Monad (unless, forM_)
@@ -45,13 +45,16 @@ uniqueBindings label pairs = forM_ (nub (map fst pairs)) $ \key -> do
   let names = [name | (k,name) <- pairs, k == key]
   unless (length names == 1) (Left ("duplicate " <> label <> " " <> key <> ": " <> T.intercalate ", " names))
 
+queryExports :: [Text]
+queryExports = ["project","require","include","subjectExists","lookupOne","values","subjects","having",
+                "referencing","runQueryOn","attributeId"]
+
 checkBindings :: [Text] -> Either Text ()
 checkBindings names = do
   uniqueBindings "binding name" [(bindingName n,n) | n <- names]
   forM_ names $ \binding ->
     unless (not (T.null (bindingName binding)) && not (T.null (fst (T.breakOnEnd "." binding))) && bindingName binding `notElem`
-      ["project","require","include","subjectExists","lookupOne","values","subjects","having",
-       "referencing","runQueryOn","queryEdit","assert","retract","withdrawOne","attributeId"])
+      (queryExports ++ ["queryEdit","assert","retract","withdrawOne"]))
       (Left ("invalid or reserved attribute binding: " <> binding))
 
 checkVocabulary :: SchemaMetadata -> [(Text,Descriptor)] -> Either Text Vocabulary
