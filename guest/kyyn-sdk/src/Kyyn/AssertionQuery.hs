@@ -6,21 +6,22 @@ module Kyyn.AssertionQuery
   , openRoot, runLocally, CheckedHandle(..)
   ) where
 
-import Control.Monad (unless, forM_)
+import Control.Monad (unless)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.State.Strict (StateT, modify', runStateT)
 import Data.List (group, sortOn)
+import qualified Data.Map.Strict as Map
 import Data.List.NonEmpty (NonEmpty(..))
 import Data.Text (Text)
 import Kyyn.Attribute (Attribute, attributeId, descriptor, decodeValue, encodeValue)
 import qualified Kyyn.Attribute as H
 import Kyyn.Types.Assertion (AttributeId, EntityId, Cardinality(..), Descriptor(..), Assertion(..), Knowledge)
 import qualified Kyyn.Types.Assertion as K
-import Kyyn.Types.Assertion.Snapshot (ReadAccess(..), contractIssues)
+import Kyyn.Types.Assertion.Snapshot (ReadAccess(..), checkRows)
 import Kyyn.Types.Program (Program, request, interpretProgram)
 import Kyyn.Types.Vocabulary (Vocabulary, attributes)
 
-data Root = Root Vocabulary Knowledge
+data Root = Root (Map.Map AttributeId Descriptor) Knowledge
 
 data CheckedHandle where
   Handle :: Attribute c a -> CheckedHandle
@@ -31,13 +32,12 @@ openRoot vocabulary handles k = do
   let ordered = sortOn (\(Handle h) -> attributeId h) handles
   unless ([descriptor h | Handle h <- ordered] == map snd (attributes vocabulary))
     (Left "attribute handles disagree with the selected vocabulary")
-  case contractIssues vocabulary (zip [1..] (K.assertions k)) of
+  let codecs = [(a,card,\v -> () <$ decodeValue h v)
+               | Handle h <- ordered, let Descriptor a card _ = descriptor h]
+      declared = Map.fromDistinctAscList [(a,d) | (_,d@(Descriptor a _ _)) <- attributes vocabulary]
+  case checkRows codecs (zip [1..] (K.assertions k)) of
     (_,problem):_ -> Left problem
-    [] -> pure ()
-  forM_ ordered $ \(Handle h) ->
-    forM_ [v | Assertion _ a v <- K.assertions k, a == attributeId h] $ \v ->
-      () <$ decodeValue h v
-  pure (Root vocabulary k)
+    [] -> Right (Root declared k)
 
 data SnapshotRead a where
   ReadValues :: EntityId -> Attribute c v -> SnapshotRead [v]
@@ -87,13 +87,12 @@ project (Projection p) = p
 type Interpreter = StateT [ReadAccess] (Either Text)
 
 runLocally :: Root -> Query a -> Either Text (a,[ReadAccess])
-runLocally (Root vocabulary k) (Query program) = do
+runLocally (Root declared k) (Query program) = do
   (answer,trace) <- runStateT (interpretProgram step program) []
   pure (answer,reverse trace)
   where
-    declared = map snd (attributes vocabulary)
     active :: Attribute c a -> Interpreter ()
-    active h = unless (descriptor h `elem` declared)
+    active h = unless (Map.lookup (attributeId h) declared == Just (descriptor h))
       (lift (Left ("inactive attribute: " <> K.attributeKey (attributeId h))))
     step :: SnapshotRead x -> Interpreter x
     step (ReadValues e h) = do
@@ -106,7 +105,7 @@ runLocally (Root vocabulary k) (Query program) = do
       target <- lift (traverse (encodeValue h) selection)
       pure [e | e:_ <- group [s | Assertion s a v <- K.assertions k,
                                 a == attributeId h, maybe True (== v) target]]
-    step (Exists e) = probe declared
+    step (Exists e) = probe (Map.elems declared)
       where
         probe [] = pure False
         probe (Descriptor a _ _:rest) = do

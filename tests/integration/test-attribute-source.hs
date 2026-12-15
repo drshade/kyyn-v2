@@ -9,6 +9,8 @@ import qualified Data.Aeson as J
 import qualified Data.Aeson.KeyMap as Keys
 import qualified Data.ByteString.Lazy as L
 import Data.Either (isLeft)
+import System.Exit (ExitCode(..))
+import qualified Data.ByteString as B
 import qualified Kyyn.Plumbing.Protocol.Frame as Frame
 import Kyyn.Plumbing.Protocol.Query (decodeAssertionReply)
 import Kyyn.Types.Assertion.Snapshot (ReadAccess(..))
@@ -137,14 +139,19 @@ exercise v = do
       valid = [name,approved,role "supplier",other]
       check label b = unless b (fail label)
       right x = either (fail . show) pure x
+      invoke args raw = Process.setStdin (Process.byteStringInput input) (Process.proc "./guest" args)
+        where input = L.fromChunks (Frame.encodeFrame (Frame.jsonFrame (L.toStrict (J.encode raw))))
       ask raw = do
-        let input = L.fromChunks (Frame.encodeFrame (Frame.jsonFrame (L.toStrict (J.encode raw))))
-        output <- Process.readProcessStdout_ (Process.setStdin (Process.byteStringInput input) (Process.proc "./guest" []))
+        output <- Process.readProcessStdout_ (invoke [] raw)
         (Frame.Frame bytes "", "") <- Frame.readFrame (pure Nothing) (L.toStrict output) >>= either fail pure
         either fail pure (parseWire bytes)
   checked <- right (Host.decodeSnapshot v (J.toJSON valid))
   wire <- right (Host.encodeSnapshot v checked)
   check "host order" (wire == J.toJSON valid)
+  -- A forged handle in pure validator code is a guest execution failure.
+  -- No successful report or partial reply may escape on stdout.
+  (ExitFailure _,out,err) <- Process.readProcess (invoke ["stale"] wire)
+  check "invalid validator must fail closed" (L.null out && B.isInfixOf "inactive attribute: stale" (L.toStrict err))
   J.Object reply <- ask wire
   acme <- right (entityId "acme")
   roles <- right (attributeIdFromText "roles")

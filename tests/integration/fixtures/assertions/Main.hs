@@ -6,6 +6,8 @@ import qualified Data.Aeson as J
 import Data.Text (Text)
 import qualified Data.List.NonEmpty as NE
 import Kyyn.Schema
+import System.Environment (getArgs)
+import qualified Kyyn.Runtime.Bindings as Runtime
 import Kyyn.Validation
 import KyynQueryBindings
 import qualified Kyyn.Runtime.AssertionQuery as R
@@ -40,9 +42,13 @@ main :: IO ()
 main = withTransport $ \t -> do
   v <- J.eitherDecodeFileStrict "runtime/vocabulary.json" >>= either fail pure
   raw <- readJson t >>= either fail pure . W.parseValue
-  let handles = [R.Handle name,R.Handle manager,R.Handle rolesOf,R.Handle addresses]
+  args <- getArgs
+  let forged = either (error . show) id (Runtime.bind (attribute "stale" :: AttributeDecl 'One Text))
+      broken root = runQueryOn root (subjects forged) `seq` ValidationReport []
+      validator = if args == ["stale"] then broken else validate
+      handles = [R.Handle name,R.Handle manager,R.Handle rolesOf,R.Handle addresses]
       result = do
-        report <- R.validateRoot v handles validate raw
+        report <- R.validateRoot v handles validator raw
         answer <- R.executeQuery v handles W.textCodec (W.listCodec W.textCodec) query raw (J.String "acme")
         pure (W.record [("report",report),("answer",answer)])
   writeValue t (either (W.encodeWith W.stringCodec) id result)
