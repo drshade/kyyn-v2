@@ -1,7 +1,7 @@
 module Queries (Args, Total, total) where
 
 import Data.Fixed (Fixed, E2)
-import KyynQueryBindings
+import Kyyn.Root
 import Main (Item(..))
 
 -- These types deliberately live beside code that imports generated bindings.

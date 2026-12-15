@@ -43,7 +43,7 @@ Group the installed author API by concept:
 - `Kyyn.Edit` and `Kyyn.Optics`: focused editing and optics sub-vocabularies.
 - `Kyyn.Plugin`: abstract Program and evidence-snapshot handles, evidence changes and typed acquisition failures.
 - `Kyyn.Plugin.Host`: typed acquisition, captured-read and login capabilities.
-- `Kyyn.Recipe` and `Kyyn.Evolution.Proposal`: recipe inputs and declarative assertion-edit proposals.
+- `Kyyn.Recipe`: recipe inputs and declarative assertion-edit proposals.
 
 These are facades over the existing definitions, not new nominal types. Keep the
 shared `Kyyn.Types.*` wire profile available to host/runtime code but outside the
@@ -184,7 +184,7 @@ kernel does not copy the root's attribute declarations into arbitrary query
 contracts. An empty metadata value can be shared where appropriate. Type aliases
 can give scalar/list/optional contracts an exported name.
 
-The generated `KyynQueryBindings` module exports the KB-specific `Query a` alias
+The generated `Kyyn.Root` module exports the KB-specific `Query a` alias
 and the typed attribute bindings below. The schema must not import its own
 derived bindings: a schema-only prepass generates them for query modules. This
 does not require other authored types to be separated from their consumers. Source collisions with generated adapter modules are diagnostics,

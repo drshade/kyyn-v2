@@ -117,7 +117,7 @@ import qualified Schema as After
 import qualified Kyyn.Workspace.Target as Target
 evolution :: Evolution Target.Root
 evolution = prepare (pure ()) $ step (Rationale "Record the first task." []) [Modify (Module "Schema"), Add (AttributeBinding "Schema.todos")]
-    (zoom assertions (Target.assert (either (error . show) id (entityId "todo-001")) Target.todos (After.Todo "First task")))
+    (zoom assertions (Target.assert (entityLiteral "todo-001") Target.todos (After.Todo "First task")))
 `);
   cli(kb, ['evolution', 'check', created.id]);
   const manifestPath = path.join(created.path, 'manifest.dhall');

@@ -165,7 +165,7 @@ checkApi withBindings executable = do
   _ <- right (Host.checkGuest description)
   unless (null description.entries) (fail "API discovery produced runnable entries")
   let symbols = [(m.moduleName,e.exportName) | m <- description.modules, e <- m.moduleExports]
-  let expected = if withBindings then [("Queries","total"),("KyynQueryBindings","items")]
+  let expected = if withBindings then [("Queries","total"),("Kyyn.Root","items")]
         else [("Example","answer"),("Data.Maybe","fromMaybe"),("Kyyn.Optics","field")]
   unless (all (`elem` symbols) expected)
     (fail "Authored or installed-library exports missing")

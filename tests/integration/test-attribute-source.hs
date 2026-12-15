@@ -83,7 +83,7 @@ compileFixture guest = do
         prepareVocabulary "ghc" libdir path ["-v0"] ["src"]
       reject path refs = do
         result <- try (build path refs "emptyMeta") :: IO (Either IOException ([FilePath],Vocabulary))
-        present <- doesFileExist (path ++ "/KyynQueryBindings.hs")
+        present <- doesFileExist (path ++ "/Kyyn/Root.hs")
         unless (either (const True) (const False) result && not present) (fail ("accepted " ++ path))
       check label b = unless b (fail label)
   (sources,v) <- build "generated" "[\"Schema.name\",\"Schema.addresses\"]" "roles"
@@ -120,7 +120,7 @@ compileFixture guest = do
     Left problem -> all (`T.isInfixOf` problem) ["org-name","Schema.name","Schema.other"]
     Right _ -> False)
   writeFile "Consumer.hs" (unlines
-    ["module Consumer where", "import KyynQueryBindings",
+    ["module Consumer where", "import Kyyn.Root",
      "import Kyyn.Schema", "import Types", "import Data.Text (Text)",
      "a :: Attribute 'One Text", "a = name", "b :: Attribute 'Many Address", "b = addresses"])
   callProcess "ghc" (guestLanguageFlags ++ ["-v0","-fno-code","-isrc","-igenerated","Consumer.hs"])
@@ -139,11 +139,12 @@ compileFixture guest = do
   (_,runtime) <- build "runtime" "[\"Schema.name\",\"Schema.rolesOf\",\"Schema.manager\",\"Schema.addresses\"]" "roles"
   callProcess "ghc" (guestLanguageFlags ++ ["-v0","-isrc","-iruntime","Main.hs","-o","guest"])
   reject "runtime" "[\"Schema.values\"]"
-  forM_ ["KyynQueryBindings.hs","KyynGuestVocabulary.hs","Kyyn/Workspace/Target.hs","Kyyn/Workspace/AssertionEdits.hs","vocabulary.json"] $ \file -> do
+  forM_ ["Kyyn/Root.hs","KyynGuestVocabulary.hs","Kyyn/Workspace/Target.hs","Kyyn/Workspace/AssertionEdits.hs","vocabulary.json"] $ \file -> do
     stale <- doesFileExist ("runtime/" ++ file)
     check ("stale output " ++ file) (not stale)
   exercise runtime
-  writeFile "src/KyynQueryBindings.hs" "module KyynQueryBindings where\n"
+  createDirectory "src/Kyyn"
+  writeFile "src/Kyyn/Root.hs" "module Kyyn.Root where\n"
   reject "collision" "[\"Schema.name\"]"
   putStrLn "Attribute discovery and generated bindings passed."
 

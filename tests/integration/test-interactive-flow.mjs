@@ -89,7 +89,7 @@ import Kyyn.Workspace.Evolution
 import Kyyn.Interactive (createInteractiveRecipe, withChildren, child)
 import qualified Kyyn.Workspace.Target.InteractiveFlows.Conversations as Flows
 import qualified Kyyn.Workspace.Target.InteractiveFlows.Child as Child
-import qualified KyynQueryBindings as Schema
+import qualified Kyyn.Root as Schema
 evolution :: Evolution Schema.Root
 evolution = prepare (pure ()) (step (Rationale "Declare interactive recipes" []) [Add (Module "Conversations"), Add (Module "Child")] (do
   createInteractiveRecipe (RecipeId "conversation") Flows.conversation

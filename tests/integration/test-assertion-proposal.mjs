@@ -50,7 +50,7 @@ import Kyyn.Agentic (Flow)
 import Kyyn.Recipe
 import Kyyn.Workspace.AssertionEdits (RootEdit)
 import qualified Agentic as A
-import qualified KyynQueryBindings as QRoot
+import qualified Kyyn.Root as QRoot
 sync :: Flow (RecipeInput QRoot.Root () ()) (RecipeProposal RootEdit ())
 sync = A.act (\\_ -> error "Manual frozen proposal must not execute the flow")
 `);
@@ -82,7 +82,7 @@ in { steps = [ { rationale = { explanation = "Record useful work", evidence =
 module Evolution where
 import Kyyn.Workspace.Evolution
 import KyynFrozenProposal (frozen)
-import qualified KyynQueryBindings as QRoot
+import qualified Kyyn.Root as QRoot
 evolution :: RecipeEvolution QRoot.Root ()
 evolution = frozen
 `);

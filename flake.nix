@@ -231,7 +231,7 @@
             mkdir -p "$out"
             cp -R ${./tests/integration/fixtures/ghc-guest}/. "$out/"
             chmod -R u+w "$out"
-            printf '%s\n' '{"selection":"modules","modules":["Queries","KyynQueryBindings"]}' > "$out/.kyyn-build.json"
+            printf '%s\n' '{"selection":"modules","modules":["Queries","Kyyn.Root"]}' > "$out/.kyyn-build.json"
             printf '%s\n' 'module Evolution where' 'unfinished =' > "$out/src/Evolution.hs"
           '';
           apiSource = p.pkgs.runCommand "kyyn-api-discovery-source" { } ''

@@ -34,7 +34,7 @@ try {
 module Reporting where
 import Kyyn.Schema
 import Data.Text (Text)
-import KyynQueryBindings (Query)
+import Kyyn.Root (Query)
 type Unit = ()
 type Input = Text
 type Output = Text

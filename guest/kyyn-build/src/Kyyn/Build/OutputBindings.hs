@@ -51,7 +51,7 @@ writeOutputBindings generated roots plugins manifest
              " " ++ Text.unpack (referenceName publication)])
       let imports = ["import qualified " ++ Text.unpack name | name <- nub (concatMap fst bindings)]
       writeFile (generated </> "KyynOutputBindings.hs") (unlines
-        (["module KyynOutputBindings where", "import KyynQueryBindings (Query)",
+        (["module KyynOutputBindings where", "import Kyyn.Root (Query)",
           "import Kyyn.Plugin.Sink (Sink, SinkError)"] ++ imports ++
          ["matchOutput :: (args -> Query input) -> (config -> options -> input -> Sink (Either SinkError result)) -> ()",
           "matchOutput _ _ = ()"] ++ concatMap snd bindings))

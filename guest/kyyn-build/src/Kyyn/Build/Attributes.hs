@@ -53,7 +53,7 @@ schemaEntry output refs annotations = unlines $
 queryBindings :: [Reference] -> String
 queryBindings refs = unlines $
   ["{-# OPTIONS_GHC -Wno-missing-signatures #-}",
-   "module KyynQueryBindings (" ++ intercalate ", " (api ++ map (T.unpack . bindingName . referenceName) refs) ++ ") where",
+   "module Kyyn.Root (" ++ intercalate ", " (api ++ map (T.unpack . bindingName . referenceName) refs) ++ ") where",
    "import Kyyn.Runtime.AssertionQuery (" ++ intercalate ", " api ++ ")",
    "import qualified Prelude as P",
    "import qualified Kyyn.Runtime.Bindings as Runtime"] ++ imports refs ++
@@ -64,8 +64,8 @@ queryBindings refs = unlines $
 
 targetBindings :: String
 targetBindings = unlines
-  ["module Kyyn.Workspace.Target (module KyynQueryBindings, " ++ api ++ ") where",
-   "import KyynQueryBindings", "import qualified Kyyn.Schema",
+  ["module Kyyn.Workspace.Target (module Kyyn.Root, " ++ api ++ ") where",
+   "import Kyyn.Root", "import qualified Kyyn.Schema",
    "import Kyyn.Runtime.AssertionEvolution (" ++ api ++ ")"]
   where api = intercalate ", " (map T.unpack editExports)
 
@@ -73,7 +73,7 @@ proposalBindings :: Vocabulary -> String
 proposalBindings v = unlines $
   ["{-# LANGUAGE TemplateHaskell #-}",
    "module Kyyn.Workspace.AssertionEdits (RootEdit(..), applyRootEdit, proposalCodec, applyProposal, AssertionEdit(..)) where",
-   "import qualified KyynQueryBindings as Fields",
+   "import qualified Kyyn.Root as Fields",
    "import Kyyn.Build.Edits (attributeEdits)",
    "import qualified Kyyn.Edit as Edit",
    "import qualified Kyyn.Schema as Schema",
@@ -101,7 +101,7 @@ proposalBindings v = unlines $
 runtimeVocabulary :: Reference -> Vocabulary -> String
 runtimeVocabulary annotations checked = unlines $
   ["module KyynGuestVocabulary (vocabulary, handles) where",
-   "import qualified KyynQueryBindings as Fields",
+   "import qualified Kyyn.Root as Fields",
    "import Kyyn.Runtime.AssertionQuery (CheckedHandle(..))",
    "import Kyyn.Runtime.Bindings (descriptor)",
    "import Kyyn.Types.Contract (fingerprint)",

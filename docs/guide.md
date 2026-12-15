@@ -155,22 +155,25 @@ The binding selects a Haskell declaration. The key `"todos"` identifies the
 attribute in storage. Each entity can have at most one value of a `One`
 attribute. Use `Many` for a set of distinct values per entity.
 
-Kyyn compiles these declarations first and generates `KyynQueryBindings`.
-Import it in the validator and queries. Keep the declaration module independent
+Kyyn compiles these declarations first and generates `Kyyn.Root`.
+Import it in the validator and queries. Use `entityLiteral` for fixed keys
+in source. It raises an error for an empty key. For input data use
+`parseEntityId` or `parseAttributeId` and handle the diagnostic.
+
+Keep the declaration module independent
 of these generated bindings. Replace `target/src/Validate.hs` with
 
 ```haskell
 module Validate where
 import qualified Data.Text as Text
 import Schema (Todo(..))
-import Kyyn.Schema (entityKey)
 import Kyyn.Validation
-import KyynQueryBindings
+import Kyyn.Root
 
 validate :: Root -> ValidationReport
 validate root = ValidationReport
   [ Diagnostic Error "todo.title" "Todo title must not be empty"
-      (Just (AssertionLocation (entityKey key) "todos" (Just "title")))
+      (Just (assertionLocation key (attributeId todos) (Just "title")))
   | key <- runQueryOn root (subjects todos)
   , Just (Todo name) <- [runQueryOn root (lookupOne key todos)]
   , Text.null name
@@ -192,7 +195,7 @@ evolution = prepare (pure ()) $
     [Modify (Module "Schema"), Modify (Module "Validate"),
      Add (AttributeBinding "Schema.todos")]
     (zoom assertions (Target.assert key Target.todos (Todo "First task")))
-  where key = either (error . show) id (entityId "todo-001")
+  where key = entityLiteral "todo-001"
 ```
 
 `prepare` runs the preparation steps on stored data, then checks the result
@@ -306,8 +309,10 @@ references to business records with `EntityId`. Use `RecipeId` when selecting
 a recipe. A recipe name and an entity key may contain the same text without
 identifying the same thing.
 
-Update retained Haskell sources that you plan to compile. Import
-`Kyyn.Workspace.AssertionEdits` for closed recipe proposals. In an ad hoc
+Update retained Haskell sources that you plan to compile. Import `Kyyn.Root`
+for the generated query functions and attribute handles. Import `Kyyn.Recipe`
+for proposal types and `Kyyn.Workspace.AssertionEdits` for the generated
+edit constructors. In an ad hoc
 evolution use `zoom assertions` to edit the data or `onAssertions` to
 transform it while preserving recipes. Inside a recipe use `editAssertions`
 to preserve the selected recipe's state.
@@ -675,7 +680,7 @@ personal-data KBs for after that follow-up.
 ## Choose the right entry point
 
 - **Query:** a typed read of accepted KB assertions. Register it in `kb.dhall` to expose
-  a stable interface to consumers. `KyynQueryBindings` supplies the root-specific
+  a stable interface to consumers. `Kyyn.Root` supplies the root-specific
   `Query` type and attribute handles. `Kyyn.Query` supplies read operations.
 - **Tool:** a typed helper that can use permitted host capabilities, including
   captured evidence and model calls. Put it in `src/` and register it in

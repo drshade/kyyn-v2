@@ -57,7 +57,7 @@ import Kyyn.Schema
 import qualified Kyyn.Workspace.Target as After
 evolution :: Evolution After.Root
 evolution = prepare (pure ()) $ step (Rationale "Store a unit marker" []) [Add (Module "RootV2"), Add (AttributeBinding "RootV2.markers"), Modify MetadataBinding, Add (Module "Tools"), Add (Tool "echo")]
-  (zoom assertions (After.assert (either (error . show) id (entityId "ready")) After.markers ()))
+  (zoom assertions (After.assert (entityLiteral "ready") After.markers ()))
 `);
   const shown = cli(['root', 'tool', 'show', 'echo', '--evolution', draft.id]).result;
   assert.equal(shown.inputType.trim(), '{}');

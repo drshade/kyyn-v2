@@ -21,6 +21,7 @@ import Kyyn.Types.Vocabulary (checkVocabulary)
 import Kyyn.Types.Assertion.Snapshot (ReadAccess(..))
 import Data.List.NonEmpty (NonEmpty(..))
 import Kyyn.Schema
+import Kyyn.Validation (assertionLocation)
 import qualified Kyyn.Types.Assertion as K
 import Kyyn.Types.Blob (BlobRef(..))
 
@@ -46,7 +47,7 @@ check label ok = unless ok (fail label)
 roundTrip :: forall a. (Eq a, Contract a) => a -> IO ()
 roundTrip x = do
   h <- right (H.bind (attribute "example" :: AttributeDecl 'One a))
-  e <- right (entityId "acme")
+  e <- right (parseEntityId "acme")
   k <- right (H.assert e h x K.empty)
   rows <- traverse (right . K.parseRow . K.rowBytes) (K.assertions k)
   reopened <- right (K.knowledge rows)
@@ -54,12 +55,16 @@ roundTrip x = do
 
 main :: IO ()
 main = do
-  e <- right (entityId "acme")
-  other <- right (entityId "alice")
+  e <- right (parseEntityId "acme")
+  other <- right (parseEntityId "alice")
   names <- right (H.bind (attribute "name" :: AttributeDecl 'One Text))
   roles <- right (H.bind (attribute "role" :: AttributeDecl 'Many Role))
   check "empty declaration" (isLeft (H.bind (attribute "" :: AttributeDecl 'One Text)))
-  check "empty subject" (isLeft (entityId ""))
+  check "empty subject" (isLeft (parseEntityId ""))
+  check "literal matches parsed entity" (entityLiteral "acme" == e)
+  check "attribute key matches handle" (parseAttributeId "name" == Right (Q.attributeId names))
+  check "typed assertion location" (assertionLocation e (Q.attributeId names) (Just "label") ==
+    AssertionLocation "acme" "name" (Just "label"))
   account <- right (H.assert e names "Acme" K.empty >>= H.assert e roles Customer)
   both <- right (H.assert e roles Supplier account >>= H.assert e roles Customer)
   check "canonical order ignores Eq and Ord" (fmap (map show) (H.values e roles both) == Right ["Customer","Supplier"])

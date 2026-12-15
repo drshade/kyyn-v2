@@ -23,7 +23,7 @@ try {
 import Data.Text (Text)
 import GHC.Generics (Generic)
 import Kyyn.Schema
-import KyynQueryBindings (Query)
+import Kyyn.Root (Query)
 data Heading = Heading { title :: Text } deriving stock Generic deriving anyclass Contract
 metadata :: SchemaMetadata
 metadata = SchemaMetadata [] []

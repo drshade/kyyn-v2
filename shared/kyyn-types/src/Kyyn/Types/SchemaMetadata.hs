@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Kyyn.Types.SchemaMetadata
-  ( Affordance(..), RoleDecl(..), FieldRole(..), SchemaMetadata(..)
+  ( Affordance(..), RoleDecl(..), RoleAssignment(..), SchemaMetadata(..)
   ) where
 
 import Control.Applicative ((<|>))
@@ -15,10 +15,10 @@ data Affordance = Title | Timeline | Badge deriving (Eq, Show)
 -- | Declare a role by name, human-readable description and presentation affordance.
 data RoleDecl = RoleDecl Text Text Affordance deriving (Eq, Show)
 
--- | Assign a named role to a field: record type name, field name, role name.
-data FieldRole = FieldRole Text Text Text | AttributeRole Text Text deriving (Eq, Show)
+-- | Assign a role to a record field or an attribute.
+data RoleAssignment = FieldRole Text Text Text | AttributeRole Text Text deriving (Eq, Show)
 
-data SchemaMetadata = SchemaMetadata [RoleDecl] [FieldRole] deriving (Eq, Show)
+data SchemaMetadata = SchemaMetadata [RoleDecl] [RoleAssignment] deriving (Eq, Show)
 
 instance ToJSON SchemaMetadata where
   toJSON (SchemaMetadata roles assignments) = object
@@ -35,7 +35,7 @@ instance FromJSON SchemaMetadata where
       <$> role .: "name" <*> role .: "description" <*> (role .: "affordance" >>= parseAffordance))))
     <*> (record .: "fields" >>= traverse parseAssignment)
 
-parseAssignment :: Value -> Parser FieldRole
+parseAssignment :: Value -> Parser RoleAssignment
 parseAssignment v =
   exactObject "field role" ["type","field","role"] (\f -> FieldRole
     <$> f .: "type" <*> f .: "field" <*> f .: "role") v <|>

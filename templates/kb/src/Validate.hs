@@ -1,6 +1,6 @@
 module Validate where
 
-import KyynQueryBindings (Root)
+import Kyyn.Root (Root)
 import Kyyn.Validation
 
 validate :: Root -> ValidationReport

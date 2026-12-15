@@ -5,7 +5,7 @@ import qualified Agentic as A
 import Kyyn.Recipe
 import Kyyn.Agentic (Flow)
 import Kyyn.Workspace.AssertionEdits (RootEdit)
-import KyynQueryBindings (Root)
+import Kyyn.Root (Root)
 data State = State { runs :: Integer, reviewed :: Bool }
   deriving stock (Generic) deriving anyclass (Contract)
 review :: Flow (RecipeInput Root () State) (RecipeProposal RootEdit State)

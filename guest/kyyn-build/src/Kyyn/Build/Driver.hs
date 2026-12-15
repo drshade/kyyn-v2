@@ -42,7 +42,7 @@ buildGuest compiler source output = do
     roots <- ("src" :) <$> installedPluginRoots
     let generated = ".kyyn-generated"
     occupied <- or <$> traverse doesFileExist
-      [root </> moduleName ++ extension | root <- roots, moduleName <- ["KyynQueryBindings","KyynGuestSchemaEntry","KyynGuestEntry","KyynGuestRegistrations"],
+      [root </> moduleName ++ extension | root <- roots, moduleName <- ["Kyyn/Root","KyynGuestSchemaEntry","KyynGuestEntry","KyynGuestRegistrations"],
         extension <- [".hs",".lhs"]]
     unless (not occupied) (fail "Authored source collides with a generated guest module")
     existing <- doesPathExist generated
@@ -75,7 +75,7 @@ resolveModules libdir roots requested = do
       present <- doesFileExist path
       if present then pure . pure . fst =<< Sources.moduleHeader libdir path else pure []
   libraries <- packageModuleNames libdir
-  let fixed = ["KyynQueryBindings","Kyyn.Connectors","Kyyn.Agentic","KyynFrozenProposal",
+  let fixed = ["Kyyn.Root","Kyyn.Connectors","Kyyn.Agentic","KyynFrozenProposal",
         "Kyyn.Workspace.Target","Kyyn.Workspace.Evolution","Kyyn.Workspace.AssertionEdits"]
       candidates = authored ++ libraries ++ fixed
       choose value = case sortOn (negate . length)
@@ -221,7 +221,7 @@ buildRootApi compiler libdir generated basePackages destination Nothing = do
   writeRecipeBindings generated roots
   authored <- concat <$> traverse Sources.sourceFiles roots
   emitted <- Sources.sourceFiles generated
-  let public name = name `elem` ["KyynQueryBindings","Kyyn.Connectors","Kyyn.Agentic"] ||
+  let public name = name `elem` ["Kyyn.Root","Kyyn.Connectors","Kyyn.Agentic"] ||
         any (`isPrefixOf` name) ["Kyyn.Workspace.","Kyyn.Plugins."]
   inventory <- forM (authored ++ emitted) $ \path -> do
     (name,_) <- Sources.moduleHeader libdir path
@@ -291,7 +291,7 @@ buildEvolution compiler libdir generated basePackages destination (EvolutionSele
 buildEvolutionFull :: FilePath -> FilePath -> FilePath -> [String] -> FilePath
   -> [RecipeReference] -> Maybe RecipeReference -> Maybe [Text.Text] -> IO ()
 buildEvolutionFull compiler libdir generated basePackages destination references recipe discovery = do
-  root <- either fail pure (qualifiedReference True "KyynQueryBindings.Root")
+  root <- either fail pure (qualifiedReference True "Kyyn.Root.Root")
   pluginRoots <- installedPluginRoots
   runtime <- runtimeOptions compiler
   let roots = "src" : ".kyyn-change" : pluginRoots
@@ -400,7 +400,7 @@ writeGuest generated exports modules entries =
 prepareVocabulary :: FilePath -> FilePath -> FilePath -> [String] -> [FilePath]
   -> IO ([FilePath], Vocabulary)
 prepareVocabulary compiler libdir generated packages roots = do
-  let reserved = ["KyynQueryBindings","KyynGuestSchemaEntry","KyynGuestVocabulary",
+  let reserved = ["Kyyn/Root","KyynGuestSchemaEntry","KyynGuestVocabulary",
                   "Kyyn/Workspace/Target","Kyyn/Workspace/AssertionEdits"]
   forM_ ("vocabulary.json" : map (++ ".hs") reserved) $ \file -> do
     let path = generated </> file
@@ -423,9 +423,9 @@ prepareVocabulary compiler libdir generated packages roots = do
   command <- makeAbsolute executable
   callProcess command []
   checked <- Bytes.readFile output >>= either fail pure . eitherDecodeStrict'
-  writeFile (generated </> "KyynQueryBindings.hs") (Attributes.queryBindings refs)
   let workspace = generated </> "Kyyn" </> "Workspace"
   createDirectoryIfMissing True workspace
+  writeFile (generated </> "Kyyn/Root.hs") (Attributes.queryBindings refs)
   writeFile (generated </> "KyynGuestVocabulary.hs") (Attributes.runtimeVocabulary annotations checked)
   writeFile (workspace </> "Target.hs") Attributes.targetBindings
   writeFile (workspace </> "AssertionEdits.hs") (Attributes.proposalBindings checked)

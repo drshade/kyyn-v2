@@ -9,14 +9,14 @@ import Kyyn.Schema
 import System.Environment (getArgs)
 import qualified Kyyn.Runtime.Bindings as Runtime
 import Kyyn.Validation
-import KyynQueryBindings
+import Kyyn.Root
 import KyynGuestVocabulary (vocabulary, handles)
 import qualified Kyyn.Workspace.Target as T
 import Kyyn.Workspace.AssertionEdits
 import qualified Kyyn.Runtime.AssertionEvolution as E
 import Kyyn.Runtime.TargetEvolution (definitionBinding)
 import Kyyn.Recipe (RecipeProposal(..),ProposedStep(..))
-import Kyyn.Evolution (Rationale(..),Declaration(..), Subject(AttributeBinding), withSources, edit, zoom, assertions, openRecipe)
+import Kyyn.Evolution (Rationale(..),Declaration(..), Subject(AttributeBinding), withSources, readAttributeValues, migrateAttribute, edit, zoom, assertions, openRecipe)
 import qualified Kyyn.Runtime.AssertionQuery as R
 import qualified Kyyn.Runtime.Json as W
 import Kyyn.Runtime.Transport
@@ -38,7 +38,7 @@ validate root = ValidationReport (runQueryOn root checks)
 
 query :: Text -> Query [Text]
 query key = do
-  let e = either (error . show) id (entityId key)
+  let e = either (error . show) id (parseEntityId key)
   selected <- having rolesOf "approved"
   tags <- values e rolesOf
   found <- lookupOne e name
@@ -77,7 +77,7 @@ workspaceReason :: Rationale
 workspaceReason = why "Workspace"
 
 acme :: EntityId
-acme = either (error . show) id (entityId "acme")
+acme = entityLiteral "acme"
 
 evolution :: E.Evolution Root
 evolution = E.prepareWith preparation $ \old ->
@@ -91,7 +91,7 @@ evolution = E.prepareWith preparation $ \old ->
   edit (why "No net change") (zoom assertions $ T.assert acme rolesOf "temp" >> T.retract acme rolesOf "temp")
   where
     preparation = do
-      old <- T.readAttributeValues @Text "old"
+      old <- readAttributeValues @Text "old"
       withSources [Remove (AttributeBinding "Schema.old"), Add (AttributeBinding "Schema.name")] $
-        T.migrateAttribute @Text (why "Move names") "old" name (\_ -> Right)
+        migrateAttribute @Text (why "Move names") "old" name (\_ -> Right)
       pure old

@@ -74,7 +74,7 @@ import qualified Data.Text as T
 import Kyyn.Agentic (Flow)
 import Kyyn.Recipe
 import Kyyn.Workspace.AssertionEdits (RootEdit)
-import qualified KyynQueryBindings as QRoot
+import qualified Kyyn.Root as QRoot
 reconcile :: Flow (RecipeInput QRoot.Root () ()) (RecipeProposal RootEdit ())
 reconcile = A.note (T.pack "Read λ notes") (T.pack "Inspect captured notes") (A.arr id)
   A.>>> A.note (T.pack "Propose edits") (T.pack "Prepare curation")

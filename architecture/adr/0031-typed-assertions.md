@@ -47,6 +47,9 @@ one set for all business data. A projected record has no independently writable 
 
 ### Entities and business roles
 
+Use the parsers for external input. The convenience function `entityLiteral`
+is for constant keys in authored code and raises an error on an empty key.
+
 An entity is the subject of one or more current assertions. The KB author
 chooses a stable nonempty text key, for example `"acme"`. Construction
 checks syntax only. The first assertion introduces the subject. Removing
@@ -58,14 +61,15 @@ after pruning. It never merges identities on the strength of matching names.
 
 ```haskell
 data EntityId
-entityId :: Text -> Either Diagnostic EntityId
+parseEntityId :: Text -> Either Diagnostic EntityId
+entityLiteral :: HasCallStack => Text -> EntityId
 entityKey :: EntityId -> Text
 
 data AttributeId
 data Cardinality = One | Many
 data Attribute (c :: Cardinality) a
 attributeId :: Attribute c a -> AttributeId
-attributeIdFromText :: Text -> Either Diagnostic AttributeId
+parseAttributeId :: Text -> Either Diagnostic AttributeId
 attributeKey :: AttributeId -> Text
 ```
 

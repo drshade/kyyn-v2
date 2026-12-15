@@ -335,7 +335,7 @@ argument types. Distinguish `sdk`, `generated`, `kb` and `plugin` origins in hum
 and structured output. Accepted discovery reads a fixed Git revision;
 `--evolution ID` selects that workspace's target source.
 
-`KyynQueryBindings` exposes the selected root's `Query` alias,
+`Kyyn.Root` exposes the selected root's `Query` alias,
 and [attribute bindings](0008-authoring.md#attribute-bindings).
 For each attribute expose its stable ID, qualified declaration, cardinality
 and element type. Identify entity references. A successful projection does not establish

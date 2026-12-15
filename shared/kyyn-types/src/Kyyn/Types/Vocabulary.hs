@@ -50,7 +50,7 @@ queryExports = ["project","require","include","subjectExists","lookupOne","value
                 "referencing","runQueryOn","attributeId"]
 
 editExports :: [Text]
-editExports = ["queryEdit","assert","retract","withdrawOne","migrateAttribute","removeAttribute","readAttributeValues"]
+editExports = ["queryEdit","assert","retract","withdrawOne"]
 
 checkBindings :: [Text] -> Either Text ()
 checkBindings names = do
@@ -90,7 +90,7 @@ assignment roles r = case [a | RoleDecl name _ a <- roles, r == name] of
   _ -> Left ("unknown role: " <> r)
 
 -- Resolve roles against the same source descriptions on both peers.
-checkFieldRoles :: [Description] -> [RoleDecl] -> [FieldRole] -> Either Text ()
+checkFieldRoles :: [Description] -> [RoleDecl] -> [RoleAssignment] -> Either Text ()
 checkFieldRoles descriptions roles fields = do
   let records = nub (concatMap named descriptions)
   unless (null [() | AttributeRole{} <- fields]) (Left "attribute roles require a vocabulary")

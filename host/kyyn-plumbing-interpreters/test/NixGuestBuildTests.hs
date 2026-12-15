@@ -78,8 +78,8 @@ main = do
           described <- run (runExceptT (ExceptT (compileGuest selected) >>= ExceptT . describeGuest)) >>= right >>= right
           unless (null (checkedEntries described)) (fail "Module-export discovery returned Root entries")
           pure (checkedModules described)
-    api <- moduleExports tree ["Queries","KyynQueryBindings","Data.Maybe"]
-    unless (map G.moduleName api == ["Queries","KyynQueryBindings","Data.Maybe"])
+    api <- moduleExports tree ["Queries","Kyyn.Root","Data.Maybe"]
+    unless (map G.moduleName api == ["Queries","Kyyn.Root","Data.Maybe"])
       (fail "Host API inspection changed selected modules")
     unfinished <- right (fileTree [(p,if relativeName p `elem` ["kb.dhall","src/Main.hs"]
       then "unfinished" else bytes) | (p,bytes) <- files tree])

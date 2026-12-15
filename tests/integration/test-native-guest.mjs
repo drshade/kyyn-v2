@@ -34,7 +34,7 @@ try {
   fs.copyFileSync(new URL('./fixtures/default-libraries/LibraryDefaults.hs', import.meta.url),
     path.join(evolution.path, 'target/src/LibraryDefaults.hs'));
   fs.writeFileSync(path.join(evolution.path, 'target/src/Validate.hs'), `module Validate where
-import KyynQueryBindings (Root)
+import Kyyn.Root (Root)
 import Kyyn.Validation
 import LibraryDefaults (librariesWork)
 validate :: Root -> ValidationReport

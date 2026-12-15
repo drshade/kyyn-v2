@@ -153,11 +153,11 @@ data Affordance = Title | Timeline | Badge
 data RoleDecl = RoleDecl Text Text Affordance
 -- Role name, description, affordance.
 
-data FieldRole
+data RoleAssignment
   = FieldRole Text Text Text  -- qualified record type, field, role name
   | AttributeRole Text Text   -- stable attribute ID, role name
 
-data SchemaMetadata = SchemaMetadata [RoleDecl] [FieldRole]
+data SchemaMetadata = SchemaMetadata [RoleDecl] [RoleAssignment]
 ```
 
 For example, a KB declares a title and an enum badge alongside its schema:
@@ -263,7 +263,7 @@ A full build does not publish a description if a registered implementation fails
 its signature check.
 
 Root-specific attribute handles and edit bindings retain a narrow schema-only
-prepass. It derives `KyynQueryBindings`, workspace Target handles and
+prepass. It derives `Kyyn.Root`, workspace Target handles and
 AssertionEdits before compiling their consumers, in the same derivation and under the
 same dependencies. The Root schema must not import its own generated bindings;
 there is no general restriction separating type definitions from flows or other
