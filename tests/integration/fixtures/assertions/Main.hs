@@ -10,6 +10,7 @@ import System.Environment (getArgs)
 import qualified Kyyn.Runtime.Bindings as Runtime
 import Kyyn.Validation
 import KyynQueryBindings
+import KyynGuestVocabulary (vocabulary, handles)
 import qualified Kyyn.Workspace.Target as T
 import Kyyn.Workspace.FactEdits
 import qualified Kyyn.Runtime.AssertionEvolution as E
@@ -46,13 +47,12 @@ query key = do
 
 main :: IO ()
 main = withTransport $ \t -> do
-  v <- J.eitherDecodeFileStrict "runtime/vocabulary.json" >>= either fail pure
+  v <- either fail pure vocabulary
   raw <- readJson t >>= either fail pure . W.parseValue
   args <- getArgs
   let forged = either (error . show) id (Runtime.bind (attribute "stale" :: AttributeDecl 'One Text))
       broken root = runQueryOn root (subjects forged) `seq` ValidationReport []
       validator = if args == ["stale"] then broken else validate
-      handles = [R.Handle name,R.Handle manager,R.Handle rolesOf,R.Handle addresses]
       result | args == ["evolve"] = E.executeEvolution v handles [] workspaceReason evolution raw
              | args == ["recipe"] = do
                  let state = either (error . show) id (Runtime.recipeType @Text "Data.Text.Text")

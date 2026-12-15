@@ -9,7 +9,8 @@ import qualified Data.ByteString as B
 import qualified Data.ByteString.Char8 as Lines
 import Data.List (sortOn, groupBy)
 import Data.Aeson (Value)
-import Kyyn.Domain.Contract (checkContract)
+import Kyyn.Domain.Vocabulary (CheckedVocabulary, vocabularyId)
+import qualified Kyyn.Domain.Vocabulary as V
 import qualified Data.Text as T
 import Data.Text (Text)
 import Data.Text.Encoding (decodeUtf8)
@@ -20,7 +21,6 @@ import Kyyn.Domain.Root (isFactPath)
 import Kyyn.Types.Assertion hiding (Value)
 import Kyyn.Types.Assertion.Snapshot
 import Kyyn.Types.Contract (ContractId)
-import Kyyn.Types.Vocabulary (Vocabulary, attributes, vocabularyId, metadata, elementMetadata)
 
 path :: Text
 path = "assertions.jsonl"
@@ -76,39 +76,33 @@ data CheckedKnowledge = CheckedKnowledge ContractId Knowledge
 checkedKnowledge :: CheckedKnowledge -> Knowledge
 checkedKnowledge (CheckedKnowledge _ k) = k
 
-loadChecked :: Vocabulary -> FileTree -> Either [Diagnostic] CheckedKnowledge
-loadChecked vocabulary tree = do
-  checkElements vocabulary
+loadChecked :: CheckedVocabulary -> FileTree -> Either [Diagnostic] CheckedKnowledge
+loadChecked vocabulary tree =
   CheckedKnowledge (vocabularyId vocabulary) <$> loadRows (contractProblems vocabulary) tree
 
-checkKnowledge :: Vocabulary -> Knowledge -> Either [Diagnostic] CheckedKnowledge
-checkKnowledge vocabulary k = do
-  checkElements vocabulary
+checkKnowledge :: CheckedVocabulary -> Knowledge -> Either [Diagnostic] CheckedKnowledge
+checkKnowledge vocabulary k =
   case contractProblems vocabulary (zip [1..] (assertions k)) of
     [] -> Right (CheckedKnowledge (vocabularyId vocabulary) k)
     issues -> Left issues
 
-contractProblems :: Vocabulary -> [Located] -> [Diagnostic]
+contractProblems :: CheckedVocabulary -> [Located] -> [Diagnostic]
 contractProblems vocabulary rows =
-  [problem "assertion.contract" i msg | (i,msg) <- contractIssues vocabulary rows]
-
-checkElements :: Vocabulary -> Either [Diagnostic] ()
-checkElements v = mapM_ check (attributes v)
-  where check (_,Descriptor _ _ d) = checkContract d (elementMetadata (metadata v) d)
+  [problem "assertion.contract" i msg | (i,msg) <- contractIssues (V.vocabulary vocabulary) rows]
 
 -- A checked file and a guest payload use the same contract boundary.
-decodeSnapshot :: Vocabulary -> Value -> Either [Diagnostic] CheckedKnowledge
+decodeSnapshot :: CheckedVocabulary -> Value -> Either [Diagnostic] CheckedKnowledge
 decodeSnapshot v raw = do
   k <- first (pure . problem "assertion.snapshot" 1) (parseSnapshot raw)
   checkKnowledge v k
 
-encodeSnapshot :: Vocabulary -> CheckedKnowledge -> Either [Diagnostic] Value
+encodeSnapshot :: CheckedVocabulary -> CheckedKnowledge -> Either [Diagnostic] Value
 encodeSnapshot v (CheckedKnowledge ident k)
   | ident /= vocabularyId v = Left [problem "assertion.vocabulary" 1 "Checked against a different vocabulary"]
   | otherwise = first (pure . problem "assertion.snapshot" 1 . T.pack) (snapshotValue k)
 
 -- Return just the data subtree. The caller composes it with the other root files.
-exportChecked :: Vocabulary -> CheckedKnowledge -> Either [Diagnostic] FileTree
+exportChecked :: CheckedVocabulary -> CheckedKnowledge -> Either [Diagnostic] FileTree
 exportChecked target (CheckedKnowledge ident k)
   | ident /= vocabularyId target = Left [problem "assertion.vocabulary" 1 "Checked against a different vocabulary"]
   | otherwise = first (\e -> [problem "assertion.layout" 1 (T.pack e)]) $ do

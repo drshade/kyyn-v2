@@ -21,6 +21,7 @@ import Kyyn.Types.Evolution (Rationale(..),Declaration(..),Subject(AttributeBind
 import Kyyn.Types.SnapshotWire
 import Kyyn.Types.StoredShape (StoredShape(..))
 import Kyyn.Types.KnowledgeBase (Lifetime(..))
+import Kyyn.Domain.Vocabulary (checkElements)
 import Kyyn.Domain.SnapshotReport
 import Kyyn.Domain.EvolutionScope (ScopeReport(..),SourceEffect(..),scopeProblems)
 import Kyyn.Domain.Path (relativePath)
@@ -139,13 +140,18 @@ compileFixture guest = do
   reject "reserved" "[\"Schema.values\"]"
   (_,runtime) <- build "runtime" "[\"Schema.name\",\"Schema.rolesOf\",\"Schema.manager\",\"Schema.addresses\"]" "roles"
   callProcess "ghc" (guestLanguageFlags ++ ["-v0","-isrc","-iruntime","Main.hs","-o","guest"])
+  reject "runtime" "[\"Schema.values\"]"
+  forM_ ["KyynGuestVocabulary.hs","Kyyn/Workspace/Target.hs","Kyyn/Workspace/FactEdits.hs","vocabulary.json"] $ \file -> do
+    stale <- doesFileExist ("runtime/" ++ file)
+    check ("stale output " ++ file) (not stale)
   exercise runtime
   writeFile "src/KyynQueryBindings.hs" "module KyynQueryBindings where\n"
   reject "collision" "[\"Schema.name\"]"
   putStrLn "Attribute discovery and generated bindings passed."
 
 exercise :: Vocabulary -> IO ()
-exercise v = do
+exercise selectedVocabulary = do
+  v <- either (fail . show) pure (checkElements selectedVocabulary)
   let row e a x = J.toJSON [J.String e,J.String a,x]
       name = row "acme" "org-name" (J.String "Acme")
       role = row "acme" "roles" . J.String

@@ -5,7 +5,7 @@ module Kyyn.Plumbing.Protocol.SnapshotArchive (encodeSnapshotArchive, decodeSnap
 import Control.Monad (unless)
 import qualified Data.Aeson as J
 import qualified Data.ByteString.Lazy as Lazy
-import Kyyn.Types.Vocabulary (Vocabulary)
+import Kyyn.Domain.Vocabulary (CheckedVocabulary, checkElements, vocabulary)
 import Data.Aeson (Value(..), object, (.=), (.:), withObject, withArray, toJSON)
 import Data.Aeson.Types (Parser, parseEither, parseJSON)
 import Data.Foldable (toList)
@@ -40,9 +40,9 @@ encodeSnapshotArchive :: DhallHandling :> es
 encodeSnapshotArchive identity target = encodeArchive False identity (snapshotValue target)
 
 encodeAssertionArchive :: DhallHandling :> es
-  => EvolutionId -> Vocabulary -> EvolutionReport -> Eff es (Either [Diagnostic] ByteString)
-encodeAssertionArchive identity vocabulary = encodeArchive True identity
-  (String (Text.decodeUtf8 (Lazy.toStrict (J.encode vocabulary))))
+  => EvolutionId -> CheckedVocabulary -> EvolutionReport -> Eff es (Either [Diagnostic] ByteString)
+encodeAssertionArchive identity selected = encodeArchive True identity
+  (String (Text.decodeUtf8 (Lazy.toStrict (J.encode (vocabulary selected)))))
 
 encodeArchive :: DhallHandling :> es
   => Bool -> EvolutionId -> Value -> EvolutionReport -> Eff es (Either [Diagnostic] ByteString)
@@ -61,10 +61,10 @@ decodeSnapshotArchive :: DhallHandling :> es
 decodeSnapshotArchive = decodeArchive False restoreSnapshot
 
 decodeAssertionArchive :: DhallHandling :> es
-  => ByteString -> Eff es (Either [Diagnostic] (EvolutionId,Vocabulary,EvolutionReport))
+  => ByteString -> Eff es (Either [Diagnostic] (EvolutionId,CheckedVocabulary,EvolutionReport))
 decodeAssertionArchive = decodeArchive True $ \value -> do
   bytes <- Text.encodeUtf8 <$> parseJSON value
-  Right <$> either fail pure (J.eitherDecodeStrict' bytes)
+  checkElements <$> either fail pure (J.eitherDecodeStrict' bytes)
 
 decodeArchive :: DhallHandling :> es
   => Bool -> (Value -> Parser (Either [Diagnostic] target)) -> ByteString

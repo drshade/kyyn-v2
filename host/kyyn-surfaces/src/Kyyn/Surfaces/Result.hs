@@ -324,7 +324,9 @@ changeJson = change
       ["kind" .= String "Field","name" .= name,"before" .= fmap recorded before,"after" .= fmap recorded after]
     change (Report.KnowledgeChange delta) =
       let (kind,row) = case delta of Asserted x -> ("Asserted",x); Withdrawn x -> ("Withdrawn",x)
-      in object ["kind" .= String kind,"assertion" .= Text.decodeUtf8 (K.rowBytes row)]
+          K.Assertion e a value = row
+      in object ["kind" .= String kind, "entity" .= K.entityKey e,
+                 "attribute" .= K.attributeKey a, "value" .= K.valueJSON value]
     change (SnapshotMembershipChange collection before after) = object
       ["kind" .= String "Membership","collection" .= collection,
        "before" .= fmap (map (\(FactId identity) -> identity)) before,

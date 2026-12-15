@@ -1,13 +1,14 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- | Generate only from qualified references accepted by the manifest parser.
-module Kyyn.Build.Attributes (schemaEntry, queryBindings, targetBindings, proposalBindings, monomorphic) where
+module Kyyn.Build.Attributes (schemaEntry, runtimeVocabulary, queryBindings, targetBindings, proposalBindings, monomorphic) where
 
 import Control.Monad (forM_)
 import Data.List (nub, intercalate)
 import qualified Data.Text as T
 import Kyyn.Build.Manifest
 import Kyyn.Build.Reification (expandSynonyms)
-import Kyyn.Types.Vocabulary (bindingName, queryExports, editExports, Vocabulary, attributes)
+import Kyyn.Types.Contract (fingerprint)
+import Kyyn.Types.Vocabulary (vocabularyId, bindingName, queryExports, editExports, Vocabulary, attributes)
 import Kyyn.Types.Assertion (Descriptor(..), Cardinality(..))
 import Language.Haskell.TH
 
@@ -94,3 +95,23 @@ proposalBindings v = unlines $
   where
     handles = ["('Fields." ++ T.unpack (bindingName name) ++ "," ++ show (card == One) ++ ")"
               | (name,Descriptor _ card _) <- attributes v]
+
+-- The installed guest has no build tree. Reconstruct the selected vocabulary
+-- from the very handles used for execution and pin it to the inspected identity.
+runtimeVocabulary :: Reference -> Vocabulary -> String
+runtimeVocabulary annotations checked = unlines $
+  ["module KyynGuestVocabulary (vocabulary, handles) where",
+   "import qualified KyynQueryBindings as Fields",
+   "import Kyyn.Runtime.AssertionQuery (CheckedHandle(..))",
+   "import Kyyn.Runtime.Bindings (descriptor)",
+   "import Kyyn.Types.Contract (fingerprint)",
+   "import Kyyn.Types.Vocabulary (Vocabulary, vocabularyId, checkVocabulary)"] ++ imports [annotations] ++
+  ["handles :: [CheckedHandle]",
+   "handles = [" ++ intercalate "," ["Handle " ++ h | (_,h) <- selected] ++ "]",
+   "vocabulary :: Either String Vocabulary",
+   "vocabulary = do",
+   "  v <- either (Left . show) Right (checkVocabulary " ++ T.unpack (referenceName annotations) ++
+      " [" ++ intercalate "," ["(" ++ show n ++ ", descriptor " ++ h ++ ")" | (n,h) <- selected] ++ "])",
+   "  if fingerprint (vocabularyId v) == " ++ show (fingerprint (vocabularyId checked)) ++
+     " then Right v else Left \"Vocabulary changed since inspection\""]
+  where selected = [(name,"Fields." ++ T.unpack (bindingName name)) | (name,_) <- attributes checked]
