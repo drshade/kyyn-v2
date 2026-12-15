@@ -35,7 +35,7 @@ import KyynQueryBindings (Query)
 type Input = Text
 type Output = Text
 metadata :: SchemaMetadata
-metadata = SchemaMetadata [] [] []
+metadata = SchemaMetadata [] []
 page :: Input -> Query Output
 page title = pure ("<!doctype html><title>" <> title <> "</title><h1>雪</h1>")
 `);

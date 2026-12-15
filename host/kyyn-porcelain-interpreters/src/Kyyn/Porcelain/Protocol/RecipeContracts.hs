@@ -5,11 +5,12 @@ import Control.Monad (unless)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import qualified Data.Text as Text
 import Effectful (Eff, (:>))
-import Kyyn.Domain.Contract (CheckedContract, rootSchema, descriptionOf, contractId)
+import Kyyn.Domain.Vocabulary (vocabularyId)
+import Kyyn.Domain.Contract (CheckedContract, descriptionOf)
 import Kyyn.Types.Contract (descriptionTypeName)
 import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Domain.FileTree (files)
-import Kyyn.Domain.Guest (InspectedSchema(..), checkedEntries)
+import Kyyn.Domain.Guest (InspectedSchema(..), InspectedVocabulary(..), checkedEntries)
 import Kyyn.Domain.Recipe (RecipeDefinition(..), checkRecipeDefinitions)
 import Kyyn.Domain.Root (SourceRoot(..))
 import Kyyn.Types.Fact (Fact(..))
@@ -41,10 +42,10 @@ inspectRecipeContracts (SourceRoot schema code _ _) definitions = runExceptT $ d
         case [selected.contract | G.ContractEntry "$state.()" selected <- checkedEntries description] of
           [unit] -> pure (definition,"()",unit)
           _ -> missing "()"
-      ClosedRecipe Ordinary (FlowEntryRef reference) -> case [(root.contract,state.contract) |
+      ClosedRecipe Ordinary (FlowEntryRef reference) -> case [(root.checkedVocabulary,state.contract) |
           G.RecipeEntry _ actual (G.RecipeContracts root _ state) <- checkedEntries description, actual == reference] of
         [(root,contract)] -> do
-          unless (contractId root == contractId (rootSchema schema)) (throwE
+          unless (vocabularyId root == vocabularyId schema) (throwE
             [errorDiagnostic "recipe.root-type" "Recipe flow takes a different Root contract"])
           stateName <- either (throwE . pure . errorDiagnostic "recipe.state-type" . Text.unpack) pure
             (descriptionTypeName (descriptionOf contract))

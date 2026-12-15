@@ -33,9 +33,9 @@ import Kyyn.Porcelain.Protocol.ToolBroker (executeToolProgram)
 
 toolBrokerTests :: IO ()
 toolBrokerTests = do
-  let contract = either (error . show) id (checkContract fixtureText (SchemaMetadata [] [] []))
+  let contract = either (error . show) id (checkContract fixtureText (SchemaMetadata [] []))
       storedContract = either (error . show) id (checkContract
-        (D.ScalarDescription (D.TypeIdentity "text" "Previous" "Text" []) D.TextScalar "Text" []) (SchemaMetadata [] [] []))
+        (D.ScalarDescription (D.TypeIdentity "text" "Previous" "Text" []) D.TextScalar "Text" []) (SchemaMetadata [] []))
       plugin = either error id (pluginName "files")
       instanceName = either error id (connectorName "documents")
       binding = either error id (bindingName "documents")

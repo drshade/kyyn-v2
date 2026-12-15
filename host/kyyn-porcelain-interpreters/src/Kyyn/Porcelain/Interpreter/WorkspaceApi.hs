@@ -11,7 +11,7 @@ import Kyyn.Domain.FileTree (files)
 import Kyyn.Domain.Git (TreePath(..))
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..))
 import Kyyn.Domain.Workspace (WorkspaceSnapshot(..), WorkspaceManifest(..), EvolutionKind(..))
-import Kyyn.Domain.Root (factsLocation, recipeStatesLocation)
+import Kyyn.Domain.Root (assertionsLocation, recipeStatesLocation)
 import Kyyn.Domain.Recipe (RecipeDefinition(..))
 import Kyyn.Types.Fact (Fact(..), FactId(..))
 import Kyyn.Types.KnowledgeBase (Lifetime(..), FlowEntryRef(..), RecipeId(..))
@@ -46,7 +46,7 @@ runWorkspaceApi = interpret $ \_ operation -> case operation of
           InspectApiModule name -> [Text.pack name]
           InspectApiSymbol name -> [Text.pack name]
     path <- checked (rootLocation kb)
-    accepted <- ExceptT (Git.readTreeExcluding repository revision (Subtree path) [factsLocation,recipeStatesLocation])
+    accepted <- ExceptT (Git.readTreeExcluding repository revision (Subtree path) [assertionsLocation,recipeStatesLocation])
     definitions <- ExceptT (readRootRecipes accepted)
     let reference (OpenRecipe _ _ name) = OpenState (Text.pack name)
         reference (ClosedRecipe lifetime (FlowEntryRef name)) = case lifetime of Ordinary -> ClosedFlow name; Interactive _ -> InteractiveFlow name

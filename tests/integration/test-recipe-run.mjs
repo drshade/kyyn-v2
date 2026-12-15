@@ -43,18 +43,22 @@ try {
   fs.writeFileSync(config, `let Connector = < Folder : { directory : Text, recursive : Bool } | File : { path : Text } >
 in [${['documents', 'prices'].map(name => `{ name = "${name}", binding = "${name}", connector = Connector.Folder { directory = ${JSON.stringify(folder)}, recursive = False } }`).join(', ')}]`);
   fs.writeFileSync(path.join(target, 'src/RootV2.hs'), `{-# LANGUAGE DeriveGeneric, DeriveAnyClass, DerivingStrategies, OverloadedStrings #-}
+{-# LANGUAGE DataKinds #-}
 module RootV2 where
 import GHC.Generics (Generic)
 import Data.Text (Text)
 import Kyyn.Schema
 data Todo = Todo { title :: Text } deriving stock Generic deriving anyclass Contract
-data Root = Root { todos :: [Fact Todo] } deriving stock Generic deriving anyclass Contract
+todos :: AttributeDecl 'One Todo
+todos = attribute "todos"
+
 metadata :: SchemaMetadata
-metadata = SchemaMetadata [] [] [CollectionDecl "todos" "todos" []]
+metadata = SchemaMetadata [] []
 `);
-  for (const name of ['kb.dhall', 'src/Validate.hs']) {
+  for (const name of ['kb.dhall']) {
     const file = path.join(target, name);
-    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('Schema', 'RootV2'));
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('Schema', 'RootV2')
+      .replace('attributes = [] : List Text', 'attributes = [ "RootV2.todos" ]'));
   }
   const manifest = path.join(target, 'kb.dhall');
   fs.writeFileSync(manifest, '(' + fs.readFileSync(manifest, 'utf8') + ') // { model = ' + modelConfiguration + ' }');
@@ -66,18 +70,19 @@ import qualified Data.Text as Text
 import Control.Monad.Trans.Except (throwE)
 import Kyyn.Agentic (Step, Flow, liftTool, interpret)
 import Kyyn.Recipe
-import Kyyn.Schema (Fact(..), FactId(..))
+import Kyyn.Schema (entityId)
 import Kyyn.Evolution (Rationale(..), EvidenceRef(..))
 import Kyyn.Plugin (FetchError(..), Evidence(..), EvidencePayload(..), EvidenceId(..))
 import Kyyn.Workspace.FactEdits
 import qualified Kyyn.Connectors as Connectors
 import qualified Kyyn.Plugins.P_local_file.Folder.Evidence as Evidence
 import qualified LocalFile.Types as Local
+import qualified KyynQueryBindings as QRoot
 import qualified RootV2
-reconcile :: Flow (RecipeInput RootV2.Root Text.Text Integer) (RecipeProposal RootEdit Integer)
+reconcile :: Flow (RecipeInput QRoot.Root Text.Text Integer) (RecipeProposal RootEdit Integer)
 reconcile = A.act reconcileStep
-reconcileStep :: RecipeInput RootV2.Root Text.Text Integer -> Step (RecipeProposal RootEdit Integer)
-reconcileStep (RecipeInput (RootV2.Root facts) mode runs) = do
+reconcileStep :: RecipeInput QRoot.Root Text.Text Integer -> Step (RecipeProposal RootEdit Integer)
+reconcileStep (RecipeInput root mode runs) = do
   if mode == "failFlow" then throwE (FetchError "Authored refusal") else pure ()
   if mode == "needsModel" then do
     _ <- liftTool (interpret (A.draft (A.Instruction "Summarise") :: Flow Text.Text Text.Text) "task") >>= either throwE pure
@@ -96,9 +101,8 @@ reconcileStep (RecipeInput (RootV2.Root facts) mode runs) = do
       citations = [EvidenceRef "local-file" "documents" key refs |
         (EvidenceId key, Just (Evidence _ refs _)) <- zip ids captured]
       edits = case texts of
-        [] -> [Edit_todos (Remove key) | Fact key _ <- facts]
-        text:_ -> [Edit_todos (if null facts then Append (Fact (FactId "todo.txt") (RootV2.Todo text))
-          else Replace (FactId "todo.txt") (RootV2.Todo text))]
+        [] -> [Withdraw_todos key | key <- QRoot.runQueryOn root (QRoot.subjects QRoot.todos)]
+        text:_ -> [Edit_todos (Assert (either (error . show) id (entityId "todo.txt")) (RootV2.Todo text))]
       rationale = Rationale (Text.pack ("Read current evidence; price items=" ++ show (length prices))) citations
   pure (RecipeProposal [ProposedStep rationale edits] (runs + 1))
 `);
@@ -106,9 +110,9 @@ reconcileStep (RecipeInput (RootV2.Root facts) mode runs) = do
 module Evolution where
 import Kyyn.Workspace.Evolution
 import qualified Kyyn.Workspace.Target.RecipeFlows.Tasks as Tasks
-import qualified RootV2 as After
+import qualified Kyyn.Workspace.Target as After
 evolution :: Evolution After.Root
-evolution = prepare (pure ()) $ step (Rationale "Teach recipes" []) [Add (Module "RootV2"), Modify (Module "Validate"), Modify SchemaBinding, Modify MetadataBinding, Add (Module "Tasks"), Add ModelConfiguration, Add (PluginPackage "local-file"), Add (PluginConfiguration "local-file")] (do
+evolution = prepare (pure ()) $ step (Rationale "Teach recipes" []) [Add (Module "RootV2"), Add (AttributeBinding "RootV2.todos"), Modify MetadataBinding, Add (Module "Tasks"), Add ModelConfiguration, Add (PluginPackage "local-file"), Add (PluginConfiguration "local-file")] (do
     createRecipe (RecipeId "open") (openRecipe unitRecipeType "Use an external agent") ()
     createRecipe (RecipeId "sync") Tasks.reconcile 0
     createRecipe (RecipeId "untouched") Tasks.reconcile 100)
@@ -193,7 +197,7 @@ evolution = prepare (pure ()) $ step (Rationale "Teach recipes" []) [Add (Module
   cli(['evidence', 'fetch', 'local-file', 'documents']);
   assert.match(JSON.stringify(cli(['evidence', 'show', 'local-file', 'documents', 'todo.txt'], 1)), /evidence.not-found/);
   const deletion = run('sync', ['--input', '"sync"']).result;
-  assert.match(fs.readFileSync(path.join(deletion.path, 'change/proposal.dhall'), 'utf8'), /Remove/);
+  assert.match(fs.readFileSync(path.join(deletion.path, 'change/proposal.dhall'), 'utf8'), /Withdraw_todos/);
   cli(['evolution', 'check', deletion.id]);
   accept(deletion.id);
   assert.equal(state('sync').trim(), '+2');

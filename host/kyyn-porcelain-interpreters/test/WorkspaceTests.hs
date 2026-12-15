@@ -66,7 +66,7 @@ workspaceTests = do
     compareWith (filter ((/= path) . fst) entries) False
   forM_ ["target/config/plugin.dhall", "change/new.csv"] $ \path ->
     compareWith ((path, "new input") : entries) False
-  forM_ ["before/Schema.hs", "target/facts/root.dhall", "target/facts", "target/recipes.dhall", "target/recipes/mail/state.dhall", "random/file", "notes", "result.dhall/child"] $ \path ->
+  forM_ ["before/Schema.hs", "target/assertions.jsonl", "target/recipes.dhall", "target/recipes/mail/state.dhall", "random/file", "notes", "result.dhall/child"] $ \path ->
     tree ((path, "unexpected") : filter ((/= "notes/review.md") . fst) entries) >>= rejected . readSnapshot
   forM_ ["True", "./other.dhall", Bytes.pack [255], manifest "0" "Draft" "September" "Import sales",
     manifest "a" "Unknown" "September" "Import sales"] $ \bad ->
@@ -75,7 +75,7 @@ workspaceTests = do
   -- Capturing an unfinished draft must not try to compile its target or entry.
   draft <- tree [("manifest.dhall", manifest "a" "Draft" "New" "Work in progress")]
   _ <- right (readSnapshot draft)
-  illegalTarget <- tree [("facts/root.dhall", "parallel facts")]
+  illegalTarget <- tree [("assertions.jsonl", "parallel facts")]
   let WorkspaceSnapshot definition _ changeFiles noteFiles = snapshot
   rejected (runPureEff (runDhallHandling (runWorkspaceSnapshotCodec
     (encodeWorkspaceSnapshot (WorkspaceSnapshot definition illegalTarget changeFiles noteFiles)))))

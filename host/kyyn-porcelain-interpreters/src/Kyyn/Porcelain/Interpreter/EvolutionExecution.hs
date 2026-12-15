@@ -12,8 +12,7 @@ import qualified Kyyn.Domain.StoredSnapshot as Stored
 import Kyyn.Types.Evolution (Rationale(..))
 import Kyyn.Porcelain.Protocol.StoredEvolution (executeStoredEvolution)
 import Kyyn.Domain.EvolutionReport (EvolutionReport(..))
-import Kyyn.Domain.Contract (checkRootLayout)
-import Kyyn.Domain.Guest (InspectedSchema(..), checkedEntries)
+import Kyyn.Domain.Guest (InspectedSchema(..), InspectedVocabulary(..), checkedEntries)
 import qualified Kyyn.Types.Guest as G
 import Kyyn.Types.Fact (Fact(..), FactId(..))
 import Kyyn.Types.KnowledgeBase (RecipeId(..), Lifetime(..), FlowEntryRef(..))
@@ -39,7 +38,7 @@ runEvolutionExecution
 runEvolutionExecution = interpret $ \_ -> \case
   EvaluateEvolution captured@(CapturedEvolution
       (EvolutionContext _ _ _ (WorkspaceSnapshot (WorkspaceManifest _ _ explanation _ kind) target change _))
-      stored@(Stored.StoredSnapshot _ _ recipes) accepted) -> runExceptT $ do
+      stored@(Stored.StoredSnapshot _ recipes) accepted) -> runExceptT $ do
     let reference (Stored.RecordedRecipe definition _) = case definition of
           Value.OpenRecipe _ _ name -> OpenState (Text.pack name)
           Value.ClosedRecipe lifetime (FlowEntryRef name) -> case lifetime of Ordinary -> ClosedFlow name; Interactive _ -> InteractiveFlow name
@@ -57,8 +56,8 @@ runEvolutionExecution = interpret $ \_ -> \case
         source <- checked "evolution.capture" (captureEvolutionSources (selection (Just [])) target change)
         compiled <- proposed (compileGuest source)
         described <- proposed (describeGuest compiled)
-        schema <- case [contract | G.ContractEntry "$evolution.target" (InspectedSchema contract _) <- checkedEntries described] of
-          [contract] -> proposed (pure (checkRootLayout contract))
+        schema <- case [contract | G.RootEntry "$evolution.target" (InspectedVocabulary contract _) <- checkedEntries described] of
+          [contract] -> pure contract
           _ -> reject "evolution.description" "Missing target root description"
         stateContract <- case [contract | G.ContractEntry "$evolution.state" (InspectedSchema contract _) <- checkedEntries described] of
           [contract] -> pure contract

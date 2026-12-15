@@ -86,7 +86,7 @@ main = do
   linked <- right (H.assert e manager other K.empty)
   check "reference is tagged" (map K.rowBytes (K.assertions linked) == ["[\"acme\",\"manager\",[\"ref\",\"alice\"]]"])
   check "round trip identity" (H.values e manager linked == Right [other])
-  vocabulary <- right (checkVocabulary (SchemaMetadata [] [] [])
+  vocabulary <- right (checkVocabulary (SchemaMetadata [] [])
     [("Schema.name",H.descriptor names),("Schema.roles",H.descriptor roles),("Schema.manager",H.descriptor manager)])
   let handles = [Q.Handle names,Q.Handle roles,Q.Handle manager]
       nameKey = H.attributeId names

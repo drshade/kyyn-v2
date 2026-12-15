@@ -55,31 +55,35 @@ try {
   m=m.replace('tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text }',
     'tools = [{ name = "summarise", description = "Summarise with a model", implementation = "DemoTools.summary", inputType = "DemoTools.Input", resultType = "DemoTools.Output" }]');
   m='('+m+') // { model = Some { provider = < OpenAI | Anthropic >.OpenAI, model = "test-model", credential = "UNCONFIGURED_WEB_TEST" } }';
+  m=m.replace('attributes = [] : List Text','attributes = [ "Schema.todos" ]');
   write(manifest,m);write(path.join(target,'views/training/index.html'),html);
   write(path.join(target,'src/Schema.hs'),`{-# LANGUAGE DeriveGeneric, DeriveAnyClass, OverloadedStrings #-}
+{-# LANGUAGE DataKinds #-}
 module Schema where
 import GHC.Generics (Generic)
 import Data.Text (Text)
 import Kyyn.Schema
-data Todo = Todo { title :: Text, related :: [FactId] } deriving (Eq, Show, Generic, Contract)
-data Root = Root { todos :: [Fact Todo] } deriving (Eq, Show, Generic, Contract)
+data Todo = Todo { title :: Text, related :: [EntityId] } deriving (Eq, Show, Generic, Contract)
+todos :: AttributeDecl 'One Todo
+todos = attribute "todos"
+
 metadata :: SchemaMetadata
-metadata = SchemaMetadata [RoleDecl "title" "Display title" Title] [FieldRole "Schema.Todo" "title" "title"] [CollectionDecl "todos" "todos" [("related","todos")]]
+metadata = SchemaMetadata [RoleDecl "title" "Display title" Title] [FieldRole "Schema.Todo" "title" "title"]
 `);
   write(path.join(target,'src/Report.hs'),`module Report where
 import Data.Text (Text)
 import Kyyn.Schema
-import Kyyn.Query (readCollection)
 import KyynQueryBindings
 import Schema (Todo(..))
 type Input = ()
 type Output = [Text]
 metadata :: SchemaMetadata
-metadata = SchemaMetadata [] [] []
+metadata = SchemaMetadata [] []
 titles :: Input -> Query Output
 titles () = do
-  facts <- readCollection todos
-  pure [t | Fact _ (Todo t _) <- facts]
+  ids <- subjects todos
+  rows <- traverse (\\key -> lookupOne key todos) ids
+  pure [t | Just (Todo t _) <- rows]
 echoTask :: Todo -> Query Todo
 echoTask = pure
 never :: Input -> Query Output
@@ -112,7 +116,7 @@ import qualified Agentic as A
 import Kyyn.Agentic (Flow, Step)
 import Kyyn.Recipe
 import Kyyn.Workspace.FactEdits (RootEdit)
-import qualified Schema
+import qualified KyynQueryBindings as Schema
 import qualified Checkpoint
 flow :: Flow (RecipeInput Schema.Root () Checkpoint.State) (RecipeProposal RootEdit Checkpoint.State)
 flow = A.act action
@@ -126,7 +130,7 @@ action _ = error "RECIPE_ACTION_MUST_NOT_RUN"
 
   const change=path.join(d.path,'change/Evolution.hs');
   write(path.join(target,'src/Notes.txt'),'<script>alert(1)</script> & source');
-  const firstStep='step (Rationale "First task" []) [Add (View "training"), Add (Page "views/training/index.html"), Add (Query "titles"), Add (Query "echo"), Add (Query "never"), Add (Tool "summarise"), Add ModelConfiguration, Modify (Module "Schema"), Add (Module "DemoTools"), Add (Module "DemoRecipe"), Add (Module "Checkpoint"), Add (Module "Report"), Add (SupportingFile "src/Notes.txt")]';
+  const firstStep='step (Rationale "First task" []) [Add (View "training"), Add (Page "views/training/index.html"), Add (Query "titles"), Add (Query "echo"), Add (Query "never"), Add (Tool "summarise"), Add ModelConfiguration, Modify (Module "Schema"), Add (AttributeBinding "Schema.todos"), Add (Module "DemoTools"), Add (Module "DemoRecipe"), Add (Module "Checkpoint"), Add (Module "Report"), Add (SupportingFile "src/Notes.txt")]';
   const evolution=`{-# LANGUAGE OverloadedStrings #-}
 module Evolution where
 import Kyyn.Workspace.Evolution
@@ -135,9 +139,9 @@ import qualified Schema
 import qualified Kyyn.Workspace.Target as Target
 import qualified Kyyn.Workspace.Target.RecipeFlows.DemoRecipe as DemoRecipe
 import qualified Checkpoint
-evolution :: Evolution Schema.Root
+evolution :: Evolution Target.Root
 evolution = prepare (pure ()) $ ${firstStep} $ do
-  within Target.todos (append (Fact (FactId "one") (Schema.Todo "First lesson" [])))
+  zoom facts (Target.assert (either (error . show) id (entityId "one")) Target.todos (Schema.Todo "First lesson" []))
 ${recipeEdits}
 `;
   write(change,'broken evolution');
@@ -151,7 +155,7 @@ ${recipeEdits}
   };
   assert((await page('/')).includes('Accepted KB'),'Inspection ignores server --evolution');
   assert((await page('/evolutions/'+d.id+'?evolution='+d.id)).includes('no checked candidate'));
-  assert((await page('/collections/todos?evolution='+d.id,409)).includes('No successfully checked candidate'));
+  assert((await page('/attributes/todos?evolution='+d.id,409)).includes('No successfully checked candidate'));
   await page('/?evolution='+d.id+'&evolution='+d.id,400);
   await page('/?evolution=../bad',400);
   const methodError=await request(preview,'/',{method:'POST'},405);
@@ -192,8 +196,8 @@ ${recipeEdits}
   write(change,evolution);cli(['evolution','check',d.id]);
   const selected='?evolution='+d.id;
   const index=await page('/'+selected);
-  assert(index.includes('/collections/todos'+selected));
-  const listed=await page('/collections/todos'+selected);
+  assert(index.includes('/attributes/todos'+selected));
+  const listed=await page('/attributes/todos'+selected);
   assert(listed.includes('First lesson'));assert(listed.includes('/records/todos/one'+selected));
   const record=await page('/records/todos/one'+selected);
   assert(record.includes('href="/records/todos/one/history'+selected+'"'));
@@ -213,7 +217,7 @@ ${recipeEdits}
   assert(report.includes('<dt>title</dt>'),'Step records use labelled fields');
   assert(report.includes('Target schema projection'));assert(!report.includes('TargetProjection'));
   assert(report.includes('class="diff-removed"'));assert(report.includes('class="diff-added"'));
-  assert(report.includes('- data Root = Root'));assert(report.includes('+ data Todo = Todo'));
+  assert(report.includes('- metadata = SchemaMetadata'));assert(report.includes('+ data Todo = Todo'));
   assert(report.includes('unchanged lines'));assert(report.includes('class="diff-context"'));
   const direct=await page('/evolutions/'+d.id);
   assert(direct.includes('href="/records/todos/one'+selected+'"'));
@@ -221,7 +225,7 @@ ${recipeEdits}
   const missingRecord=await page('/records/todos/missing'+selected,404);
   assert(missingRecord.includes('Unknown record:'));assert(missingRecord.includes('href="/'+selected+'"'));
   await page('/types/Unknown'+selected,404);
-  await page('/collections/todos',404);
+  await page('/attributes/todos',404);
   // Inspection does not alter the checked candidate or authored files.
   const tracked=spawnSync('git',['-C',kb,'status','--porcelain'],{encoding:'utf8'}).stdout;
   await page('/records/todos/one'+selected);await page('/evolutions/'+d.id+selected);
@@ -298,7 +302,7 @@ ${recipeEdits}
   const validate=path.join(target,'src/Validate.hs');const valid=fs.readFileSync(validate,'utf8');
   write(validate,'{-# LANGUAGE OverloadedStrings #-}\n'+valid.replace('ValidationReport []','ValidationReport [errorDiagnostic "test.invalid" "Invalid candidate"]'));
   write(change,evolution.replace('First lesson','Rejected lesson')
-    .replace('Modify (Module "Schema")','Modify (Module "Schema"), Modify (Module "Validate")'));
+    .replace('Modify (Module "Schema")','Modify (Module "Schema"), Add (AttributeBinding "Schema.todos"), Modify (Module "Validate")'));
   cli(['evolution','check',d.id],1);
   assert.deepEqual((await query(preview,'titles',{})).result,['First lesson']);
   assert((await page('/records/todos/one'+selected)).includes('First lesson'));
@@ -337,7 +341,7 @@ ${recipeEdits}
     .replace('import qualified Checkpoint', 'import qualified Checkpoint\nimport qualified Kyyn.Workspace.Target.RecipeTypes.Checkpoint.State as State')
     .replace(recipeEdits, '  updateRecipe State.recipeType (RecipeId "closed") DemoRecipe.flow (const (Right (Checkpoint.State [Checkpoint.Seen "New checkpoint"] (Just Checkpoint.Pending))))')
     .replace('"one"','"two"').replace('First lesson','Second lesson')
-    .replace('Schema.Todo "Second lesson" []','Schema.Todo "Second lesson" [FactId "one"]');
+    .replace('Schema.Todo "Second lesson" []','Schema.Todo "Second lesson" [either (error . show) id (entityId "one")]');
   write(path.join(e.path,'change/Evolution.hs'),nextEvolution);
   cli(['evolution','check',e.id]);
   assert((await page('/recipes/closed?evolution='+e.id)).includes('New checkpoint'));
@@ -353,7 +357,13 @@ ${recipeEdits}
   const acceptedQuery=await (await request(accepted,'/queries/titles?input='+encodeURIComponent('{=}'))).text();
   assert(acceptedQuery.includes('Second lesson'));
   const second=await (await request(accepted,'/records/todos/two')).text();
-  assert(second.includes('href="/records/todos/one"'));
+  assert(second.includes('href="/entities/one"'));
+  const subject=await (await request(accepted,'/entities/one')).text();
+  assert(subject.includes('First lesson') && subject.includes('/entities/one/history'));
+  const missing=await (await request(accepted,'/entities/missing')).text();
+  assert(missing.includes('no current assertions') && missing.includes('/entities/missing/history'));
+  const changes=await (await request(accepted,'/entities/two/history')).text();
+  assert(changes.includes('Second task') && !changes.includes('First task'));
   assert((await (await request(accepted,'/evolutions/'+d.id)).text()).includes('First lesson'));
   assert(!second.includes('Retained changes by evolution ID'));
   const history=async id => (await request(accepted,'/records/todos/'+id+'/history')).text();
@@ -390,18 +400,18 @@ import Kyyn.Workspace.Evolution
 import Kyyn.Schema
 import qualified Schema
 import qualified Kyyn.Workspace.Target as Target
-evolution :: Evolution Schema.Root
+evolution :: Evolution Target.Root
 evolution = prepare (pure ()) $ edit (Rationale "Remove second task" [])
-  (within Target.todos (remove (FactId "two")))
+  (zoom facts (Target.withdrawOne (either (error . show) id (entityId "two")) Target.todos))
 `);
   cli(['evolution','check',removed.id]);
   const suffix='?evolution='+removed.id;
   const deleted=await (await request(accepted,'/evolutions/'+removed.id)).text();
   const overridden=await (await request(accepted,'/evolutions/'+removed.id+'?evolution='+d.id)).text();
   assert(overridden.includes('Draft '+removed.id));
-  assert(deleted.includes('href="/records/todos/one'+suffix+'"'));
+  assert(deleted.includes('href="/entities/one'+suffix+'"'));
   assert(deleted.includes('<dt>title</dt>'));
-  assert(deleted.includes('Second lesson'));assert(deleted.includes('Absent'));
+  assert(deleted.includes('Second lesson'));assert(deleted.includes('Withdrawn'));
   assert(!deleted.includes('href="/records/todos/two'+suffix+'"'));
   await request(accepted,'/records/todos/two'+suffix,{},404);
   assert((await (await request(accepted,'/records/todos/two')).text()).includes('Second lesson'));

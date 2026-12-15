@@ -17,7 +17,7 @@ import Data.Text.Encoding (decodeUtf8)
 import Kyyn.Domain.Diagnostic (Diagnostic(..), DiagnosticLocation(..), Severity(..))
 import Kyyn.Domain.FileTree (FileTree, fileTree, files)
 import Kyyn.Domain.Path (relativePath, relativeName)
-import Kyyn.Domain.Root (isFactPath)
+import Data.List (isPrefixOf)
 import Kyyn.Types.Assertion hiding (Value)
 import Kyyn.Types.Assertion.Snapshot
 import Kyyn.Types.Contract (ContractId)
@@ -35,11 +35,13 @@ type Located = (Integer, Assertion)
 
 loadRows :: ([Located] -> [Diagnostic]) -> FileTree -> Either [Diagnostic] Knowledge
 loadRows validate tree
-  | any (isFactPath . fst) entries = Left [problem "assertion.layout" 1 "Remove the residual facts tree"]
+  | any (residual . relativeName . fst) entries = Left [problem "assertion.layout" 1 "Remove the residual facts tree"]
   | otherwise = case [b | (p,b) <- entries, relativeName p == T.unpack path] of
       [bytes] -> decodeFile validate bytes
       _ -> Left [problem "assertion.missing" 1 "Required assertion file is absent"]
-  where entries = files tree
+  where
+    entries = files tree
+    residual name = name == "facts" || "facts/" `isPrefixOf` name
 
 decodeFile :: ([Located] -> [Diagnostic]) -> B.ByteString -> Either [Diagnostic] Knowledge
 decodeFile validate bytes =

@@ -1,20 +1,14 @@
-{-# LANGUAGE DeriveGeneric, DeriveAnyClass, DerivingStrategies, NoFieldSelectors #-}
-module EditProvider (Root, initial, appendOne, count) where
+{-# LANGUAGE DataKinds, OverloadedStrings, DeriveGeneric, DeriveAnyClass, DerivingStrategies, NoFieldSelectors #-}
+module EditProvider (items, appendOne) where
 
 import GHC.Generics (Generic)
-import Agentic.Contract (Contract)
-import Kyyn.Types.Fact (Fact(..), FactId(..))
-import Kyyn.Evolution.Proposal (FactEdit(..))
-import qualified Data.Text as Text
+import Kyyn.Schema
+import Kyyn.Runtime.Bindings (bind)
+import Kyyn.Evolution.Proposal (AssertionEdit(..))
 
 data Hidden = Hidden { amount :: Integer }
   deriving stock (Generic) deriving anyclass (Contract)
-data RootOf a = RootOf { items :: [Fact a] }
-  deriving stock (Generic)
-type Root = RootOf Hidden
-initial :: Root
-initial = RootOf []
-appendOne :: FactEdit Hidden
-appendOne = Append (Fact (FactId (Text.pack "one")) (Hidden 2))
-count :: Root -> Int
-count (RootOf facts) = length facts
+items :: Attribute 'Many Hidden
+items = either (error . show) id (bind (attribute "items"))
+appendOne :: AssertionEdit Hidden
+appendOne = Assert (either (error . show) id (entityId "one")) (Hidden 2)

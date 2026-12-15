@@ -1,11 +1,8 @@
 module Kyyn.Domain.Contract
-  ( CheckedContract, ContractId, CollectionContract(..), checkContract
-  , rootType, descriptionOf, metadataOf, contractShape, contractId, contractFingerprint, parseContractFingerprint, collectionContracts
-  , RootContract, checkRootLayout, rootSchema, describeRootContract ) where
+  ( CheckedContract, ContractId, checkContract
+  , rootType, descriptionOf, metadataOf, contractShape, contractId, contractFingerprint, parseContractFingerprint ) where
 
 import Control.Monad (unless, forM_)
-import Data.Coerce (coerce)
-import Data.Aeson (Value, toJSON)
 import Data.List (nub)
 import qualified Data.Text as Text
 import Kyyn.Domain.DataType
@@ -18,30 +15,19 @@ import Kyyn.Types.Vocabulary (checkFieldRoles)
 parseContractFingerprint :: String -> Either String ContractId
 parseContractFingerprint = either (Left . Text.unpack) Right . D.parseFingerprint . Text.pack
 
-data CollectionContract = CollectionContract
-  { collectionName :: String, rootFieldName :: String
-  , payloadType :: DataType, payloadShape :: Shape
-  } deriving (Eq, Show)
-data CheckedContract = CheckedContract Description DataType SchemaMetadata Shape [CollectionContract] ContractId
-  deriving (Eq, Show)
-newtype RootContract = RootContract CheckedContract deriving (Eq, Show)
-
-rootSchema :: RootContract -> CheckedContract
-rootSchema = coerce
+data CheckedContract = CheckedContract Description DataType SchemaMetadata Shape ContractId deriving (Eq, Show)
 
 rootType :: CheckedContract -> DataType
-rootType (CheckedContract _ t _ _ _ _) = t
+rootType (CheckedContract _ t _ _ _) = t
 metadataOf :: CheckedContract -> SchemaMetadata
-metadataOf (CheckedContract _ _ m _ _ _) = m
+metadataOf (CheckedContract _ _ m _ _) = m
 contractShape :: CheckedContract -> Shape
-contractShape (CheckedContract _ _ _ s _ _) = s
-collectionContracts :: CheckedContract -> [CollectionContract]
-collectionContracts (CheckedContract _ _ _ _ cs _) = cs
+contractShape (CheckedContract _ _ _ s _) = s
 contractId :: CheckedContract -> ContractId
-contractId (CheckedContract _ _ _ _ _ i) = i
+contractId (CheckedContract _ _ _ _ i) = i
 
 descriptionOf :: CheckedContract -> Description
-descriptionOf (CheckedContract description _ _ _ _ _) = description
+descriptionOf (CheckedContract description _ _ _ _) = description
 
 contractFingerprint :: ContractId -> String
 contractFingerprint = Text.unpack . D.fingerprint
@@ -51,43 +37,16 @@ checkContract description meta = either (Left . pure . errorDiagnostic "schema.i
   either (Left . Text.unpack) Right (D.validateDescription description)
   let root = descriptionType description
   validateStructure root
-  let rootFields = either (const []) id (recordFields root)
-  let SchemaMetadata roles assignments declarations = meta
+  let SchemaMetadata roles assignments = meta
       roleNames = [Text.unpack n | RoleDecl n _ _ <- roles]
-      collectionNames = [Text.unpack n | CollectionDecl n _ _ <- declarations]
-      rootNames = [Text.unpack f | CollectionDecl _ f _ <- declarations]
   unique "role names" roleNames
-  unique "collection names" collectionNames
-  unique "collection root fields" rootNames
-  forM_ (roleNames ++ collectionNames) $ \name ->
-    unless (not (null name)) (Left "role and collection names must not be empty")
+  unless (all (not . null) roleNames) (Left "role names must not be empty")
   either (Left . Text.unpack) Right (checkFieldRoles [description] roles assignments)
-  collections <- mapM (checkCollection rootFields collectionNames) declarations
-  originalShape <- shapeOf root
-  collectionShapes <- mapM (\c@(CollectionContract _ f _ _) -> (,) f <$> collectionShape c) collections
-  let shape = case originalShape of
-        Record fields -> Record [(n, maybe s id (lookup n collectionShapes)) | (n,s) <- fields]
-        other -> other
-      identity = D.contractIdentity description meta
-  pure (CheckedContract description root meta shape collections identity)
-
-checkRootLayout :: CheckedContract -> Either [Diagnostic] RootContract
-checkRootLayout contract = either (Left . pure . errorDiagnostic "schema.incoherent") Right $ do
-  fields <- recordFields (rootType contract)
-  let declared = [field | CollectionContract _ field _ _ <- collectionContracts contract]
-  forM_ fields $ \(name,t) -> case factPayload t of
-    Just _ -> unless (name `elem` declared) (Left (name ++ ": missing collection declaration"))
-    Nothing -> pure ()
-  pure (RootContract contract)
+  shape <- shapeOf root
+  pure (CheckedContract description root meta shape (D.contractIdentity description meta))
 
 unique :: (Eq a, Show a) => String -> [a] -> Either String ()
 unique label xs = unless (length (nub xs) == length xs) (Left ("duplicate " ++ label ++ ": " ++ show xs))
-
-recordFields :: DataType -> Either String [(String, DataType)]
-recordFields (Algebraic _ _ cs@[Constructor _ fs])
-  | isRecord cs =
-      Right [(n,t) | (Just n,t) <- fs]
-recordFields t = Left (haskellType t ++ ": expected a single record constructor")
 
 validateStructure :: DataType -> Either String ()
 validateStructure root = do
@@ -101,58 +60,5 @@ validateStructure root = do
         unless (all (not . null) [f | (Just f,_) <- fs]) (Left (n ++ ": empty field name"))
     _ -> pure ()
 
-factPayload :: DataType -> Maybe DataType
-factPayload (ListType t) = sdkFactPayload t
-factPayload _ = Nothing
-
-checkCollection :: [(String, DataType)] -> [String] -> CollectionDecl -> Either String CollectionContract
-checkCollection fields names (CollectionDecl nameText fieldText refs) = do
-  let name = Text.unpack nameText; field = Text.unpack fieldText
-      references = [(Text.unpack f,Text.unpack c) | (f,c) <- refs]
-  t <- maybe (Left (field ++ ": missing root field")) Right (lookup field fields)
-  payload <- maybe (Left (field ++ ": expected [Kyyn.Types.Fact.Fact payload]")) Right (factPayload t)
-  unique (name ++ " reference fields") (map fst references)
-  shape <- shapeOf payload
-  annotated <- if null references then pure shape else do
-    fs <- recordFields payload
-    forM_ references $ \(f,target) -> do
-      unless (target `elem` names) (Left (name ++ "." ++ f ++ ": unknown target collection " ++ target))
-      ft <- maybe (Left (name ++ "." ++ f ++ ": missing reference field")) Right (lookup f fs)
-      unless (referenceType ft) (Left (name ++ "." ++ f ++ ": expected FactId, optionally or in a list"))
-    Record <$> mapM (\(f,ft) -> do
-      s <- shapeOf ft
-      pure (f, maybe s (referenceShape ft) (lookup f references))) fs
-  pure (CollectionContract name field payload annotated)
-
-referenceType :: DataType -> Bool
-referenceType t | t == sdkFactIdType = True
-referenceType (OptionalType t) = referenceType t
-referenceType (ListType t) = referenceType t
-referenceType _ = False
-
-referenceShape :: DataType -> String -> Shape
-referenceShape (OptionalType t) target = Optional (referenceShape t target)
-referenceShape (ListType t) target = List (referenceShape t target)
-referenceShape _ target = Reference target
-
-collectionShape :: CollectionContract -> Either String Shape
-collectionShape (CollectionContract _ _ _ payload) = do
-  identity <- shapeOf sdkFactIdType
-  pure (List (Record [("id", identity), ("value", payload)]))
-
 shortName :: String -> String
 shortName = reverse . takeWhile (/= '.') . reverse
-
-metadataValue :: SchemaMetadata -> Value
-metadataValue (SchemaMetadata roles fields collections) = toJSON
-  ([(n,d,tag a) | RoleDecl n d a <- roles],
-   [(t,f,r) | FieldRole t f r <- fields],
-   [(n,f,rs) | CollectionDecl n f rs <- collections])
-  where
-    tag Title = "title" :: String
-    tag Timeline = "timeline"
-    tag Badge = "badge"
-
-describeRootContract :: RootContract -> Value
-describeRootContract root = let contract = rootSchema root in toJSON
-  (contractFingerprint (contractId contract), toJSON (descriptionOf contract), metadataValue (metadataOf contract))

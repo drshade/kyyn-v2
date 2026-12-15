@@ -4,13 +4,21 @@ module Kyyn.Runtime.AssertionEvolution
   ( assert, retract, withdrawOne, queryEdit, AssertionEdit(..), applyAssertionEdit
   , Preparation, readAttributeValues, migrateAttribute, removeAttribute
   , Evolution, prepare, prepareWith, identityEvolution, recipeEvolution
+  , targetEvolutionEntry, targetRecipeEvolutionEntry, targetProjectionEntry
   , evaluateEvolution, executeEvolution
   ) where
 
 import Control.Monad (foldM)
+import Kyyn.Contract (ProjectionError)
+import Kyyn.Runtime.Entry (Entry, pureEntry)
+import Kyyn.Runtime.AssertionQuery (CompiledRoot)
+import Kyyn.Types.Guest (GuestEntry(..), EvolutionContracts(..), DescribedRoot(..))
+import qualified Data.Aeson.KeyMap as Keys
+import Data.List (sort)
+import Control.Monad (unless)
 import Control.Monad.Trans.State.Strict (execStateT)
-import Data.Aeson (Value(..), object, (.=))
-import Data.Aeson.Types (parseEither)
+import Data.Aeson (Key, Object, withObject, Value(..), object, (.=), (.:))
+import Data.Aeson.Types (Parser, parseEither)
 import Data.Text (Text)
 import Kyyn.AssertionQuery (CheckedHandle, Root(..), openRoot)
 import Kyyn.AssertionEdit
@@ -24,7 +32,7 @@ import Kyyn.Runtime.Json (encodeWith)
 import Kyyn.Runtime.Proposal (rationaleCodec)
 import Kyyn.Runtime.Snapshot (encodeRecipes, decodeRecipes)
 import Kyyn.Runtime.TargetEvolution (RecipeBinding, recipeCodecs, recipeSteps)
-import Kyyn.Types.Evolution (EvolutionFailure, Rationale, declarationValue)
+import Kyyn.Types.Evolution (EvolutionFailure, Rationale(..), declarationValue)
 import Kyyn.Types.Fact (Fact(..))
 import Kyyn.Types.SnapshotWire (EvolutionSnapshot(..), evolutionValue, parseEvolutionSnapshot)
 import Kyyn.Types.Vocabulary (Vocabulary)
@@ -74,3 +82,31 @@ executeEvolution vocabulary handles bindings why evolution raw = do
       pure (object ["origin" .= String (case origin of Authored -> "authored"; TargetProjection -> "target-projection"),
         "declarations" .= map (declarationValue id) claims,"rationale" .= encodeWith rationaleCodec reason,
         "before" .= old,"after" .= new])
+
+targetEvolutionEntry :: CompiledRoot -> [RecipeBinding] -> Evolution Root -> Either ProjectionError Entry
+targetEvolutionEntry compiled recipes evolution =
+  targetEntry "Evolution.evolution" compiled recipes (const (pure evolution)) []
+
+targetRecipeEvolutionEntry :: CompiledRoot -> [RecipeBinding] -> Typed.RecipeType state
+  -> RecipeEvolution Root state -> Either ProjectionError Entry
+targetRecipeEvolutionEntry compiled recipes binding steps =
+  targetEntry "Evolution.evolution" compiled recipes choose ["recipe"]
+  where choose fields = (\identity -> recipeEvolution identity binding steps) <$> fields .: "recipe"
+
+-- The host invokes this independently with the prepared snapshot.
+targetProjectionEntry :: CompiledRoot -> [RecipeBinding] -> Either ProjectionError Entry
+targetProjectionEntry compiled recipes =
+  targetEntry "$evolution.project" compiled recipes (const (pure identityEvolution)) []
+
+targetEntry :: Text -> CompiledRoot -> [RecipeBinding] -> (Object -> Parser (Evolution Root))
+  -> [Key] -> Either ProjectionError Entry
+targetEntry name compiled recipes choose extra = do
+  (root@(DescribedRoot v _),handles) <- compiled
+  let selected = TargetEvolutionContracts root
+      parse = withObject "Evolution input" $ \fields -> do
+        unless (sort (Keys.keys fields) == sort ("snapshot":"explanation":extra)) (fail "Invalid evolution input fields")
+        (,,) <$> fields .: "snapshot" <*> fields .: "explanation" <*> choose fields
+      run raw = do
+        (snapshot,explanation,evolution) <- parseEither parse raw
+        executeEvolution v handles recipes (Rationale explanation []) evolution snapshot
+  pure (pureEntry (EvolutionEntry name selected) run)

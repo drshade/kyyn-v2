@@ -1,16 +1,18 @@
 -- Complete pure preparation/projection/edit boundary with compiled target codecs.
--- Exercises empty collection defaults, explicit residual fields, retained recipe
--- checks and edited output invariants. No compiler discovery or host publication.
-{-# LANGUAGE DeriveGeneric, DeriveAnyClass, DerivingStrategies, OverloadedStrings, TypeApplications #-}
+{-# LANGUAGE DataKinds, OverloadedStrings, TypeApplications #-}
 module Main (main) where
 
 import Kyyn.Types.KnowledgeBase (Lifetime(..))
 import Control.Monad (unless)
 import Data.Either (isLeft)
-import Data.Text (Text)
 import qualified Data.Text as Text
-import GHC.Generics (Generic)
-import Kyyn.Contract (Contract)
+import qualified Kyyn.AssertionEdit as A
+import qualified Kyyn.AssertionQuery as Q
+import qualified Kyyn.Types.Assertion as K
+import Kyyn.Attribute (attribute, AttributeDecl, descriptor, bind)
+import Kyyn.Types.Vocabulary (checkVocabulary)
+import Kyyn.Runtime.AssertionEvolution (evaluateEvolution, prepare, identityEvolution)
+import Kyyn.Evolution (facts,zoom)
 import Kyyn.Types.Fact (Fact(..), FactId(..))
 import Kyyn.Types.Evolution (Rationale(..), EvolutionFailure(..), Declaration(..), Subject(..))
 import Kyyn.Types.Evidence (EvidenceRef(EvidenceRef))
@@ -19,60 +21,56 @@ import Kyyn.Types.SchemaMetadata
 import Kyyn.Types.GuestBuild (RecipeReference(..))
 import Kyyn.Types.KnowledgeBase (Recipe(..), RecipeId(..))
 import Kyyn.Evolution.Stored
-import Kyyn.Evolution.Target
-import Kyyn.Evolution.Preparation
+import Kyyn.Evolution.Target (declare, edit, step)
+import Kyyn.Evolution.Preparation (runPlan, withSources, retireRecipe)
 import Kyyn.Runtime.TargetEvolution
 import Kyyn.Runtime.Bindings (recipeType)
-import qualified Kyyn.Recipe.Internal as Typed
-import Kyyn.Edit (get, put)
-
-data Root = Root { people :: [Fact Text], additional :: [Fact Text], total :: Integer }
-  deriving stock (Eq, Show, Generic) deriving anyclass Contract
-
 main :: IO ()
 main = do
-  value <- right (encodeFact (Fact (FactId "one") ("Ada" :: Text)))
   count <- right (encodeStored (0 :: Integer))
   state <- right (encodeStored False)
   stateType <- right (recipeType @Bool "Current.State")
-  let metadata = SchemaMetadata [] [] [CollectionDecl "people" "people" [], CollectionDecl "additional" "additional" []]
-      recipe = StoredRecipe (OpenAgent Ordinary "Review") (Just "Current.State") state
-      initial = StoredSnapshot [("total",count)] [("people",[Fact (FactId "one") value])] [Fact (FactId "weekly") recipe]
+  total <- right (bind (attribute "total" :: AttributeDecl 'K.One Integer))
+  v <- right (checkVocabulary (SchemaMetadata [] []) [("Schema.total",descriptor total)])
+  e <- right (K.entityId "one")
+  row <- right (K.parseRow "[\"one\",\"total\",[\"scalar\",\"integer\",[],\"0\"]]")
+  let recipe = StoredRecipe (OpenAgent Ordinary "Review") (Just "Current.State") state
+      working = A.Working v (K.assert K.One row K.empty)
+      initial = Snapshot working [Fact (FactId "weekly") recipe]
       reason = Rationale "Target migration" []
-  binding <- right (targetBinding @Root metadata [RecipeBinding (OpenState "Current.State") stateType])
-  (result,steps) <- right (evaluateEvolution binding reason identityEvolution initial)
-  assert "target empty collection not introduced" (case result of
-    Typed.KnowledgeBase (Root [_] [] 0) [_] -> True
+      run = evaluateEvolution [Q.Handle total] [RecipeBinding (OpenState "Current.State") stateType] reason
+  (result,steps) <- right (run identityEvolution initial)
+  assert "identity changed input" (result == initial)
+  assert "explicit target projection" (case steps of
+    [Observation TargetProjection _ [] before after] -> before == initial && before == after
     _ -> False)
-  assert "target projection is not explicitly observed" (case steps of
-    [Observation TargetProjection _ [] before (StoredSnapshot _ collections _)] ->
-      before == initial && lookup "additional" collections == Just []
-    _ -> False)
-  let mutate = edit reason $ do
-        Typed.KnowledgeBase (Root facts extras _) recipes <- get
-        put (Typed.KnowledgeBase (Root facts extras 4) recipes)
-      evolution = prepare (putField reason (TargetField "total") (3 :: Integer)) mutate
-  (changed,observations) <- right (evaluateEvolution binding reason evolution initial)
-  assert "typed edits not applied after preparation" (case changed of Typed.KnowledgeBase (Root _ _ 4) _ -> True; _ -> False)
+  let set why n = A.migrateAttribute @Integer why "total" total (\_ _ -> Right [n])
+      mutate = edit reason (zoom facts (A.assert e total 4))
+      evolution = prepare (set reason 3) mutate
+  (changed,observations) <- right (run evolution initial)
+  (_,Snapshot (A.Working _ k) _,_) <- right (runPlan (pure ()) changed)
+  typed <- right (Q.openRoot v [Q.Handle total] k)
+  assert "typed edit" (Q.runQueryOn typed (Q.lookupOne e total) == Just 4)
   assert "step origins/order lost" ([origin | Observation origin _ [] _ _ <- observations] == [Authored,TargetProjection,Authored])
   assert "chain broken" (and [after == before |
     (Observation _ _ _ _ after,Observation _ _ _ before _) <- zip observations (drop 1 observations)])
   let schema = [Modify (Module "Schema")]
       registration = [Add (Query "totals"), Remove (View "old")]
       why = Rationale "Review totals" [EvidenceRef "source" "connection" "items" ["one"]]
-      setTotal n = putField why (TargetField "total") (n :: Integer)
+      setTotal = set why
+      readTotal = sum . map snd <$> A.readAttributeValues @Integer "total"
       scoped = withSources schema $ do
-        original <- readField @Integer "total"
+        original <- readTotal
         setTotal (original + 3)
-        readField @Integer "total"
-      mixed = step why registration $ do
-        Typed.KnowledgeBase (Root facts extras n) recipes <- get
-        put (Typed.KnowledgeBase (Root facts extras (n + 1)) recipes)
+        readTotal
+      mixed = step why registration (zoom facts $ do
+        original <- A.queryEdit (Q.lookupOne e total)
+        A.assert e total (maybe 1 (+1) original))
       page = [Add (Page "views/totals.html")]
       proposal = prepare (scoped >> pure ()) (mixed <> declare reason page)
-  (computed,_,_) <- right (runPreparation scoped initial)
+  (computed,_,_) <- right (runPlan scoped initial)
   assert "withSources discarded read result" (computed == 3)
-  (final,claimed) <- right (evaluateEvolution binding reason proposal initial)
+  (final,claimed) <- right (run proposal initial)
   assert "claims changed the data result" (final == changed)
   assert "step scope, rationale or data boundaries lost" (case claimed of
     [Observation Authored a ds start prepared,
@@ -83,11 +81,11 @@ main = do
          && start == initial && prepared == input && projected == previous
          && previous /= edited && edited == before && before == after
     _ -> False)
-  (_,_,nested) <- right (runPreparation (setTotal 1 >> withSources schema (withSources page (setTotal 2))) initial)
+  (_,_,nested) <- right (runPlan (setTotal 1 >> withSources schema (withSources page (setTotal 2))) initial)
   assert "nested claims lost or attached to earlier mutation" (case nested of
     [Observation Authored _ [] _ _,Observation Authored _ ds _ _] -> ds == schema ++ page
     _ -> False)
-  let rejectsClaims label action = assert label (case evaluateEvolution binding reason action initial of
+  let rejectsClaims label action = assert label (case run action initial of
         Left (EvolutionFailure [Diagnostic _ "evolution.declarations" _ (Just (SourceLocation file line column))]) ->
           "TargetEvolutionTests.hs" `Text.isSuffixOf` file && line > 0 && column > 0
         _ -> False)
@@ -97,25 +95,17 @@ main = do
     ["", ".", "/abs", "a//b", "a/../b", "a/", "a:b", "a\\b", "a\0b"]
   rejectsClaims "empty declare" (prepare (pure ()) (declare reason []))
   rejectsClaims "empty withSources" (prepare (withSources [] (setTotal 1)) mempty)
-  rejectsClaims "read counted as mutation" (prepare (withSources schema (readField @Integer "total" >> pure ())) mempty)
+  rejectsClaims "read counted as mutation" (prepare (withSources schema (readTotal >> pure ())) mempty)
   rejectsClaims "two mutations accepted" (prepare (withSources schema (setTotal 1 >> setTotal 2)) mempty)
-  let reject label snapshot = assert label (isLeft (evaluateEvolution binding reason identityEvolution snapshot))
-  reject "missing residual field defaulted" (StoredSnapshot [] [("people",[])] [])
-  reject "extra residual field ignored" (StoredSnapshot [("total",count),("extra",count)] [] [])
-  reject "old collection silently dropped" (StoredSnapshot [("total",count)] [("old",[])] [])
-  reject "member/envelope mismatch accepted" (StoredSnapshot [("total",count)] [("people",[Fact (FactId "wrong") value])] [])
-  reject "duplicate members accepted" (StoredSnapshot [("total",count)] [("people",replicate 2 (Fact (FactId "one") value))] [])
-  reject "unresolved recipe retained" (StoredSnapshot [("total",count)] []
-    [Fact (FactId "weekly") (StoredRecipe (OpenAgent Ordinary "Review") (Just "Absent.State") state)])
-  reject "wrong recipe state accepted" (StoredSnapshot [("total",count)] []
-    [Fact (FactId "weekly") (StoredRecipe (OpenAgent Ordinary "Review") (Just "Current.State") count)])
-  let obsolete = StoredSnapshot [("total",count)] []
-        [Fact (FactId "weekly") (StoredRecipe (OpenAgent Ordinary "Review") (Just "Absent.State") state)]
-  _ <- right (evaluateEvolution binding reason (prepare (retireRecipe reason (RecipeId "weekly")) mempty) obsolete)
-  assert "invalid typed output accepted" (isLeft (evaluateEvolution binding reason
-    (prepare (pure ()) (edit reason $ do
-      Typed.KnowledgeBase (Root _ extras n) recipes <- get
-      put (Typed.KnowledgeBase (Root (replicate 2 (Fact (FactId "one") "Ada")) extras n) recipes))) initial))
+  let reject label snapshot = assert label (isLeft (run identityEvolution snapshot))
+  rogue <- right (K.parseRow "[\"one\",\"unknown\",true]")
+  reject "unknown attribute" (Snapshot (A.Working v (K.assert K.One rogue K.empty)) [])
+  let withState name x = Snapshot working
+        [Fact (FactId "weekly") (StoredRecipe (OpenAgent Ordinary "Review") (Just name) x)]
+      obsolete = withState "Absent.State" state
+  reject "unresolved recipe retained" obsolete
+  reject "wrong recipe state accepted" (withState "Current.State" count)
+  _ <- right (run (prepare (retireRecipe reason (RecipeId "weekly")) mempty) obsolete)
   putStrLn "Target projection and edit checks passed"
 
 assert :: String -> Bool -> IO ()

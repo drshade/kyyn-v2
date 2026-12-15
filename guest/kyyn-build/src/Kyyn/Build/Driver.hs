@@ -6,10 +6,9 @@ import Kyyn.Types.Vocabulary (Vocabulary)
 import Kyyn.Build.Language (guestLanguageFlags)
 
 import Control.Monad (unless, forM, forM_, when)
-import Data.Aeson (eitherDecodeStrict', encode)
+import Data.Aeson (eitherDecodeStrict')
 import qualified Data.ByteString as Bytes
-import qualified Data.ByteString.Lazy as Lazy
-import Data.Char (isAlphaNum, isLower)
+import Data.Char (isLower)
 import Data.List (nub, intercalate, isPrefixOf, sortOn)
 import qualified Data.Text as Text
 import qualified Data.Text.IO as Text
@@ -20,7 +19,7 @@ import qualified Kyyn.Build.Sources as Sources
 import Kyyn.Build.Inspection
 import Kyyn.Build.FrozenProposal (writeFrozenProposal)
 import Kyyn.Build.RecipeHandles (handleImports, handleImportsWithStored, handleModules, writeRecipeHandles)
-import Kyyn.Build.RecipeBindings (writeRecipeBindings, writeRecipeEvolutionBindings, writeTargetEvolutionBindings)
+import Kyyn.Build.RecipeBindings (writeRecipeBindings, writeRecipeEvolutionBindings)
 import Kyyn.Build.OutputBindings (writeOutputBindings)
 import Kyyn.Build.ToolBindings (writeToolBindings)
 import Kyyn.Build.Plugins
@@ -28,7 +27,6 @@ import qualified Kyyn.Types.Plugin as P
 import Kyyn.Build.Manifest
 import Kyyn.Types.Guest
 import Kyyn.Types.GuestBuild
-import Kyyn.Types.SchemaMetadata
 
 -- The compiler and source are selected by the KB's build, never the host's PATH.
 -- Both inspection and compilation use that exact compiler package environment.
@@ -78,7 +76,7 @@ resolveModules libdir roots requested = do
       if present then pure . pure . fst =<< Sources.moduleHeader libdir path else pure []
   libraries <- packageModuleNames libdir
   let fixed = ["KyynQueryBindings","Kyyn.Connectors","Kyyn.Agentic","KyynFrozenProposal",
-        "Kyyn.Workspace.Target","Kyyn.Workspace.Target.Fields","Kyyn.Workspace.Evolution","Kyyn.Workspace.FactEdits"]
+        "Kyyn.Workspace.Target","Kyyn.Workspace.Evolution","Kyyn.Workspace.FactEdits"]
       candidates = authored ++ libraries ++ fixed
       choose value = case sortOn (negate . length)
         [name | name <- candidates, name == value || (name ++ ".") `isPrefixOf` value] of
@@ -97,11 +95,8 @@ buildModules compiler libdir generated basePackages destination requested = do
     (_,_,_,registrations) <- preparePlugins compiler libdir generated basePackages
     writeToolBindings generated roots registrations
   when (needs.rootBindings || needs.workspaceBindings) $ do
-    manifest <- Text.readFile "kb.dhall" >>= either fail pure . parseManifest
-    _ <- prepareRoot compiler libdir generated packages roots manifest
-    when needs.workspaceBindings $ do
-      metadata <- Bytes.readFile (generated </> "metadata.json") >>= either fail pure . eitherDecodeStrict'
-      writeRecipeBindings generated roots manifest metadata
+    _ <- prepareVocabulary compiler libdir generated packages roots
+    when needs.workspaceBindings (writeRecipeBindings generated roots)
   (_,exports) <- inspectExports libdir (roots ++ [generated]) packages selected
   writeGuest generated exports [] []
   finishGuest compiler generated packages destination
@@ -180,10 +175,10 @@ buildRoot compiler libdir generated basePackages destination selection = do
   outputModules <- if selection == RootEntries then writeOutputBindings generated roots registrations manifest else pure []
   let name = Text.unpack . referenceName
       moduleName = Text.unpack . referenceModule
-      rootModules = nub [moduleName manifest.schemaType,moduleName manifest.schemaMetadata]
+      rootModules = nub (map moduleName (manifest.schemaMetadata : manifest.attributes))
       selectedQueries = if selection == RootEntries then manifest.queries else []
       selectedTools = if selection == RootEntries then manifest.tools else []
-  rootSources <- prepareRoot compiler libdir generated packages roots manifest
+  (rootSources,_) <- prepareVocabulary compiler libdir generated packages roots
   let selectedModules = nub (outputModules ++ rootModules ++ [moduleName manifest.validator | selection == RootEntries] ++ concat
         [[moduleName q.queryImplementation,moduleName q.inputType,moduleName q.inputMetadata,
           moduleName q.resultType,moduleName q.resultMetadata] | q <- selectedQueries] ++
@@ -202,12 +197,11 @@ buildRoot compiler libdir generated basePackages destination selection = do
     pure ("toolEntry @" ++ name input ++ " @" ++ name result ++ " " ++ show selectedName ++ " " ++ show description ++
       " " ++ show inputSources ++ " " ++ show resultSources ++ " KyynGuestDispatch.dispatch " ++ name implementation)
   let rootEntry = if selection == RootEntries
-        then "validationEntry @" ++ name manifest.schemaType ++ " " ++ name manifest.schemaMetadata ++ " " ++ show rootSources ++ " " ++ name manifest.validator
-        else "describeEntry @" ++ name manifest.schemaType ++ " \"root\" " ++ name manifest.schemaMetadata ++ " " ++ show rootSources
-  writeGuest generated exports (selectedModules ++ ["KyynGuestDispatch" | not (null selectedTools)]) (rootEntry : map snd pluginEntries ++ toolEntries ++
-         ["queryEntry @" ++ name manifest.schemaType ++ " @" ++ name q.inputType ++ " @" ++ name q.resultType ++
-          " " ++ show (Text.unpack q.queryName) ++
-          " (" ++ name manifest.schemaMetadata ++ "," ++ show rootSources ++ ")" ++
+        then "validationEntry " ++ compiledRoot rootSources ++ " " ++ name manifest.validator
+        else "rootEntry \"root\" " ++ compiledRoot rootSources
+  writeGuest generated exports ("KyynGuestVocabulary" : selectedModules ++ ["KyynGuestDispatch" | not (null selectedTools)]) (rootEntry : map snd pluginEntries ++ toolEntries ++
+         ["queryEntry @" ++ name q.inputType ++ " @" ++ name q.resultType ++
+          " " ++ show (Text.unpack q.queryName) ++ " " ++ compiledRoot rootSources ++
           " (" ++ name q.inputMetadata ++ "," ++ show arguments ++ ")" ++
           " (" ++ name q.resultMetadata ++ "," ++ show results ++ ") " ++ name q.queryImplementation
             | (q,arguments,results) <- querySources])
@@ -223,10 +217,8 @@ buildRootApi compiler libdir generated basePackages destination Nothing = do
   runtime <- runtimeOptions compiler
   (roots,packages,_,registrations) <- preparePlugins compiler libdir generated (basePackages ++ runtime)
   writeToolBindings generated roots registrations
-  manifest <- Text.readFile "kb.dhall" >>= either fail pure . parseManifest
-  _ <- prepareRoot compiler libdir generated packages roots manifest
-  metadata <- Bytes.readFile (generated </> "metadata.json") >>= either fail pure . eitherDecodeStrict'
-  writeRecipeBindings generated roots manifest metadata
+  _ <- prepareVocabulary compiler libdir generated packages roots
+  writeRecipeBindings generated roots
   authored <- concat <$> traverse Sources.sourceFiles roots
   emitted <- Sources.sourceFiles generated
   let public name = name `elem` ["KyynQueryBindings","Kyyn.Connectors","Kyyn.Agentic"] ||
@@ -253,17 +245,15 @@ buildRecipes compiler libdir generated basePackages destination references = do
   runtime <- runtimeOptions compiler
   (roots,packages,plugins,registrations) <- preparePlugins compiler libdir generated (basePackages ++ runtime)
   writeToolBindings generated roots registrations
-  manifest <- Text.readFile "kb.dhall" >>= either fail pure . parseManifest
-  rootSources <- prepareRoot compiler libdir generated packages roots manifest
-  metadata <- Bytes.readFile (generated </> "metadata.json") >>= either fail pure . eitherDecodeStrict'
-  writeRecipeBindings generated roots manifest metadata
+  (rootSources,_) <- prepareVocabulary compiler libdir generated packages roots
+  writeRecipeBindings generated roots
   entries <- forM references $ \reference -> case reference of
-    OpenState "()" -> pure ([],"describeEntry @() \"$state.()\" (SchemaMetadata [] [] []) []")
+    OpenState "()" -> pure ([],"describeEntry @() \"$state.()\" (SchemaMetadata [] []) []")
     OpenState name -> do
       selected <- either (fail . (("Recipe state " ++ Text.unpack name ++ ": ") ++)) pure (qualifiedReference True name)
       (sources,_) <- inspectExports libdir (roots ++ [generated]) packages [Text.unpack (referenceModule selected)]
       pure ([Text.unpack (referenceModule selected)],"describeEntry @" ++ Text.unpack name ++ " " ++ show ("$state." <> name) ++
-        " (SchemaMetadata [] [] []) " ++ show sources)
+        " (SchemaMetadata [] []) " ++ show sources)
     InteractiveFlow name -> do
       selected <- either (fail . (("Interactive flow " ++ Text.unpack name ++ ": ") ++)) pure (qualifiedReference False name)
       (sources,_) <- inspectExports libdir (roots ++ [generated]) packages [Text.unpack (referenceModule selected)]
@@ -273,16 +263,14 @@ buildRecipes compiler libdir generated basePackages destination references = do
     ClosedFlow name -> do
       selected <- either (fail . (("Recipe flow " ++ Text.unpack name ++ ": ") ++)) pure (qualifiedReference False name)
       (sources,_) <- inspectExports libdir (roots ++ [generated]) packages [Text.unpack (referenceModule selected)]
-      pure ([Text.unpack (referenceModule selected)],"recipeEntry @" ++ Text.unpack (referenceName manifest.schemaType) ++
-        " " ++ show name ++ " (" ++ Text.unpack (referenceName manifest.schemaMetadata) ++ "," ++ show rootSources ++ ") " ++ show sources ++
-        " KyynFactEditCodec.rootCodec KyynGuestDispatch.dispatch KyynFlowRuntime.runtimeObserved " ++ Text.unpack name ++ " " ++
+      pure ([Text.unpack (referenceModule selected)],"recipeEntry " ++ show name ++ " " ++ compiledRoot rootSources ++ " " ++ show sources ++
+        " Kyyn.Workspace.FactEdits.proposalCodec KyynGuestDispatch.dispatch KyynFlowRuntime.runtimeObserved " ++ Text.unpack name ++ " " ++
         "(Agentic.Describe.describe " ++ Text.unpack name ++ ")")
-  let modules = nub (map (Text.unpack . referenceModule) (manifest.schemaType : manifest.schemaMetadata : concatMap fst plugins)
-        ++ concatMap fst entries ++ ["KyynFactEditCodec","KyynGuestDispatch","KyynFlowRuntime","KyynToolCalls","Agentic.Describe"])
+  let modules = nub (map (Text.unpack . referenceModule) (concatMap fst plugins)
+        ++ concatMap fst entries ++ ["Kyyn.Workspace.FactEdits","KyynGuestDispatch","KyynFlowRuntime","KyynToolCalls","Agentic.Describe"])
   (_,exports) <- inspectExports libdir (roots ++ [generated]) packages modules
-  let rootEntry = "describeEntry @" ++ Text.unpack (referenceName manifest.schemaType) ++ " \"root\" " ++
-        Text.unpack (referenceName manifest.schemaMetadata) ++ " " ++ show rootSources
-  writeGuest generated exports modules (rootEntry : map snd plugins ++ map snd entries)
+  let rootEntry = "rootEntry \"root\" " ++ compiledRoot rootSources
+  writeGuest generated exports ("KyynGuestVocabulary":modules) (rootEntry : map snd plugins ++ map snd entries)
   finishGuest compiler generated packages destination
 
 -- All compiler inputs belong to target/helper sources. Stored recipe references
@@ -303,15 +291,13 @@ buildEvolution compiler libdir generated basePackages destination (EvolutionSele
 buildEvolutionFull :: FilePath -> FilePath -> FilePath -> [String] -> FilePath
   -> [RecipeReference] -> Maybe RecipeReference -> Maybe [Text.Text] -> IO ()
 buildEvolutionFull compiler libdir generated basePackages destination references recipe discovery = do
-  manifest <- Text.readFile "kb.dhall" >>= either fail pure . parseManifest
+  root <- either fail pure (qualifiedReference True "KyynQueryBindings.Root")
   pluginRoots <- installedPluginRoots
   runtime <- runtimeOptions compiler
   let roots = "src" : ".kyyn-change" : pluginRoots
       packages = basePackages ++ runtime ++ map ("-i" ++) roots
-  (closure,metadata) <- inspectRoot compiler libdir generated "Target" packages roots manifest.schemaType manifest.schemaMetadata
-  writeTargetEvolutionBindings generated roots manifest metadata
-  queryBindings <- either fail pure (bindings manifest metadata)
-  writeFile (generated </> "KyynQueryBindings.hs") queryBindings
+  (closure,_) <- prepareVocabulary compiler libdir generated packages roots
+  writeRecipeBindings generated roots
   authored <- concat <$> traverse Sources.sourceFiles roots
   headers <- traverse (Sources.moduleHeader libdir) authored
   let modules = map fst headers
@@ -341,7 +327,7 @@ buildEvolutionFull compiler libdir generated basePackages destination references
         let symbol = Text.takeWhileEnd (/= '.') selected,
         (symbol,case reference of OpenState _ -> ExportType; ClosedFlow _ -> ExportValue; InteractiveFlow _ -> ExportValue) `elem` symbols]
   let handles = handleImportsWithStored imports resolved
-  (importedModules,importedEntries,recipeBindings) <- writeRecipeHandles libdir generated packages roots manifest.schemaType handles
+  (importedModules,importedEntries,recipeBindings) <- writeRecipeHandles libdir generated packages roots root handles
   selectedState <- case recipe of
     Nothing -> pure Nothing
     Just reference -> do
@@ -356,11 +342,11 @@ buildEvolutionFull compiler libdir generated basePackages destination references
           writeFile (generated </> "KyynRecipeState.hs") (unlines
             ["{-# LANGUAGE TemplateHaskell #-}","module KyynRecipeState where",
              "import Language.Haskell.TH (mkName)","import Kyyn.Build.RecipeTypes (flowStateAlias)",
-             "import qualified Kyyn.Recipe as Recipe", "import qualified " ++ Text.unpack (referenceModule manifest.schemaType),
+             "import qualified Kyyn.Recipe as Recipe", "import qualified " ++ Text.unpack (referenceModule root),
              "import qualified " ++ Text.unpack (referenceModule selected),
-             "$(flowStateAlias (mkName \"State\") ''" ++ Text.unpack (referenceName manifest.schemaType) ++ " '" ++ Text.unpack name ++ ")"])
+             "$(flowStateAlias (mkName \"State\") ''" ++ Text.unpack (referenceName root) ++ " '" ++ Text.unpack name ++ ")"])
           pure ("KyynRecipeState.State",["KyynRecipeState"])
-      writeRecipeEvolutionBindings generated manifest.schemaType metadata state names
+      writeRecipeEvolutionBindings generated root state names
       pure (Just (state,names))
   hasProposal <- doesFileExist ".kyyn-change/proposal.dhall"
   hasLowered <- doesFileExist ".kyyn-change/KyynFrozenProposal.json"
@@ -376,27 +362,25 @@ buildEvolutionFull compiler libdir generated basePackages destination references
       Just _ -> pure Nothing
       Nothing -> Just <$> (Bytes.readFile ".kyyn-change/KyynFrozenProposal.json" >>= either fail pure . eitherDecodeStrict')
     writeFrozenProposal generated proposal
-  let defaults = ["Kyyn.Workspace.Evolution","Kyyn.Workspace.Target","Kyyn.Workspace.Target.Fields","Kyyn.Workspace.FactEdits"] ++ ["KyynFrozenProposal" | frozen]
+  let defaults = ["Kyyn.Workspace.Evolution","Kyyn.Workspace.Target","Kyyn.Workspace.FactEdits"] ++ ["KyynFrozenProposal" | frozen]
       selected = case discovery of Nothing -> "Evolution" : defaults; Just [] -> defaults; Just names -> map Text.unpack names
       inspected = nub (selected ++ importedModules ++ maybe [] snd selectedState)
-      rootName = Text.unpack (referenceName manifest.schemaType)
+      target = compiledRoot closure ++ " [" ++ intercalate "," (nub (recipeBindings ++ unit)) ++ "]"
       unit = ["TargetEvolution.RecipeBinding (OpenState \"()\") (either (error . show) id (RuntimeBindings.recipeType @() \"()\"))"]
       execution = case discovery of
         Just _ -> []
         Nothing -> [case selectedState of
-          Nothing -> "targetEvolutionEntry @" ++ rootName ++ " (" ++ show metadata ++ "," ++ show closure ++ ") [" ++
-            intercalate "," (nub (recipeBindings ++ unit)) ++ "] Evolution.evolution"
-          Just (state,_) -> "TargetEvolution.targetRecipeEvolutionEntry @" ++ rootName ++ " @" ++ state ++ " (" ++ show metadata ++ "," ++ show closure ++ ") [" ++
-            intercalate "," (nub (recipeBindings ++ unit)) ++ "] (either (error . show) id (RuntimeBindings.inferredRecipeType @" ++ state ++ ")) Evolution.evolution",
-          "TargetEvolution.targetProjectionEntry @" ++ rootName ++ " (" ++ show metadata ++ "," ++ show closure ++ ") [" ++
-          intercalate "," (nub (recipeBindings ++ unit)) ++ "]"]
+          Nothing -> "targetEvolutionEntry " ++ target ++ " Evolution.evolution"
+          Just _ -> "AssertionEvolution.targetRecipeEvolutionEntry " ++ target ++
+            " (either (error . show) id (RuntimeBindings.inferredRecipeType @Kyyn.Workspace.Evolution.RecipeState)) Evolution.evolution",
+          "AssertionEvolution.targetProjectionEntry " ++ target]
       selectedDescription = case selectedState of
         Nothing -> []
-        Just (state,_) -> ["describeEntry @" ++ state ++ " \"$evolution.state\" (SchemaMetadata [] [] []) []"]
-      description = "describeEntry @" ++ rootName ++ " \"$evolution.target\" (" ++ show metadata ++ ") " ++ show closure
+        Just (state,_) -> ["describeEntry @" ++ state ++ " \"$evolution.state\" (SchemaMetadata [] []) []"]
+      description = "rootEntry \"$evolution.target\" " ++ compiledRoot closure
   (_,exports) <- inspectExports libdir (roots ++ [generated]) packages inspected
-  writeGuest generated exports (nub (inspected ++ [Text.unpack (referenceModule manifest.schemaType)]))
-    (description : "describeEntry @() \"$import.unit\" (SchemaMetadata [] [] []) []" : execution ++ selectedDescription ++ importedEntries)
+  writeGuest generated exports (nub ("KyynGuestVocabulary":inspected))
+    (description : "describeEntry @() \"$import.unit\" (SchemaMetadata [] []) []" : execution ++ selectedDescription ++ importedEntries)
   finishGuest compiler generated packages destination
 
 writeGuest :: FilePath -> [ModuleDescription] -> [String] -> [String] -> IO ()
@@ -404,7 +388,7 @@ writeGuest generated exports modules entries =
   writeFile (generated </> "KyynGuestEntry.hs") (unlines
     (["module KyynGuestEntry where",
       "import Kyyn.Runtime.Guest", "import Kyyn.Types.Plugin (RepeatSafety(..), Seconds(..))", "import Kyyn.Types.Guest", "import Kyyn.Types.GuestBuild (RecipeReference(..))", "import Kyyn.Types.SchemaMetadata", "import Kyyn.Contract (ProjectionError)",
-      "import System.Environment (getArgs)", "import qualified Kyyn.Runtime.TargetEvolution as TargetEvolution", "import qualified Kyyn.Runtime.Bindings as RuntimeBindings"] ++ map ("import qualified " ++) modules ++
+      "import System.Environment (getArgs)", "import qualified Kyyn.Runtime.TargetEvolution as TargetEvolution", "import qualified Kyyn.Runtime.AssertionEvolution as AssertionEvolution", "import qualified Kyyn.Runtime.Bindings as RuntimeBindings"] ++ map ("import qualified " ++) modules ++
      ["main :: IO ()", "main = do", "  arguments <- getArgs", "  case arguments of",
       "    [\"--check-build\"] -> checkEntries selected",
       "    [] -> runGuest " ++ showExports exports ++ " selected",
@@ -422,7 +406,7 @@ prepareVocabulary compiler libdir generated packages roots = do
     let path = generated </> file
     exists <- doesFileExist path
     when exists (removeFile path)
-  (refs,annotations) <- Text.readFile "kb.dhall" >>= either fail pure . parseAttributeManifest
+  Manifest refs annotations _ _ _ _ <- Text.readFile "kb.dhall" >>= either fail pure . parseManifest
   let entry = generated </> "KyynGuestSchemaEntry.hs"
       executable = generated </> "inspect-attributes"
       output = generated </> "vocabulary.json"
@@ -447,40 +431,8 @@ prepareVocabulary compiler libdir generated packages roots = do
   writeFile (workspace </> "FactEdits.hs") (Attributes.proposalBindings checked)
   pure (sources,checked)
 
-prepareRoot :: FilePath -> FilePath -> FilePath -> [String] -> [FilePath] -> Manifest -> IO [FilePath]
-prepareRoot compiler libdir generated packages roots manifest = do
-  (sources,metadata) <- inspectRoot compiler libdir generated "Root" packages roots manifest.schemaType manifest.schemaMetadata
-  generatedBindings <- either fail pure (bindings manifest metadata)
-  writeFile (generated </> "KyynQueryBindings.hs") generatedBindings
-  -- Also consumed by generated edit bindings in recipe builds.
-  Bytes.writeFile (generated </> "metadata.json") (Lazy.toStrict (encode metadata))
-  pure sources
-
--- The metadata prepass is independent for each endpoint. Its dependency-only
--- modules need not coexist with the migration target.
-inspectRoot :: FilePath -> FilePath -> FilePath -> String -> [String] -> [FilePath]
-  -> Reference -> Reference -> IO ([FilePath],SchemaMetadata)
-inspectRoot compiler libdir generated stage packages roots schema annotations = do
-  let name = Text.unpack . referenceName
-      moduleName = Text.unpack . referenceModule
-      rootModules = nub [moduleName schema,moduleName annotations]
-      entryName = "KyynGuestSchema" ++ stage
-      metadataPath = generated </> stage ++ "-metadata.json"
-      executable = generated </> stage ++ "-schema"
-      entry = generated </> entryName ++ ".hs"
-  (rootSources,_) <- inspectExports libdir roots packages [moduleName schema]
-  writeFile entry (unlines
-    (["module " ++ entryName ++ " where",
-      "import Kyyn.Contract", "import qualified Data.Aeson as Json",
-      "import qualified Data.ByteString.Lazy as Bytes"] ++
-     map ("import qualified " ++) rootModules ++
-     ["main :: IO ()", "main = case compileContract (contract @" ++ name schema ++ ") of",
-      "  Left problem -> fail (show problem)",
-      "  Right _ -> Bytes.writeFile " ++ show metadataPath ++ " (Json.encode " ++ name annotations ++ ")"]))
-  compile compiler generated (stage ++ "-schema-objects") packages entry executable
-  callProcess ("./" ++ executable) []
-  metadata <- Bytes.readFile metadataPath >>= either fail pure . eitherDecodeStrict'
-  pure (rootSources,metadata)
+compiledRoot :: [FilePath] -> String
+compiledRoot sources = "(compiledRoot KyynGuestVocabulary.vocabulary KyynGuestVocabulary.handles " ++ show sources ++ ")"
 
 finishGuest :: FilePath -> FilePath -> [String] -> FilePath -> IO ()
 finishGuest compiler generated packages destination = do
@@ -506,26 +458,6 @@ singleLine :: String -> String -> IO String
 singleLine label output = case lines output of
   [value] | not (null value) -> pure value
   _ -> fail ("Expected one " ++ label)
-
-bindings :: Manifest -> SchemaMetadata -> Either String String
-bindings manifest (SchemaMetadata _ _ collections) = do
-  unless (all (validField . (\(CollectionDecl _ field _) -> field)) collections)
-    (Left "Collection metadata must name a Haskell record field")
-  pure (unlines
-    ([
-      "{-# OPTIONS_GHC -Wno-missing-signatures #-}",
-      "module KyynQueryBindings where", "import GHC.Records (getField)",
-      "import qualified Kyyn.Types.Query as Query",
-      "import qualified " ++ Text.unpack (referenceModule manifest.schemaType),
-      "type Query a = Query.Query " ++ Text.unpack (referenceName manifest.schemaType) ++ " a"] ++
-     [Text.unpack field ++ " = Query.CollectionBinding " ++ show (Text.unpack collection) ++
-      " (\\root -> getField @" ++ show (Text.unpack field) ++ " (root :: " ++ Text.unpack (referenceName manifest.schemaType) ++ "))"
-         | CollectionDecl collection field _ <- collections]))
-  where
-    validField field = case Text.uncons field of
-      Just (first,rest) -> (isLower first || first == '_') &&
-        Text.all (\c -> isAlphaNum c || c == '_' || c == '\'') rest
-      Nothing -> False
 
 showExports :: [ModuleDescription] -> String
 showExports modules = "[" ++ intercalate "," (map selected modules) ++ "]"

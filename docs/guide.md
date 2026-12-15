@@ -27,7 +27,7 @@ kyyn-v2 evolution --help
 ```
 
 Continue with `--help` at any level. The `root` groups expose facts, schemas,
-collections and registered entry points; their `list` and `show` commands reveal
+attributes and registered entry points. Their `list` and `show` commands reveal
 what this KB contains. Entry-point descriptions expose input/result contracts
 before execution. Read a recipe's instructions before working on its task.
 
@@ -36,7 +36,7 @@ For Haskell authoring, discover the actual exports and generated bindings:
 ```sh
 kyyn-v2 guest module list
 kyyn-v2 guest module show Kyyn.Edit
-kyyn-v2 guest symbol show Kyyn.Edit.update
+kyyn-v2 guest symbol show Kyyn.Edit.zoom
 kyyn-v2 guest module show Kyyn.Workspace.Evolution --evolution ID
 ```
 
@@ -60,7 +60,7 @@ another KB.
 ## Understand what you are changing
 
 The accepted `root/` contains Haskell source, declarations in `kb.dhall`,
-materialized Dhall facts, recipe definitions/state, vendored plugin source and
+materialized assertions, recipe definitions/state, vendored plugin source and
 configuration, and `flake.nix`/`flake.lock`. The flake declares the guest build;
 the lock pins its compiler, SDK and library inputs. Haskell types are authoritative; derived contracts and
 bindings describe those types rather than introducing another schema to maintain.
@@ -93,14 +93,14 @@ The initial source and Dhall files live in [the KB template](../templates/kb/);
 the repository flake adds its pinned `flake.nix` and `flake.lock` at build time.
 
 ```sh
-kyyn-v2 evolution new first-collection
+kyyn-v2 evolution new first-attribute
 ```
 
 Use the returned ID and workspace path. An ordinary, ad hoc evolution can change
 schema, facts, code, configuration and recipe definitions. A recipe-based
 evolution has the narrower role described below.
 
-### Add the first collection
+### Add the first attribute
 
 This complete example starts from a newly initialized empty KB. In the draft,
 edit `target/src/Schema.hs` in place:
@@ -133,6 +133,7 @@ changing the flake input or package-set selection and explicitly updating its
 lock; ordinary Kyyn checks never update it for you.
 
 ```haskell
+{-# LANGUAGE DataKinds #-}
 module Schema where
 import Data.Text (Text)
 import GHC.Generics (Generic)
@@ -141,56 +142,83 @@ import Kyyn.Schema
 data Todo = Todo { title :: Text }
   deriving stock (Eq, Show, Generic)
   deriving anyclass Contract
-data Root = Root { todos :: [Fact Todo] }
-  deriving stock (Eq, Show, Generic)
-  deriving anyclass Contract
+todos :: AttributeDecl 'One Todo
+todos = attribute "todos"
 
 metadata :: SchemaMetadata
-metadata = SchemaMetadata [] [] [CollectionDecl "todos" "todos" []]
+metadata = SchemaMetadata [] []
 ```
 
-The existing `Schema.Root` and `Schema.metadata` references in `target/kb.dhall`
-already select this module. Replace `target/src/Validate.hs` with:
+In `target/kb.dhall`, replace `attributes = [] : List Text` with
+`attributes = [ "Schema.todos" ]`. Leave `schemaMetadata = "Schema.metadata"`.
+The binding selects a Haskell declaration. The key `"todos"` identifies the
+attribute in storage. Each entity can have at most one value of a `One`
+attribute. Use `Many` for a set of distinct values per entity.
+
+Kyyn compiles these declarations first and generates `KyynQueryBindings`.
+Import it in the validator and queries. Keep the declaration module independent
+of these generated bindings. Replace `target/src/Validate.hs` with
 
 ```haskell
 module Validate where
 import qualified Data.Text as Text
-import Schema
-import Kyyn.Schema
+import Schema (Todo(..))
+import Kyyn.Schema (entityKey)
 import Kyyn.Validation
+import KyynQueryBindings
 
 validate :: Root -> ValidationReport
-validate (Root todos) = ValidationReport
-  [ errorDiagnostic "todo.title" "Todo title must not be empty"
-  | Fact _ (Todo name) <- todos, Text.null name
+validate root = ValidationReport
+  [ Diagnostic Error "todo.title" "Todo title must not be empty"
+      (Just (AssertionLocation (entityKey key) "todos" (Just "title")))
+  | key <- runQueryOn root (subjects todos)
+  , Just (Todo name) <- [runQueryOn root (lookupOne key todos)]
+  , Text.null name
   ]
 ```
 
-Write `change/Evolution.hs`:
+In `change/Evolution.hs`, declare both the source changes and the first task.
 
 ```haskell
 module Evolution where
 import Kyyn.Workspace.Evolution
 import Kyyn.Schema
-import qualified Schema as Target
-import qualified Kyyn.Workspace.Target as Collections
+import Schema (Todo(..))
+import qualified Kyyn.Workspace.Target as Target
 
 evolution :: Evolution Target.Root
 evolution = prepare (pure ()) $
   step (Rationale "Track tasks and reject empty titles." [])
-    [Modify (Module "Schema"), Modify (Module "Validate")]
-    (within Collections.todos $
-      append (Fact (FactId "todo-001") (Target.Todo "First task")))
+    [Modify (Module "Schema"), Modify (Module "Validate"),
+     Add (AttributeBinding "Schema.todos")]
+    (zoom facts (Target.assert key Target.todos (Todo "First task")))
+  where key = either (error . show) id (entityId "todo-001")
 ```
 
-`prepare` first runs typed operations on stored data, then decodes it using the
-new target contracts. New collections start empty. Residual fields need an
-explicit `putField`; Kyyn does not invent values. A system-labelled
-`TargetProjection` step records this boundary using the workspace explanation.
-`step` records the source declarations and typed edit under one rationale.
-Use `edit` for a data-only step. Compose steps with `<>` and use `mempty`
-when preparation is the only authored work. Fact IDs identify records
-independently of list position.
+`prepare` runs the preparation steps on stored data, then checks the result
+against the target contracts. A new attribute starts with no assertions.
+Kyyn records this check as a `TargetProjection` step using the workspace
+explanation. Use `step` to group source declarations and an edit under one
+rationale, or `edit` for data alone. Compose steps with `<>` and use `mempty`
+when preparation is the only authored work.
+
+An assertion is a triple of entity, attribute and value. Asserting a new
+`One` value replaces the previous value. `Target.withdrawOne` removes it.
+`Target.retract` removes an exact value. A `Todo` here is a single, strongly
+typed value. Independent attributes can also be combined on read. For example,
+`project (Person <$> require key name <*> require key email)` asks for both
+attributes and reports missing ones. Two projections requiring the same
+attributes select the same entities unless the query adds another condition.
+
+After acceptance, try
+
+```sh
+kyyn-v2 root attribute list
+kyyn-v2 root attribute show todos
+kyyn-v2 root entity show todo-001
+kyyn-v2 root assertion list todos
+kyyn-v2 root assertion show todos todo-001
+```
 
 For a source-only change, use `declare` with a nonempty list. For example,
 after registering an existing query implementation in `target/kb.dhall`,
@@ -231,24 +259,21 @@ clash, import `Kyyn.Workspace.Evolution` qualified as `E` and write
 `E.Remove (E.Query "overdue")`.
 
 Keep schema module names stable. Only target code and the change helpers compile.
-When stored shapes change, define small input decoding types in `change/` and use
-`migrateCollection`, `migrateField` or `migrateRecipe`. Their input types describe
-the stored shape, not the old executable. `migrateRecipe` converts stored state;
-`updateRecipe` changes already decoded target state or its definition.
+For a changed attribute, use `migrateAttribute` to decode each subject’s
+values under their old shape and emit values for the target handle. Use
+`removeAttribute` to discard an obsolete attribute. Compatible assertions
+carry through unchanged. Use `migrateRecipe` for stored recipe state,
+`retireRecipe` to remove a recipe and `updateRecipe` for already decoded state.
 
-`kyyn-v2 evolution new NAME --input-types` can scaffold those input declarations
-from stored Dhall shapes. `change/Input/README.md` identifies empty collections
-whose payload shape cannot be recovered. Text carriers do not recover historical
-scalar semantics; replace them with compatible target types where useful. Empty
-lists and `None` retain their stored annotations. The generated declarations are
-editable helpers, not a second schema that must be maintained.
+`evolution new NAME --input-types` scaffolds editable input declarations from
+stored assertions and recipe state. Check the inferred types in `change/Input/`
+against your intended conversion. Empty containers and missing alternatives
+can leave information unavailable. No historical source is required.
 
-Discover `Kyyn.Workspace.Target` for collection handles and
-`Kyyn.Workspace.Target.Fields` for residual-field handles. Use explicit
-rename/remove operations for stored fields, collections, facts and obsolete
-recipes. A changed fact ID is a removal and addition; the authored target validator must check
-references to the removed identity. Unchanged compatible data needs no conversion.
-For later same-schema edits, use `prepare (pure ())` with the desired `edit`s.
+The current store is `root/assertions.jsonl`, one canonical triple per line.
+An empty KB has an empty file. Kyyn has no reader for the former Dhall fact
+layout. Convert existing KBs explicitly before opening them. Fix or truncate
+incompatible retained reports if you need readable history.
 
 ### Review the result
 
@@ -418,13 +443,15 @@ back to the index and related pages.
 
 | Route | Shows |
 | --- | --- |
-| `/` | Evolutions, collections, types, queries, tools and recipes; link to domain views |
+| `/` | Evolutions, attributes, types, queries, tools and recipes; link to domain views |
 | `/flows` | Durable interactive instances and their latest activity |
 | `/flows/ID` | Parent/children, waits, reply origins, delivery outcomes and execution attempts |
 | `/evolutions/ID` | Explanation, lifecycle state, recorded step values and source changes against the base |
-| `/collections/NAME` | Collection records and their titles |
-| `/records/COLLECTION/ID` | Labelled fields, references and a link to retained history |
-| `/records/COLLECTION/ID/history` | Retained changes by evolution ID, including deleted records |
+| `/attributes/NAME` | Assertions grouped by attribute |
+| `/entities/ID` | All assertions about one subject |
+| `/entities/ID/history` | Retained changes for one subject |
+| `/records/ATTRIBUTE/ID` | Labelled fields, references and a link to retained history |
+| `/records/ATTRIBUTE/ID/history` | Retained changes by evolution ID, including deleted records |
 | `/types/NAME` | Checked fields, types, descriptions and presentation roles |
 | `/queries/NAME` | Description, input/result types, captured implementation module and optional query result |
 | `/tools/NAME` | Description, input/result types, model selection and captured implementation module |
@@ -453,7 +480,7 @@ source remains readable without JavaScript.
 URL-encode each name or ID as a path segment. For example,
 `/records/people/alex?evolution=000009-update-people` shows a draft record.
 Choose **View retained history** to scan accepted reports for the same
-collection and record ID. You can also open the history URL after deletion.
+attribute and entity ID. You can also open the history URL after deletion.
 Follow a step link to see its rationale alongside the rest of the proposal.
 Kyyn orders retained reports by evolution ID and preserves step order within
 each report. An unreadable report leaves other matches visible and marks the
@@ -589,7 +616,7 @@ personal-data KBs for after that follow-up.
 
 - **Query:** a typed read of accepted KB facts. Register it in `kb.dhall` to expose
   a stable interface to consumers. `KyynQueryBindings` supplies the root-specific
-  `Query` type and collection bindings; `Kyyn.Query` supplies read operations.
+  `Query` type and attribute handles. `Kyyn.Query` supplies read operations.
 - **Tool:** a typed helper that can use permitted host capabilities, including
   captured evidence and model calls. Put it in `src/` and register it in
   `kb.dhall`. Executing a tool does not itself accept changes to the KB.
@@ -988,8 +1015,8 @@ Nonempty enums can also derive `Options`; custom labels and ordering use an
 ordinary instance. Types and flows may share a module. Applied types and containers
 use compositional instances where their shapes are supported; there is no blanket
 monomorphic-only or wrapper requirement. No generated contract import or handwritten
-wire codec is needed. Root-specific collection/edit bindings remain generated;
-the Root schema must not import its own bindings.
+wire codec is needed. Kyyn generates attribute handles and proposal edits from the selected vocabulary.
+Declare attributes in modules that do not import those generated bindings.
 
 ### Render and publish
 
@@ -1137,7 +1164,7 @@ root/
   flake.lock      pinned compiler, SDK and external inputs
   kb.dhall        schema, query, tool, output, view and model declarations
   src/            authored Haskell
-  facts/          materialized facts
+  assertions.jsonl  materialized assertions
 ```
 
 Initialization pins the SDK input to the host's repository revision. Add Haskell

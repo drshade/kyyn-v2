@@ -28,7 +28,7 @@ import Kyyn.Porcelain.Interpreter.Delivery (runDelivery)
 
 deliveryTests :: IO ()
 deliveryTests = do
-  let contract = either (error . show) id (checkContract fixtureText (SchemaMetadata [] [] []))
+  let contract = either (error . show) id (checkContract fixtureText (SchemaMetadata [] []))
       value = CheckedValue (contractId contract) (String "text")
       program = fixtureProgram "not executed"
       attached = fixtureConnector program "files" "File"

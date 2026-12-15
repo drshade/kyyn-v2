@@ -127,7 +127,7 @@ parseHeader = withObject "evidence header" $ \header -> (,,,,)
       pure contract
     descriptor value = do
       datatype <- parseDescription value
-      either (fail . show) pure (checkContract datatype (SchemaMetadata [] [] []))
+      either (fail . show) pure (checkContract datatype (SchemaMetadata [] []))
 
 summaryValue :: FetchSummary -> Value
 summaryValue (FetchSummary (FetchId key) at added updated removed options) = object

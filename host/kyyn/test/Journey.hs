@@ -207,8 +207,8 @@ main = do
 
 saveExample :: FilePath -> String -> String -> D.Description -> Value -> Value -> IO ()
 saveExample destination name query resultType arguments expected = do
-  input <- right (checkContract (described @Text.Text) (SchemaMetadata [] [] []))
-  result <- right (checkContract resultType (SchemaMetadata [] [] []))
+  input <- right (checkContract (described @Text.Text) (SchemaMetadata [] []))
+  result <- right (checkContract resultType (SchemaMetadata [] []))
   tree <- right (runPureEff (runDhallHandling (runRootStore (encodeExample
     (Example name (QueryDescriptor query "" input result)
       (CheckedValue (contractId input) arguments) (CheckedValue (contractId result) expected)

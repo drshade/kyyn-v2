@@ -28,26 +28,30 @@ try {
   const draft = cli(['evolution', 'new', 'teach-recipe']).result;
   const target = path.join(draft.path, 'target');
   fs.writeFileSync(path.join(target, 'src/RootV2.hs'), `{-# LANGUAGE DeriveAnyClass, DeriveGeneric, DerivingStrategies, OverloadedStrings #-}
+{-# LANGUAGE DataKinds #-}
 module RootV2 where
 import GHC.Generics (Generic)
 import Data.Text (Text)
 import Kyyn.Schema
 data Todo = Todo { title :: Text } deriving stock Generic deriving anyclass Contract
-data Root = Root { todos :: [Fact Todo] } deriving stock Generic deriving anyclass Contract
+todos :: AttributeDecl 'One Todo
+todos = attribute "todos"
+
 metadata :: SchemaMetadata
-metadata = SchemaMetadata [] [] [CollectionDecl "todos" "todos" []]
+metadata = SchemaMetadata [] []
 `);
-  for (const name of ['kb.dhall', 'src/Validate.hs']) {
+  for (const name of ['kb.dhall']) {
     const file = path.join(target, name);
-    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('Schema', 'RootV2'));
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('Schema', 'RootV2')
+      .replace('attributes = [] : List Text', 'attributes = [ "RootV2.todos" ]'));
   }
   fs.writeFileSync(path.join(draft.path, 'change/Evolution.hs'), `{-# LANGUAGE OverloadedStrings #-}
 module Evolution where
 import Kyyn.Workspace.Evolution
 import Kyyn.Schema
-import qualified RootV2 as After
+import qualified Kyyn.Workspace.Target as After
 evolution :: Evolution After.Root
-evolution = prepare (pure ()) $ step (Rationale "Teach recipe" []) [Add (Module "RootV2"), Modify (Module "Validate"), Modify SchemaBinding, Modify MetadataBinding] (createRecipe (RecipeId "sync") (openRecipe unitRecipeType "Review tasks") ())
+evolution = prepare (pure ()) $ step (Rationale "Teach recipe" []) [Add (Module "RootV2"), Add (AttributeBinding "RootV2.todos"), Modify MetadataBinding] (createRecipe (RecipeId "sync") (openRecipe unitRecipeType "Review tasks") ())
 `);
   cli(['evolution', 'check', draft.id]);
   accept(draft.id);
@@ -70,8 +74,8 @@ import qualified Data.Text as T
 import Kyyn.Agentic (Flow)
 import Kyyn.Recipe
 import Kyyn.Workspace.FactEdits (RootEdit)
-import qualified RootV2
-reconcile :: Flow (RecipeInput RootV2.Root () ()) (RecipeProposal RootEdit ())
+import qualified KyynQueryBindings as QRoot
+reconcile :: Flow (RecipeInput QRoot.Root () ()) (RecipeProposal RootEdit ())
 reconcile = A.note (T.pack "Read λ notes") (T.pack "Inspect captured notes") (A.arr id)
   A.>>> A.note (T.pack "Propose edits") (T.pack "Prepare curation")
     (A.act (\\_ -> error "Checking and description must not execute this flow"))
@@ -111,26 +115,22 @@ reconcile = A.note (T.pack "Read λ notes") (T.pack "Inspect captured notes") (A
   const oldSchema = fs.readFileSync(path.join(changedTarget, 'src/RootV2.hs'), 'utf8');
   fs.writeFileSync(path.join(changedTarget, 'src/RootV3.hs'), oldSchema.replaceAll('RootV2', 'RootV3')
     .replace('title :: Text', 'title :: Text, done :: Bool'));
-  for (const name of ['kb.dhall', 'src/Validate.hs']) {
+  for (const name of ['kb.dhall']) {
     const file = path.join(changedTarget, name);
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('RootV2', 'RootV3'));
   }
-  // Flow modules may retain their names while their target root type changes.
-  fs.writeFileSync(path.join(changedTarget, 'src/Tasks.hs'),
-    fs.readFileSync(path.join(changedTarget, 'src/Tasks.hs'), 'utf8')
-      .replaceAll('RootV2', 'RootV3'));
   const targetScope = ['--evolution', changed.id];
   const recipeApi = cli(['guest', 'module', 'show', 'Kyyn.Workspace.FactEdits', ...targetScope]).result;
-  assert.match(recipeApi.symbols.find(s => s.name === 'applyRootEdit').signature, /RootV3.Root/);
-  assert.doesNotMatch(recipeApi.symbols.find(s => s.name === 'applyRootEdit').signature, /RootV2.Root/);
+  assert.match(recipeApi.symbols.find(s => s.name === 'Edit_todos').signature, /RootV3.Todo/);
+  assert.doesNotMatch(recipeApi.symbols.find(s => s.name === 'Edit_todos').signature, /RootV2.Todo/);
   assert(cli(['guest', 'module', 'show', 'Tasks', ...targetScope]).result.symbols.some(s => s.name === 'reconcile'));
   const evolutionApi = cli(['guest', 'module', 'show', 'Kyyn.Workspace.Evolution', ...targetScope]).result;
   assert.match(evolutionApi.symbols.find(s => s.name === 'prepare').signature, /Preparation/);
   assert.match(evolutionApi.symbols.find(s => s.name === 'prepare').signature, /Evolution/);
   assert(!evolutionApi.symbols.some(s => s.name === 'evolve'));
   fs.writeFileSync(path.join(kb, 'root/src/Validate.hs'), 'module Validate where\nvalidate :: Bool\nvalidate = "wrong type"\n');
-  fs.writeFileSync(path.join(kb, 'root/facts/root.dhall'), 'False');
-  for (const args of [['add', 'root/src/Validate.hs', 'root/facts/root.dhall'], ['commit', '-m', 'Broken validation fixture']]) {
+  fs.writeFileSync(path.join(kb, 'root/assertions.jsonl'), 'False');
+  for (const args of [['add', 'root/src/Validate.hs', 'root/assertions.jsonl'], ['commit', '-m', 'Broken validation fixture']]) {
     const result = spawnSync('git', ['-C', kb, ...args], { env, encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
   }

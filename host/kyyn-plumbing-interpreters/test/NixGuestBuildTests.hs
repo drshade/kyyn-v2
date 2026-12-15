@@ -70,7 +70,7 @@ main = do
     schemaSelection <- right (Schema.schemaSource [(p,if relativeName p == "src/Queries.hs"
       then "module Queries where\nunfinished =\n" else bytes) | (p,bytes) <- files tree])
     schema <- run (Schema.inspectSchema schemaSelection) >>= right >>= right
-    unless (map relativeName schema.loadedSources == ["src/LanguageDefaults.hs","src/Main.hs"])
+    unless (map relativeName schema.rootSources == ["src/Annotations.hs","src/LanguageDefaults.hs","src/Main.hs"])
       (fail "Host schema inspection included metadata-only or unfinished sources")
     -- Module-export discovery: exactly the selected modules, without the Root's entries.
     let moduleExports code names = do

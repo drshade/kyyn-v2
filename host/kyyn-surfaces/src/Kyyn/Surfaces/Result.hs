@@ -11,7 +11,7 @@ import qualified Data.Aeson.KeyMap as Keys
 import qualified Data.ByteString.Lazy as Bytes
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text
-import Kyyn.Domain.Contract (describeRootContract)
+import Kyyn.Domain.Vocabulary (vocabulary)
 import Kyyn.Domain.Diagnostic
 import Kyyn.Domain.Evolution
 import Kyyn.Domain.EvolutionScope (Claim, SourceEffect, effectClaim, reviewScope)
@@ -136,7 +136,7 @@ evolutionCheckResult identity planned result = case result of
 
 rootResult :: GitRevision -> Root -> CheckedValue -> Response
 rootResult revision (Root schema _ _ _) (CheckedValue _ value) = success
-  (object ["revision" .= revisionName revision, "schema" .= describeRootContract schema, "value" .= value])
+  (object ["revision" .= revisionName revision, "schema" .= vocabulary schema, "value" .= value])
   ["Root at " ++ revisionName revision, jsonText value]
 
 workspaceResult :: EvolutionWorkspace -> GitRevision -> FilePath -> Response
@@ -204,7 +204,7 @@ commitText paths = ("Acceptance would commit " ++ count (length paths) ++ ":") :
 candidateResult :: Candidate Root -> Response
 candidateResult (Candidate (EvolutionContext _ identity selectedBefore _) report (Root schema _ _ _)) = success
   (object ["id" .= evolutionIdName identity, "beforeRevision" .= revisionName (beforeRevision selectedBefore),
-    "schema" .= describeRootContract schema, "report" .= reportJson report])
+    "schema" .= vocabulary schema, "report" .= reportJson report])
   (["Saved candidate for " ++ evolutionIdName identity] ++ reportText report)
 
 validationResult :: String -> ValidationReport -> Bool -> Response
@@ -317,21 +317,12 @@ snapshotStepJson plugins (SnapshotStep origin (Rationale explanation evidence) c
 changeJson :: SnapshotChange -> Value
 changeJson = change
   where
-    change (SnapshotFactChange collection (FactId identity) before after) = object
-      ["kind" .= String "Fact","collection" .= collection,"id" .= identity,
-       "before" .= fmap recorded before,"after" .= fmap recorded after]
-    change (SnapshotFieldChange name before after) = object
-      ["kind" .= String "Field","name" .= name,"before" .= fmap recorded before,"after" .= fmap recorded after]
     change (Report.KnowledgeChange delta) =
       let (kind,row) = case delta of Asserted x -> ("Asserted",x); Withdrawn x -> ("Withdrawn",x)
           K.Assertion e a value = row
       in object ["kind" .= String kind, "entity" .= K.entityKey e,
                  "attribute" .= K.attributeKey a, "value" .= K.valueJSON value,
                  "assertion" .= Text.decodeUtf8 (K.rowBytes row)]
-    change (SnapshotMembershipChange collection before after) = object
-      ["kind" .= String "Membership","collection" .= collection,
-       "before" .= fmap (map (\(FactId identity) -> identity)) before,
-       "after" .= fmap (map (\(FactId identity) -> identity)) after]
     change (SnapshotRecipeChange (FactId identity) before after) = object
       ["kind" .= String "Recipe","id" .= identity,"before" .= fmap recipe before,"after" .= fmap recipe after]
     recorded (Stored.RecordedValue shape value) = object
@@ -360,7 +351,6 @@ diagnosticText (Diagnostic severity code message location) =
   show severity ++ " [" ++ Text.unpack code ++ "] " ++ Text.unpack message ++ maybe "" (\value -> " (" ++ locationText value ++ ")") location
   where
     locationText (AssertionLocation entity identity field) = Text.unpack entity ++ "/" ++ Text.unpack identity ++ maybe "" (('.' :) . Text.unpack) field
-    locationText (FactLocation collection identity field) = Text.unpack collection ++ "/" ++ Text.unpack identity ++ maybe "" (('.' :) . Text.unpack) field
     locationText (SourceLocation path line column) = Text.unpack path ++ ":" ++ show line ++ ":" ++ show column
     locationText (ExampleLocation name) = "example " ++ Text.unpack name
 
@@ -370,8 +360,6 @@ diagnosticJson (Diagnostic severity code message location) = object
   where
     encodeLocation (AssertionLocation entity identity field) = object
       ["kind" .= ("assertion" :: String), "entity" .= entity, "attribute" .= identity, "field" .= field]
-    encodeLocation (FactLocation collection identity field) = object
-      ["kind" .= ("fact" :: String), "collection" .= collection, "id" .= identity, "field" .= field]
     encodeLocation (SourceLocation path line column) = object
       ["kind" .= ("source" :: String), "path" .= path, "line" .= line, "column" .= column]
     encodeLocation (ExampleLocation name) = object ["kind" .= ("example" :: String), "name" .= name]

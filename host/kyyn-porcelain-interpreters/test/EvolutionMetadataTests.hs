@@ -4,12 +4,12 @@
 {-# LANGUAGE DataKinds, GADTs, LambdaCase #-}
 module EvolutionMetadataTests (evolutionMetadataTests) where
 
+import Kyyn.Domain.Vocabulary (CheckedVocabulary)
 import Control.Monad (unless, forM_)
 import qualified Data.ByteString.Char8 as Bytes
 import Effectful (Eff, IOE, (:>), runEff, runPureEff)
 import Effectful.Dispatch.Dynamic (interpret, send)
-import Kyyn.Types.Fact (FactId(..))
-import Kyyn.Domain.Contract (RootContract)
+import qualified Kyyn.Types.Assertion as K
 import qualified Data.Text as Text
 import Kyyn.Domain.Diagnostic
 import Kyyn.Domain.Evolution
@@ -31,7 +31,7 @@ import Kyyn.Plumbing.Interpreter.DhallHandling
 import Kyyn.Plumbing.Interpreter.Failure
 import Kyyn.Plumbing.Interpreter.FileSystem (runFileSystemIO)
 import Kyyn.Plumbing.Interpreter.ProcessExecution
-import Kyyn.Plumbing.Protocol.SnapshotArchive (encodeSnapshotArchive)
+import Kyyn.Plumbing.Protocol.SnapshotArchive (encodeAssertionArchive)
 import Kyyn.Porcelain.Capability.EvolutionStore
 import Kyyn.Porcelain.Capability.RootStore (RootStore)
 import Kyyn.Porcelain.Capability.WorkspaceSnapshotCodec
@@ -45,7 +45,7 @@ import System.IO.Temp (withSystemTempDirectory)
 type LifecycleEffects = '[EvolutionStore, WorkspaceSnapshotCodec, RootStore, DhallHandling,
   FileSystem, FileSystem, Failure, IOE]
 
-evolutionMetadataTests :: RootContract -> IO ()
+evolutionMetadataTests :: CheckedVocabulary -> IO ()
 evolutionMetadataTests contract = withSystemTempDirectory "kyyn-evolution-metadata" $ \directory -> do
   executable <- findExecutable "git" >>= maybe (fail "Git required") pure
   scope <- right (directoryScope directory)
@@ -128,7 +128,7 @@ evolutionMetadataTests contract = withSystemTempDirectory "kyyn-evolution-metada
   repaired <- Bytes.readFile livePath
   let old = Bytes.concat ["(",repaired,").{before, name, explanation, state}"]
       report = EvolutionReport [] [] (ScopeReport [] []) []
-  bytes <- right $ runPureEff $ runDhallHandling (encodeSnapshotArchive identity contract report)
+  bytes <- right $ runPureEff $ runDhallHandling (encodeAssertionArchive identity contract report)
   Bytes.writeFile reportPath bytes
   Bytes.writeFile livePath old
   _ <- process ["add","nested/kb/evolutions"]
@@ -144,7 +144,7 @@ evolutionMetadataTests contract = withSystemTempDirectory "kyyn-evolution-metada
   assert "Archived report requires history/cache/compiler" (inspected == (summary,Just report))
   expectDiagnostic (markReady workspace)
   expectDiagnostic (markDraft workspace)
-  wrongOwner <- right $ runPureEff $ runDhallHandling (encodeSnapshotArchive secondId contract report)
+  wrongOwner <- right $ runPureEff $ runDhallHandling (encodeAssertionArchive secondId contract report)
   let reportFailure = runLifecycle (inspectEvolution workspace) >>= \case
         Left (Diagnostic _ kind reason _ : _) -> do
           assert "Report error lacks archive path" ("nested/kb/evolutions/e001/result.dhall" `Text.isInfixOf` reason)
@@ -156,14 +156,14 @@ evolutionMetadataTests contract = withSystemTempDirectory "kyyn-evolution-metada
   corrupt <- reportFailure
   assert "Broken archive blocked listing" . (== allSummaries) =<< (runLifecycle (listEvolutions kb AllEvolutions) >>= right)
   removeFile reportPath
-  (matches,issues) <- runLifecycle (recordHistory kb "todos" (FactId "one"))
+  (matches,issues) <- runLifecycle (recordHistory kb (either (error . show) id (K.attributeIdFromText "todos")) (either (error . show) id (K.entityId "one")))
   assert "Missing report silently disappeared from history" (null matches && case issues of
     [Diagnostic _ "evolution.missing-report" message _] -> "e001/result.dhall" `Text.isInfixOf` message
     _ -> False)
   missing <- reportFailure
   assert "Absent report indistinguishable from corrupt report" (missing == "evolution.missing-report" && missing /= corrupt)
   Bytes.writeFile livePath "True"
-  (_,manifestIssues) <- runLifecycle (recordHistory kb "todos" (FactId "one"))
+  (_,manifestIssues) <- runLifecycle (recordHistory kb (either (error . show) id (K.attributeIdFromText "todos")) (either (error . show) id (K.entityId "one")))
   assert "Unreadable manifest lacks location in history" (any
     (\(Diagnostic _ _ message _) -> "e001/manifest.dhall" `Text.isInfixOf` message) manifestIssues)
   expectDiagnostic (listEvolutions kb ExcludeDrafts)

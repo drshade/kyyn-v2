@@ -1,14 +1,14 @@
 {-# LANGUAGE DataKinds, GADTs, LambdaCase, OverloadedStrings #-}
 module InitializationTests (initializationTests) where
 
+import qualified Kyyn.Domain.Vocabulary as V
+import qualified Kyyn.Types.Vocabulary as TV
 import qualified Kyyn.Domain.Recipe as KB
 
 import Control.Monad (unless)
-import Data.Aeson (object)
+import Data.Aeson (Value(..))
 import Effectful (Eff, runPureEff)
 import Effectful.Dispatch.Dynamic (interpret)
-import Kyyn.Domain.Contract (checkContract, checkRootLayout)
-import Kyyn.Types.Contract (Description(..), TypeIdentity(..), FieldStyle(..))
 import Kyyn.Domain.Diagnostic
 import Kyyn.Domain.FileTree (FileTree, fileTree, files)
 import Kyyn.Domain.Git
@@ -31,11 +31,10 @@ initializationTests :: IO ()
 initializationTests = do
   marker <- either fail pure (relativePath "template.fixture")
   initial <- either fail pure (fileTree [(marker,"caller-owned scaffold")])
-  code <- either fail pure (fileTree [(p,b) | (p,b) <- files initial, relativeName p `notElem` ["facts/root.dhall","recipes.dhall"]])
-  contract <- either (fail . show) pure (checkContract
-    (NamedDescription (TypeIdentity "fixture" "Schema" "Root" []) (RecordDescription "Root" PositionalFields [])) (SchemaMetadata [] [] []) >>= checkRootLayout)
+  code <- either fail pure (fileTree [(p,b) | (p,b) <- files initial, relativeName p `notElem` ["assertions.jsonl","recipes.dhall"]])
+  contract <- either (fail . show) pure (TV.checkVocabulary (SchemaMetadata [] []) []) >>= either (fail . show) pure . V.checkElements
   root <- either (fail . show) pure $ runPureEff . runDhallHandling . runRootStore $ do
-    checked <- checkRootValue contract (object [])
+    checked <- checkRootValue contract (Array mempty)
     either (pure . Left) (\value -> materializeRoot contract code (KB.KnowledgeBase value [])) checked
   scope <- either fail pure (directoryScope "/unused-initialization-test")
   revision <- either fail pure (gitRevision (replicate 40 'a'))

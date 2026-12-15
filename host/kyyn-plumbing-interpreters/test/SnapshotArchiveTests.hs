@@ -12,7 +12,6 @@ import Data.Aeson (object, (.=), Value(..))
 import qualified Data.ByteString as Bytes
 import Data.Either (isLeft)
 import Effectful (runPureEff)
-import Kyyn.Domain.Contract (checkContract, checkRootLayout)
 import Kyyn.Domain.Evolution (evolutionId)
 import Kyyn.Domain.DataType (Shape(..), ScalarKind(..))
 import Kyyn.Domain.StoredSnapshot
@@ -22,7 +21,6 @@ import Kyyn.Domain.Path (relativePath)
 import Data.List.NonEmpty (NonEmpty(..))
 import Kyyn.Domain.SnapshotReport
 import Kyyn.Domain.Recipe (RecipeDefinition(..))
-import qualified Kyyn.Types.Contract as D
 import Kyyn.Types.SchemaMetadata (SchemaMetadata(..))
 import Kyyn.Types.Evolution (Rationale(..), Declaration(..), Subject(..), declarationValue)
 import Kyyn.Types.Wire (encodeWire, parseWire)
@@ -34,8 +32,7 @@ import Kyyn.Plumbing.Protocol.SnapshotArchive
 main :: IO ()
 main = do
   row <- right (K.parseRow "[\"acme\",\"retired\",\"Ours\"]")
-  target <- right (checkContract (D.NamedDescription (D.TypeIdentity "fixture" "Schema" "Root" [])
-    (D.RecordDescription "Root" D.NamedFields [])) (SchemaMetadata [] [] []) >>= checkRootLayout)
+  target <- right (checkVocabulary (SchemaMetadata [] []) []) >>= right . checkElements
   identity <- right (evolutionId "000001-archive")
   let text = Scalar TextScalar
       old = RecordedValue (Record [("id",text),("value",Scalar IntegerScalar)])
@@ -45,19 +42,21 @@ main = do
       none shape = RecordedValue (Optional shape) (object ["tag" .= String "None"])
       state = RecordedValue (Record [("seen",List text)]) (object ["seen" .= ([] :: [String])])
       reason = Rationale "Archive migration" []
+      saved = RecordedRecipe (OpenRecipe Ordinary "Review" "State")
       steps = [SnapshotStep Authored reason
-        [SnapshotFactChange "items" (FactId "one") (Just old) (Just new),
-         SnapshotFieldChange "optional" (Just (none text)) (Just (none (Scalar BoolScalar))),
+        [KnowledgeChange (Withdrawn row),
+         SnapshotRecipeChange (FactId "optional") (Just (saved (none text))) (Just (saved (none (Scalar BoolScalar)))),
+         SnapshotRecipeChange (FactId "migrate") (Just (saved old)) (Just (saved new)),
          SnapshotRecipeChange (FactId "review") Nothing (Just (RecordedRecipe (OpenRecipe Ordinary "Review" "State") state))],
-        SnapshotStep TargetProjection reason [SnapshotMembershipChange "new" Nothing (Just [])]]
-      encode = runPureEff . runDhallHandling . encodeSnapshotArchive identity target
-      decode = runPureEff . runDhallHandling . decodeSnapshotArchive
+        SnapshotStep TargetProjection reason []]
+      encode = runPureEff . runDhallHandling . encodeAssertionArchive identity target
+      decode = runPureEff . runDhallHandling . decodeAssertionArchive
       path = either error id . relativePath
       modulePath = path "src/Review.hs"
       pagePath = path "views/old.html"
       file = path "binary"
       claim = Modify (Module "Review")
-      scope = ScopeReport [[claim,Add (Query "stale"),Modify SchemaBinding],[]]
+      scope = ScopeReport [[claim,Add (Query "stale"),Modify (AttributeBinding "Schema.todo")],[]]
         [SourceEffect claim (modulePath :| []), SourceEffect (Remove (Page pagePath)) (pagePath :| []),
          SourceEffect (Add (SupportingFile file)) (file :| [])]
       deltas = [Modified modulePath "before" "after", Removed pagePath "", Added file (Bytes.pack [0,255,1])]
@@ -67,7 +66,7 @@ main = do
   assert "guest singleton lost" (throughWire (Modify ValidatorBinding) == Right (Modify ValidatorBinding))
   assert "guest name lost" (throughWire (Remove (Query "obsolete")) == Right (Remove (Query "obsolete")))
   assert "unsafe claim path accepted" (isLeft (throughWire (Add (SupportingFile "../outside"))))
-  vocabulary <- right (checkVocabulary (SchemaMetadata [] [] []) []) >>= right . checkElements
+  vocabulary <- right (checkVocabulary (SchemaMetadata [] []) []) >>= right . checkElements
   let retired = EvolutionReport []
         [SnapshotStep Authored reason [KnowledgeChange (Withdrawn row)],SnapshotStep TargetProjection reason []]
         (ScopeReport [[Remove (AttributeBinding "Schema.retired")],[]] []) []

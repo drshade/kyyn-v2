@@ -48,39 +48,42 @@ try {
   assert.deepEqual(taps, [{ name: 'first-party', source: 'https://github.com/drshade/kyyn-v2', syncedRevision: null }]);
   assert(git(kb, 'show', 'HEAD:taps.dhall').includes('first-party'));
   assert.equal(fs.existsSync(path.join(kb, '.kyyn/taps')), false);
-  assert.deepEqual(cli(kb, ['root', 'show']).result.value, {});
+  assert.deepEqual(cli(kb, ['root', 'show']).result.value, []);
   cli(kb, ['root', 'check']);
   assert.equal(cli(kb, ['kb', 'init'], 1).outcome, 'Refused');
   assert.equal(git(kb, 'rev-list', '--count', 'HEAD'), '1');
 
-  const created = cli(kb, ['evolution', 'new', 'first collection']).result;
-  assert.equal(created.id, '000001-first-collection');
+  const created = cli(kb, ['evolution', 'new', 'first attribute']).result;
+  assert.equal(created.id, '000001-first-attribute');
   const discover = (...args) => cli(kb, ['guest', ...args, '--evolution', created.id]).result;
   const draftEntry = path.join(created.path, 'change', 'Evolution.hs');
   fs.writeFileSync(draftEntry, 'module Evolution where\nevolution = missing\n');
   const emptyApi = discover('module', 'show', 'Kyyn.Workspace.Target');
-  assert.deepEqual(emptyApi.symbols, []);
+  assert(emptyApi.symbols.some(s => s.name === 'assert'));
   assert.equal(emptyApi.context.beforeRevision, initialized.revision);
   assert.equal(emptyApi.context.evolution, created.id);
   assert.equal(emptyApi.context.kb, kb);
   const catalogue = discover('module', 'list');
   assert.deepEqual(catalogue.modules.filter(name => name.startsWith('Kyyn.Workspace.')),
-    ['Kyyn.Workspace.Evolution', 'Kyyn.Workspace.Target', 'Kyyn.Workspace.Target.Fields', 'Kyyn.Workspace.FactEdits']);
+    ['Kyyn.Workspace.Evolution', 'Kyyn.Workspace.Target', 'Kyyn.Workspace.FactEdits']);
   git(kb, 'switch', '-c', 'discovery-other-head');
   git(kb, 'commit', '--allow-empty', '-m', 'Unrelated head advance');
   assert.equal(discover('module', 'list').context.beforeRevision, initialized.revision);
   git(kb, 'switch', 'kb-test');
   const target = path.join(created.path, 'target');
-  write(path.join(target, 'src', 'Schema.hs'), `{-# LANGUAGE DeriveAnyClass, DeriveGeneric, DerivingStrategies, OverloadedStrings #-}
+  write(path.join(target, 'src', 'Schema.hs'), `{-# LANGUAGE DataKinds, DeriveAnyClass, DeriveGeneric, DerivingStrategies, OverloadedStrings #-}
 module Schema where
 import GHC.Generics (Generic)
 import Data.Text (Text)
 import Kyyn.Schema
 data Todo = Todo { title :: Text } deriving stock (Eq, Show, Generic) deriving anyclass Contract
-data Root = Root { todos :: [Fact Todo] } deriving stock (Eq, Show, Generic) deriving anyclass Contract
+todos :: AttributeDecl 'One Todo
+todos = attribute "todos"
 metadata :: SchemaMetadata
-metadata = SchemaMetadata [] [] [CollectionDecl "todos" "todos" []]
+metadata = SchemaMetadata [] []
 `);
+  const definition = path.join(target, 'kb.dhall');
+  fs.writeFileSync(definition, fs.readFileSync(definition,'utf8').replace('attributes = [] : List Text','attributes = [ "Schema.todos" ]'));
   const schemaPath = path.join(target, 'src', 'Schema.hs');
   const validSchema = fs.readFileSync(schemaPath, 'utf8');
   fs.writeFileSync(schemaPath, 'module Schema where\nthis is invalid\n');
@@ -92,14 +95,14 @@ metadata = SchemaMetadata [] [] [CollectionDecl "todos" "todos" []]
   assert(badSchema.diagnostics.some(diagnostic => diagnostic.message.includes('Schema.hs')));
   fs.writeFileSync(schemaPath, validSchema);
   const bindings = discover('module', 'show', 'Kyyn.Workspace.Evolution').symbols;
-  for (const name of ['edit', 'prepare', 'migrateCollection']) {
+  for (const name of ['edit', 'prepare', 'migrateAttribute']) {
     const symbol = bindings.find(s => s.name === name);
     assert(symbol, name);
     assert(symbol.signature.length > 0, JSON.stringify(symbol));
   }
   assert(!bindings.some(s => ['beforeRoot', 'afterRoot', 'evaluateEvolution'].includes(s.name)));
   const handle = discover('symbol', 'show', 'Kyyn.Workspace.Target.todos').symbols[0];
-  assert.match(handle.signature, /Collection\s+\(KnowledgeBase Schema.Root\)\s+Schema.Todo/);
+  assert.match(handle.signature, /Attribute.*One.*Schema.Todo/s);
   assert(handle.documentation.value?.includes('todos'));
   for (const symbol of [...bindings, handle]) {
     assert.doesNotMatch(symbol.signature, /Kyyn\.[\w.]*Internal\b|kyyn-sdk[^:\s]*:internal:|Kyyn\.(?:Runtime|Build)\./, JSON.stringify(symbol));
@@ -111,10 +114,10 @@ module Evolution where
 import Kyyn.Workspace.Evolution
 import Kyyn.Schema
 import qualified Schema as After
-import qualified Kyyn.Workspace.Target as Collections
-evolution :: Evolution After.Root
-evolution = prepare (pure ()) $ step (Rationale "Record the first task." []) [Modify (Module "Schema")]
-    (within Collections.todos (append (Fact (FactId "todo-001") (After.Todo "First task"))))
+import qualified Kyyn.Workspace.Target as Target
+evolution :: Evolution Target.Root
+evolution = prepare (pure ()) $ step (Rationale "Record the first task." []) [Modify (Module "Schema"), Add (AttributeBinding "Schema.todos")]
+    (zoom facts (Target.assert (either (error . show) id (entityId "todo-001")) Target.todos (After.Todo "First task")))
 `);
   cli(kb, ['evolution', 'check', created.id]);
   const manifestPath = path.join(created.path, 'manifest.dhall');
@@ -163,8 +166,8 @@ evolution = prepare (pure ()) $ step (Rationale "Record the first task." []) [Mo
   cli(kb, ['evolution', 'accept', created.id]);
   assert.equal(git(kb, 'rev-parse', 'HEAD^'), initialized.revision);
   assert.deepEqual(cli(kb, ['root', 'show']).result.value,
-    { todos: [{ id: 'todo-001', value: { title: 'Updated task' } }] });
-  console.log('Initialized empty KB -> first schema-changing evolution -> accepted collection passed.');
+    [['todo-001','todos',['record',[['title','Updated task']]]]]);
+  console.log('Initialized empty KB -> first schema-changing evolution -> accepted assertion passed.');
 
   const repo = path.join(temporary, "existing 'quoted' λ");
   fs.mkdirSync(repo);

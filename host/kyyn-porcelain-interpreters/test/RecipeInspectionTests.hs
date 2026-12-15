@@ -4,6 +4,8 @@
 {-# LANGUAGE GADTs, LambdaCase, OverloadedStrings #-}
 module RecipeInspectionTests (recipeInspectionTests) where
 
+import Kyyn.Domain.Vocabulary (CheckedVocabulary)
+import qualified Kyyn.Domain.Vocabulary as V
 import Kyyn.Types.KnowledgeBase (Lifetime(..))
 import Control.Monad (unless, forM_)
 import Data.Aeson (eitherDecodeStrict', toJSON)
@@ -12,7 +14,6 @@ import Data.Text (Text)
 import Effectful (runPureEff)
 import Effectful.Dispatch.Dynamic (interpret)
 import GuestFixture (fixtureProgram)
-import Kyyn.Domain.Contract (RootContract, rootSchema, descriptionOf, metadataOf)
 import Kyyn.Domain.Guest (checkGuest)
 import Kyyn.Domain.Diagnostic (Diagnostic(..))
 import Kyyn.Domain.Failure (OperationalFailure)
@@ -32,15 +33,15 @@ import Kyyn.Types.Contract (Description(UnitDescription))
 import Kyyn.Types.SchemaMetadata (SchemaMetadata(..))
 import qualified Kyyn.Types.Guest as G
 
-recipeInspectionTests :: RootContract -> IO ()
+recipeInspectionTests :: CheckedVocabulary -> IO ()
 recipeInspectionTests contract = do
   let tree entries = either error id (fileTree [(either error id (relativePath name),bytes) | (name,bytes) <- entries])
       empty = tree []
       code = tree [("flake.nix","recorded fixture"),("flake.lock","recorded fixture")]
-      source = SourceRoot contract code (RootDefinition "Example.Root" "Example.metadata" "Example.validate" [] [] empty []) []
+      source = SourceRoot contract code (RootDefinition ["Example.todos"] "Example.metadata" "Example.validate" [] [] empty []) []
       program = fixtureProgram "not executed"
-      root = G.describeContract (descriptionOf (rootSchema contract)) (metadataOf (rootSchema contract)) []
-      unit = G.describeContract UnitDescription (SchemaMetadata [] [] []) []
+      root = G.DescribedRoot (V.vocabulary contract) []
+      unit = G.describeContract UnitDescription (SchemaMetadata [] []) []
       description = either (error . show) id (checkGuest (G.GuestDescription
         [G.RecipeEntry "recipe" "Tasks.flow" (G.RecipeContracts root unit unit)] []))
       perform :: DescriptionFormat -> Bytes.ByteString -> ProcessExit -> Either OperationalFailure (Either [Diagnostic] Text)

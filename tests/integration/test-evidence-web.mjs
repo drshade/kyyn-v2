@@ -58,7 +58,7 @@ in [ { name = "captured", binding = "captured", connector = Connector.Capture { 
  const draft=await cli(['evolution','new','evidence-links']);
  write(path.join(draft.path,'change/Evolution.hs'),`module Evolution where
 import Kyyn.Workspace.Evolution
-import qualified Schema
+import qualified KyynQueryBindings as Schema
 evolution :: Evolution Schema.Root
 evolution = prepare (pure ()) $ edit (Rationale "Evidence links"
  [ EvidenceRef "inspection-fixture" "captured" "record / one" []

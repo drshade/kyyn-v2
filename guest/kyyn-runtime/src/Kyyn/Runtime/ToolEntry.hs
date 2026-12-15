@@ -26,8 +26,8 @@ toolEntry name description inputSources resultSources dispatch selected = do
   input <- compileContract (contract @input)
   result <- compileContract (contract @result)
   let contracts = ToolContracts
-        (describeContract input.description (SchemaMetadata [] [] []) inputSources)
-        (describeContract result.description (SchemaMetadata [] [] []) resultSources)
+        (describeContract input.description (SchemaMetadata [] []) inputSources)
+        (describeContract result.description (SchemaMetadata [] []) resultSources)
       run transport value = do
         arguments <- either (fail . Text.unpack) pure (input.codec.decode (fromAeson value))
         execute transport (eitherCodec (runtimeCodec result.codec)) (dispatch transport) (selected arguments)

@@ -13,7 +13,7 @@ type Result = Text.Text
 type DoneResult = Bool
 
 metadata :: SchemaMetadata
-metadata = SchemaMetadata [] [] []
+metadata = SchemaMetadata [] []
 
 titleFor :: Input -> Query Result
 titleFor identity = do

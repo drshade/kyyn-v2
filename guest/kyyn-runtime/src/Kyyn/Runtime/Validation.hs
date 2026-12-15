@@ -25,8 +25,6 @@ encodeReportValue (ValidationReport diagnostics)
           Just value -> tagged "Some" (Just (encodeLocation value)))]
     encodeLocation (AssertionLocation entity attribute fieldName) = tagged "Assertion" (Just (record
       [("entity", text entity), ("attribute", text attribute), ("field", optionalText fieldName)]))
-    encodeLocation (FactLocation collection factId fieldName) = tagged "Fact" (Just (record
-      [("collection", text collection), ("factId", text factId), ("field", optionalText fieldName)]))
     encodeLocation (SourceLocation file line column) = tagged "Source" (Just (record
       [("file", text file), ("line", encodeWith integerCodec line), ("column", encodeWith integerCodec column)]))
     encodeLocation (ExampleLocation example) = tagged "Example" (Just (text example))

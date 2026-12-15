@@ -22,8 +22,8 @@ import Kyyn.Types.SchemaMetadata (SchemaMetadata(..))
 
 main :: IO ()
 main = do
-  contract <- either (fail . show) pure (checkContract textDescription (SchemaMetadata [] [] []))
-  position <- either (fail . show) pure (checkContract integerDescription (SchemaMetadata [] [] []))
+  contract <- either (fail . show) pure (checkContract textDescription (SchemaMetadata [] []))
+  position <- either (fail . show) pure (checkContract integerDescription (SchemaMetadata [] []))
   plugin <- either (fail . show) pure (pluginName "fixture")
   let summary = FetchSummary (FetchId "first") "2026-10-08T00:00:00Z" 2 0 0 Nothing
       item = (EvidenceId "mail-雪",Evidence (EvidenceFingerprint "opaque") ["https://example.test/mail"]
@@ -59,7 +59,7 @@ main = do
   unless (isLeft (encode (fixture cursor (Just (FetchReport contract (CheckedValue (contractId position) reportValue))))))
     (fail "Mismatched report contract accepted")
   mapM_ (\shape -> do
-    reportContract <- either (fail . show) pure (checkContract shape (SchemaMetadata [] [] []))
+    reportContract <- either (fail . show) pure (checkContract shape (SchemaMetadata [] []))
     unless (isLeft (validateReportContract reportContract)) (fail "Nested report BlobRef accepted"))
     [blobDescription,D.ListDescription blobDescription,D.OptionalDescription blobDescription,
       D.NamedDescription (D.TypeIdentity "fixture" "Fixture" "Report" [])

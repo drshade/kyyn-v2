@@ -196,7 +196,7 @@ const guestPackages = {
     'Kyyn.Interactive.Query', 'Kyyn.Optics', 'Kyyn.Plugin.Event', 'Kyyn.Recipe', 'Kyyn.Recipe.Evolution',
     'Kyyn.Recipe.Internal', 'Kyyn.Runtime.Bindings', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Entry',
     'Kyyn.Runtime.Evolution', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.ModelWire', 'Kyyn.Runtime.Plugin',
-    'Kyyn.Runtime.Proposal', 'Kyyn.Runtime.Query', 'Kyyn.Runtime.RecipeEntry', 'Kyyn.Runtime.Snapshot',
+    'Kyyn.Runtime.Proposal', 'Kyyn.Runtime.AssertionQuery', 'Kyyn.Runtime.AssertionEvolution', 'Kyyn.Runtime.RecipeEntry', 'Kyyn.Runtime.Snapshot',
     'Kyyn.Runtime.TargetEvolution', 'Kyyn.Runtime.Transport', 'Kyyn.Runtime.Validation', 'Kyyn.Types.Contract',
     'Kyyn.Types.Diagnostic', 'Kyyn.Types.Evidence', 'Kyyn.Types.Evolution', 'Kyyn.Types.Fact',
     'Kyyn.Types.FlowObservation', 'Kyyn.Types.Guest', 'Kyyn.Types.GuestBuild', 'Kyyn.Types.KnowledgeBase',
@@ -239,7 +239,7 @@ const guestModules = {
     'Data.ByteString.Lazy', 'Data.List', 'Data.Text', 'Data.Text.Encoding', 'Kyyn.Contract', 'Kyyn.Evolution',
     'Kyyn.Plugin', 'Kyyn.Runtime.AcquisitionEntry', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Entry',
     'Kyyn.Runtime.EventEntry', 'Kyyn.Runtime.EvolutionEntry', 'Kyyn.Runtime.InteractiveEntry', 'Kyyn.Runtime.Plugin',
-    'Kyyn.Runtime.PluginEntry', 'Kyyn.Runtime.Query', 'Kyyn.Runtime.RecipeEntry', 'Kyyn.Runtime.TargetEvolution',
+    'Kyyn.Runtime.PluginEntry', 'Kyyn.Runtime.AssertionQuery', 'Kyyn.Runtime.RecipeEntry', 'Kyyn.Runtime.AssertionEvolution',
     'Kyyn.Runtime.ToolEntry', 'Kyyn.Runtime.Transport', 'Kyyn.Runtime.Validation', 'Kyyn.Types.Diagnostic',
     'Kyyn.Types.Guest', 'Kyyn.Types.Plugin', 'Kyyn.Types.Query', 'Kyyn.Types.SchemaMetadata', 'Kyyn.Types.Wire'],
   'Kyyn.Runtime.InteractiveEntry': [
@@ -283,7 +283,7 @@ const guestModules = {
     'Agentic', 'Agentic.Aeson', 'Agentic.Describe', 'Agentic.Journal', 'Agentic.Runtime', 'Agentic.Wait',
     'Control.Monad.Trans.Except', 'Data.Aeson', 'Data.Aeson.Types', 'Data.List.NonEmpty', 'Data.Text',
     'Kyyn.Contract', 'Kyyn.Recipe', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Entry', 'Kyyn.Runtime.FlowJournal',
-    'Kyyn.Runtime.Json', 'Kyyn.Runtime.ModelWire', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.Proposal',
+    'Kyyn.Runtime.Json', 'Kyyn.Runtime.ModelWire', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.AssertionQuery',
     'Kyyn.Runtime.Transport', 'Kyyn.Types.FlowJournal', 'Kyyn.Types.Guest', 'Kyyn.Types.Plugin', 'Kyyn.Types.Program',
     'Kyyn.Types.SchemaMetadata'],
   'Kyyn.Runtime.Sink': [

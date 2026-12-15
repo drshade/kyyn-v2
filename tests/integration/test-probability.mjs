@@ -1,5 +1,5 @@
 // Installed Probability contracts: generated model instance, direct tool payload,
-// nested and scalar facts, schema evolution and exact Dhall persistence.
+// nested and scalar facts, schema evolution and exact assertion persistence.
 // Refuses out-of-range stored/input values; no live model provider.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -24,22 +24,25 @@ try {
   cli(['kb', 'init']);
   const draft = cli(['evolution', 'new', 'probabilities']).result;
   const target = path.join(draft.path, 'target');
-  fs.writeFileSync(path.join(target, 'src/Results.hs'), `{-# LANGUAGE DeriveAnyClass, DeriveGeneric, DerivingStrategies, OverloadedStrings #-}
+  fs.writeFileSync(path.join(target, 'src/Results.hs'), `{-# LANGUAGE DataKinds, DeriveAnyClass, DeriveGeneric, DerivingStrategies, OverloadedStrings #-}
 module Results where
 import GHC.Generics (Generic)
 import Agentic.Questions (Probability)
 import Kyyn.Schema (Contract)
 data Result = Result { confidence :: Probability, alternatives :: [Probability] } deriving stock Generic deriving anyclass Contract
 `);
-  fs.writeFileSync(path.join(target, 'src/RootV2.hs'), `{-# LANGUAGE DeriveAnyClass, DeriveGeneric, DerivingStrategies, OverloadedStrings #-}
+  fs.writeFileSync(path.join(target, 'src/RootV2.hs'), `{-# LANGUAGE DataKinds, DeriveAnyClass, DeriveGeneric, DerivingStrategies, OverloadedStrings #-}
 module RootV2 where
 import GHC.Generics (Generic)
 import Kyyn.Schema
 import Agentic.Questions (Probability)
 import Results (Result)
-data Root = Root { estimates :: [Fact Result], probabilities :: [Fact Probability] } deriving stock Generic deriving anyclass Contract
+estimates :: AttributeDecl 'One Result
+estimates = attribute "estimates"
+probabilities :: AttributeDecl 'One Probability
+probabilities = attribute "probabilities"
 metadata :: SchemaMetadata
-metadata = SchemaMetadata [] [] [CollectionDecl "estimates" "estimates" [], CollectionDecl "probabilities" "probabilities" []]
+metadata = SchemaMetadata [] []
 `);
   fs.writeFileSync(path.join(target, 'src/Tools.hs'), `module Tools where
 import qualified Agentic as A
@@ -56,9 +59,10 @@ echo = pure . Right
 draft :: Flow Text.Text Result
 draft = A.draft (A.Instruction (Text.pack "Estimate confidence"))
 `);
-  for (const name of ['kb.dhall', 'src/Validate.hs']) {
+  for (const name of ['kb.dhall']) {
     const file = path.join(target, name);
-    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('Schema', 'RootV2'));
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('Schema', 'RootV2')
+      .replace('attributes = [] : List Text', 'attributes = [ "RootV2.estimates", "RootV2.probabilities" ]'));
   }
   const manifest = path.join(target, 'kb.dhall');
   const empty = '[] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text }';
@@ -71,11 +75,11 @@ module Evolution where
 import Kyyn.Workspace.Evolution
 import Kyyn.Schema
 import Results (Result(..))
-import qualified RootV2 as After
+import qualified Kyyn.Workspace.Target as After
 evolution :: Evolution After.Root
-evolution = prepare (pure ()) $ step (Rationale "Store confidence" []) [Add (Module "RootV2"), Modify (Module "Validate"), Modify SchemaBinding, Modify MetadataBinding, Add (Module "Results"), Add (Module "Tools"), Add (Tool "echo")] (zoom facts (put
-  (After.Root [Fact (FactId "estimate") (Result 0.85 [0, 1])]
-    [Fact (FactId "direct") 0.85])))
+evolution = prepare (pure ()) $ step (Rationale "Store confidence" []) [Add (Module "RootV2"), Add (AttributeBinding "RootV2.estimates"), Add (AttributeBinding "RootV2.probabilities"), Modify MetadataBinding, Add (Module "Results"), Add (Module "Tools"), Add (Tool "echo")] (zoom facts (do
+    After.assert (either (error . show) id (entityId "estimate")) After.estimates (Result 0.85 [0, 1])
+    After.assert (either (error . show) id (entityId "direct")) After.probabilities 0.85))
 `);
   const selection = ['--evolution', draft.id];
   assert.match(cli(['root', 'schema', 'show', 'Results.Result', ...selection]).result.dhallType, /Natural/);
@@ -85,9 +89,9 @@ evolution = prepare (pure ()) $ step (Rationale "Store confidence" []) [Add (Mod
   cli(['evolution', 'ready', draft.id]);
   cli(['evolution', 'accept', draft.id]);
   cli(['root', 'check']);
-  assert.deepEqual(cli(['root', 'fact', 'show', 'estimates', 'estimate']).result.value,
+  assert.deepEqual(cli(['root', 'assertion', 'show', 'estimates', 'estimate']).result.assertions[0].value,
     { confidence: '8500', alternatives: ['0', '10000'] });
-  assert.equal(cli(['root', 'fact', 'show', 'probabilities', 'direct']).result.value, '8500');
+  assert.equal(cli(['root', 'assertion', 'show', 'probabilities', 'direct']).result.assertions[0].value, '8500');
   for (const n of ['0', '8500', '10000']) {
     const response = cli(['root', 'tool', 'execute', 'echo', '--input', n]);
     assert.match(JSON.stringify(response.result), new RegExp(n));
@@ -95,7 +99,7 @@ evolution = prepare (pure ()) $ step (Rationale "Store confidence" []) [Add (Mod
   for (const n of ['10001', '-1', '0.85']) {
     assert(cli(['root', 'tool', 'execute', 'echo', '--input', n], 1).diagnostics.length > 0);
   }
-  const factRelative = 'root/facts/estimates/estimate.dhall';
+  const factRelative = 'root/assertions.jsonl';
   const facts = path.join(kb, factRelative);
   const stored = fs.readFileSync(facts, 'utf8');
   assert.match(stored, /8500/);

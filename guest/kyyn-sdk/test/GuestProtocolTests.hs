@@ -2,7 +2,7 @@
 -- host frame codec, including captured-read callbacks and response ID rejection.
 -- --recipe-built also checks finite recursive rendering and structural refusals.
 -- Nix derivation/source capture is tested separately.
-{-# LANGUAGE DeriveAnyClass, DerivingStrategies, DeriveGeneric, OverloadedStrings, TypeApplications, OverloadedRecordDot #-}
+{-# LANGUAGE DataKinds, DeriveAnyClass, DerivingStrategies, DeriveGeneric, OverloadedStrings, TypeApplications, OverloadedRecordDot #-}
 module Main (main) where
 
 import Control.Monad (unless, forM_)
@@ -37,29 +37,34 @@ import System.Environment (getArgs, getExecutablePath)
 import System.Exit (ExitCode(..))
 import qualified System.Process.Typed as Process
 import Kyyn.Schema
-import Kyyn.Types.Query (Query, CollectionBinding(..), readCollection)
+import Kyyn.Runtime.AssertionQuery (Query, values, subjects, CheckedHandle(..), CompiledRoot)
+import Kyyn.Runtime.Bindings (bind, descriptor)
+import Kyyn.Types.Vocabulary (checkVocabulary)
 import Kyyn.Types.Diagnostic (ValidationReport(..))
 import qualified Kyyn.Types.Guest as G
 import Kyyn.Runtime.Guest
 import qualified Kyyn.Plumbing.Protocol.Frame as Frame
 
 data Item = Item { amount :: Fixed E2 } deriving stock (Generic) deriving anyclass (Contract)
-data Root = Root { items :: [Fact Item] } deriving stock (Generic) deriving anyclass (Contract)
+items :: Attribute 'Many Item
+items = either (error . show) id (bind (attribute "items" :: AttributeDecl 'Many Item))
 
-annotations :: SchemaMetadata
-annotations = SchemaMetadata [] [] [CollectionDecl "items" "items" []]
+fixture :: CompiledRoot
+fixture = compiledRoot (either (Left . show) Right (checkVocabulary (SchemaMetadata [] [])
+  [("Fixture.items",descriptor items)])) [Handle items] ["GuestProtocolTests.hs"]
 
-total :: () -> Query Root (Fixed E2)
+total :: () -> Query (Fixed E2)
 total () = do
-  values <- readCollection (CollectionBinding "items" (\root -> root.items))
-  pure (sum [item.amount | Fact _ item <- values])
+  keys <- subjects items
+  rows <- concat <$> traverse (\key -> values key items) keys
+  pure (sum [item.amount | item <- rows])
 
 guest :: IO ()
 guest = runGuest [G.ModuleDescription "Fixture" "GuestProtocolTests.hs" Nothing []
   [G.ExportDescription "Root" "data Root" "Fixture.Root" (Just "Fixture documentation: café") G.ExportType]]
-  [validationEntry @Root annotations ["GuestProtocolTests.hs"] (const (ValidationReport [])),
-   queryEntry @Root "total" (annotations,["GuestProtocolTests.hs"])
-     (SchemaMetadata [] [] [],[]) (SchemaMetadata [] [] [],[]) total]
+  [validationEntry fixture (const (ValidationReport [])),
+   queryEntry "total" fixture
+     (SchemaMetadata [] [],[]) (SchemaMetadata [] [],[]) total]
 
 main :: IO ()
 main = do
@@ -147,7 +152,7 @@ checkFrozenApi executable = do
     (fail "Frozen proposal facade exports missing")
   unless (any (\entry -> entry.exportName == "frozen" && "RecipeEvolution" `Text.isInfixOf` entry.exportSignature) exports)
     (fail "Frozen proposal signature missing")
-  unless (all (\entry -> case entry of G.ContractEntry {} -> True; _ -> False) described.entries)
+  unless (all (\entry -> case entry of G.ContractEntry {} -> True; G.RootEntry {} -> True; _ -> False) described.entries)
     (fail "Discovery artifact contains runnable entries")
   (status,_,_) <- call executable (toJSON (G.Invoke "frozen" (object [])))
   unless (status /= ExitSuccess) (fail "Discovery facade was invocable")
@@ -187,8 +192,8 @@ checkSchema executable = do
   description <- right (eitherDecodeStrict' (Lazy.toStrict (encode value)) :: Either String G.GuestDescription)
   _ <- right (Host.checkGuest description)
   case description.entries of
-    [G.ContractEntry "root" selected] ->
-      unless (selected.loadedSources == ["src/LanguageDefaults.hs","src/Main.hs"]) (fail "Wrong schema-only source closure")
+    [G.RootEntry "root" (G.DescribedRoot _ closure)] ->
+      unless ("src/Main.hs" `elem` closure && "src/LanguageDefaults.hs" `elem` closure) (fail "Wrong schema-only source closure")
     _ -> fail "Schema discovery produced runnable entries"
   unless (all ((/= "Queries") . G.moduleName) description.modules) (fail "Unfinished query included in schema discovery")
   (status,_,_) <- call executable (object ["operation" .= ("invoke" :: String),"entry" .= ("root" :: String),"argument" .= object []])
@@ -200,8 +205,8 @@ check executable = do
   checkRequests
   checkRegistrations
   unsupported <- try (checkEntries
-    [queryEntry @Root @() @Double "unsupported" (annotations,[])
-      (SchemaMetadata [] [] [],[]) (SchemaMetadata [] [] [],[]) (const (pure 1.25))]) :: IO (Either SomeException ())
+    [queryEntry @() @Double "unsupported" fixture
+      (SchemaMetadata [] [],[]) (SchemaMetadata [] [],[]) (const (pure 1.25))]) :: IO (Either SomeException ())
   unless (isLeft unsupported) (fail "Build preflight accepted an unsupported query result contract")
   descriptionValue <- invoke executable (object ["operation" .= ("describe" :: String)])
   description <- right (eitherDecodeStrict' (Lazy.toStrict (encode descriptionValue)) :: Either String G.GuestDescription)
@@ -243,9 +248,10 @@ check executable = do
         (fail "Metadata-only source included in schema dependency closure")
   forM_ [selected | G.QueryEntry _ (G.QueryContracts _ arguments result) <- description.entries,
        selected <- [arguments,result]] $ \selected ->
-    unless (selected.metadata == SchemaMetadata [] [] []) (fail "Root metadata leaked into query arguments or result")
-  let root = object ["items" .= [fact "a" "12.34", fact "b" "-2.34"]]
-      fact ident amount = object ["id" .= (ident :: String), "value" .= object ["amount" .= (amount :: String)]]
+    unless (selected.metadata == SchemaMetadata [] []) (fail "Root metadata leaked into query arguments or result")
+  let root = toJSON [fact "a" "12.34", fact "b" "-2.34"]
+      fact ident amount = toJSON [String ident,String "items",toJSON [String "record",toJSON
+        [[String "amount",toJSON [String "scalar",String "decimal",toJSON [String "100"],String amount]]]]]
       request name argument = object ["operation" .= ("invoke" :: String), "entry" .= (name :: String), "argument" .= argument]
   report <- invoke executable (request "validate" root)
   unless (report == Array mempty) (fail "Validation did not run")
@@ -254,7 +260,7 @@ check executable = do
     Object fields -> unless (Keys.lookup "result" fields == Just (String "10")) (fail "Exact sum changed")
     _ -> fail "Invalid query result"
   forM_ [request "missing" root,
-    request "validate" (object ["items" .= [fact "a" "12.345"]]),
+    request "validate" (toJSON [fact "a" "12.345"]),
     object ["operation" .= ("describe" :: String), "argument" .= root]] $ \requestValue -> do
       (status,_,_) <- call executable requestValue
       unless (status /= ExitSuccess) (fail "Malformed invocation accepted")

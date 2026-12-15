@@ -1,16 +1,17 @@
-module Kyyn.Composition.RootBrowsing (dispatchSchema, dispatchCollection, dispatchFacts) where
+module Kyyn.Composition.RootBrowsing (dispatchSchema, dispatchAttribute, dispatchAssertions) where
 
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import qualified Data.Text as Text
 import Kyyn.Configuration (Host, SelectedKb(..))
 import Kyyn.Composition.Runtime
-import Kyyn.Domain.Contract (CollectionContract(..))
+import Kyyn.Domain.Contract (contractShape)
+import Kyyn.Domain.Vocabulary (CheckedAttribute(..))
 import Kyyn.Domain.DataType (shapeOf)
 import Kyyn.Domain.Diagnostic
 import Kyyn.Domain.Root (Root(..), SourceRoot(..))
-import Kyyn.Plumbing.Capability.DhallHandling (renderType, encodeValue)
+import Kyyn.Plumbing.Capability.DhallHandling (renderType)
 import qualified Kyyn.Porcelain.Operation.Root as Root
-import Kyyn.Porcelain.Capability.RootStore (readCollection)
+import Kyyn.Porcelain.Capability.RootStore (readAttribute, readEntity)
 import Kyyn.Porcelain.Interpreter.RootOpening (runRootOpening)
 import Kyyn.Porcelain.Interpreter.WorkspaceSnapshotCodec (runWorkspaceSnapshotCodec)
 import Kyyn.Porcelain.Interpreter.EvolutionStore (runEvolutionStore)
@@ -21,7 +22,7 @@ import Kyyn.Porcelain.Validated (validatedValue)
 import qualified Kyyn.Surfaces.Cli as Cli
 import Kyyn.Surfaces.RootBrowsing
 import Kyyn.Surfaces.Result (Response(..), refusal)
-import Kyyn.Types.Fact (Fact(..), FactId(..))
+import qualified Kyyn.Types.Assertion as K
 
 dispatchSchema :: Host -> Cli.SchemaCommand -> SelectedKb -> IO Response
 dispatchSchema host command (SelectedKb kb revision _) = withRuntime host $ \settings -> finish $
@@ -38,22 +39,22 @@ dispatchSchema host command (SelectedKb kb revision _) = withRuntime host $ \set
           pure (schemaResult contract selected rendered)
   where workspace = case command of Cli.ListSchemas target -> target; Cli.ShowSchema _ target -> target
 
-dispatchCollection :: Host -> Cli.CollectionCommand -> SelectedKb -> IO Response
-dispatchCollection host command (SelectedKb kb revision _) = withRuntime host $ \settings -> finish $
+dispatchAttribute :: Host -> Cli.AttributeCommand -> SelectedKb -> IO Response
+dispatchAttribute host command (SelectedKb kb revision _) = withRuntime host $ \settings -> finish $
   fmap (fmap (either refusal (browsingContext revision workspace))) $
     runRuntime host settings . runPluginPreparation . runToolPreparation
       . runRootOpening . runWorkspaceSnapshotCodec . runEvolutionStore $ runExceptT $ do
       SourceRoot contract _ _ _ <- ExceptT (Root.sourceRootAt kb revision workspace)
       case command of
-        Cli.ListCollections _ -> pure (collectionListResult contract)
-        Cli.ShowCollection name _ -> do
-          selected@(CollectionContract _ _ _ shape) <- ExceptT (pure (Root.selectCollection contract name))
-          rendered <- ExceptT (Right <$> renderType shape)
-          pure (collectionResult contract selected rendered)
-  where workspace = case command of Cli.ListCollections target -> target; Cli.ShowCollection _ target -> target
+        Cli.ListAttributes _ -> pure (attributeListResult contract)
+        Cli.ShowAttribute name _ -> do
+          selected@(CheckedAttribute _ _ _ elementContract) <- ExceptT (pure (Root.selectAttribute contract name))
+          rendered <- ExceptT (Right <$> renderType (contractShape elementContract))
+          pure (attributeResult contract selected rendered)
+  where workspace = case command of Cli.ListAttributes target -> target; Cli.ShowAttribute _ target -> target
 
-dispatchFacts :: Host -> Cli.FactCommand -> SelectedKb -> IO Response
-dispatchFacts host command (SelectedKb kb revision _) = withRuntime host $ \settings -> finish $
+dispatchAssertions :: Host -> Cli.AssertionCommand -> SelectedKb -> IO Response
+dispatchAssertions host command (SelectedKb kb revision _) = withRuntime host $ \settings -> finish $
   runRuntime host settings . runPluginPreparation . runToolPreparation . runRootOpening . runRootExecution $ do
     checked <- Root.checkRootAt kb revision
     case checked of
@@ -61,15 +62,20 @@ dispatchFacts host command (SelectedKb kb revision _) = withRuntime host $ \sett
       Passed root (ValidationReport warnings) -> do
         result <- runExceptT $ do
           let Root contract _ _ _ = validatedValue root
-          selected@(CollectionContract _ _ _ shape) <- ExceptT (pure (Root.selectCollection contract collection))
-          facts <- ExceptT (readCollection root collection)
           case command of
-            Cli.ListFacts _ -> pure (factListResult contract selected facts)
-            Cli.ShowFact _ identity -> case [fact | fact@(Fact (FactId actual) _) <- facts, actual == Text.pack identity] of
-              [fact@(Fact _ value)] -> do
-                rendered <- ExceptT (encodeValue shape value)
-                pure (factResult collection fact rendered)
-              _ -> throwE [errorDiagnostic "fact.unknown" ("Unknown fact: " ++ collection ++ "/" ++ identity)]
+            Cli.ShowEntity name -> do
+              key <- either (throwE . pure . errorDiagnostic "entity.invalid" . Text.unpack) pure (K.entityId (Text.pack name))
+              pairs <- ExceptT (readEntity root key)
+              if null pairs then throwE [errorDiagnostic "entity.unknown" ("Unknown entity: " ++ name)]
+                else pure (entityResult contract key pairs)
+            _ -> do
+              let (name,subject) = case command of
+                    Cli.ListAssertions a -> (a,Nothing)
+                    Cli.ShowAssertion a e -> (a,Just (Text.pack e))
+              attr@(CheckedAttribute _ key _ _) <- ExceptT (pure (Root.selectAttribute contract name))
+              pairs <- ExceptT (readAttribute root key)
+              let rows = [K.Assertion e key v | (e,v) <- pairs, maybe True (== K.entityKey e) subject]
+              if null rows && subject /= Nothing then throwE [errorDiagnostic "assertion.unknown" ("No assertion for " ++ name)]
+                else pure (assertionResult attr rows)
         let Response outcome value messages diagnostics context = either refusal (browsingContext revision Nothing) result
         pure (Response outcome value messages (warnings ++ diagnostics) context)
-  where collection = case command of Cli.ListFacts name -> name; Cli.ShowFact name _ -> name

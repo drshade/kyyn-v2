@@ -1,12 +1,12 @@
 {-# LANGUAGE DataKinds, TypeFamilies #-}
 module Kyyn.Plumbing.Capability.SchemaInspection
-  ( SchemaInspection(..), InspectedSchema(..), inspectSchema, SchemaSource, schemaSource, schemaSources ) where
+  ( SchemaInspection(..), InspectedVocabulary(..), inspectSchema, SchemaSource, schemaSource, schemaSources ) where
 
 import Data.ByteString (ByteString)
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
 import Effectful.Dispatch.Dynamic (send)
 import Kyyn.Domain.Diagnostic (Diagnostic)
-import Kyyn.Domain.Guest (InspectedSchema(..))
+import Kyyn.Domain.Guest (InspectedVocabulary(..))
 import Kyyn.Domain.Path (RelativePath)
 import Kyyn.Plumbing.Capability.GuestCompilation.Types
 
@@ -19,9 +19,9 @@ schemaSources :: SchemaSource -> GuestSources
 schemaSources (SchemaSource sources) = sources
 
 data SchemaInspection :: Effect where
-  InspectSchema :: SchemaSource -> SchemaInspection m (Either [Diagnostic] InspectedSchema)
+  InspectSchema :: SchemaSource -> SchemaInspection m (Either [Diagnostic] InspectedVocabulary)
 
 type instance DispatchOf SchemaInspection = Dynamic
 
-inspectSchema :: SchemaInspection :> es => SchemaSource -> Eff es (Either [Diagnostic] InspectedSchema)
+inspectSchema :: SchemaInspection :> es => SchemaSource -> Eff es (Either [Diagnostic] InspectedVocabulary)
 inspectSchema = send . InspectSchema

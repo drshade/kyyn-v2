@@ -1,8 +1,6 @@
 module Queries (Args, Total, total) where
 
 import Data.Fixed (Fixed, E2)
-import Kyyn.Schema
-import Kyyn.Query (readCollection)
 import KyynQueryBindings
 import Main (Item(..))
 
@@ -12,5 +10,6 @@ type Total = Fixed E2
 
 total :: Args -> Query Total
 total () = do
-  facts <- readCollection items
-  pure (sum [item.amount | Fact _ item <- facts])
+  keys <- subjects items
+  rows <- concat <$> traverse (\key -> values key items) keys
+  pure (sum [item.amount | item <- rows])

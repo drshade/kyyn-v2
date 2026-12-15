@@ -10,6 +10,7 @@ import qualified Data.Text as Text
 import Effectful (Eff, (:>))
 import Kyyn.Domain.Diagnostic (Diagnostic(Diagnostic), errorDiagnostic)
 import Kyyn.Domain.EvolutionReport (PluginChange(..), SourceDelta, deltaPath, sourceDeltas)
+import Kyyn.Porcelain.Protocol.AssertionEvolution (attributeChanges)
 import Kyyn.Domain.EvolutionScope
 import Kyyn.Domain.FileTree (FileTree, files)
 import qualified Kyyn.Domain.Model as Model
@@ -69,7 +70,7 @@ definitionChanges (RootDefinition s m v qs ts _ os,vs,model)
     [] -> [Modify DefinitionSource]
     _ -> changes
   where
-    changes = [Modify SchemaBinding | s /= s'] ++ [Modify MetadataBinding | m /= m'] ++
+    changes = attributeChanges (map Text.pack s) (map Text.pack s') ++ [Modify MetadataBinding | m /= m'] ++
       [Modify ValidatorBinding | v /= v'] ++
       difference ModelConfiguration model model' ++
       named (\(QueryDefinition name _ _ _ _ _ _) -> Query (Text.pack name)) qs qs' ++

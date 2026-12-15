@@ -2,20 +2,18 @@ module Evolution where
 import Kyyn.Interactive (createInteractiveRecipe, withChildren, child)
 import qualified Kyyn.Workspace.Target.InteractiveFlows.Flows as Interactive
 import Kyyn.Workspace.Evolution
-import Kyyn.Types.Fact (Fact(..))
-import qualified Kyyn.Workspace.Target as Collections
-import qualified Kyyn.Workspace.Target.Fields as Fields
+import qualified Kyyn.Workspace.Target as Target
 import qualified Kyyn.Workspace.Target.RecipeFlows.Flows as Recipes
 import qualified Input.Previous as Input
 import qualified Schema
 import qualified Flows
 
-evolution :: Evolution Schema.Root
+evolution :: Evolution Target.Root
 evolution = prepare (do
   withSources [Modify (Module "Schema")] $
-    migrateCollection reason "items" Collections.items
-      (traverse (\(Fact ident (Input.Item amount)) -> Right (Fact ident (Schema.Item amount "migrated"))))
-  putField reason Fields.total 1
+    migrateAttribute reason "items" Target.items
+      (\_ -> traverse (\(Input.Item amount) -> Right (Schema.Item amount "migrated")))
+  removeAttribute reason "obsolete-data"
   migrateRecipe reason (RecipeId "weekly") Recipes.review
     (\(Input.State count) -> Right (Flows.State count True))
   retireRecipe reason (RecipeId "obsolete")

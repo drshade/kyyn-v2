@@ -7,7 +7,7 @@ import Data.List (isPrefixOf, stripPrefix)
 import Kyyn.Domain.FileTree (FileTree, files, fileTree)
 import Kyyn.Domain.Git (GitRevision)
 import Kyyn.Domain.Path (relativeName, relativePath)
-import Kyyn.Domain.Root (factsLocation, recipesLocation)
+import Kyyn.Domain.Root (assertionsLocation, recipesLocation)
 import Kyyn.Types.KnowledgeBase (RecipeId)
 
 data EvolutionState = Draft | Ready | Accepted deriving (Eq, Show)
@@ -40,7 +40,7 @@ projectWorkspace manifest tree
   | otherwise = WorkspaceSnapshot manifest <$> subtree "target/" <*>
       subtree "change/" <*> subtree "notes/"
   where
-    targetFacts = "target/" ++ relativeName factsLocation
+    targetFacts = "target/" ++ relativeName assertionsLocation
     allowed p = p `elem` ["manifest.dhall", "result.dhall"] || any (`isPrefixOf` p) ["target/", "change/", "notes/"]
     subtree prefix = traverse (\(p,b) -> (,b) <$> relativePath p)
       [(p,b) | (path,b) <- files tree, Just p <- [stripPrefix prefix (relativeName path)]] >>= fileTree

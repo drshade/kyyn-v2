@@ -5,13 +5,14 @@
 {-# LANGUAGE DataKinds, GADTs, LambdaCase #-}
 module EvolutionCaptureTests (evolutionCaptureTests) where
 
+import Kyyn.Domain.Vocabulary (CheckedVocabulary)
+import qualified Kyyn.Domain.Vocabulary as V
 import Control.Monad (forM_, unless)
 import qualified Data.ByteString as Bytes
 import qualified Data.ByteString.Char8 as Char8
 import Data.IORef (IORef, newIORef, modifyIORef', readIORef)
 import Effectful (Eff, IOE, (:>), runEff, liftIO)
 import Effectful.Dispatch.Dynamic (interpret)
-import Kyyn.Domain.Contract (RootContract, rootSchema, descriptionOf, metadataOf)
 import Kyyn.Domain.Guest (checkGuest)
 import qualified Kyyn.Types.Guest as G
 import GuestFixture (fixtureProgram, noGuest)
@@ -50,7 +51,7 @@ import System.IO.Temp (withSystemTempDirectory)
 
 type TestEffects = '[EvolutionAuthoring, EvolutionStore, RootOpening, GuestCompilation, GuestInspection, Git.Git, WorkspaceSnapshotCodec, RootStore, DhallHandling, FileSystem, Failure, IOE]
 
-evolutionCaptureTests :: RootContract -> IO ()
+evolutionCaptureTests :: CheckedVocabulary -> IO ()
 evolutionCaptureTests contract = withSystemTempDirectory "kyyn-evolution-capture" $ \directory -> do
   forM_ ["", "../a", "a/b", "a\\b", "ABC", "-name", ".name", "a.b", "a b"] $ \bad -> rejected (evolutionId bad)
   forM_
@@ -70,19 +71,19 @@ evolutionCaptureTests contract = withSystemTempDirectory "kyyn-evolution-capture
   identity <- right (evolutionId "e001")
   missing <- right (evolutionId "e002")
   sourceTree <- tree [("Schema.hs", "selected source"), ("Helpers.hs", "selected helper")]
-  sourceCode <- tree [("kb.dhall", "{ model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }, views = [] : List { name : Text, description : Text, path : Text }, schemaType = \"Schema.Root\", schemaMetadata = \"Schema.metadata\", validator = \"Validate.validate\", queries = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, inputMetadata : Text, resultType : Text, resultMetadata : Text }, tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text } }"), ("src/Schema.hs", "selected source"),
+  sourceCode <- tree [("kb.dhall", "{ model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }, views = [] : List { name : Text, description : Text, path : Text }, attributes = [ \"Schema.todos\" ], schemaMetadata = \"Schema.metadata\", validator = \"Validate.validate\", queries = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, inputMetadata : Text, resultType : Text, resultMetadata : Text }, tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text } }"), ("src/Schema.hs", "selected source"),
     ("src/Helpers.hs", "selected helper"), ("examples/check.dhall", "selected example"),
     ("plugins/config/provider.dhall", "selected config"),("flake.nix","recorded fixture"),("flake.lock","recorded lock")]
   expectedClosure <- traverse (right . relativePath) ["Schema.hs", "Helpers.hs"]
   let initialManifest = maybe (error "Missing fixture manifest") id (lookup (either error id (relativePath "kb.dhall")) (files sourceCode))
-      described = G.describeContract (descriptionOf (rootSchema contract)) (metadataOf (rootSchema contract)) ["src/Schema.hs","src/Helpers.hs"]
+      described = G.DescribedRoot (V.vocabulary contract) ["src/Schema.hs","src/Helpers.hs"]
       guest = either (error . show) id (checkGuest (G.GuestDescription
-        [G.ContractEntry "$evolution.target" described] []))
+        [G.RootEntry "$evolution.target" described] []))
       compiled :: Eff (GuestCompilation : es) a -> Eff es a
       compiled operation = interpret (\_ (CompileGuest _) -> pure (Right (fixtureProgram "not executed"))) operation
       inspected :: Eff (GuestInspection : es) a -> Eff es a
       inspected operation = interpret (\_ (DescribeGuest _) -> pure (Right guest)) operation
-      source = SourceRoot contract sourceCode (RootDefinition "Schema.Root" "Schema.metadata" "Validate.validate" [] [] sourceTree []) expectedClosure
+      source = SourceRoot contract sourceCode (RootDefinition ["Schema.todos"] "Schema.metadata" "Validate.validate" [] [] sourceTree []) expectedClosure
   forM_ [Nothing, Just "examples/sales"] $ \prefixName -> do
     prefix <- maybe (pure WholeTree) (fmap Subtree . right . relativePath) prefixName
     rootPath <- Subtree <$> right (relativePath (maybe "root" (++ "/root") prefixName))
@@ -115,7 +116,7 @@ evolutionCaptureTests contract = withSystemTempDirectory "kyyn-evolution-capture
       (WorkspaceManifest _ actualName explanation state _) createdTarget createdChange createdNotes)) _ _ <-
         success (captureEvolution created) >>= right >>= right
     empty <- tree []
-    identityEntry <- tree [("Evolution.hs",identityEvolutionSource "Schema.Root")]
+    identityEntry <- tree [("Evolution.hs",identityEvolutionSource)]
     unless (createdBase == revision && actualName == displayName && null explanation && state == Draft &&
       createdTarget == sourceCode && createdChange == identityEntry && createdNotes == empty)
       (fail "Created draft did not capture selected source, full non-fact code and empty editable inputs")
@@ -207,7 +208,7 @@ captureGit :: Failure :> es => Repository -> GitRevision -> TreePath
 captureGit expectedRepo expectedRevision expectedPath answer = interpret $ \_ -> \case
   Git.ReadTreeAt repo revision path _ | (repo,revision,path) == (expectedRepo,expectedRevision,expectedPath) ->
     either raiseFailure (pure . fmap (\(SourceRoot _ code _ _) -> either error id (fileTree
-      ((either error id (relativePath "facts/root.dhall"), "{=}") : files code)))) answer
+      ((either error id (relativePath "assertions.jsonl"), "") : files code)))) answer
   _ -> error "Capture requested unexpected Git operation"
 
 openingMock

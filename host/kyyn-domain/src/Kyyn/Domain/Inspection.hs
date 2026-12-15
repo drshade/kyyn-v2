@@ -23,8 +23,7 @@ import Kyyn.Domain.Recipe (StoredRecipe)
 import Kyyn.Domain.Root (Root, RootDefinition)
 import Kyyn.Domain.Evolution (EvolutionId, EvolutionSummary)
 import Kyyn.Domain.EvolutionReport (EvolutionReport, SourceDelta)
-import Kyyn.Domain.SnapshotReport (StepOrigin)
-import Kyyn.Domain.StoredSnapshot (RecordedValue)
+import Kyyn.Domain.SnapshotReport (StepOrigin, AssertionChange)
 import Kyyn.Types.Evolution (Rationale)
 import Kyyn.Domain.Git (GitRevision)
 import Kyyn.Domain.Path (RelativePath)
@@ -33,9 +32,9 @@ import Kyyn.Domain.Workspace (WorkspaceManifest)
 -- Read-only structural data, not a freshly validated root.
 data SnapshotInspection = SnapshotInspection GitRevision (Maybe EvolutionId) Root Value RootDefinition
 
--- The collection and record identity are fixed by the lookup.
+-- The change carries both stable keys, including on withdrawal.
 data RecordHistoryEntry = RecordHistoryEntry EvolutionId Int StepOrigin Rationale
-  (Maybe RecordedValue) (Maybe RecordedValue) deriving (Eq, Show)
+  AssertionChange deriving (Eq, Show)
 
 data SourceOrigin = SavedCapture | RejectedScope | RetainedCapture (Maybe [RelativePath]) | LiveWorkspace deriving (Eq, Show)
 

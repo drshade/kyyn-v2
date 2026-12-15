@@ -3,12 +3,12 @@ module Kyyn.Porcelain.Interpreter.RootOpening (runRootOpening) where
 
 import Control.Monad (unless)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
-import Data.List (partition)
+import Data.List (partition, isPrefixOf)
 import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret)
 import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
-import Kyyn.Domain.Contract (checkRootLayout, CheckedContract)
-import Kyyn.Domain.Root (Root(..), SourceRoot(..), factsLocation, isFactPath, isRootMaterial, recipesLocation, recipeStatesLocation)
+import Kyyn.Domain.Contract (CheckedContract)
+import Kyyn.Domain.Root (Root(..), SourceRoot(..), assertionsLocation, isAssertionPath, isRootMaterial, recipesLocation, recipeStatesLocation)
 import Kyyn.Domain.Recipe (StoredRecipe, RecipeDefinition)
 import Kyyn.Types.Fact (Fact)
 import Kyyn.Domain.FileTree (FileTree, fileTree, files)
@@ -28,7 +28,7 @@ runRootOpening
 runRootOpening = interpret $ \_ -> \case
   OpenCapturedSource tree -> openSource tree
   LoadSourceAt repository revision prefix -> do
-    captured <- Git.readTreeExcluding repository revision prefix [factsLocation, recipesLocation, recipeStatesLocation]
+    captured <- Git.readTreeExcluding repository revision prefix [assertionsLocation, recipesLocation, recipeStatesLocation]
     either (pure . Left) openSource captured
   OpenCapturedRoot tree -> openTree tree
   LoadRootAt repository revision prefix -> do
@@ -42,17 +42,10 @@ loadMaterial :: (Git.Git :> es, RootStore :> es, GuestCompilation :> es, GuestIn
   -> Eff es (Either [Diagnostic] Root)
 loadMaterial repository revision prefix source@(SourceRoot contract code _ _) knownContracts = runExceptT $ do
   location <- checked (relativePath (case prefix of
-    WholeTree -> relativeName factsLocation
-    Subtree path -> relativeName path ++ "/" ++ relativeName factsLocation))
-  present <- ExceptT (Git.readDirectoryAt repository revision (Subtree location))
-  entries <- case present of
-    Nothing -> pure []
-    Just _ -> do
-      tree <- ExceptT (Git.readTreeAt repository revision (Subtree location))
-      traverse (\(p,b) -> do
-        path <- checked (relativePath (relativeName factsLocation ++ "/" ++ relativeName p))
-        pure (path,b)) (files tree)
-  facts <- checked (fileTree entries)
+    WholeTree -> relativeName assertionsLocation
+    Subtree path -> relativeName path ++ "/" ++ relativeName assertionsLocation))
+  bytesAtRoot <- ExceptT (Git.readFileAt repository revision location)
+  facts <- checked (fileTree (maybe [] (\bytes -> [(assertionsLocation,bytes)]) bytesAtRoot))
   recipePath <- checked (relativePath (case prefix of
     WholeTree -> relativeName recipesLocation
     Subtree path -> relativeName path ++ "/" ++ relativeName recipesLocation))
@@ -90,7 +83,7 @@ openInput
   => FileTree -> Eff es (Either [Diagnostic] (Root, [RelativePath]))
 openInput tree = runExceptT $ do
   source@(SourceRoot contract code _ closure) <- ExceptT (openSource tree)
-  facts <- checked (fileTree [(p,b) | (p,b) <- files tree, isFactPath p])
+  facts <- checked (fileTree [(p,b) | (p,b) <- files tree, isAssertionPath p])
   recipes <- ExceptT (loadRecipes source tree)
   pure (Root contract facts code recipes, closure)
 
@@ -107,8 +100,9 @@ openSource
 openSource tree = runExceptT $ do
   definition <- ExceptT (readRootDefinition tree)
   source <- checked (Schema.schemaSource (files tree))
-  Schema.InspectedSchema inspected closure <- ExceptT (Schema.inspectSchema source)
-  contract <- ExceptT (pure (checkRootLayout inspected))
+  Schema.InspectedVocabulary contract closure <- ExceptT (Schema.inspectSchema source)
+  unless (all (\(p,_) -> relativeName p /= "facts" && not ("facts/" `isPrefixOf` relativeName p)) (files tree))
+    (throwE [errorDiagnostic "assertion.layout" "Remove the residual facts tree"])
   let (_, codeEntries) = partition (isRootMaterial . fst) (files tree)
   code <- checked (fileTree codeEntries)
   pure (SourceRoot contract code definition closure)

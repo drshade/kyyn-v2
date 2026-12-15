@@ -1,102 +1,88 @@
 {-# LANGUAGE OverloadedRecordDot #-}
 -- | Execute a captured target guest against immutable stored data. No old code
 -- or historical contract participates in evaluation or projection verification.
-module Kyyn.Porcelain.Protocol.StoredEvolution (executeStoredEvolution, ObservationSource(..), parseObservation, parseObservationWith, exact) where
+module Kyyn.Porcelain.Protocol.StoredEvolution (executeStoredEvolution) where
 
 import Kyyn.Domain.EvolutionScope (Claim)
-import Kyyn.Plumbing.Protocol.ScopeArchive (parseDeclaration)
 import Kyyn.Types.Wire (decodeWire)
-import Control.Monad (unless)
+import Control.Monad (unless, forM_)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
-import Data.Aeson (Value, Object, object, (.=), (.:), withObject, withArray)
-import Data.Aeson.Types (Parser, parseEither, parseJSON)
-import qualified Data.Aeson.KeyMap as Keys
-import Data.Aeson.Key (Key)
-import Data.Foldable (toList)
-import Data.List (sort)
+import Data.Aeson (object, (.=))
+import Kyyn.Domain.Vocabulary (vocabularyId)
+import Kyyn.Plumbing.Capability.DhallHandling (encodeValue)
+import Kyyn.Types.Assertion.Snapshot (snapshotValue)
+import Kyyn.Porcelain.Protocol.AssertionEvolution (readReply, states, EvolutionSource(..), checkEvolution)
 import qualified Data.Text as Text
 import Effectful (Eff, (:>))
 import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
-import Kyyn.Domain.Contract (contractId, rootSchema, checkRootLayout, rootType)
+import Kyyn.Domain.Contract (rootType)
 import Kyyn.Domain.CompiledProgram (CompiledProgram)
 import Kyyn.Domain.CompiledEntry (compiledEntries, entryDescription)
-import Kyyn.Domain.Guest (CheckedGuest, checkedEntries, InspectedSchema(..))
-import Kyyn.Domain.Recipe (KnowledgeBase(..), ProposedRecipe(..), StoredRecipe(..), RecipeDefinition(..), recipeMethod)
-import Kyyn.Domain.StoredSnapshot (StoredSnapshot)
+import Kyyn.Domain.Guest (CheckedGuest, checkedEntries, InspectedSchema(..), InspectedVocabulary(..))
+import Kyyn.Domain.Recipe (KnowledgeBase(..), StoredRecipe(..), RecipeDefinition(..), recipeMethod)
+import Kyyn.Domain.StoredSnapshot (StoredSnapshot, RecordedRecipe(..), RecordedValue(..))
 import Kyyn.Domain.SnapshotReport
 import Kyyn.Domain.Root (Root(..))
 import Kyyn.Domain.FileTree (FileTree, fileTree, files)
-import Kyyn.Types.Evolution (EvolutionFailure(..), Rationale(..))
-import Kyyn.Types.Diagnostic (ValidationReport(..))
-import Kyyn.Types.Evidence (EvidenceRef(..))
+import Kyyn.Types.Evolution (Rationale(..))
 import Kyyn.Types.Fact (Fact(..))
 import Kyyn.Types.KnowledgeBase (RecipeId(..), Lifetime(..), FlowEntryRef(..))
 import Kyyn.Domain.DataType (haskellType)
 import qualified Kyyn.Types.Guest as G
-import Kyyn.Types.SnapshotWire (SnapshotWire)
+import Kyyn.Types.SnapshotWire (EvolutionSnapshot(..), evolutionValue)
 import Kyyn.Plumbing.Capability.Failure (Failure)
 import Kyyn.Plumbing.Capability.GuestExecution (GuestExecution, executeEntry)
 import Kyyn.Plumbing.Capability.DhallHandling (DhallHandling)
-import Kyyn.Plumbing.Protocol.Recipes (parseKnowledgeBase)
-import Kyyn.Plumbing.Protocol.Validation (parseReport)
 import Kyyn.Porcelain.Capability.RootStore (RootStore, checkRootValue, checkRecipeValue, materializeRoot, encodeRootRecipes)
 import Kyyn.Porcelain.Protocol.StoredSnapshot (readStoredSnapshot)
-import Kyyn.Porcelain.Protocol.SnapshotWire (encodeSnapshotWire, decodeSnapshotWire)
+import Kyyn.Porcelain.Protocol.SnapshotWire (encodeSnapshotWire)
 
 executeStoredEvolution :: (GuestExecution :> es, DhallHandling :> es, RootStore :> es, Failure :> es)
   => CompiledProgram -> CheckedGuest -> FileTree -> Rationale -> Maybe RecipeId -> StoredSnapshot
   -> Eff es (Either [Diagnostic] (Root,[SnapshotStep],[[Claim]]))
 executeStoredEvolution program guest targetCode reason selectedRecipe input = runExceptT $ do
-  target <- case [schema.contract | G.EvolutionEntry "Evolution.evolution" (G.TargetEvolutionContracts schema) <- checkedEntries guest] of
-    [contract] -> checked (checkRootLayout contract)
+  target <- case [schema.checkedVocabulary | G.EvolutionEntry "Evolution.evolution" (G.TargetEvolutionContracts schema) <- checkedEntries guest] of
+    [v] -> pure v
     _ -> bad "Expected one target-only evolution entry"
-  unless ([contractId schema.contract | G.EvolutionEntry "$evolution.project" (G.TargetEvolutionContracts schema) <- checkedEntries guest]
-    == [contractId (rootSchema target)]) (bad "Projection entry does not describe the same target contract")
-  (returned,observations,claims) <- invoke "Evolution.evolution" input
-  prepared <- case [before | SnapshotObservation TargetProjection _ before _ <- observations] of
+  unless ([vocabularyId schema.checkedVocabulary | G.EvolutionEntry "$evolution.project" (G.TargetEvolutionContracts schema) <- checkedEntries guest]
+    == [vocabularyId target]) (bad "Projection entry does not describe the same vocabulary")
+  original <- either bad pure (encodeSnapshotWire input)
+  let mode = maybe Workspace (\(RecipeId name) -> SelectedRecipe name) selectedRecipe
+  (raw,returned,observations) <- invoke mode "Evolution.evolution" original
+  prepared <- case [before | (TargetProjection,_,_,before,_) <- observations] of
     [before] -> pure before
     _ -> bad "Expected exactly one target projection"
-  -- A new process, no authored preparation/edit action, same target codecs.
-  (projectedValue,projectionSteps,_) <- invoke "$evolution.project" prepared
-  projected <- case projectionSteps of
-    [SnapshotObservation TargetProjection explanation before after]
-      | explanation == reason && equivalentSnapshots before prepared -> pure after
-    _ -> bad "Independent projection did not return its exact input and one system step"
-  projectedRoot <- materialize target projectedValue
-  canonicalProjection <- snapshotOf projectedRoot
-  unless (equivalentSnapshots projected canonicalProjection) (bad "Independent projection differs from its encoded target result")
+  -- Project the prepared boundary in a new process without authored steps.
+  (projectRaw,projected,_) <- invoke ProjectionOnly "$evolution.project" prepared
+  canonical <- materialize target projected >>= snapshotOf
+  _ <- checked (checkEvolution ProjectionOnly target reason prepared canonical canonical projectRaw)
   result <- materialize target returned
   final <- snapshotOf result
-  report <- checked (checkSnapshotContinuity reason input canonicalProjection final observations)
+  (report,claims) <- checked (checkEvolution mode target reason original canonical final raw)
   pure (result,report,claims)
   where
-    invoke name snapshot = do
+    invoke mode name snapshot = do
       entry <- case [selected | selected <- compiledEntries program guest,
         G.EvolutionEntry actual (G.TargetEvolutionContracts _) <- [entryDescription selected], actual == name] of
         [selected] -> pure selected
         _ -> bad "Missing or duplicate target evolution entry"
-      wire <- either bad pure (encodeSnapshotWire snapshot)
+      wire <- either bad pure (evolutionValue snapshot)
       let Rationale explanation _ = reason
       bytes <- ExceptT (Right <$> executeEntry entry (object (["snapshot" .= wire,"explanation" .= explanation] ++
         ["recipe" .= identity | name == "Evolution.evolution", Just (RecipeId identity) <- [selectedRecipe]])))
-      let source = case (name,selectedRecipe) of
-            ("Evolution.evolution",Nothing) -> AdHocSource
-            ("Evolution.evolution",Just _) -> RecipeSource
-            _ -> ProjectionSource
-      decoded <- either bad pure (decodeWire bytes >>= parseEither (reply source))
-      case decoded of
-        Left (EvolutionFailure diagnostics) -> throwE diagnostics
-        Right (value,steps) -> do
-          observed <- traverse (\(origin,rationale,claims,before,after) -> do
-            observation <- SnapshotObservation origin rationale <$> ExceptT (decodeSnapshotWire before) <*> ExceptT (decodeSnapshotWire after)
-            pure (observation,claims)) steps
-          let (observations,claims) = unzip observed
-          pure (value,observations,claims)
-    materialize target (KnowledgeBase value recipes) = do
+      raw <- either bad pure (decodeWire bytes)
+      (result,observed) <- checked (readReply mode raw)
+      forM_ observed $ \(_,_,_,_,after) ->
+        forM_ (states after) $ \(Fact _ (RecordedRecipe _ (RecordedValue shape value))) -> do
+          _ <- ExceptT (encodeValue shape value)
+          pure ()
+      pure (raw,result,observed)
+    materialize target snapshot@(EvolutionSnapshot knowledge _) = do
+      value <- either bad pure (snapshotValue knowledge)
       root <- ExceptT (checkRootValue target value)
-      states <- traverse checkState recipes
-      ExceptT (materializeRoot target targetCode (KnowledgeBase root states))
-    checkState (Fact identity (ProposedRecipe definition value)) = do
+      recipes <- traverse checkState (states snapshot)
+      ExceptT (materializeRoot target targetCode (KnowledgeBase root recipes))
+    checkState (Fact identity (RecordedRecipe definition (RecordedValue _ value))) = do
       let method = recipeMethod definition
       contract <- stateContract definition
       let name = case definition of
@@ -115,48 +101,7 @@ executeStoredEvolution program guest targetCode reason selectedRecipe input = ru
     snapshotOf (Root _ facts _ recipes) = do
       definitions <- ExceptT (encodeRootRecipes recipes)
       tree <- either bad pure (fileTree (files facts ++ files definitions))
-      ExceptT (readStoredSnapshot tree)
+      stored <- ExceptT (readStoredSnapshot tree)
+      either bad pure (encodeSnapshotWire stored)
     checked = either throwE pure
     bad = throwE . pure . errorDiagnostic "evolution.stored"
-
-type WireObservation = (StepOrigin,Rationale,[Claim],SnapshotWire,SnapshotWire)
-data ObservationSource = AdHocSource | RecipeSource | ProjectionSource deriving Eq
-
-reply :: ObservationSource -> Value -> Parser (Either EvolutionFailure (KnowledgeBase Value ProposedRecipe,[WireObservation]))
-reply source = exact "Evolution reply" ["tag","value"] $ \fields -> do
-  tag <- fields .: "tag" :: Parser Text.Text
-  value <- fields .: "value"
-  case tag of
-    "Rejected" -> do
-      ValidationReport diagnostics <- parseReport value
-      pure (Left (EvolutionFailure diagnostics))
-    "Succeeded" -> Right <$> exact "Evolution output" ["after","steps"] (\output ->
-      (,) <$> (output .: "after" >>= parseKnowledgeBase) <*> (output .: "steps" >>= list (parseObservation source))) value
-    _ -> fail "Unknown evolution outcome"
-
-parseObservation :: ObservationSource -> Value -> Parser WireObservation
-parseObservation = parseObservationWith parseJSON
-
-parseObservationWith :: (Value -> Parser snapshot) -> ObservationSource -> Value
-  -> Parser (StepOrigin,Rationale,[Claim],snapshot,snapshot)
-parseObservationWith parseSnapshot source = exact "Observation" ["origin","rationale","declarations","before","after"] $ \fields -> do
-  label <- fields .: "origin" :: Parser Text.Text
-  origin <- case label of "authored" -> pure Authored; "target-projection" -> pure TargetProjection; _ -> fail "Unknown observation origin"
-  claims <- fields .: "declarations" >>= list parseDeclaration
-  unless (null claims || (origin == Authored && source == AdHocSource))
-    (fail "Only authored ad hoc steps can carry source declarations")
-  (origin,,claims,,) <$> (fields .: "rationale" >>= rationale) <*>
-    (fields .: "before" >>= parseSnapshot) <*> (fields .: "after" >>= parseSnapshot)
-  where
-    rationale = exact "Rationale" ["explanation","evidence"] $ \fields ->
-      Rationale <$> fields .: "explanation" <*> (fields .: "evidence" >>= list evidence)
-    evidence = exact "Evidence" ["producer","connector","source","externalReferences"] $ \fields ->
-      EvidenceRef <$> fields .: "producer" <*> fields .: "connector" <*> fields .: "source" <*> fields .: "externalReferences"
-
-list :: (Value -> Parser a) -> Value -> Parser [a]
-list parser = withArray "List" (traverse parser . toList)
-
-exact :: String -> [Key] -> (Object -> Parser a) -> Value -> Parser a
-exact label expected parse = withObject label $ \fields -> do
-  unless (sort (Keys.keys fields) == sort expected) (fail (label ++ ": unexpected/missing fields"))
-  parse fields

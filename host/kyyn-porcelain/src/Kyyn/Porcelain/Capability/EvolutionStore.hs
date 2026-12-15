@@ -2,14 +2,13 @@
 module Kyyn.Porcelain.Capability.EvolutionStore
   ( EvolutionStore(..), StoredCandidate(..), readWorkspace, matchesCapturedInputs, saveCandidate, loadCandidate
   , saveCheckedCandidate, loadCheckedCandidate
-  , listEvolutions, recordHistory, resolveEvolution, readEvolutionState, markReady, markDraft, exportAcceptedWorkspace, previewAcceptedWorkspace, workspaceLocation
+  , listEvolutions, recordHistory, entityHistory, resolveEvolution, readEvolutionState, markReady, markDraft, exportAcceptedWorkspace, previewAcceptedWorkspace, workspaceLocation
   , readEvolutionSummary, retainedSource, readArchivedReport, inspectEvolution, inspectEvolutionCandidate ) where
 
-import Data.Text (Text)
 import qualified Data.Text as Text
-import Kyyn.Types.Fact (FactId)
+import qualified Kyyn.Types.Assertion as K
 import Kyyn.Domain.Inspection (RecordHistoryEntry(..))
-import Kyyn.Domain.SnapshotReport (SnapshotStep(..), SnapshotChange(..))
+import Kyyn.Domain.SnapshotReport (SnapshotStep(..), SnapshotChange(..), AssertionChange(..))
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
 import Effectful.Dispatch.Dynamic (send)
 import Kyyn.Domain.Diagnostic (Diagnostic(..))
@@ -99,9 +98,16 @@ listEvolutions kb selection = do
 
 -- Scan accepted reports in ID order. Keep individual failures local so
 -- an unreadable manifest or report cannot erase other retained changes.
-recordHistory :: EvolutionStore :> es => KnowledgeBase -> Text -> FactId
+recordHistory :: EvolutionStore :> es => KnowledgeBase -> K.AttributeId -> K.EntityId
   -> Eff es ([RecordHistoryEntry],[Diagnostic])
-recordHistory kb collection wanted = do
+recordHistory kb = history kb . Just
+
+entityHistory :: EvolutionStore :> es => KnowledgeBase -> K.EntityId -> Eff es ([RecordHistoryEntry],[Diagnostic])
+entityHistory kb = history kb Nothing
+
+history :: EvolutionStore :> es => KnowledgeBase -> Maybe K.AttributeId -> K.EntityId
+  -> Eff es ([RecordHistoryEntry],[Diagnostic])
+history kb attribute wanted = do
   ids <- send (ListEvolutionIds kb)
   case ids of
     Left ds -> pure ([],ds)
@@ -119,9 +125,11 @@ recordHistory kb collection wanted = do
           pure $ case archived of
             Left ds -> ([],ds)
             Right (EvolutionReport _ steps _ _) ->
-              ([RecordHistoryEntry identity number origin reason old new |
+              ([RecordHistoryEntry identity number origin reason delta |
                 (number,SnapshotStep origin reason changes) <- zip [1..] steps,
-                SnapshotFactChange name key old new <- changes, name == collection, key == wanted],[])
+                KnowledgeChange delta <- changes,
+                let K.Assertion key name _ = case delta of Asserted row -> row; Withdrawn row -> row,
+                maybe True (== name) attribute, key == wanted],[])
         Right _ -> pure ([],[])
 
 resolveEvolution :: EvolutionStore :> es => KnowledgeBase -> EvolutionId -> Eff es (Either [Diagnostic] EvolutionWorkspace)

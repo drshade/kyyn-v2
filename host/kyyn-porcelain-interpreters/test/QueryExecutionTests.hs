@@ -1,6 +1,9 @@
 {-# LANGUAGE GADTs, OverloadedStrings, LambdaCase #-}
 module QueryExecutionTests (queryExecutionTests) where
 
+import Kyyn.Domain.Vocabulary (CheckedVocabulary)
+import qualified Kyyn.Domain.Vocabulary as V
+import qualified Kyyn.Types.Assertion as K
 import Control.Monad (unless, forM_)
 import Data.Aeson (Value(..))
 import Effectful (Eff, runEff, (:>))
@@ -17,7 +20,7 @@ import Kyyn.Domain.Path
 import Kyyn.Domain.Query
 import Kyyn.Domain.Root
 import Kyyn.Types.SchemaMetadata
-import Kyyn.Types.Query (ReadAccess(..))
+import Kyyn.Types.Assertion.Snapshot (ReadAccess(..))
 import Kyyn.Plumbing.Capability.GuestCompilation
 import Kyyn.Plumbing.Capability.GuestExecution
 import GuestFixture
@@ -34,24 +37,24 @@ import Kyyn.Porcelain.Interpreter.RootStore
 import System.Directory (findExecutable)
 import System.IO.Temp (withSystemTempDirectory)
 
-queryExecutionTests :: RootContract -> FileTree -> IO ()
+queryExecutionTests :: CheckedVocabulary -> FileTree -> IO ()
 queryExecutionTests rootContract facts = withSystemTempDirectory "kyyn-query-execution" $ \directory -> do
   scope <- either fail pure (directoryScope directory)
   shell <- findExecutable "sh" >>= maybe (fail "sh required for query reply fixtures") pure
   let path = either error id . relativePath
       tree = either error id . fileTree
       query = "{ name = \"summary\", description = \"Summary\", implementation = \"Queries.summary\", inputType = \"Queries.Input\", inputMetadata = \"Queries.inputMetadata\", resultType = \"Queries.Result\", resultMetadata = \"Queries.resultMetadata\" }"
-      manifest declarations = "{ model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }, views = [] : List { name : Text, description : Text, path : Text }, schemaType = \"Example.Root\", schemaMetadata = \"Example.schemaMetadata\", validator = \"Checks.validate\", queries = " <> declarations <> ", tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text } }"
+      manifest declarations = "{ model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }, views = [] : List { name : Text, description : Text, path : Text }, attributes = [ \"Example.todos\" ], schemaMetadata = \"Example.schemaMetadata\", validator = \"Checks.validate\", queries = " <> declarations <> ", tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text } }"
       code = tree [(path "src/Queries.hs", "captured query"), (path "kb.dhall", manifest ("[" <> query <> "]")), (path "flake.nix","recorded fixture"), (path "flake.lock","recorded lock")]
       root = Root rootContract facts code []
-      input = either (error . show) id (checkContract fixtureText (SchemaMetadata [] [] []))
-      output = either (error . show) id (checkContract (D.ScalarDescription (D.TypeIdentity "base" "GHC.Types" "Bool" []) D.BoolScalar "bool" []) (SchemaMetadata [] [] []))
+      input = either (error . show) id (checkContract fixtureText (SchemaMetadata [] []))
+      output = either (error . show) id (checkContract (D.ScalarDescription (D.TypeIdentity "base" "GHC.Types" "Bool" []) D.BoolScalar "bool" []) (SchemaMetadata [] []))
       descriptor = QueryDescriptor "summary" "Summary" input output
       args = CheckedValue (contractId input) (String "hello")
       describe c = G.describeContract (descriptionOf c) (metadataOf c) []
       description = either (error . show) id (checkGuest (G.GuestDescription
-        [G.ValidatorEntry "validate" (describe (rootSchema rootContract)),
-         G.QueryEntry "summary" (G.QueryContracts (describe (rootSchema rootContract)) (describe input) (describe output))] []))
+        [G.ValidatorEntry "validate" (G.DescribedRoot (V.vocabulary rootContract) []),
+         G.QueryEntry "summary" (G.QueryContracts (G.DescribedRoot (V.vocabulary rootContract) []) (describe input) (describe output))] []))
       entry = fixtureProgram
       execute compilation queryDescriptor arguments = runEff . runFailure . runProcessExecutionIO . runFileSystemIO scope
         . runFixtureExecution shell . gateCompiler compilation . descriptionMock description . runDhallHandling . runRootStore . runPluginPreparation . runRootExecution $ do
@@ -62,8 +65,8 @@ queryExecutionTests rootContract facts = withSystemTempDirectory "kyyn-query-exe
     . runFixtureExecution shell . gateCompiler (Right (entry "exit 97")) . descriptionMock description
     . runDhallHandling . runRootStore . runPluginPreparation . runRootExecution $ fmap preparedQueries <$> prepareRoot root
   unless (discovered == Right (Right [descriptor])) (fail "Prepared query discovery mismatch")
-  success <- execute (Right (entry "printf '{\"result\":true,\"trace\":[{\"tag\":\"Collection\",\"collection\":\"todos\"}]}'")) descriptor args
-  unless (success == Right (Right (QueryResult (CheckedValue (contractId output) (Bool True)) [CollectionRead "todos"])))
+  success <- execute (Right (entry "printf '{\"result\":true,\"trace\":[{\"tag\":\"Attribute\",\"attribute\":\"todos\"}]}'")) descriptor args
+  unless (success == Right (Right (QueryResult (CheckedValue (contractId output) (Bool True)) [AttributeRead (either (error . show) id (K.attributeIdFromText "todos"))])))
     (fail (show success))
   forM_ [(QueryDescriptor "absent" "" input output,args),
       (QueryDescriptor "summary" "" output output,args),

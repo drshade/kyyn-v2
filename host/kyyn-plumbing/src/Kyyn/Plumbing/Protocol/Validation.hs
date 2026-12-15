@@ -33,8 +33,6 @@ parseReport = withArray "ValidationReport" (fmap ValidationReport . traverse dia
       case tag :: String of
         "Assertion" -> exact "AssertionLocation" ["entity", "attribute", "field"] (\p ->
           AssertionLocation <$> p .: "entity" <*> p .: "attribute" <*> (p .: "field" >>= optional pureText)) value
-        "Fact" -> exact "FactLocation" ["collection", "factId", "field"] (\p ->
-          FactLocation <$> p .: "collection" <*> p .: "factId" <*> (p .: "field" >>= optional pureText)) value
         "Source" -> exact "SourceLocation" ["file", "line", "column"] (\p ->
           SourceLocation <$> p .: "file" <*> (p .: "line" >>= integer) <*> (p .: "column" >>= integer)) value
         "Example" -> ExampleLocation <$> pureText value
@@ -67,8 +65,6 @@ diagnosticValue (Diagnostic severity code message location) = object
   where
     place (AssertionLocation entity identity field) = object ["tag" .= String "Assertion","value" .= object
       ["entity" .= entity,"attribute" .= identity,"field" .= maybe none (some . String) field]]
-    place (FactLocation collection identity field) = object ["tag" .= String "Fact","value" .= object
-      ["collection" .= collection,"factId" .= identity,"field" .= maybe none (some . String) field]]
     place (SourceLocation file line column) = object ["tag" .= String "Source","value" .= object
       ["file" .= file,"line" .= show line,"column" .= show column]]
     place (ExampleLocation name) = object ["tag" .= String "Example","value" .= name]

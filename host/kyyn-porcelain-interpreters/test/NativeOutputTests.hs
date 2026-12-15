@@ -6,7 +6,8 @@ module Main (main) where
 
 import Control.Monad (unless)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
-import Data.Aeson (Value(..), object, (.=))
+import qualified Kyyn.Types.Assertion as K
+import Data.Aeson (Value(..), object, toJSON)
 import qualified Data.ByteString as Bytes
 import Effectful (runEff)
 import System.Directory (canonicalizePath)
@@ -14,8 +15,9 @@ import System.Environment (getArgs)
 import System.FilePath (takeDirectory)
 import System.IO.Temp (withSystemTempDirectory)
 import Kyyn.Domain.CompiledProgram (CompiledProgram(..), BuildIdentity(..))
-import Kyyn.Domain.Guest (InspectedSchema(..), checkedEntries)
-import Kyyn.Domain.Contract (contractId, checkRootLayout, rootSchema)
+import Kyyn.Domain.Guest (InspectedVocabulary(..), checkedEntries)
+import Kyyn.Domain.Vocabulary (vocabularyId)
+import Kyyn.Domain.Contract (contractId)
 import Kyyn.Domain.Diagnostic (errorDiagnostic, ValidationReport(..))
 import qualified Kyyn.Domain.Recipe as R
 import Kyyn.Domain.FileTree (fileTree, files)
@@ -23,7 +25,7 @@ import Kyyn.Domain.Path
 import Kyyn.Domain.Output (PublicationOutcome(..))
 import Kyyn.Domain.Query (QueryDescriptor(..), QueryResult(..))
 import Kyyn.Domain.Value (CheckedValue(..))
-import Kyyn.Types.Query (ReadAccess(..))
+import Kyyn.Types.Assertion.Snapshot (ReadAccess(..))
 import qualified Kyyn.Types.Guest as G
 import Kyyn.Plumbing.Capability.GuestCompilation (GuestCompilation(..), selectedBuild, GuestSelection(..))
 import Kyyn.Plumbing.Capability.GuestInspection (describeGuest)
@@ -64,20 +66,21 @@ main = do
           if selectedBuild source == RootEntries then pure (Right program) else error "Root preparation selected a separate plugin build")
       . runPluginPreparation . runRootStore . runRootExecution . runDelivery scope $ runExceptT $ do
         description <- ExceptT (describeGuest program)
-        schema <- case [selected.contract | G.ValidatorEntry _ selected <- checkedEntries description] of
-          [selected] -> ExceptT (pure (checkRootLayout selected))
+        schema <- case [selected.checkedVocabulary | G.ValidatorEntry _ selected <- checkedEntries description] of
+          [selected] -> pure selected
           _ -> throwE [errorDiagnostic "test.root" "Missing Root validator"]
-        let fact identity = object ["id" .= (identity :: String),"value" .= object ["amount" .= ("1.25" :: String)]]
-            value = object ["items" .= [fact "one",fact "two"]]
+        let fact identity = toJSON [String identity,String "items",toJSON [String "record",
+              toJSON [[String "amount",toJSON [String "scalar",String "decimal",toJSON [String "100"],String "1.25"]]]]]
+            value = toJSON [fact "one",fact "two"]
         root <- ExceptT (materializeRoot schema code (R.KnowledgeBase (CheckedValue
-          (contractId (rootSchema schema)) value) []))
+          (vocabularyId schema) value) []))
         prepared <- ExceptT (prepareRoot root)
         ValidationReport diagnostics <- ExceptT (validateRoot prepared)
         unless (null diagnostics) (throwE diagnostics)
         case [query | query@(QueryDescriptor name _ _ _) <- preparedQueries prepared, name == "count"] of
           [query@(QueryDescriptor _ _ input _)] -> do
             QueryResult (CheckedValue _ result) trace <- ExceptT (queryRoot prepared query (CheckedValue (contractId input) (object [])))
-            unless (trace == [CollectionRead "items-é"]) (throwE [errorDiagnostic "test.trace" "Wrong query trace"])
+            unless (trace == [AttributeRead (either (error . show) id (K.attributeIdFromText "items"))]) (throwE [errorDiagnostic "test.trace" "Wrong query trace"])
             case preparedOutputs prepared of
               [PreparedOutput _ _ selected@(ConfiguredConnector _ _ PreparedSinkConnector {sinkDefaultOptions = defaults,sinkInputContract = sinkInput} _)] ->
                 ExceptT (Right <$> invokeSink selected defaults (CheckedValue (contractId sinkInput) result))

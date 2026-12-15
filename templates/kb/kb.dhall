@@ -2,7 +2,7 @@ let Model = { provider : < OpenAI | Anthropic >, model : Text, credential : Text
 
 in { model = None Model
    , views = [] : List { name : Text, description : Text, path : Text }
-   , schemaType = "Schema.Root"
+   , attributes = [] : List Text
    , schemaMetadata = "Schema.metadata"
    , validator = "Validate.validate"
    , queries = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, inputMetadata : Text, resultType : Text, resultMetadata : Text }

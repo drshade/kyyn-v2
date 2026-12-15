@@ -18,9 +18,9 @@ runSchemaInspection = interpret $ \_ (InspectSchema source) -> runExceptT $ do
   program <- ExceptT (compileGuest (schemaSources source))
   described <- ExceptT (describeGuest program)
   case checkedEntries described of
-    [ContractEntry "root" schema] -> do
+    [RootEntry "root" schema@(InspectedVocabulary _ sources)] -> do
       let captured = map fst (sourceFiles (schemaSources source))
-      unless (all (`elem` captured) schema.loadedSources)
+      unless (all (`elem` captured) sources)
         (throwE [errorDiagnostic "guest.schema-source" "Schema description refers to a source outside the captured build"])
       pure schema
     _ -> throwE [errorDiagnostic "guest.schema" "Schema discovery did not return exactly the selected root contract"]

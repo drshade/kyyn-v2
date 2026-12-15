@@ -30,7 +30,7 @@ main = do
         (D.RecordDescription "Root" D.NamedFields
           [field "title" text,field "values" (D.DocumentedDescription "values" (D.ListDescription
             (D.OptionalDescription (D.CheckedDescription "business rule" choice))))])
-      metadata = SchemaMetadata [RoleDecl "label" "root title" Title] [FieldRole "Schema.Root" "title" "label"] []
+      metadata = SchemaMetadata [RoleDecl "label" "root title" Title] [FieldRole "Schema.Root" "title" "label"]
   forM_ [D.UnitDescription, amount, choice, description] $ \selected -> do
     let value = descriptionValue selected
     source <- right (runPureEff (runDhallHandling (encodeValue descriptionShape value)))
@@ -41,10 +41,10 @@ main = do
     decodedBinary <- right (runPureEff (runDhallHandling (decodeBinaryValue descriptionShape binary)))
     restoredBinary <- right (parseEither parseDescription decodedBinary)
     unless (restoredBinary == selected) (fail "Description changed in binary round trip")
-  contract <- right (C.checkContract description metadata >>= C.checkRootLayout)
-  source <- right (runPureEff (runDhallHandling (encodeValue snapshotShape (snapshotValue contract))))
+  contract <- right (C.checkContract description metadata)
+  source <- right (runPureEff (runDhallHandling (encodeValue snapshotShape (checkedSnapshotValue contract))))
   decoded <- right (runPureEff (runDhallHandling (decodeValue snapshotShape source)))
-  restored <- right (parseEither restoreSnapshot decoded) >>= right
+  restored <- right (parseEither restoreCheckedSnapshot decoded) >>= right
   unless (restored == contract) (fail "Stored contract changed")
   case decoded of
     Object fields -> unless (not (Keys.member "fingerprint" fields))

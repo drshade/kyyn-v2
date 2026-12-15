@@ -3,15 +3,13 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Main (main) where
 import Control.Monad (unless, forM_)
-import Data.Aeson (Value(..))
 import qualified Data.ByteString as Bytes
 import Data.Either (isLeft)
 import Kyyn.Build.Language (guestLanguageFlags)
-import Kyyn.Domain.DataType
 import Kyyn.Domain.StoredSnapshot
 import Kyyn.Domain.FileTree (files)
 import Kyyn.Domain.Path (relativeName)
-import Kyyn.Types.Fact
+import qualified Kyyn.Types.Assertion as K
 import Kyyn.Porcelain.Protocol.InputTypes
 import System.Directory (createDirectoryIfMissing)
 import System.FilePath ((</>), takeDirectory)
@@ -21,15 +19,16 @@ import System.Exit (ExitCode(..))
 
 main :: IO ()
 main = do
-  let text = Scalar TextScalar
-      payload = Record [("label",text),("aliases",List text),("optional",Optional (Scalar NaturalScalar)),
-        ("status",Union [("Pending",Nothing),("Finished",Just (Record [("notes",text)]))])]
-      fact shape = Fact (FactId "one") (RecordedValue (Record [("id",text),("value",shape)]) Null)
-      snapshot = StoredSnapshot [("count",RecordedValue (Scalar IntegerScalar) Null),
-          ("nothing",RecordedValue (Record []) Null), ("labels",RecordedValue (List text) Null)]
-        [("people",[fact payload]),("empty",[])] []
+  let snapshotOf rows = do
+        knowledge <- traverse K.parseRow rows >>= K.knowledge
+        pure (StoredSnapshot knowledge [])
+  snapshot <- right (snapshotOf
+    ["[\"one\",\"name\",\"Lee\"]","[\"two\",\"count\",[\"scalar\",\"integer\",[],\"4\"]]",
+     "[\"one\",\"person\",[\"record\",[[\"aliases\",[\"list\",[]]],[\"manager\",[\"none\"]],[\"status\",[\"case\",\"Pending\"]]]]]",
+     "[\"two\",\"person\",[\"record\",[[\"aliases\",[\"list\",[\"B\"]]],[\"manager\",[\"some\",[\"ref\",\"one\"]]],[\"status\",[\"case\",\"Finished\",true]]]]]",
+     "[\"two\",\"amount\",[\"scalar\",\"decimal\",[\"100\"],\"1.23\"]]"])
   (tree,warnings) <- right (scaffoldInputTypes "fixture-base" snapshot)
-  assert "empty collection omission not reported" (length warnings == 1)
+  assert "unexpected warning" (null warnings)
   assert "unexpected partial carrier set" (length (files tree) == 4)
   withSystemTempDirectory "kyyn-input-types" $ \directory -> do
     forM_ (files tree) $ \(path,bytes) -> do
@@ -40,14 +39,18 @@ main = do
       (["exec","--","ghc"] ++ guestLanguageFlags ++ ["-fno-code","-Wall","-Werror","-package","kyyn-sdk","-i" ++ directory,
         "-outputdir",directory] ++ [directory </> relativeName path | (path,_) <- files tree]) ""
     assert ("Generated declarations do not compile: " ++ output ++ errors) (exit == ExitSuccess)
-  let reject label shape = assert label (isLeft (scaffoldInputTypes "base" (StoredSnapshot [] [("items",[fact shape])] [])))
-  reject "illegal field silently renamed" (Record [("type",text)])
-  reject "unrepresentable single union invented" (Union [("Only",Nothing)])
-  reject "illegal constructor silently renamed" (Union [("lowercase",Nothing),("Other",Nothing)])
-  reject "nested constructor collision accepted" (Record
-    [("first",Union [("Yes",Nothing),("No",Nothing)]),("second",Union [("Yes",Nothing),("No",Nothing)])])
-  assert "heterogeneous members guessed from first value" (isLeft (scaffoldInputTypes "base"
-    (StoredSnapshot [] [("items",[fact payload,fact text])] [])))
+  let reject label values = do
+        stored <- right (snapshotOf ["[\"one\",\"x\"," <> v <> "]" | v <- values])
+        assert label (isLeft (scaffoldInputTypes "base" stored))
+  reject "illegal field silently renamed" ["[\"record\",[[\"type\",true]]]"]
+  reject "unrepresentable single union invented" ["[\"case\",\"Only\"]"]
+  reject "illegal constructor silently renamed" ["[\"case\",\"lowercase\"]","[\"case\",\"Other\"]"]
+  reject "nested constructor collision accepted"
+    ["[\"record\",[[\"first\",[\"case\",\"Yes\"]],[\"second\",[\"case\",\"No\"]]]]",
+     "[\"record\",[[\"first\",[\"case\",\"No\"]],[\"second\",[\"case\",\"Yes\"]]]]"]
+  reject "heterogeneous values guessed" ["true","\"one\""]
+  reject "missing list evidence" ["[\"list\",[]]"]
+  reject "missing optional evidence" ["[\"none\"]"]
   putStrLn "Stored input declarations compile and unsupported shapes are diagnosed"
 assert :: String -> Bool -> IO ()
 assert message condition = unless condition (fail message)

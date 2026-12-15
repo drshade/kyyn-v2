@@ -28,13 +28,15 @@ try {
   }
   const edit = cli(['guest', 'module', 'show', 'Kyyn.Edit']).result;
   assert.equal(edit.origin, 'sdk');
-  assert(edit.symbols.some(s => s.name === 'Collection' && s.kind === 'type'));
-  assert(!edit.symbols.some(s => s.name === 'Collection' && s.kind === 'constructor'));
-  const update = cli(['guest', 'symbol', 'show', 'Kyyn.Evolution.update']).result.symbols;
+  assert(edit.symbols.some(s => s.name === 'Edit' && s.kind === 'type'));
+  const schema = cli(['guest', 'module', 'show', 'Kyyn.Schema']).result;
+  assert(schema.symbols.some(s => s.name === 'Attribute' && s.kind === 'type'));
+  assert(!schema.symbols.some(s => s.name === 'Attribute' && s.kind === 'constructor'));
+  const update = cli(['guest', 'symbol', 'show', 'Kyyn.Evolution.zoom']).result.symbols;
   assert.equal(update.length, 1);
-  assert.match(update[0].origin, /Kyyn\.Edit\.update$/);
-  assert.match(update[0].signature, /FactId.*Edit.*CollectionEdit/s);
-  const human = cli(['guest', 'symbol', 'show', 'Kyyn.Evolution.update'], 0, false);
+  assert.match(update[0].origin, /Kyyn\.Edit\.zoom$/);
+  assert.match(update[0].signature, /Lens.*Edit.*Edit/s);
+  const human = cli(['guest', 'symbol', 'show', 'Kyyn.Evolution.zoom'], 0, false);
   assert(human.includes(update[0].signature));
   assert(human.includes(`[Defined as ${update[0].origin}]`));
   const draft = cli(['evolution', 'new', 'documented api']).result;

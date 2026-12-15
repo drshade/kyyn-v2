@@ -1,18 +1,20 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Kyyn.Surfaces.RootBrowsing
-  ( browsingContext, schemaListResult, schemaResult, collectionListResult, collectionResult
-  , factListResult, factResult ) where
+  ( browsingContext, schemaListResult, schemaResult, attributeListResult, attributeResult, assertionResult, entityResult, entityTitle ) where
 
 import Data.Aeson (Value(..), object, (.=))
-import qualified Data.Aeson.Key as Key
+import Data.List (nub)
+import qualified Data.Text.Encoding as Text
+import qualified Kyyn.Types.Assertion as K
+import qualified Kyyn.Types.Vocabulary as V
+import Kyyn.Domain.Vocabulary
 import qualified Data.Aeson.KeyMap as Keys
 import qualified Data.Text as Text
-import Kyyn.Domain.Contract
+import Kyyn.Domain.Contract (rootType, descriptionOf)
 import Kyyn.Domain.DataType
 import Kyyn.Domain.Evolution (EvolutionId, evolutionIdName)
 import Kyyn.Domain.Git (GitRevision, revisionName)
 import Kyyn.Surfaces.Result (Response(..), success)
-import Kyyn.Types.Fact (Fact(..), FactId(..))
 import Kyyn.Types.SchemaMetadata
 
 browsingContext :: GitRevision -> Maybe EvolutionId -> Response -> Response
@@ -24,43 +26,20 @@ browsingContext revision workspace (Response outcome value messages diagnostics 
     contextLine = maybe ("Root at " ++ revisionName revision)
       (\identity -> "Evolution " ++ evolutionIdName identity ++ " target (inspected at " ++ revisionName revision ++ ")") workspace
 
-schemaListResult :: RootContract -> Response
+schemaListResult :: CheckedVocabulary -> Response
 schemaListResult root = success
   (object ["kind" .= ("schemas" :: String), "types" .= names]) names
-  where names = [haskellType t | t@(Algebraic _ _ _) <- reachableTypes (rootType (rootSchema root))]
+  where names = nub [haskellType t | CheckedAttribute _ _ _ c <- rootSchema root, t@(Algebraic _ _ _) <- reachableTypes (rootType c)]
 
-schemaResult :: RootContract -> DataType -> Text.Text -> Response
+schemaResult :: CheckedVocabulary -> DataType -> Text.Text -> Response
 schemaResult root selected rendered = success
   (object ["kind" .= ("schema" :: String), "type" .= haskellType selected,
     "dhallType" .= rendered, "roles" .= roles])
   ([haskellType selected, Text.unpack rendered] ++ roleLines)
-  where (roles,roleLines) = fieldRoles (metadataOf (rootSchema root)) selected
-
-collectionListResult :: RootContract -> Response
-collectionListResult root = success
-  (object ["kind" .= ("collections" :: String), "collections" .= map summary collections])
-  (if null collections then ["No collections."] else
-    [name ++ " :: " ++ haskellType payload ++ " (root." ++ field ++ ")" |
-      CollectionContract name field payload _ <- collections])
-  where
-    collections = collectionContracts (rootSchema root)
-    summary (CollectionContract name field payload _) = object
-      ["name" .= name, "rootField" .= field, "payloadType" .= haskellType payload]
-
-collectionResult :: RootContract -> CollectionContract -> Text.Text -> Response
-collectionResult root (CollectionContract name field payload _) rendered = success
-  (object ["kind" .= ("collection" :: String), "name" .= name, "rootField" .= field,
-    "payloadType" .= haskellType payload, "dhallType" .= rendered, "roles" .= roles,
-    "references" .= [object ["field" .= f,"collection" .= target] | (f,target) <- references]])
-  ([name ++ " (root." ++ field ++ ")", "Payload: " ++ haskellType payload, Text.unpack rendered]
-    ++ roleLines ++ ["Reference: " ++ Text.unpack f ++ " → " ++ Text.unpack target | (f,target) <- references])
-  where
-    metadata@(SchemaMetadata _ _ declarations) = metadataOf (rootSchema root)
-    (roles,roleLines) = fieldRoles metadata payload
-    references = concat [refs | CollectionDecl actual _ refs <- declarations, actual == Text.pack name]
+  where (roles,roleLines) = fieldRoles (V.metadata (vocabulary root)) selected
 
 fieldRoles :: SchemaMetadata -> DataType -> ([Value],[String])
-fieldRoles (SchemaMetadata declarations assignments _) selected = (map asJson roles, map asText roles)
+fieldRoles (SchemaMetadata declarations assignments) selected = (map asJson roles, map asText roles)
   where
     names = [Text.pack name | Algebraic name _ _ <- [selected]]
     roles = [(field,name,description,affordance) |
@@ -70,27 +49,46 @@ fieldRoles (SchemaMetadata declarations assignments _) selected = (map asJson ro
       ["field" .= field,"role" .= name,"description" .= description,"affordance" .= show affordance]
     asText (field,name,_,affordance) = "Role: " ++ Text.unpack field ++ " — " ++ Text.unpack name ++ " (" ++ show affordance ++ ")"
 
-factListResult :: RootContract -> CollectionContract -> [Fact Value] -> Response
-factListResult root (CollectionContract collection _ payload _) facts = success
-  (object ["kind" .= ("facts" :: String), "collection" .= collection,
-    "facts" .= [object ["id" .= identity,"title" .= title value] | Fact (FactId identity) value <- facts]])
-  (if null facts then ["No facts in " ++ collection ++ "."] else
-    [Text.unpack identity ++ maybe "" (" — " ++) (title value) | Fact (FactId identity) value <- facts])
-  where
-    SchemaMetadata declarations assignments _ = metadataOf (rootSchema root)
-    names = [Text.pack name | Algebraic name _ _ <- [payload]]
-    titleFields = [field | FieldRole record field role <- assignments, record `elem` names,
-      RoleDecl name _ Title <- declarations, name == role]
-    title (Object fields) = case titleFields of
-      [field] -> Keys.lookup (Key.fromText field) fields >>= titleText
-      _ -> Nothing
-    title _ = Nothing
-    titleText (String value) = Just (Text.unpack value)
-    titleText (Object fields)
-      | Keys.lookup "tag" fields == Just (String "Some") = Keys.lookup "value" fields >>= titleText
-    titleText _ = Nothing
+attributeListResult :: CheckedVocabulary -> Response
+attributeListResult root = success
+  (object ["kind" .= String "attributes","attributes" .= map summary attrs])
+  (if null attrs then ["No attributes."] else map label attrs)
+  where attrs = rootSchema root
 
-factResult :: String -> Fact Value -> Text.Text -> Response
-factResult collection (Fact (FactId identity) value) rendered = success
-  (object ["kind" .= ("fact" :: String),"collection" .= collection,"id" .= identity,"value" .= value])
-  [collection ++ "/" ++ Text.unpack identity, Text.unpack rendered]
+summary :: CheckedAttribute -> Value
+summary (CheckedAttribute name key card contract) = object
+  ["id" .= K.attributeKey key,"binding" .= name,"cardinality" .= show card,
+   "type" .= haskellType (rootType contract),"element" .= descriptionOf contract]
+
+label :: CheckedAttribute -> String
+label (CheckedAttribute name key card contract) = Text.unpack (K.attributeKey key) ++ " (" ++ Text.unpack name ++
+  ") :: " ++ show card ++ " " ++ haskellType (rootType contract)
+
+attributeResult :: CheckedVocabulary -> CheckedAttribute -> Text.Text -> Response
+attributeResult root selected@(CheckedAttribute _ _ _ contract) rendered = success
+  (object ["kind" .= String "attribute","attribute" .= summary selected,
+    "dhallType" .= rendered,"roles" .= roles])
+  ([label selected,Text.unpack rendered] ++ roleLines)
+  where (roles,roleLines) = fieldRoles (V.metadata (vocabulary root)) (rootType contract)
+
+entityTitle :: CheckedVocabulary -> [(K.AttributeId,K.Value)] -> Maybe Text.Text
+entityTitle root pairs = do
+  key <- V.entityTitle (vocabulary root)
+  String title <- K.valueJSON <$> lookup key pairs
+  pure title
+
+rowJson :: K.Assertion -> Value
+rowJson row@(K.Assertion e a v) = object ["entity" .= K.entityKey e,"attribute" .= K.attributeKey a,
+  "value" .= K.valueJSON v,"assertion" .= Text.decodeUtf8 (K.rowBytes row)]
+
+assertionResult :: CheckedAttribute -> [K.Assertion] -> Response
+assertionResult attr rows = success (object ["kind" .= String "assertions","attribute" .= summary attr,
+  "assertions" .= map rowJson rows]) (label attr : map (Text.unpack . Text.decodeUtf8 . K.rowBytes) rows)
+
+entityResult :: CheckedVocabulary -> K.EntityId -> [(K.AttributeId,K.Value)] -> Response
+entityResult root key pairs = success
+  (object ["kind" .= String "entity","entity" .= K.entityKey key,"title" .= title,"assertions" .= map rowJson rows])
+  (Text.unpack (K.entityKey key <> maybe "" (" — " <>) title) : map (Text.unpack . Text.decodeUtf8 . K.rowBytes) rows)
+  where
+    title = entityTitle root pairs
+    rows = [K.Assertion key a v | (a,v) <- pairs]

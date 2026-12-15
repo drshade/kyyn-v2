@@ -62,7 +62,7 @@ applyAssertionEdit h (Assert e x) = assert e h x
 applyAssertionEdit h (Retract e x) = retract e h x
 
 -- Preparation can read obsolete attributes without projecting the entire input.
-data Working = Working Vocabulary Knowledge
+data Working = Working Vocabulary Knowledge deriving (Eq,Show)
 type Preparation = Plan Working
 
 data Evolution root where

@@ -70,7 +70,7 @@ for (const failModel of [false, true]) {
   const summaries = [], operations = [];
   let modelCalls = 0;
   const result = await invoke('$recipe.Flows.trace', {
-    operation: 'run', root: {items: []}, input: false, state: {runs: '0'},
+    operation: 'run', root: [], input: false, state: {runs: '0'},
   }, request => {
     if (request.capability === 'flow') {
       assert.equal(request.method, 'observe');
@@ -148,7 +148,7 @@ console.log('Built guest: graph-linked Each, Repeat, choices, nested tools and L
 const reviewEvents = [];
 let reads = 0;
 const reviewed = await invoke('$recipe.Flows.review', {
-  operation: 'run', root: {items: []}, input: {}, state: {runs: '4'},
+  operation: 'run', root: [], input: {}, state: {runs: '4'},
 }, request => {
   if (request.capability === 'flow') {
     reviewEvents.push(decode(request.arguments.summary));
@@ -162,7 +162,7 @@ const reviewed = await invoke('$recipe.Flows.review', {
 });
 assert.equal(reads, 1);
 assert.deepEqual(reviewed, {tag: 'Completed', result: tagged('Right', {
-  steps: [{rationale: {explanation: 'One recipe step', evidence: []}, edits: [tagged('Edit_items', tagged('Append', {id: 'recipe-item', value: {amount: '1'}}))]}],
+  steps: [{rationale: {explanation: 'One recipe step', evidence: []}, edits: [tagged('Edit_items', tagged('Assert', {subject: 'recipe-item', value: {amount: '1'}}))]}],
   state: {runs: '7'},
 })});
 assert.equal(reviewEvents[0].event.kind, 'entered');

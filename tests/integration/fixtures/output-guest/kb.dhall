@@ -1,6 +1,6 @@
-{ model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, views = [] : List { name : Text, description : Text, path : Text }, schemaType = "Main.Root"
+{ model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, views = [] : List { name : Text, description : Text, path : Text }, attributes = [ "Main.items" ]
 , schemaMetadata = "Annotations.metadata"
-, validator = "Main.validate"
+, validator = "Validate.validate"
 , queries =
   [ { name = "total", description = "Sum exact amounts"
     , implementation = "Queries.total"

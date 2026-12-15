@@ -39,7 +39,7 @@ type Unit = ()
 type Input = Text
 type Output = Text
 metadata :: SchemaMetadata
-metadata = SchemaMetadata [] [] []
+metadata = SchemaMetadata [] []
 hello :: Unit -> Query Output
 hello () = pure "Hello from the KB"
 echo :: Input -> Query Output

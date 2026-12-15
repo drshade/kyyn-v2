@@ -1,5 +1,5 @@
 {-# LANGUAGE AllowAmbiguousTypes, ScopedTypeVariables, TypeApplications, OverloadedStrings, OverloadedRecordDot #-}
-module Kyyn.Runtime.Guest (Entry, liveConnectorEntry, liveQueryEntry, eventConnectorEntry, eventPollEntry, eventDispatchEntry, targetEvolutionEntry, recipeStateEntry, recipeEntry, interactiveEntry, sourceConnectorEntry, sinkConnectorEntry, toolEntry, configurationEntry, loginEntry, sinkEntry, sinkDefaultsEntry, acquisitionEntry, capturedReadEntry, validationEntry, queryEntry, describeEntry, checkEntries, runGuest) where
+module Kyyn.Runtime.Guest (Entry, liveConnectorEntry, liveQueryEntry, eventConnectorEntry, eventPollEntry, eventDispatchEntry, targetEvolutionEntry, recipeStateEntry, recipeEntry, interactiveEntry, sourceConnectorEntry, sinkConnectorEntry, toolEntry, configurationEntry, loginEntry, sinkEntry, sinkDefaultsEntry, acquisitionEntry, capturedReadEntry, rootEntry, compiledRoot, validationEntry, queryEntry, describeEntry, checkEntries, runGuest) where
 
 import Control.Monad (unless)
 import Kyyn.Types.Wire (decodeWire)
@@ -15,14 +15,12 @@ import Kyyn.Contract
 import Kyyn.Types.Guest
 import Kyyn.Types.SchemaMetadata
 import Kyyn.Types.Diagnostic (ValidationReport)
-import Kyyn.Types.Query (Query)
+import Kyyn.Runtime.AssertionQuery (Root, Query, CompiledRoot, compiledRoot, validateRoot, executeQuery)
 import Kyyn.Runtime.Contract (runtimeCodec)
 import Kyyn.Plugin (CapturedRead)
 import Kyyn.Types.Plugin (EvidenceSnapshot(..), FetchError)
 import Kyyn.Runtime.Plugin (executeCapturedReadAction)
-import Kyyn.Runtime.Query (executeQuery)
-import Kyyn.Runtime.Validation (encodeReportValue)
-import Kyyn.Runtime.TargetEvolution (targetEvolutionEntry)
+import Kyyn.Runtime.AssertionEvolution (targetEvolutionEntry)
 import Kyyn.Runtime.InteractiveEntry (interactiveEntry)
 import Kyyn.Runtime.RecipeEntry (recipeEntry)
 import Kyyn.Runtime.ToolEntry (toolEntry)
@@ -33,33 +31,29 @@ import Kyyn.Runtime.AcquisitionEntry (acquisitionEntry)
 import Kyyn.Runtime.Entry (Entry(..), Adapter(..), CapturedAdapter(..), entryActions, entryDescriptor, pureEntry, writeReply)
 import Kyyn.Runtime.Transport
 
-validationEntry :: forall root. Contract root => SchemaMetadata -> [Text]
-  -> (root -> ValidationReport) -> Either ProjectionError Entry
-validationEntry metadata sources validate = do
-  compiled <- compileContract (contract @root)
-  let description = describeContract compiled.description metadata sources
-      run value = do
-        root <- either (Left . Text.unpack) Right (compiled.codec.decode (fromAeson value))
-        report <- encodeReportValue (validate root)
-        pure report
-  pure (pureEntry (ValidatorEntry "validate" description) run)
+rootEntry :: Text -> CompiledRoot -> Either ProjectionError Entry
+rootEntry name selected = do
+  (description,_) <- selected
+  pure (DescriptionEntry (RootEntry name description))
 
-queryEntry :: forall root args result. (Contract root, Contract args, Contract result)
-  => Text -> (SchemaMetadata,[Text]) -> (SchemaMetadata,[Text]) -> (SchemaMetadata,[Text])
-  -> (args -> Query root result) -> Either ProjectionError Entry
-queryEntry name (rootMetadata,rootSources) (argumentMetadata,argumentSources) (resultMetadata,resultSources) selected = do
-  root <- compileContract (contract @root)
+validationEntry :: CompiledRoot -> (Root -> ValidationReport) -> Either ProjectionError Entry
+validationEntry selected validate = do
+  (description@(DescribedRoot v _),handles) <- selected
+  pure (pureEntry (ValidatorEntry "validate" description) (validateRoot v handles validate))
+
+queryEntry :: forall args result. (Contract args, Contract result)
+  => Text -> CompiledRoot -> (SchemaMetadata,[Text]) -> (SchemaMetadata,[Text])
+  -> (args -> Query result) -> Either ProjectionError Entry
+queryEntry name compiled (argumentMetadata,argumentSources) (resultMetadata,resultSources) selected = do
+  (root@(DescribedRoot v _),handles) <- compiled
   arguments <- compileContract (contract @args)
   result <- compileContract (contract @result)
-  let description = QueryEntry name (QueryContracts
-        (describeContract root.description rootMetadata rootSources)
+  let description = QueryEntry name (QueryContracts root
         (describeContract arguments.description argumentMetadata argumentSources)
         (describeContract result.description resultMetadata resultSources))
       run value = do
         QueryInvocation rootValue argumentsValue <- Json.parseEither Json.parseJSON value
-        reply <- executeQuery (runtimeCodec root.codec) (runtimeCodec arguments.codec) (runtimeCodec result.codec)
-          selected rootValue argumentsValue
-        pure reply
+        executeQuery v handles (runtimeCodec arguments.codec) (runtimeCodec result.codec) selected rootValue argumentsValue
   pure (pureEntry description run)
 
 capturedReadEntry :: forall args payload result. (Contract args, Contract payload, Contract result)
@@ -70,7 +64,7 @@ capturedReadEntry name method sources selected = do
   arguments <- compileContract (contract @args)
   payload <- compileContract (contract @payload)
   result <- compileContract (contract @result)
-  let describe compiled = describeContract compiled (SchemaMetadata [] [] []) sources
+  let describe compiled = describeContract compiled (SchemaMetadata [] []) sources
       description = Invocation name (CapturedContracts
         (describe arguments.description) (describe payload.description) (describe result.description))
       run transport value = do
@@ -179,4 +173,4 @@ runGuest exports selected = do
         _ -> fail "Unknown guest entry"
 
 recipeStateEntry :: forall state. Contract state => Text -> [Text] -> RecipeDefinition state -> Either ProjectionError Entry
-recipeStateEntry name sources _ = describeEntry @state name (SchemaMetadata [] [] []) sources
+recipeStateEntry name sources _ = describeEntry @state name (SchemaMetadata [] []) sources

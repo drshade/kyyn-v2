@@ -4,7 +4,7 @@ module Kyyn.Surfaces.Cli
   , GuestCommand(..), PluginCommand(..), ConnectorCommand(..), EvidenceCommand(..), ToolCommand(..), RecipeCommand(..)
   , SecretCommand(..), SecretArgument(..)
   , RunCommand(..), FlowCommand(..), TapCommand(..), GuideSelection(..)
-  , SchemaCommand(..), CollectionCommand(..), FactCommand(..), QueryCommand(..), OutputCommand(..)
+  , SchemaCommand(..), AttributeCommand(..), AssertionCommand(..), QueryCommand(..), OutputCommand(..)
   ) where
 
 import Kyyn.Domain.FlowInstance (FlowInstanceId, flowInstanceId, CancelScope(..))
@@ -77,10 +77,10 @@ data QueryCommand = ListQueries (Maybe EvolutionId) | ShowQuery String (Maybe Ev
 data OutputCommand = ListOutputs | ShowOutput String | PreviewOutput String (Maybe String)
   | PublishOutput String (Maybe String) (Maybe String) deriving (Eq, Show)
 data RootCommand = ShowRoot | CheckRoot | RootTool ToolCommand | RootRecipe RecipeCommand | RootQuery QueryCommand | RootOutput OutputCommand
-  | RootSchema SchemaCommand | RootCollection CollectionCommand | RootFact FactCommand deriving (Eq, Show)
+  | RootSchema SchemaCommand | RootAttribute AttributeCommand | RootAssertion AssertionCommand deriving (Eq, Show)
 data SchemaCommand = ListSchemas (Maybe EvolutionId) | ShowSchema String (Maybe EvolutionId) deriving (Eq, Show)
-data CollectionCommand = ListCollections (Maybe EvolutionId) | ShowCollection String (Maybe EvolutionId) deriving (Eq, Show)
-data FactCommand = ListFacts String | ShowFact String String deriving (Eq, Show)
+data AttributeCommand = ListAttributes (Maybe EvolutionId) | ShowAttribute String (Maybe EvolutionId) deriving (Eq, Show)
+data AssertionCommand = ListAssertions String | ShowAssertion String String | ShowEntity String deriving (Eq, Show)
 data RecipeCommand = ListRecipes | ShowRecipe RecipeId
   | DescribeRecipe RecipeId DescriptionFormat
   | RunRecipe RecipeId (Maybe String) deriving (Eq, Show)
@@ -285,12 +285,14 @@ rootParser = hsubparser
   <> group "schema" "Explore reachable root schema types" (RootSchema <$> hsubparser
     (group "list" "List reachable named types" (ListSchemas <$> workspace)
     <> group "show" "Show a type's structure and field roles" (ShowSchema <$> argument nonempty (metavar "TYPE") <*> workspace)))
-  <> group "collection" "Explore declared fact collections" (RootCollection <$> hsubparser
-    (group "list" "List collections and payload types" (ListCollections <$> workspace)
-    <> group "show" "Show a collection's schema, roles and references" (ShowCollection <$> collection <*> workspace)))
-  <> group "fact" "Read facts from the validated accepted root" (RootFact <$> hsubparser
-    (group "list" "List fact IDs and titles" (ListFacts <$> collection)
-    <> group "show" "Show a fact's payload" (ShowFact <$> collection <*> strArgument (metavar "ID"))))
+  <> group "attribute" "Explore declared attributes" (RootAttribute <$> hsubparser
+    (group "list" "List attributes and element types" (ListAttributes <$> workspace)
+    <> group "show" "Show an attribute contract" (ShowAttribute <$> attribute <*> workspace)))
+  <> group "entity" "Read a subject from the validated root" (RootAssertion <$> hsubparser
+    (group "show" "Show every assertion for one subject" (ShowEntity <$> entity)))
+  <> group "assertion" "Read assertions from the validated root" (RootAssertion <$> hsubparser
+    (group "list" "List all subjects and values" (ListAssertions <$> attribute)
+    <> group "show" "Show all values for a subject" (ShowAssertion <$> attribute <*> entity)))
   <> group "recipe" "Discover recipes and run authored flows" (RootRecipe <$> recipeParser)
   <> group "tool" "Discover and invoke KB-authored investigation helpers" (RootTool <$> hsubparser
     (group "list" "List registered KB tools" (ListTools <$> workspace)
@@ -298,7 +300,8 @@ rootParser = hsubparser
     <> group "execute" "Execute an accepted KB tool" (ExecuteTool <$> name
       <*> strOption (long "input" <> metavar "DHALL" <> help "Input value as a hermetic Dhall expression")))))
   where
-    collection = argument nonempty (metavar "COLLECTION")
+    attribute = argument nonempty (metavar "ATTRIBUTE")
+    entity = argument nonempty (metavar "ENTITY")
     name = argument (eitherReader methodName) (metavar "TOOL")
     workspace = optional (option (eitherReader evolutionId) (long "evolution" <> metavar "ID" <> help "Inspect an evolution target"))
     checkedDraft = optional (option (eitherReader evolutionId) (long "evolution" <> metavar "ID"

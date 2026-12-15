@@ -17,6 +17,7 @@ compiledEntries program guest = [CompiledEntry program entry name | entry <- che
   where
     runnable ConnectorEntry{} = False
     runnable ContractEntry{} = False
+    runnable RootEntry{} = False
     runnable _ = True
 
 entryProgram :: CompiledEntry -> CompiledProgram

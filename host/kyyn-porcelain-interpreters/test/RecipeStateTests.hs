@@ -26,8 +26,8 @@ import Kyyn.Porcelain.Protocol.RecipePersistence
 main :: IO ()
 main = do
   state <- right (checkContract (NamedDescription (TypeIdentity "fixture" "Review" "State" [])
-    (RecordDescription "State" NamedFields [FieldDescription "seen" "" (ListDescription textDescription)])) (SchemaMetadata [] [] []))
-  unit <- right (checkContract UnitDescription (SchemaMetadata [] [] []))
+    (RecordDescription "State" NamedFields [FieldDescription "seen" "" (ListDescription textDescription)])) (SchemaMetadata [] []))
+  unit <- right (checkContract UnitDescription (SchemaMetadata [] []))
   let first = RecipeId "mail"
       second = RecipeId "calendar"
       third = RecipeId "stateless"

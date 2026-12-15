@@ -5,6 +5,10 @@
 {-# LANGUAGE DataKinds, GADTs, LambdaCase #-}
 module Main (main) where
 
+import Kyyn.Domain.Vocabulary (CheckedVocabulary)
+import qualified Kyyn.Domain.Vocabulary as V
+import qualified Kyyn.Types.Vocabulary as TV
+import qualified Kyyn.Types.Assertion as K
 import GuestFixture (noGuest, fixtureText)
 import Kyyn.Plumbing.Capability.GuestCompilation (GuestCompilation)
 import Kyyn.Plumbing.Capability.GuestInspection (GuestInspection)
@@ -12,9 +16,9 @@ import Kyyn.Plumbing.Capability.GuestInspection (GuestInspection)
 import qualified Kyyn.Domain.Recipe as KB
 
 import Control.Monad (unless, forM_)
-import Data.Aeson (Value, object, (.=))
+import Data.Aeson (Value, toJSON)
 import qualified Data.ByteString as Bytes
-import Data.List (isSuffixOf, isPrefixOf)
+import Data.List (sort)
 import Data.Text (Text)
 import Effectful (Eff, runPureEff)
 import Effectful.Dispatch.Dynamic (interpret)
@@ -29,8 +33,6 @@ import EvolutionMetadataTests (evolutionMetadataTests)
 import EvolutionScopeTests (evolutionScopeTests)
 import Kyyn.Domain.Diagnostic (errorDiagnostic)
 import Kyyn.Domain.Git (Repository(..), TreePath(..), gitRevision)
-import Kyyn.Domain.Contract
-import qualified Kyyn.Types.Contract as D
 import Kyyn.Domain.Path
 import Kyyn.Domain.Root
 import Kyyn.Domain.FileTree
@@ -59,23 +61,24 @@ main = do
   toolBrokerTests
   initializationTests
   workspaceApiTests
-  emptyContract <- right (checkContract
-    (D.NamedDescription (D.TypeIdentity "fixture" "Empty" "Root" []) (D.RecordDescription "Root" D.NamedFields [])) (SchemaMetadata [] [] []) >>= checkRootLayout)
+  emptyContract <- right (TV.checkVocabulary (SchemaMetadata [] []) []) >>= right . V.checkElements
   emptyCode <- tree []
-  emptyChecked <- right (runPureEff (runDhallHandling (runRootStore (checkRootValue emptyContract (object [])))))
+  emptyChecked <- right (runPureEff (runDhallHandling (runRootStore (checkRootValue emptyContract (rootValue [])))))
   emptyRoot@(Root _ emptySnapshot _ _) <- right
     (runPureEff (runDhallHandling (runRootStore (materializeRoot emptyContract emptyCode (KB.KnowledgeBase emptyChecked [])))))
   emptyReloaded <- right (runPureEff (runDhallHandling (runRootStore (loadRootValueForChecking emptyRoot))))
-  unless (emptyReloaded == emptyChecked && map (relativeName . fst) (files emptySnapshot) == ["facts/root.dhall"])
-    (fail "Empty root did not round-trip through a single Dhall file")
-  contract <- right (checkContract schema metadata >>= checkRootLayout)
+  unless (emptyReloaded == emptyChecked && map (relativeName . fst) (files emptySnapshot) == ["assertions.jsonl"])
+    (fail "Empty root did not round-trip through a single JSONL file")
+  key <- right (K.attributeIdFromText "todos")
+  let selected = [("Example.todos",K.Descriptor key K.One fixtureText)]
+  contract <- right (TV.checkVocabulary (SchemaMetadata [] []) selected) >>= right . V.checkElements
   recipeInspectionTests contract
-  other <- right (checkContract schema (SchemaMetadata [RoleDecl "label" "Changed metadata" Title] [] declarations) >>= checkRootLayout)
+  other <- right (TV.checkVocabulary (SchemaMetadata [RoleDecl "label" "Changed metadata" Title] []) selected) >>= right . V.checkElements
   code <- tree [("src/Schema.hs", "authored code"), ("kb.dhall", "selected schema"),("flake.nix","recorded fixture"),("flake.lock","recorded lock")]
   checked <- right (runPureEff (runDhallHandling (runRootStore (checkRootValue contract value))))
   root@(Root _ snapshot savedCode _) <- right (runPureEff (runDhallHandling (runRootStore (materializeRoot contract code (KB.KnowledgeBase checked [])))))
   unless (savedCode == code) (fail "Code snapshot changed")
-  unless ("facts/todos/a.dhall" `elem` map (relativeName . fst) (files snapshot)) (fail "Ordinary ID path is not readable")
+  unless ("assertions.jsonl" `elem` map (relativeName . fst) (files snapshot)) (fail "Ordinary ID path is not readable")
   pathValue <- right (runPureEff (runDhallHandling (runRootStore (checkRootValue contract
     (rootValue [(name,"path test") | name <- ["todo-001", "A", "a", "index", "con", "com1", "~41", "../", "x.y", "🌍"]])))))
   pathsRoot <- right (runPureEff (runDhallHandling (runRootStore (materializeRoot contract code (KB.KnowledgeBase pathValue [])))))
@@ -87,28 +90,14 @@ main = do
   reopened <- right (reopen (Root contract reopenedFiles code []))
   unless (reopened == checked) (fail "Reopening changed the root")
   rejected (runPureEff (runDhallHandling (runRootStore (materializeRoot other code (KB.KnowledgeBase checked [])))))
-  forM_ [[], [("same","one"),("same","two")]] $ \items -> do
-    candidate <- right (runPureEff (runDhallHandling (runRootStore (checkRootValue contract (rootValue items)))))
-    case items of
-      [] -> do
-        empty@(Root _ emptyFiles _ _) <- right (runPureEff (runDhallHandling (runRootStore (materializeRoot contract code (KB.KnowledgeBase candidate [])))))
-        emptyValue <- right (reopen empty)
-        unless (emptyValue == candidate && length (files emptyFiles) == 2) (fail "Empty collection not retained")
-      _ -> rejected (runPureEff (runDhallHandling (runRootStore (materializeRoot contract code (KB.KnowledgeBase candidate [])))))
-  forM_ (files snapshot) $ \(path,_) -> do
-    missing <- right (fileTree (filter ((/= path) . fst) (files snapshot)))
-    rejected (reopen (Root contract missing code []))
-  extra <- tree [("facts/unlisted.dhall", "{}")]
-  unlisted <- right (fileTree (files snapshot ++ files extra))
-  rejected (reopen (Root contract unlisted code []))
-  forM_ ["[\"a\", \"a\"]", "[\"missing\"]", "[\"a\"]", "[\"../\"]", "[] : List Text"] $ \index -> do
-    changed <- right (fileTree [(p, if "index.dhall" `isSuffixOf` relativeName p then index else b) | (p,b) <- files snapshot])
-    rejected (reopen (Root contract changed code []))
-  let damage replacement = fileTree [(p, if relativeName p == "facts/todos/a.dhall" then replacement else b) | (p,b) <- files snapshot]
-  forM_ ["{ id = \"wrong\", value = { title = \"one\" } }", Bytes.pack [255]] $ \bad -> do
-    corrupt <- right (damage bad)
-    rejected (reopen (Root contract corrupt code []))
-  overlap <- tree [("facts/extra", "not code")]
+  forM_ [[("x","one"),("x","two")],[("x","one"),("x","one")]] $ \items ->
+    rejected (runPureEff (runDhallHandling (runRootStore (checkRootValue contract (rootValue items)))))
+  missing <- tree []
+  rejected (reopen (Root contract missing code []))
+  forM_ ["not json","[\"x\",\"missing\",true]\n","[\"x\",\"todos\",true]\n","[\"x\",\"todos\",\"one\"]"] $ \bytes -> do
+    malformed <- tree [("assertions.jsonl",bytes)]
+    rejected (reopen (Root contract malformed code []))
+  overlap <- tree [("assertions.jsonl", "not code")]
   rejected (runPureEff (runDhallHandling (runRootStore (materializeRoot contract overlap (KB.KnowledgeBase checked [])))))
   a <- right (relativePath "a")
   ab <- right (relativePath "a/b")
@@ -130,14 +119,14 @@ main = do
   publicationTests root
   putStrLn "Root materialization/reopening, identities, membership and corruption checks passed."
 
-openingTests :: RootContract -> FileTree -> IO ()
+openingTests :: CheckedVocabulary -> FileTree -> IO ()
 openingTests contract factFiles = do
   evolutionScopeTests manifest
   authored <- tree [("src/Example.hs","authored source"),("kb.dhall",manifest),
     ("examples/retained.txt","required-example material"),("support.dhall","auxiliary code"),("flake.nix","recorded fixture"),("flake.lock","recorded lock")]
   captured <- right (fileTree (files authored ++ files factFiles))
   let execute :: Eff '[RootOpening, GuestCompilation, GuestInspection, RootStore, Git.Git, Schema.SchemaInspection, DhallHandling] a -> a
-      execute action = runPureEff (runDhallHandling (schemaMock (rootSchema contract) (gitMock captured
+      execute action = runPureEff (runDhallHandling (schemaMock contract (gitMock captured
         (runRootStore (noGuest (runRootOpening action))))))
   opened <- right (execute (openCapturedRoot captured))
   unless (opened == Root contract factFiles authored []) (fail "Opening changed the selected files")
@@ -146,7 +135,7 @@ openingTests contract factFiles = do
   unless (source == SourceRoot contract authored definition []) (fail "Source opening changed schema/code/definition")
   sourceWithoutFacts <- right (execute (openCapturedSource authored))
   unless (sourceWithoutFacts == source) (fail "Source opening depends on facts")
-  corrupt <- tree [("facts/root.dhall", "not Dhall"), ("facts/unknown.bin", Bytes.pack [255,0])]
+  corrupt <- tree [("assertions.jsonl", Bytes.pack [255,0])]
   withCorruptFacts <- right (fileTree (files authored ++ files corrupt))
   corruptSource <- right (execute (openCapturedSource withCorruptFacts))
   unless (corruptSource == source) (fail "Source opening decoded corrupt facts")
@@ -160,7 +149,7 @@ openingTests contract factFiles = do
   unless (sourceFromGit == source) (fail "Source loading differs from captured source opening")
   input <- right (execute (loadRootMaterialAt repo revision (Subtree prefix) sourceFromGit))
   unless (input == opened) (fail "Input capture changed prepared source or root bytes")
-  let undecoded = runPureEff . runDhallHandling . schemaMock (rootSchema contract)
+  let undecoded = runPureEff . runDhallHandling . schemaMock contract
         . gitMock withCorruptFacts . runRootStore . noGuest . runRootOpening $
           loadRootMaterialAt repo revision (Subtree prefix) sourceFromGit
   corruptInput <- right undecoded
@@ -173,22 +162,22 @@ openingTests contract factFiles = do
     rejected (execute (openCapturedSource incomplete))
   forM_ [filter ((/= "kb.dhall") . relativeName . fst) (files captured),
     [(p,if relativeName p == "kb.dhall" then "True" else b) | (p,b) <- files captured],
-    [(p,if relativeName p == "kb.dhall" then "{ model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }, views = [] : List { name : Text, description : Text, path : Text }, schemaType = \"Missing.Root\", schemaMetadata = \"Example.schemaMetadata\", validator = \"Example.validate\" , queries = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, inputMetadata : Text, resultType : Text, resultMetadata : Text }, tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text } }" else b) | (p,b) <- files captured],
-    [(p,if relativeName p == "kb.dhall" then "{ model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }, views = [] : List { name : Text, description : Text, path : Text }, schemaType = \"Example.Root\", schemaMetadata = \"Example.otherMetadata\", validator = \"Example.validate\" , queries = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, inputMetadata : Text, resultType : Text, resultMetadata : Text }, tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text } }" else b) | (p,b) <- files captured],
-    filter ((/= "facts/root.dhall") . relativeName . fst) (files captured)] $ \entries -> do
+    [(p,if relativeName p == "kb.dhall" then "{ model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }, views = [] : List { name : Text, description : Text, path : Text }, attributes = [ \"Missing.todos\" ], schemaMetadata = \"Example.schemaMetadata\", validator = \"Example.validate\" , queries = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, inputMetadata : Text, resultType : Text, resultMetadata : Text }, tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text } }" else b) | (p,b) <- files captured],
+    [(p,if relativeName p == "kb.dhall" then "{ model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }, views = [] : List { name : Text, description : Text, path : Text }, attributes = [ \"Example.todos\" ], schemaMetadata = \"Example.otherMetadata\", validator = \"Example.validate\" , queries = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, inputMetadata : Text, resultType : Text, resultMetadata : Text }, tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text } }" else b) | (p,b) <- files captured],
+    filter ((/= "assertions.jsonl") . relativeName . fst) (files captured)] $ \entries -> do
       bad <- right (fileTree entries)
       rejected (execute (openCapturedRoot bad))
   rejected (execute (loadRootAt repo revision WholeTree))
   where
-    manifest = "{ model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }, views = [] : List { name : Text, description : Text, path : Text }, schemaType = \"Example.Root\", schemaMetadata = \"Example.schemaMetadata\", validator = \"Example.validate\" , queries = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, inputMetadata : Text, resultType : Text, resultMetadata : Text }, tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text } }"
+    manifest = "{ model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }, views = [] : List { name : Text, description : Text, path : Text }, attributes = [ \"Example.todos\" ], schemaMetadata = \"Example.schemaMetadata\", validator = \"Example.validate\" , queries = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, inputMetadata : Text, resultType : Text, resultMetadata : Text }, tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text } }"
 
-schemaMock :: CheckedContract -> Eff (Schema.SchemaInspection : es) a -> Eff es a
+schemaMock :: CheckedVocabulary -> Eff (Schema.SchemaInspection : es) a -> Eff es a
 schemaMock contract = interpret $ \_ -> \case
   Schema.InspectSchema source ->
     let entries = [(relativeName p,b) | (p,b) <- Sources.sourceFiles (Schema.schemaSources source)]
     in pure $ if lookup "src/Example.hs" entries == Just "authored source" && lookup "flake.lock" entries == Just "recorded lock" &&
-         maybe False (\bytes -> "Example.Root" `Bytes.isInfixOf` bytes && "Example.schemaMetadata" `Bytes.isInfixOf` bytes) (lookup "kb.dhall" entries)
-       then Right (Schema.InspectedSchema contract []) else Left [errorDiagnostic "test.schema" "Incorrect source capture"]
+         maybe False (\bytes -> "Example.todos" `Bytes.isInfixOf` bytes && "Example.schemaMetadata" `Bytes.isInfixOf` bytes) (lookup "kb.dhall" entries)
+       then Right (Schema.InspectedVocabulary contract []) else Left [errorDiagnostic "test.schema" "Incorrect source capture"]
 
 gitMock :: FileTree -> Eff (Git.Git : es) a -> Eff es a
 gitMock captured = interpret $ \_ -> \case
@@ -202,12 +191,9 @@ gitMock captured = interpret $ \_ -> \case
   Git.ResolveRevision _ _ -> error "RootOpening must not resolve the revision again"
   Git.ReadTreeAt _ revision (Subtree prefix) []
     | Right revision == gitRevision (replicate 40 'a') && relativeName prefix == "root" -> pure (Right captured)
-    | Right revision == gitRevision (replicate 40 'a') && relativeName prefix == "root/facts" ->
-        pure (Right (either error id (fileTree [(either error id (relativePath (drop 6 (relativeName p))),b)
-          | (p,b) <- files captured, "facts/" `isPrefixOf` relativeName p])))
   Git.ReadTreeAt _ revision (Subtree prefix) excluded
     | Right revision == gitRevision (replicate 40 'a') && relativeName prefix == "root"
-      && map relativeName excluded == ["facts", "recipes.dhall", "recipes"] ->
+      && map relativeName excluded == ["assertions.jsonl", "recipes.dhall", "recipes"] ->
         pure (Right (either error id (fileTree [(p,b) | (p,b) <- files captured,
           not (isRootMaterial p)])))
   Git.ReadTreeAt {} -> pure (Left [errorDiagnostic "test.git" "Unusable source selection"])
@@ -215,11 +201,10 @@ gitMock captured = interpret $ \_ -> \case
   Git.CreateCommit {} -> error "RootOpening must not create commits"
   Git.CompareAndSwapRef {} -> error "RootOpening must not publish refs"
   Git.ReadFileAt _ revision path
+    | relativeName path == "root/assertions.jsonl" -> pure (Right (lookup assertionsLocation (files captured)))
     | Right revision == gitRevision (replicate 40 'a') && relativeName path == "root/recipes.dhall" ->
         pure (Right (lookup recipesLocation (files captured)))
   Git.ReadFileAt {} -> error "RootOpening read unexpected material"
-  Git.ReadDirectoryAt _ revision (Subtree prefix)
-    | Right revision == gitRevision (replicate 40 'a') && relativeName prefix == "root/facts" -> pure (Right (Just []))
   Git.ReadDirectoryAt _ _ (Subtree prefix) | relativeName prefix == "root/recipes" -> pure (Right Nothing)
   Git.ReadDirectoryAt {} -> error "RootOpening listed an unexpected directory"
   Git.CheckedOutBranch {} -> error "RootOpening must not inspect the checkout"
@@ -242,22 +227,4 @@ value :: Value
 value = rootValue [("a", "one"), ("A/../🌍", "two")]
 
 rootValue :: [(Text,Text)] -> Value
-rootValue items = object ["description" .= ("kept outside collections" :: Text), "todos" .=
-  [object ["id" .= identity, "value" .= object ["title" .= title]] | (identity,title) <- items]]
-
-declarations :: [CollectionDecl]
-declarations = [CollectionDecl "todos" "todos" []]
-
-metadata :: SchemaMetadata
-metadata = SchemaMetadata [] [] declarations
-
-schema :: D.Description
-schema = D.NamedDescription (D.TypeIdentity "fixture" "Example" "Root" []) (D.RecordDescription "Root" D.NamedFields
-  [D.FieldDescription "description" "" fixtureText,D.FieldDescription "todos" "" (D.ListDescription fact)])
-  where
-    payloadIdentity = D.TypeIdentity "fixture" "Example" "Todo" []
-    fact = D.NamedDescription (D.TypeIdentity "kyyn-types" "Kyyn.Types.Fact" "Fact" [payloadIdentity])
-      (D.RecordDescription "Fact" D.NamedFields
-        [D.FieldDescription "id" "" (D.ScalarDescription (D.TypeIdentity "kyyn-types" "Kyyn.Types.Fact" "FactId" []) D.FactIdScalar "fact-id" []),
-         D.FieldDescription "value" "" payload])
-    payload = D.NamedDescription payloadIdentity (D.RecordDescription "Todo" D.NamedFields [D.FieldDescription "title" "" fixtureText])
+rootValue items = toJSON [[identity,"todos",title] | (identity,title) <- sort items]

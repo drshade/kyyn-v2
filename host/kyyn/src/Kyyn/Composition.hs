@@ -10,7 +10,7 @@ import Kyyn.Composition.Connectors (dispatchConnectors, dispatchEvidence)
 import Kyyn.Composition.Tools (dispatchTools)
 import Kyyn.Composition.Queries (dispatchQueries)
 import Kyyn.Composition.Outputs (dispatchOutputs)
-import Kyyn.Composition.RootBrowsing (dispatchSchema, dispatchCollection, dispatchFacts)
+import Kyyn.Composition.RootBrowsing (dispatchSchema, dispatchAttribute, dispatchAssertions)
 import Kyyn.Composition.Recipes (dispatchRecipes)
 import Kyyn.Composition.Flows (dispatchFlows)
 import Kyyn.Composition.Runs (dispatchRuns)
@@ -64,7 +64,7 @@ import Kyyn.Porcelain.Capability.RootExecution (RootExecution)
 import Kyyn.Porcelain.Capability.Tool (ToolPreparation)
 import Kyyn.Porcelain.Capability.RootOpening (RootOpening)
 import Kyyn.Porcelain.Capability.RootStore (rootLocation)
-import Kyyn.Domain.Root (factsLocation, recipesLocation, recipeStatesLocation)
+import Kyyn.Domain.Root (assertionsLocation, recipesLocation, recipeStatesLocation)
 import Kyyn.Domain.Workspace (WorkspaceSnapshot(..))
 import Kyyn.Porcelain.Capability.WorkspaceSnapshotCodec (WorkspaceSnapshotCodec)
 import Kyyn.Porcelain.Interpreter.EvolutionAuthoring (runEvolutionAuthoring)
@@ -213,7 +213,7 @@ dispatchRootApi host request (SelectedKb kb@(KnowledgeBase repository _) revisio
   finish $ runDiscovery host settings $ do
     source <- case rootLocation kb of
       Left message -> pure (Left [errorDiagnostic "kb.path" message])
-      Right location -> Git.readTreeExcluding repository revision (Subtree location) [factsLocation, recipesLocation, recipeStatesLocation]
+      Right location -> Git.readTreeExcluding repository revision (Subtree location) [assertionsLocation, recipesLocation, recipeStatesLocation]
     generated <- either (pure . Left) (\code -> WorkspaceApi.inspectRootApi code (apiSelection request)) source
     pure (either refusal (browsingContext revision Nothing . catalogueResult request) generated)
 
@@ -265,8 +265,8 @@ initializeWithTemplate host scope template = do
 dispatchRoot :: Host -> Cli.RootCommand -> SelectedKb -> IO Response
 dispatchRoot host request selected@(SelectedKb kb revision _) = case request of
   Cli.RootSchema command -> dispatchSchema host command selected
-  Cli.RootCollection command -> dispatchCollection host command selected
-  Cli.RootFact command -> dispatchFacts host command selected
+  Cli.RootAttribute command -> dispatchAttribute host command selected
+  Cli.RootAssertion command -> dispatchAssertions host command selected
   Cli.RootQuery command -> dispatchQueries host command selected
   Cli.RootOutput command -> dispatchOutputs host command selected
   Cli.RootTool command -> dispatchTools host command selected

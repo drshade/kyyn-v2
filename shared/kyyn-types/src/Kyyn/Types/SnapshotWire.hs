@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- | Private evolution transport. Stored values are structural, not contracts.
 module Kyyn.Types.SnapshotWire
-  ( EvolutionSnapshot(..), evolutionValue, parseEvolutionSnapshot, SnapshotWire(..), ValueWire(..), RecipeWire(..), DefinitionWire(..) ) where
+  ( EvolutionSnapshot(..), evolutionValue, parseEvolutionSnapshot, ValueWire(..), RecipeWire(..), DefinitionWire(..) ) where
 
 import Data.Aeson
 import Data.Aeson.Types (Parser)
@@ -19,10 +19,6 @@ import Kyyn.Types.Json (exactObject)
 data ValueWire = ValueWire StoredShape Value deriving (Eq, Show)
 data DefinitionWire = OpenWire Lifetime Text Text | ClosedWire Lifetime Text deriving (Eq, Show)
 data RecipeWire = RecipeWire DefinitionWire ValueWire deriving (Eq, Show)
-data SnapshotWire = SnapshotWire
-  [(Text,ValueWire)] [(Text,[(Text,ValueWire)])] [(Text,RecipeWire)]
-  deriving (Eq, Show)
-
 instance ToJSON ValueWire where
   toJSON (ValueWire shape value) = object ["shape" .= shape,"value" .= value]
 instance FromJSON ValueWire where
@@ -47,15 +43,6 @@ instance FromJSON RecipeWire where
   parseJSON = withObject "Stored recipe" $ \o -> do
     exactObject "Stored recipe" ["definition","state"] (const (pure ())) (Object o)
     RecipeWire <$> o .: "definition" <*> o .: "state"
-instance ToJSON SnapshotWire where
-  toJSON (SnapshotWire fields collections recipes) = object
-    ["fields" .= fields,"collections" .= collections,"recipes" .= recipes]
-instance FromJSON SnapshotWire where
-  parseJSON = withObject "Stored snapshot" $ \o -> do
-    exactObject "Stored snapshot" ["fields","collections","recipes"] (const (pure ())) (Object o)
-    SnapshotWire <$> o .: "fields" <*> o .: "collections" <*> o .: "recipes"
-
--- Recipes have identity, but their enumeration order is not a change.
 data EvolutionSnapshot = EvolutionSnapshot Knowledge [(Text,RecipeWire)] deriving (Eq,Show)
 
 evolutionValue :: EvolutionSnapshot -> Either String Value

@@ -1,4 +1,4 @@
-module Kyyn.Plumbing.Protocol.Query (decodeQueryReply, decodeAssertionReply) where
+module Kyyn.Plumbing.Protocol.Query (decodeAssertionReply) where
 
 import Kyyn.Types.Wire (decodeWire)
 import Control.Monad (unless)
@@ -7,25 +7,12 @@ import Data.Aeson.Types (parseEither, Parser)
 import qualified Data.Aeson.KeyMap as Keys
 import qualified Data.ByteString as Bytes
 import Data.Foldable (toList)
-import Data.List (sort, intercalate)
+import Data.List (sort)
 import qualified Data.Text as T
 import Kyyn.Types.Assertion (attributeIdFromText, entityId)
 import qualified Kyyn.Types.Assertion.Snapshot as S
 import Kyyn.Domain.Vocabulary (CheckedVocabulary, lookupAttribute)
 import Data.Maybe (isJust)
-import Kyyn.Types.Fact (FactId(..))
-import Kyyn.Types.Query (ReadAccess(..))
-
-decodeQueryReply :: Bytes.ByteString -> Either String (Value, [ReadAccess])
-decodeQueryReply = decodeReply access
-  where
-    access = withObject "ReadAccess" $ \o -> do
-      kind <- o .: "tag"
-      case kind :: String of
-        "Collection" | sort (Keys.keys o) == ["collection", "tag"] -> CollectionRead <$> o .: "collection"
-        "Fact" | sort (Keys.keys o) == ["collection", "factId", "tag"] ->
-          FactRead <$> o .: "collection" <*> (FactId <$> o .: "factId")
-        _ -> fail ("Invalid read access: " ++ intercalate ", " (map show (Keys.keys o)))
 
 decodeAssertionReply :: CheckedVocabulary -> Bytes.ByteString -> Either String (Value,[S.ReadAccess])
 decodeAssertionReply vocabulary = decodeReply access

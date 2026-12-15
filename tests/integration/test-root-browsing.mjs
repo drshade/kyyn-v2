@@ -1,4 +1,4 @@
-// Installed schema/collection/fact browsing: reachable types, roles/references,
+// Installed schema/attribute/assertion browsing: reachable types, roles/references,
 // IDs/titles, Dhall payloads, accepted Git selection and draft source inspection.
 // Checks corrupt-fact refusal and rejects --evolution on fact commands.
 
@@ -30,22 +30,25 @@ try {
   const initial = cli(['evolution', 'new', 'tasks']).result;
   const target = path.join(initial.path, 'target');
   fs.unlinkSync(path.join(target, 'src/Schema.hs'));
-  fs.writeFileSync(path.join(target, 'src/Tasks.hs'), `{-# LANGUAGE DeriveAnyClass, DeriveGeneric, DerivingStrategies, OverloadedStrings #-}
+  fs.writeFileSync(path.join(target, 'src/Tasks.hs'), `{-# LANGUAGE DataKinds, DeriveAnyClass, DeriveGeneric, DerivingStrategies, OverloadedStrings #-}
 module Tasks where
 import GHC.Generics (Generic)
 import Data.Text (Text)
 import Kyyn.Schema
-data Todo = Todo { title :: Maybe Text, parent :: Maybe FactId } deriving stock Generic deriving anyclass Contract
-data Root = Root { todos :: [Fact Todo] } deriving stock Generic deriving anyclass Contract
+data Todo = Todo { title :: Maybe Text, parent :: Maybe EntityId } deriving stock Generic deriving anyclass Contract
+tasks :: AttributeDecl 'One Todo
+tasks = attribute "tasks"
+label :: AttributeDecl 'One Text
+label = attribute "label"
 data Unreachable = Unreachable String
 metadata :: SchemaMetadata
 metadata = SchemaMetadata [RoleDecl "label" "Task title" Title]
-  [FieldRole "Tasks.Todo" "title" "label"]
-  [CollectionDecl "tasks" "todos" [("parent", "tasks")]]
+  [FieldRole "Tasks.Todo" "title" "label", AttributeRole "label" "label"]
 `);
-  for (const name of ['kb.dhall', 'src/Validate.hs']) {
+  for (const name of ['kb.dhall']) {
     const file = path.join(target, name);
-    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('Schema', 'Tasks'));
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('Schema', 'Tasks')
+      .replace('attributes = [] : List Text', 'attributes = [ "Tasks.tasks", "Tasks.label" ]'));
   }
   const validatePath = path.join(target, 'src/Validate.hs');
   const validator = fs.readFileSync(validatePath, 'utf8');
@@ -53,54 +56,59 @@ metadata = SchemaMetadata [RoleDecl "label" "Task title" Title]
   const selection = ['--evolution', initial.id];
   const schemas = cli(['root', 'schema', 'list', ...selection]).result;
   assert(schemas.types.includes('Tasks.Todo'));
-  assert(schemas.types.includes('Tasks.Root'));
+  assert(!schemas.types.includes('Tasks.Root'));
   assert(!schemas.types.includes('Tasks.Unreachable'));
   assert.equal(schemas.context.evolution, initial.id);
   const schema = cli(['root', 'schema', 'show', 'Tasks.Todo', ...selection]).result;
   assert.match(schema.dhallType, /Optional Text/);
   assert.equal(schema.roles[0].affordance, 'Title');
   assert.equal(cli(['root', 'schema', 'show', 'Tasks.Unreachable', ...selection], 1).diagnostics[0].code, 'schema.type-unknown');
-  assert.equal(cli(['root', 'collection', 'list', ...selection]).result.collections[0].rootField, 'todos');
-  const collection = cli(['root', 'collection', 'show', 'tasks', ...selection]).result;
-  assert.deepEqual(collection.references, [{ field: 'parent', collection: 'tasks' }]);
-  assert.equal(collection.payloadType, 'Tasks.Todo');
-  cli(['root', 'fact', 'list', 'tasks', ...selection], 2, false);
-  cli(['root', 'fact', 'show', 'tasks', 'id', ...selection], 2, false);
+  assert.deepEqual(cli(['root','attribute','list',...selection]).result.attributes.map(a => a.id).sort(), ['label','tasks']);
+  const attribute = cli(['root','attribute','show','tasks',...selection]).result.attribute;
+  assert.equal(attribute.binding, 'Tasks.tasks');
+  assert.equal(attribute.type, 'Tasks.Todo');
+  assert.equal(attribute.cardinality, 'One');
+  cli(['root', 'assertion', 'list', 'tasks', ...selection], 2, false);
+  cli(['root', 'assertion', 'show', 'tasks', 'id', ...selection], 2, false);
   fs.writeFileSync(validatePath, validator);
   fs.writeFileSync(path.join(initial.path, 'change/Evolution.hs'), `{-# LANGUAGE OverloadedStrings #-}
 module Evolution where
 import Kyyn.Workspace.Evolution
 import Kyyn.Schema
-import qualified Tasks as After
+import qualified Tasks
+import qualified Kyyn.Workspace.Target as After
 evolution :: Evolution After.Root
-evolution = prepare (pure ()) $ step (Rationale "Track tasks" []) [Add (Module "Tasks"), Modify (Module "Validate"), Modify SchemaBinding, Modify MetadataBinding, Remove (Module "Schema")] (zoom facts (put
-  (After.Root [Fact (FactId "some/♥ id") (After.Todo (Just "Review λ") Nothing),
-               Fact (FactId "untitled") (After.Todo Nothing (Just (FactId "some/♥ id")))])))
+evolution = prepare (pure ()) $ step (Rationale "Track tasks" []) [Add (Module "Tasks"), Add (AttributeBinding "Tasks.tasks"), Add (AttributeBinding "Tasks.label"), Modify MetadataBinding, Remove (Module "Schema")] (zoom facts (do
+    let key = either (error . show) id . entityId
+    After.assert (key "some/♥ id") After.tasks (Tasks.Todo (Just "Review λ") Nothing)
+    After.assert (key "some/♥ id") After.label "Review λ"
+    After.assert (key "untitled") After.tasks (Tasks.Todo Nothing (Just (key "some/♥ id")))))
 `);
   cli(['evolution', 'check', initial.id]);
   cli(['evolution', 'ready', initial.id]);
   cli(['evolution', 'accept', initial.id]);
   const status = git('status', '--porcelain');
-  const facts = cli(['root', 'fact', 'list', 'tasks']).result;
-  assert.deepEqual(facts.facts, [{ id: 'some/♥ id', title: 'Review λ' }, { id: 'untitled', title: null }]);
+  const facts = cli(['root', 'assertion', 'list', 'tasks']).result;
+  assert.deepEqual(facts.assertions.map(a => a.entity), ['some/♥ id', 'untitled']);
+  assert.equal(cli(['root','entity','show','untitled']).result.title, null);
   assert.equal(facts.context.revision, git('rev-parse', 'HEAD').trim());
   assert.equal(facts.context.evolution, null);
-  assert.match(cli(['root', 'fact', 'list', 'tasks'], 0, false), /some\/♥ id — Review λ/);
-  assert.deepEqual(cli(['root', 'fact', 'show', 'tasks', 'some/♥ id']).result.value,
+  assert.match(cli(['root', 'entity', 'show', 'some/♥ id'], 0, false), /some\/♥ id — Review λ/);
+  assert.deepEqual(cli(['root', 'assertion', 'show', 'tasks', 'some/♥ id']).result.assertions[0].value,
     { title: { tag: 'Some', value: 'Review λ' }, parent: { tag: 'None' } });
-  assert.equal(cli(['root', 'fact', 'show', 'tasks', 'untitled']).result.id, 'untitled');
-  assert.equal(cli(['root', 'fact', 'show', 'tasks', 'missing'], 1).diagnostics[0].code, 'fact.unknown');
-  assert.equal(cli(['root', 'fact', 'list', 'missing'], 1).diagnostics[0].code, 'fact.collection-unknown');
+  assert.equal(cli(['root', 'assertion', 'show', 'tasks', 'untitled']).result.assertions[0].entity, 'untitled');
+  assert.equal(cli(['root', 'assertion', 'show', 'tasks', 'missing'], 1).diagnostics[0].code, 'assertion.unknown');
+  assert.equal(cli(['root', 'assertion', 'list', 'missing'], 1).diagnostics[0].code, 'attribute.unknown');
   assert.equal(git('status', '--porcelain'), status, 'Browsing changed tracked/untracked KB files');
   fs.writeFileSync(path.join(kb, 'root/src/Tasks.hs'), 'bad working tree');
   assert(cli(['root', 'schema', 'list']).result.types.includes('Tasks.Todo'), 'Must inspect accepted Git source');
   git('restore', 'root/src/Tasks.hs');
-  fs.writeFileSync(path.join(kb, 'root/facts/root.dhall'), 'False');
-  git('add', 'root/facts/root.dhall');
+  fs.writeFileSync(path.join(kb, 'root/assertions.jsonl'), 'False');
+  git('add', 'root/assertions.jsonl');
   git('commit', '-m', 'Broken facts fixture');
   assert(cli(['root', 'schema', 'list']).result.types.includes('Tasks.Todo'));
-  assert.equal(cli(['root', 'collection', 'show', 'tasks']).result.name, 'tasks');
-  assert.equal(cli(['root', 'fact', 'list', 'tasks'], 1).outcome, 'Refused');
+  assert.equal(cli(['root', 'attribute', 'show', 'tasks']).result.attribute.id, 'tasks');
+  assert.equal(cli(['root', 'assertion', 'list', 'tasks'], 1).outcome, 'Refused');
   console.log('Root browsing: source-only drafts, reachable schema, roles/references, validated facts, exact IDs, selection and refusals passed.');
 } finally {
   fs.rmSync(temporary, { recursive: true, force: true });
