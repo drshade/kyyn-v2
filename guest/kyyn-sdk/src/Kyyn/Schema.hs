@@ -1,14 +1,14 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Kyyn.Schema
   ( Contract(..), Fact(..), FactId(..), SchemaMetadata(..), RoleDecl(..), FieldRole(..)
-  , AttributeDecl, attribute, Cardinality(..), EntityId, entityId, entityKey, AttributeId, attributeIdFromText, attributeKey
+  , AttributeDecl, Attribute, attribute, Cardinality(..), EntityId, entityId, entityKey, AttributeId, attributeIdFromText, attributeKey
   , CollectionDecl(..), Affordance(..)
   ) where
 
 import Data.Text (Text)
 import Kyyn.Types.Diagnostic (Diagnostic, errorDiagnostic)
 import qualified Kyyn.Types.Assertion as K
-import Kyyn.Attribute (AttributeDecl, attribute)
+import Kyyn.Attribute (AttributeDecl, Attribute, attribute)
 import Kyyn.Types.Assertion (Cardinality(..), EntityId, entityKey, AttributeId, attributeKey)
 import Kyyn.Contract (Contract(..))
 import Kyyn.Types.Fact (Fact(..), FactId(..))

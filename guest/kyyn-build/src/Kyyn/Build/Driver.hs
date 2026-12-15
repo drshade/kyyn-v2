@@ -1,9 +1,11 @@
 {-# LANGUAGE OverloadedStrings, OverloadedRecordDot #-}
-module Kyyn.Build.Driver (buildGuest) where
+module Kyyn.Build.Driver (buildGuest, prepareVocabulary) where
 
+import qualified Kyyn.Build.Attributes as Attributes
+import Kyyn.Types.Vocabulary (Vocabulary)
 import Kyyn.Build.Language (guestLanguageFlags)
 
-import Control.Monad (unless, forM, when)
+import Control.Monad (unless, forM, forM_, when)
 import Data.Aeson (eitherDecodeStrict', encode)
 import qualified Data.ByteString as Bytes
 import qualified Data.ByteString.Lazy as Lazy
@@ -408,6 +410,30 @@ writeGuest generated exports modules entries =
       "    [] -> runGuest " ++ showExports exports ++ " selected",
       "    _ -> fail \"Unexpected guest arguments\"",
       "selected :: [Either ProjectionError Entry]", "selected = [" ++ intercalate ",\n  " entries ++ "]"]))
+
+-- Compile only the selected declaration closure. The query modules are
+-- generated after successful vocabulary checking, never imported by it.
+prepareVocabulary :: FilePath -> FilePath -> FilePath -> [String] -> [FilePath]
+  -> IO ([FilePath], Vocabulary)
+prepareVocabulary compiler libdir generated packages roots = do
+  (refs,annotations) <- Text.readFile "kb.dhall" >>= either fail pure . parseAttributeManifest
+  let entry = generated </> "KyynGuestSchemaEntry.hs"
+      executable = generated </> "inspect-attributes"
+      output = generated </> "vocabulary.json"
+      modules = nub (map (Text.unpack . referenceModule) (annotations:refs))
+  forM_ [root </> name ++ ext | root <- roots,
+         name <- ["KyynQueryBindings","KyynGuestSchemaEntry"], ext <- [".hs",".lhs"]] $ \file -> do
+    present <- doesFileExist file
+    when present (fail ("Authored source collides with generated module: " ++ file))
+  sources <- sourceDependencies libdir roots packages modules
+  createDirectoryIfMissing True generated
+  writeFile entry (Attributes.schemaEntry output refs annotations)
+  compile compiler generated "attribute-objects" (packages ++ map ("-i" ++) roots) entry executable
+  command <- makeAbsolute executable
+  callProcess command []
+  checked <- Bytes.readFile output >>= either fail pure . eitherDecodeStrict'
+  writeFile (generated </> "KyynQueryBindings.hs") (Attributes.queryBindings refs)
+  pure (sources,checked)
 
 prepareRoot :: FilePath -> FilePath -> FilePath -> [String] -> [FilePath] -> Manifest -> IO [FilePath]
 prepareRoot compiler libdir generated packages roots manifest = do

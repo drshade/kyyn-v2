@@ -3,7 +3,7 @@
 module Kyyn.Types.Contract
   ( TypeIdentity(..), FieldStyle(..), ScalarKind(..), Description(..)
   , FieldDescription(..), CaseDescription(..), ContractId
-  , contractIdentity, fingerprint, parseFingerprint, validateDescription
+  , contractIdentity, vocabularyIdentity, fingerprint, parseFingerprint, validateDescription
   , qualifiedTypeName, descriptionTypeName, descriptionValue, parseDescription
   ) where
 
@@ -55,6 +55,13 @@ contractIdentity :: Description -> SchemaMetadata -> ContractId
 contractIdentity description metadata = ContractId . SHA256.hash . Lazy.toStrict . encode $
   toJSON [canonicalDescription description, canonicalMetadata metadata]
 
+-- Input is ordered by stable ID by the vocabulary checker. Use fixed
+-- array positions and the same lowering as ordinary value identities.
+vocabularyIdentity :: SchemaMetadata -> [(Text,Text,Text,ContractId)] -> ContractId
+vocabularyIdentity metadata entries = ContractId . SHA256.hash . Lazy.toStrict . encode $
+  [String "attributes", canonicalMetadata metadata,
+   toJSON [[key,binding,card,fingerprint ident] | (key,binding,card,ident) <- entries]]
+
 canonicalType :: TypeIdentity -> Value
 canonicalType (TypeIdentity packageName moduleName name args) =
   toJSON [String packageName, String moduleName, String name, toJSON (map canonicalType args)]
@@ -82,9 +89,11 @@ canonicalMetadata :: SchemaMetadata -> Value
 canonicalMetadata (SchemaMetadata roles fields collections) = toJSON
   [String "metadata",
    toJSON [toJSON [String name, String doc, affordanceValue affordance] | RoleDecl name doc affordance <- roles],
-   toJSON [toJSON [record,field,role] | FieldRole record field role <- fields],
+   toJSON (map assignment fields),
    toJSON [toJSON [String name,String field,toJSON references] | CollectionDecl name field references <- collections]]
   where
+    assignment (FieldRole record field role) = toJSON [record,field,role]
+    assignment (AttributeRole key role) = toJSON [key,role]
     affordanceValue Title = String "title"
     affordanceValue Timeline = String "timeline"
     affordanceValue Badge = String "badge"

@@ -25,6 +25,7 @@ main = do
       check assignments = checkContract record (SchemaMetadata roles assignments [])
       badges = [field "status" "status",field "priority" "priority"]
       assert label ok = unless ok (fail label)
+  assert "attribute title outside vocabulary" (isLeft (check [AttributeRole "name" "name"]))
   assert "distinct badge roles refused" (isRight (check badges))
   assert "title with multiple badges refused" (isRight (check (field "name" "name":badges)))
   assert "same badge role assigned twice" (isLeft (check [field "status" "status",field "priority" "status"]))

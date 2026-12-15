@@ -18,7 +18,8 @@ import Kyyn.Domain.Path (relativePath, relativeName)
 import Kyyn.Domain.Root (isFactPath)
 import Kyyn.Types.Assertion
 import Kyyn.Types.Assertion.Value (loadValue)
-import Kyyn.Types.Contract (validateDescription)
+import Kyyn.Types.Contract (ContractId)
+import Kyyn.Types.Vocabulary (Vocabulary, attributes, vocabularyId)
 
 path :: Text
 path = "assertions.jsonl"
@@ -69,49 +70,37 @@ decodeFile validate bytes =
     number = T.pack . show
     stripBOM b = maybe b id (B.stripPrefix (B.pack [239,187,191]) b)
 
-type Vocabulary = Map.Map AttributeId Descriptor
-
-data CheckedKnowledge = CheckedKnowledge Vocabulary Knowledge
+data CheckedKnowledge = CheckedKnowledge ContractId Knowledge
 
 checkedKnowledge :: CheckedKnowledge -> Knowledge
 checkedKnowledge (CheckedKnowledge _ k) = k
 
-loadChecked :: [Descriptor] -> FileTree -> Either [Diagnostic] CheckedKnowledge
-loadChecked ds tree = do
-  vocabulary <- checkDescriptors ds
-  CheckedKnowledge vocabulary <$> loadRows (contractProblems vocabulary) tree
+loadChecked :: Vocabulary -> FileTree -> Either [Diagnostic] CheckedKnowledge
+loadChecked vocabulary tree =
+  CheckedKnowledge (vocabularyId vocabulary) <$> loadRows (contractProblems vocabulary) tree
 
-checkKnowledge :: [Descriptor] -> Knowledge -> Either [Diagnostic] CheckedKnowledge
-checkKnowledge ds k = do
-  vocabulary <- checkDescriptors ds
-  case contractProblems vocabulary (zip [1..] (assertions k)) of
-    [] -> Right (CheckedKnowledge vocabulary k)
-    issues -> Left issues
-
-checkDescriptors :: [Descriptor] -> Either [Diagnostic] Vocabulary
-checkDescriptors ds = case duplicates ++ invalid of
-  [] -> Right vocabulary
+checkKnowledge :: Vocabulary -> Knowledge -> Either [Diagnostic] CheckedKnowledge
+checkKnowledge vocabulary k = case contractProblems vocabulary (zip [1..] (assertions k)) of
+  [] -> Right (CheckedKnowledge (vocabularyId vocabulary) k)
   issues -> Left issues
-  where
-    vocabulary = Map.fromList [(a,d) | d@(Descriptor a _ _) <- ds]
-    duplicates = [problem "attribute.duplicate" 1 "Duplicate attribute ID" | Map.size vocabulary /= length ds]
-    invalid = [problem "attribute.invalid" 1 (attributeKey a <> ": " <> msg)
-              | Descriptor a _ desc <- ds, Left msg <- [validateDescription desc]]
 
 contractProblems :: Vocabulary -> [Located] -> [Diagnostic]
 contractProblems vocabulary rows = concat (zipWith check rows previous)
   where
+    byId = Map.fromList [(a,d) | (_,d@(Descriptor a _ _)) <- attributes vocabulary]
     previous = Nothing : [Just (e,a) | (_,Assertion e a _) <- rows]
     check (i,Assertion e a v) prior =
       let reject msg = problem "assertion.contract" i (entityKey e <> " / " <> attributeKey a <> ": " <> msg)
-      in case Map.lookup a vocabulary of
+      in case Map.lookup a byId of
         Nothing -> [reject "undeclared attribute"]
         Just (Descriptor _ card desc) ->
           [reject "multiple values for One" | card == One && prior == Just (e,a)] ++
           [reject msg | Left msg <- [loadValue desc v]]
 
 -- Return just the data subtree. The caller composes it with the other root files.
-exportChecked :: CheckedKnowledge -> Either [Diagnostic] FileTree
-exportChecked (CheckedKnowledge _ k) = first (\e -> [problem "assertion.layout" 1 (T.pack e)]) $ do
-  p <- relativePath (T.unpack path)
-  fileTree [(p, B.concat [rowBytes x <> "\n" | x <- assertions k])]
+exportChecked :: Vocabulary -> CheckedKnowledge -> Either [Diagnostic] FileTree
+exportChecked target (CheckedKnowledge ident k)
+  | ident /= vocabularyId target = Left [problem "assertion.vocabulary" 1 "Checked against a different vocabulary"]
+  | otherwise = first (\e -> [problem "assertion.layout" 1 (T.pack e)]) $ do
+      p <- relativePath (T.unpack path)
+      fileTree [(p, B.concat [rowBytes x <> "\n" | x <- assertions k])]

@@ -32,6 +32,7 @@ cabal test assertion-values assertion-store sync-timings cli-arguments cli-adapt
   description-storage guest-compilation-cache inspection captured-bindings edit-bindings source-inventory recipe-bindings \
   wire-contracts guest-protocol capabilities guest-scheduler \
   --test-show-details=direct
+cabal exec -- runghc -package=kyyn-guest-build -package=kyyn-types -package=temporary tests/integration/test-attribute-source.hs
 cabal exec -- runghc -package=kyyn-guest-build tests/integration/test-plugin-source.hs
 node tests/integration/test-run-viewer.mjs
 node tests/integration/test-flow-projection.mjs

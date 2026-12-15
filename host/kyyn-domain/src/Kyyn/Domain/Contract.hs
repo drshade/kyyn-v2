@@ -103,6 +103,7 @@ validateStructure root = do
     _ -> pure ()
 
 checkRole :: DataType -> [RoleDecl] -> FieldRole -> Either String (String, Affordance)
+checkRole _ _ (AttributeRole _ _) = Left "attribute roles require a vocabulary"
 checkRole root roles (FieldRole recordText fieldText roleText) = do
   let record = Text.unpack recordText; field = Text.unpack fieldText; role = Text.unpack roleText
   affordance <- case [a | RoleDecl n _ a <- roles, n == roleText] of
