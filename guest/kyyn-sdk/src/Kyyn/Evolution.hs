@@ -3,7 +3,7 @@ module Kyyn.Evolution
   ( Evolution, TargetEdits, prepare, step, edit, declare, identityEvolution, Preparation, withSources, readRecipeState, migrateRecipe, retireRecipe
   , readAttributeValues, removeAttribute, migrateAttribute, Rationale(..), EvolutionFailure(..), Declaration(..), Subject(..)
   , EvidenceRef(..), EvidenceId(..), RecipeId(..)
-  , KnowledgeBase, RecipeType, RecipeDefinition, facts, onFacts
+  , KnowledgeBase, RecipeType, RecipeDefinition, assertions, onAssertions
   , openRecipe, unitRecipeType, createRecipe, updateRecipe, removeRecipe
   , module Kyyn.Edit
   ) where

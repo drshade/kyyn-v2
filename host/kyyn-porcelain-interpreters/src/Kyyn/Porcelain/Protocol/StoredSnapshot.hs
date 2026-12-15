@@ -14,7 +14,7 @@ import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Domain.FileTree (FileTree, files)
 import Kyyn.Domain.Path (relativeName)
 import Kyyn.Domain.StoredSnapshot
-import Kyyn.Types.Fact (Fact(..), FactId(..))
+import Kyyn.Types.KnowledgeBase (NamedRecipe(..), RecipeId(..))
 import Kyyn.Plumbing.Capability.DhallHandling (DhallHandling, inferValue)
 import Kyyn.Porcelain.Protocol.RecipePersistence (decodeRecipes)
 
@@ -23,11 +23,11 @@ readStoredSnapshot :: DhallHandling :> es
 readStoredSnapshot tree = runExceptT $ do
   knowledge <- ExceptT (pure (loadStored tree))
   definitions <- ExceptT (decodeRecipes (lookup "recipes.dhall" entries))
-  let statePaths = ["recipes/" ++ Text.unpack name ++ "/state.dhall" | Fact (FactId name) _ <- definitions]
+  let statePaths = ["recipes/" ++ Text.unpack name ++ "/state.dhall" | NamedRecipe (RecipeId name) _ <- definitions]
       actualStates = [name | (name,_) <- entries, under "recipes" name]
   unless (sort statePaths == sort actualStates) (bad "Each recipe must have exactly one recipes/<id>/state.dhall file")
-  states <- forM (zip definitions statePaths) $ \(Fact identity definition,path) ->
-    Fact identity . RecordedRecipe definition <$> inferFile path
+  states <- forM (zip definitions statePaths) $ \(NamedRecipe identity definition,path) ->
+    NamedRecipe identity . RecordedRecipe definition <$> inferFile path
   pure (StoredSnapshot knowledge states)
   where
     entries = [(relativeName path,bytes) | (path,bytes) <- files tree]

@@ -3,7 +3,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Main (main) where
 
-import Kyyn.Types.KnowledgeBase (Lifetime(..))
+import Kyyn.Types.KnowledgeBase (Lifetime(..), NamedRecipe(..), RecipeId(..), Recipe(..), FlowEntryRef(..))
 import Control.Monad (unless)
 import qualified Data.Text as Text
 import Kyyn.Domain.Diagnostic (Diagnostic(..))
@@ -12,13 +12,10 @@ import qualified Data.ByteString.Char8 as Bytes
 import Effectful (runPureEff)
 import Kyyn.Domain.Contract
 import Kyyn.Types.Contract (Description(..), TypeIdentity(..), FieldStyle(..), FieldDescription(..), ScalarKind(..))
-import Kyyn.Domain.Recipe (RecipeId(..))
 import Kyyn.Domain.FileTree (files, fileTree)
 import Kyyn.Domain.Path (RelativePath, relativePath)
 import Kyyn.Domain.Value (CheckedValue(..))
 import Kyyn.Domain.Recipe (StoredRecipe(..), recipeDefinition)
-import Kyyn.Types.Fact (Fact(..), FactId(..))
-import Kyyn.Types.KnowledgeBase (Recipe(..), FlowEntryRef(..))
 import Kyyn.Types.SchemaMetadata (SchemaMetadata(..))
 import Kyyn.Plumbing.Interpreter.DhallHandling (runDhallHandling)
 import Kyyn.Porcelain.Protocol.RecipePersistence
@@ -63,12 +60,12 @@ main = do
   imported <- right (fileTree [(path "recipes/stateless/state.dhall","./external.dhall")])
   assert "Dhall import accepted in stored state" (isFailure (run (decodeRecipeStates [(third,unit)] imported)))
   let stored =
-        [ Fact (FactId "mail") (StoredRecipe (OpenAgent Ordinary "Review mail") "Review.State" state (value ["one"]))
-        , Fact (FactId "calendar") (StoredRecipe (ClosedAgent Ordinary (FlowEntryRef "Flows.calendar")) "Review.State" state (value ["two"]))
-        , Fact (FactId "stateless") (StoredRecipe (OpenAgent Ordinary "Investigate") "()" unit unitValue)
+        [ NamedRecipe (RecipeId "mail") (StoredRecipe (OpenAgent Ordinary "Review mail") "Review.State" state (value ["one"]))
+        , NamedRecipe (RecipeId "calendar") (StoredRecipe (ClosedAgent Ordinary (FlowEntryRef "Flows.calendar")) "Review.State" state (value ["two"]))
+        , NamedRecipe (RecipeId "stateless") (StoredRecipe (OpenAgent Ordinary "Investigate") "()" unit unitValue)
         ]
-      resolved = [(Fact ident (recipeDefinition recipe),name,contract) |
-        Fact ident recipe@(StoredRecipe _ name contract _) <- stored]
+      resolved = [(NamedRecipe ident (recipeDefinition recipe),name,contract) |
+        NamedRecipe ident recipe@(StoredRecipe _ name contract _) <- stored]
   storedTree <- right (run (encodeStoredRecipes stored))
   definitions <- right (run (decodeRecipes (lookup (path "recipes.dhall") (files storedTree))))
   assert "Definitions redundantly store closed-flow state type"
@@ -80,7 +77,7 @@ main = do
   snapshots <- right (run (encodeRecipeContracts stored))
   restoredSnapshots <- right (run (decodeRecipeContracts snapshots))
   assert "Candidate contract snapshots lost their recipe identity"
-    (restoredSnapshots == [(ident,name,contract) | (Fact ident _,name,contract) <- resolved])
+    (restoredSnapshots == [(ident,name,contract) | (NamedRecipe ident _,name,contract) <- resolved])
   putStrLn "Typed per-recipe Dhall persistence passed."
 
 path :: String -> RelativePath

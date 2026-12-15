@@ -84,7 +84,7 @@ try {
   const removed = cli(['evolution','new','remove referenced child']);
   fs.writeFileSync(path.join(removed.path,'change/Evolution.hs'), `module Evolution where
 import Kyyn.Workspace.Evolution
-import qualified KyynQueryBindings as Schema
+import qualified Kyyn.Root as Schema
 
 evolution :: Evolution Schema.Root
 evolution = prepare (retireRecipe (Rationale "Remove child" []) (RecipeId "conversation")) mempty

@@ -1,4 +1,4 @@
-module Kyyn.Plumbing.Protocol.FactProposal
+module Kyyn.Plumbing.Protocol.AssertionProposal
   ( proposalShape, proposalValue, parseProposal, proposalChange, lowerProposal ) where
 
 import Control.Monad (unless)
@@ -13,50 +13,50 @@ import Kyyn.Domain.Vocabulary (CheckedVocabulary, rootSchema)
 import Kyyn.Domain.Contract
 import Kyyn.Domain.DataType
 import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
-import Kyyn.Domain.FactProposal
+import Kyyn.Domain.AssertionProposal
 import Kyyn.Domain.FileTree (FileTree, files, fileTree)
 import Kyyn.Domain.Path (relativePath)
 import Kyyn.Domain.Value (CheckedValue(..))
 import Kyyn.Types.Evolution (Rationale(..))
 import Kyyn.Types.Evidence (EvidenceRef(..))
 import Kyyn.Plumbing.Capability.DhallHandling (DhallHandling, encodeValue, decodeValue)
-import Kyyn.Plumbing.Protocol.FactEdits (factEditShape)
+import Kyyn.Plumbing.Protocol.AssertionEdits (assertionEditShape)
 
 proposalShape :: CheckedVocabulary -> CheckedContract -> Either String Shape
 proposalShape contract state
   | null (rootSchema contract) = Right (Record [("state",contractShape state)])
-  | otherwise = Right (Record [("steps",List (Record [("rationale",rationale),("edits",List (factEditShape contract))])),
+  | otherwise = Right (Record [("steps",List (Record [("rationale",rationale),("edits",List (assertionEditShape contract))])),
       ("state",contractShape state)])
   where
     text = Scalar TextScalar
     rationale = Record [("explanation",text),("evidence",List (Record
       [("producer",text),("connector",text),("source",text),("externalReferences",List text)]))]
 
-proposalValue :: CheckedVocabulary -> FactProposal -> Value
-proposalValue contract (FactProposal [] (CheckedValue _ state)) | null (rootSchema contract) = object ["state" .= state]
-proposalValue _ (FactProposal steps (CheckedValue _ state)) = object
+proposalValue :: CheckedVocabulary -> AssertionProposal -> Value
+proposalValue contract (AssertionProposal [] (CheckedValue _ state)) | null (rootSchema contract) = object ["state" .= state]
+proposalValue _ (AssertionProposal steps (CheckedValue _ state)) = object
   ["steps" .= map step steps,"state" .= state]
   where
-    step (FactProposalStep (Rationale explanation evidence) edits) = object
+    step (AssertionProposalStep (Rationale explanation evidence) edits) = object
       ["rationale" .= object ["explanation" .= explanation,"evidence" .= map citation evidence],"edits" .= edits]
     citation (EvidenceRef producer connector source references) = object
       ["producer" .= producer,"connector" .= connector,"source" .= source,"externalReferences" .= references]
 
-parseProposal :: CheckedVocabulary -> CheckedContract -> Value -> Parser FactProposal
+parseProposal :: CheckedVocabulary -> CheckedContract -> Value -> Parser AssertionProposal
 parseProposal contract state | null (rootSchema contract) = withObject "State proposal" $ \fields -> do
   unless (length fields == 1) (fail "An empty vocabulary permits only state changes")
-  FactProposal [] . CheckedValue (contractId state) <$> fields .: "state"
-parseProposal _ state = withObject "Fact proposal" $ \fields -> do
+  AssertionProposal [] . CheckedValue (contractId state) <$> fields .: "state"
+parseProposal _ state = withObject "Assertion proposal" $ \fields -> do
   steps <- fields .: "steps" >>= traverse (withObject "Proposed step" $ \step -> do
     why <- step .: "rationale" >>= withObject "Rationale" (\rationale ->
       Rationale <$> rationale .: "explanation" <*> (rationale .: "evidence" >>= traverse
         (withObject "Evidence reference" $ \evidence -> EvidenceRef
           <$> evidence .: "producer" <*> evidence .: "connector" <*> evidence .: "source" <*> evidence .: "externalReferences")))
-    FactProposalStep why <$> step .: "edits")
-  FactProposal steps . CheckedValue (contractId state) <$> fields .: "state"
+    AssertionProposalStep why <$> step .: "edits")
+  AssertionProposal steps . CheckedValue (contractId state) <$> fields .: "state"
 
-proposalChange :: DhallHandling :> es => CheckedVocabulary -> CheckedContract -> FactProposal -> Eff es (Either [Diagnostic] FileTree)
-proposalChange contract state proposal@(FactProposal _ (CheckedValue identity _)) = runExceptT $ do
+proposalChange :: DhallHandling :> es => CheckedVocabulary -> CheckedContract -> AssertionProposal -> Eff es (Either [Diagnostic] FileTree)
+proposalChange contract state proposal@(AssertionProposal _ (CheckedValue identity _)) = runExceptT $ do
   unless (identity == contractId state) (throwE [errorDiagnostic "proposal.state-contract" "Proposal state differs from the selected recipe's contract"])
   shape <- checked (proposalShape contract state)
   encoded <- ExceptT (encodeValue shape (proposalValue contract proposal))
@@ -79,7 +79,7 @@ lowerProposal target selectedState change = runExceptT $ do
       shape <- checked (proposalShape target state)
       source <- checked (either (Left . show) Right (Text.decodeUtf8' bytes))
       value <- ExceptT (decodeValue shape source)
-      FactProposal _ next <- checked (parseEither (parseProposal target state) value)
+      AssertionProposal _ next <- checked (parseEither (parseProposal target state) value)
       generated <- checked (relativePath "KyynFrozenProposal.json")
       -- The guest compiler owns the Haskell facade; the host supplies validated
       -- proposal data and whether the selected recipe state actually changed.

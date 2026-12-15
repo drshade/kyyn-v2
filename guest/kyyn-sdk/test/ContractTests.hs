@@ -24,13 +24,13 @@ import Kyyn.Interactive (FlowHandle)
 import qualified Kyyn.Types.FlowStatus as Flow
 import qualified Kyyn.Types.Diagnostic as Diagnostic
 import Kyyn.Contract
-import Kyyn.Types.Fact (Fact(..), FactId(..))
+import Kyyn.Types.Assertion.Value (EntityId, entityId)
 import Kyyn.Types.Blob (BlobRef(..))
 
-data Item = Item { key :: FactId, amount :: Fixed E2, confidence :: Probability }
+data Item = Item { key :: EntityId, amount :: Fixed E2, confidence :: Probability }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (Contract)
-data Root = Root { items :: [Fact Item] } deriving stock (Eq, Show, Generic)
+data Root = Root { items :: [Item] } deriving stock (Eq, Show, Generic)
   deriving anyclass (Contract)
 data EmptyRoot = EmptyRoot deriving stock (Eq, Show, Generic)
   deriving anyclass (Contract)
@@ -96,10 +96,11 @@ main = do
   expect "host and guest contract identity" (Host.contractId hostContract == D.contractIdentity rootCompiled.description rootMetadata)
   expect "host retains complete descriptor" (Host.descriptionOf hostContract == rootCompiled.description)
   expect "host exact scalar projection" $ case Host.contractShape hostContract of
-    Host.Record [("items", Host.List (Host.Record [("id",_), ("value",Host.Record fields)]))] ->
+    Host.Record [("items", Host.List (Host.Record fields))] ->
       lookup "amount" fields == Just (Host.Scalar (Host.ExactScalar (D.DecimalScalar 100)))
     _ -> False
-  let item = Item (FactId "sample-1") (MkFixed 1234) (fromBasisPoints 8500)
+  keyId <- either (fail . T.unpack) pure (entityId "sample-1")
+  let item = Item keyId (MkFixed 1234) (fromBasisPoints 8500)
   compiledItem <- either (fail . show) pure (compileContract (contract @Item))
   let description = compiledItem.description
       metadata = SchemaMetadata [] []
@@ -127,9 +128,11 @@ main = do
   model <- either (fail . show) pure (A.compileModel (contract @Item))
   expect "independent model probability" $ model.encode item == Object
     [("key",String "sample-1"),("amount",String "12.34"),("confidence",Number 0.85)]
-  factId <- compiled @FactId
-  expect "empty fact ID" (isLeft (factId.decode (String "")))
-  roundTrip "fact envelopes" (Root [Fact (FactId "fact-1") item])
+  subject <- compiled @EntityId
+  expect "retired fact scalar is not a contract" (isLeft
+    (Json.eitherDecode "[\"fact-id\"]" :: Either String D.ScalarKind))
+  expect "empty entity ID" (isLeft (subject.decode (String "")))
+  roundTrip "nested records" (Root [item])
   forM_ [0, -1234, 123456789012345678901234567890123456789] $ \n ->
     roundTrip "exact fixed decimals" (MkFixed n :: Fixed E2)
   decimal <- compiled @(Fixed E2)

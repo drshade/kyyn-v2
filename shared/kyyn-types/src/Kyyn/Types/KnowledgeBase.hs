@@ -1,14 +1,23 @@
 {-# LANGUAGE DeriveGeneric, OverloadedStrings #-}
-module Kyyn.Types.KnowledgeBase (Lifetime(..), InteractionBindings(..), ChildReference(..), EventReference(..), Recipe(..), RecipeId(..), FlowEntryRef(..)) where
+module Kyyn.Types.KnowledgeBase (Lifetime(..), InteractionBindings(..), ChildReference(..), EventReference(..), Recipe(..), RecipeId(..), parseRecipeId, NamedRecipe(..), FlowEntryRef(..)) where
 
 import GHC.Generics (Generic)
 import Agentic.Contract (Contract)
 import Data.Text (Text)
+import qualified Data.Text as Text
 import Data.Aeson (ToJSON(..), FromJSON(..), Value(..), object, withObject, (.=), (.:))
 import Kyyn.Types.Json (exactObject)
 
 -- | The name of an identified recipe in the selected root.
-newtype RecipeId = RecipeId Text deriving (Eq, Show)
+newtype RecipeId = RecipeId Text deriving (Eq, Ord, Show)
+
+parseRecipeId :: Text -> Either Text RecipeId
+parseRecipeId name
+  | Text.null name = Left "recipe ID must not be empty"
+  | otherwise = Right (RecipeId name)
+
+-- | A recipe definition, stored state or report paired with its recipe ID.
+data NamedRecipe a = NamedRecipe RecipeId a deriving (Eq, Show)
 
 -- | Captured authority comes from the recipe declaration, never model output.
 data InteractionBindings = InteractionBindings { children :: [ChildReference], events :: [EventReference] }
@@ -51,7 +60,7 @@ instance FromJSON Lifetime where
       _ -> fail "Unknown recipe lifetime"
 
 -- | A task guided by instructions or implemented by an authored flow.
--- The containing fact's ID is the recipe's name.
+-- The enclosing NamedRecipe carries the recipe ID.
 data Recipe
   = OpenAgent { lifetime :: Lifetime, instructions :: Text }
   | ClosedAgent { lifetime :: Lifetime, flow :: FlowEntryRef }

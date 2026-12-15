@@ -1,8 +1,8 @@
 {-# LANGUAGE DeriveFunctor, DataKinds, GADTs, GeneralizedNewtypeDeriving, OverloadedStrings #-}
 -- | Snapshot capabilities for generated attribute bindings.
 module Kyyn.AssertionQuery
-  ( Query, Projection, Missing(..), project, require, include, subjectExists
-  , lookupOne, values, subjects, having, referencing, runQueryOn, attributeId
+  ( Query, Projection, Missing(..), project, require, include, entityExists
+  , lookupOne, values, entities, having, referencing, runQueryOn, attributeId
   , Root(..), openRoot, runLocally, CheckedHandle(..)
   ) where
 
@@ -54,11 +54,11 @@ lookupOne e h = firstValue <$> Query (request (ReadValues e h))
 values :: EntityId -> Attribute 'Many a -> Query [a]
 values e h = Query (request (ReadValues e h))
 
-subjectExists :: EntityId -> Query Bool
-subjectExists = Query . request . Exists
+entityExists :: EntityId -> Query Bool
+entityExists = Query . request . Exists
 
-subjects :: Attribute c a -> Query [EntityId]
-subjects h = Query (request (ScanAttribute h Nothing))
+entities :: Attribute c a -> Query [EntityId]
+entities h = Query (request (ScanAttribute h Nothing))
 
 having :: Attribute c a -> a -> Query [EntityId]
 having h v = Query (request (ScanAttribute h (Just v)))
@@ -97,7 +97,7 @@ runLocally (Root declared k) (Query program) = do
     step :: SnapshotRead x -> Interpreter x
     step (ReadValues e h) = do
       active h
-      modify' (SubjectRead e (attributeId h) :)
+      modify' (EntityRead e (attributeId h) :)
       lift (H.values e h k)
     step (ScanAttribute h selection) = do
       active h
@@ -109,7 +109,7 @@ runLocally (Root declared k) (Query program) = do
       where
         probe [] = pure False
         probe (Descriptor a _ _:rest) = do
-          modify' (SubjectRead e a :)
+          modify' (EntityRead e a :)
           if null (K.values e a k) then probe rest else pure True
 
 -- Generated handles have already been checked when opening the snapshot.

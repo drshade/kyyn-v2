@@ -25,7 +25,7 @@ run_view_system=$(nix eval --impure --raw --expr builtins.currentSystem)
 nix build ".#checks.$run_view_system.guest-recipe" --no-update-lock-file --out-link "$journey_stage/run-guest"
 node tests/integration/test-flow-observation.mjs "$journey_stage/run-guest/bin/kyyn-guest" "$journey_stage/recordings"
 node tests/integration/test-run-web.mjs "$journey_stage/install/bin/kyyn-v2" "$journey_stage/recordings"
-node tests/integration/test-fact-proposal.mjs "$journey_stage/install/bin/kyyn-v2"
+node tests/integration/test-assertion-proposal.mjs "$journey_stage/install/bin/kyyn-v2"
 node tests/integration/test-root-browsing.mjs "$journey_stage/install/bin/kyyn-v2"
 node tests/integration/test-authored-api.mjs "$journey_stage/install/bin/kyyn-v2"
 node tests/integration/test-plugin-install.mjs "$journey_stage/install/bin/kyyn-v2"

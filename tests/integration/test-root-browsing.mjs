@@ -78,8 +78,8 @@ import Kyyn.Schema
 import qualified Tasks
 import qualified Kyyn.Workspace.Target as After
 evolution :: Evolution After.Root
-evolution = prepare (pure ()) $ step (Rationale "Track tasks" []) [Add (Module "Tasks"), Add (AttributeBinding "Tasks.tasks"), Add (AttributeBinding "Tasks.label"), Modify MetadataBinding, Remove (Module "Schema")] (zoom facts (do
-    let key = either (error . show) id . entityId
+evolution = prepare (pure ()) $ step (Rationale "Track tasks" []) [Add (Module "Tasks"), Add (AttributeBinding "Tasks.tasks"), Add (AttributeBinding "Tasks.label"), Modify MetadataBinding, Remove (Module "Schema")] (zoom assertions (do
+    let key = entityLiteral
     After.assert (key "some/♥ id") After.tasks (Tasks.Todo (Just "Review λ") Nothing)
     After.assert (key "some/♥ id") After.label "Review λ"
     After.assert (key "untitled") After.tasks (Tasks.Todo Nothing (Just (key "some/♥ id")))))

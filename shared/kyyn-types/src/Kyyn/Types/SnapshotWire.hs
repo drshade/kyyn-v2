@@ -11,8 +11,7 @@ import Data.List (nub, sortOn)
 import Control.Monad (unless)
 import Kyyn.Types.Assertion (Knowledge)
 import Kyyn.Types.Assertion.Snapshot (snapshotValue,parseSnapshot)
-import Kyyn.Types.Fact (parseFactId)
-import Kyyn.Types.KnowledgeBase (Lifetime)
+import Kyyn.Types.KnowledgeBase (parseRecipeId, Lifetime)
 import Kyyn.Types.StoredShape (StoredShape)
 import Kyyn.Types.Json (exactObject)
 
@@ -56,5 +55,5 @@ parseEvolutionSnapshot = exactObject "Evolution snapshot" ["assertions","recipes
   recipes <- o .: "recipes"
   let names = map fst recipes
   unless (nub names == names) (fail "Duplicate recipe")
-  mapM_ (either (fail . T.unpack) pure . parseFactId) names
+  mapM_ (either (fail . T.unpack) pure . parseRecipeId) names
   pure (EvolutionSnapshot k (sortOn fst recipes))

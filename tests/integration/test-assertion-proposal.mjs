@@ -1,4 +1,4 @@
-// Captured Dhall fact proposal through repeated checks, review and acceptance.
+// Captured Dhall assertion proposal through repeated checks, review and acceptance.
 // Checks stale/malformed input preservation, citations, recipes and archive;
 // no model invocation.
 
@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-if (process.argv.length !== 3) throw new Error('Usage: node tests/integration/test-fact-proposal.mjs INSTALLED_EXECUTABLE');
+if (process.argv.length !== 3) throw new Error('Usage: node tests/integration/test-assertion-proposal.mjs INSTALLED_EXECUTABLE');
 const executable = path.resolve(process.argv[2]);
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'kyyn-proposal-'));
 const kb = path.join(temporary, 'kb');
@@ -48,9 +48,9 @@ metadata = SchemaMetadata [] []
   fs.writeFileSync(path.join(target, 'src/Tasks.hs'), `module Tasks where
 import Kyyn.Agentic (Flow)
 import Kyyn.Recipe
-import Kyyn.Workspace.FactEdits (RootEdit)
+import Kyyn.Workspace.AssertionEdits (RootEdit)
 import qualified Agentic as A
-import qualified KyynQueryBindings as QRoot
+import qualified Kyyn.Root as QRoot
 sync :: Flow (RecipeInput QRoot.Root () ()) (RecipeProposal RootEdit ())
 sync = A.act (\\_ -> error "Manual frozen proposal must not execute the flow")
 `);
@@ -69,12 +69,12 @@ evolution = prepare (pure ()) $ step (Rationale "Teach recipe" []) [Add (Module 
   const beforeRecipes = fs.readFileSync(path.join(kb, 'root/recipes.dhall'), 'utf8');
   const draft = cli(['evolution', 'new', 'frozen-proposal', '--recipe', 'sync']).result;
   const dataPath = path.join(draft.path, 'change/proposal.dhall');
-  const proposal = `let Change = { subject : Text, value : { title : Text } }
-let Edit = < Assert : Change | Retract : Change >
-let RootEdit = < Edit_todos : Edit | Withdraw_todos : Text >
+  const proposal = `let Change = { entity : Text, value : { title : Text } }
+let Edit = < Assert : Change | Withdraw : Change >
+let RootEdit = < Edit_todos : Edit | WithdrawOne_todos : Text >
 in { steps = [ { rationale = { explanation = "Record useful work", evidence =
        [ { producer = "notes", connector = "inbox", source = "file:///tasks", externalReferences = [ "todo-1" ] } ] }
-     , edits = [ RootEdit.Edit_todos (Edit.Assert { subject = "todo-1", value = { title = "Do this" } }) ] } ]
+     , edits = [ RootEdit.Edit_todos (Edit.Assert { entity = "todo-1", value = { title = "Do this" } }) ] } ]
    , state = {=} }
 `;
   fs.writeFileSync(dataPath, proposal);
@@ -82,7 +82,7 @@ in { steps = [ { rationale = { explanation = "Record useful work", evidence =
 module Evolution where
 import Kyyn.Workspace.Evolution
 import KyynFrozenProposal (frozen)
-import qualified KyynQueryBindings as QRoot
+import qualified Kyyn.Root as QRoot
 evolution :: RecipeEvolution QRoot.Root ()
 evolution = frozen
 `);

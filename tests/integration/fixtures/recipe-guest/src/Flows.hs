@@ -17,9 +17,9 @@ import Kyyn.Connectors (files)
 import qualified Kyyn.Plugins.P_local_file.Files as Files
 import Kyyn.Recipe
 import Kyyn.Evolution (Rationale(..))
-import Kyyn.Schema (entityId)
-import KyynQueryBindings (Root)
-import Kyyn.Workspace.FactEdits (RootEdit(..), AssertionEdit(..))
+import Kyyn.Schema (entityLiteral)
+import Kyyn.Root (Root)
+import Kyyn.Workspace.AssertionEdits (RootEdit(..), AssertionEdit(..))
 import qualified Kyyn.Workspace.Target
 import qualified Kyyn.Workspace.Evolution
 import Main (Item(..))
@@ -32,7 +32,7 @@ review = A.act $ \(RecipeInput _ () (State runs)) -> do
   count <- ExceptT (Files.count files ())
   pure (RecipeProposal
     [ProposedStep (Rationale "One recipe step" [])
-      [Edit_items (Assert (either (error . show) id (entityId "recipe-item")) (Item 1))]]
+      [Edit_items (Assert (entityLiteral "recipe-item") (Item 1))]]
     (State (runs + count + 1)))
 
 -- Description traverses finite recursive definitions without invoking a model.

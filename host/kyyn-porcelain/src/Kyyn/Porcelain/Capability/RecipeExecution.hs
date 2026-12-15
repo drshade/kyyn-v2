@@ -11,7 +11,7 @@ import Kyyn.Domain.Diagnostic (Diagnostic)
 import Kyyn.Domain.Value (CheckedValue)
 import Kyyn.Domain.Contract (CheckedContract)
 import Kyyn.Domain.Vocabulary (CheckedVocabulary)
-import Kyyn.Domain.FactProposal (FactProposal)
+import Kyyn.Domain.AssertionProposal (AssertionProposal)
 import Kyyn.Domain.CompiledEntry (CompiledEntry)
 import Kyyn.Domain.Model (ModelConfiguration)
 import Kyyn.Types.KnowledgeBase (FlowEntryRef)
@@ -29,7 +29,7 @@ data RecipeExecution :: Effect where
   PrepareRecipeFlow :: Root -> FlowEntryRef -> CheckedValue -> Maybe Text
     -> RecipeExecution m (Either [Diagnostic] PreparedRecipe)
   ExecuteRecipeFlow :: RecipeRunWriter -> PreparedRecipe
-    -> RecipeExecution m (Either [Diagnostic] FactProposal)
+    -> RecipeExecution m (Either [Diagnostic] AssertionProposal)
 type instance DispatchOf RecipeExecution = Dynamic
 
 prepareRecipeFlow :: RecipeExecution :> es => Root -> FlowEntryRef -> CheckedValue
@@ -37,5 +37,5 @@ prepareRecipeFlow :: RecipeExecution :> es => Root -> FlowEntryRef -> CheckedVal
 prepareRecipeFlow root entry state = send . PrepareRecipeFlow root entry state
 
 executeRecipeFlow :: RecipeExecution :> es => RecipeRunWriter -> PreparedRecipe
-  -> Eff es (Either [Diagnostic] FactProposal)
+  -> Eff es (Either [Diagnostic] AssertionProposal)
 executeRecipeFlow writer = send . ExecuteRecipeFlow writer

@@ -33,7 +33,7 @@ try {
 module Reporting where
 import GHC.Generics (Generic)
 import Kyyn.Schema
-import KyynQueryBindings (Query)
+import Kyyn.Root (Query)
 type Unit = ()
 -- | The result before its documentation edit.
 data Answer = Answer { count :: Integer } deriving stock Generic deriving anyclass Contract

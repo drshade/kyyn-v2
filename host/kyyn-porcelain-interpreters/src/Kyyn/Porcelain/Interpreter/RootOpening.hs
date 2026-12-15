@@ -10,7 +10,7 @@ import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Domain.Contract (CheckedContract)
 import Kyyn.Domain.Root (Root(..), SourceRoot(..), assertionsLocation, isAssertionPath, isRootMaterial, recipesLocation, recipeStatesLocation)
 import Kyyn.Domain.Recipe (StoredRecipe, RecipeDefinition)
-import Kyyn.Types.Fact (Fact)
+import Kyyn.Types.KnowledgeBase (NamedRecipe)
 import Kyyn.Domain.FileTree (FileTree, fileTree, files)
 import Kyyn.Domain.Path (RelativePath, relativePath, relativeName)
 import Kyyn.Domain.Git (TreePath(..), Repository, GitRevision)
@@ -39,7 +39,7 @@ runRootOpening = interpret $ \_ -> \case
   LoadRootMaterialWithContracts repository revision prefix source contracts -> loadMaterial repository revision prefix source (Just contracts)
 
 loadMaterial :: (Git.Git :> es, RootStore :> es, GuestCompilation :> es, GuestInspection :> es)
-  => Repository -> GitRevision -> TreePath -> SourceRoot -> Maybe [(Fact RecipeDefinition,String,CheckedContract)]
+  => Repository -> GitRevision -> TreePath -> SourceRoot -> Maybe [(NamedRecipe RecipeDefinition,String,CheckedContract)]
   -> Eff es (Either [Diagnostic] Root)
 loadMaterial repository revision prefix source@(SourceRoot contract code _ _) knownContracts = runExceptT $ do
   location <- checked (relativePath (case prefix of
@@ -47,7 +47,7 @@ loadMaterial repository revision prefix source@(SourceRoot contract code _ _) kn
     Subtree path -> relativeName path ++ "/" ++ relativeName assertionsLocation))
   bytesAtRoot <- ExceptT (Git.readFileAt repository revision location)
   assertionBytes <- maybe (throwE [errorDiagnostic "assertion.missing" "Missing root/assertions.jsonl. An empty KB requires an empty file."]) pure bytesAtRoot
-  facts <- checked (fileTree [(assertionsLocation,assertionBytes)])
+  assertionFiles <- checked (fileTree [(assertionsLocation,assertionBytes)])
   recipePath <- checked (relativePath (case prefix of
     WholeTree -> relativeName recipesLocation
     Subtree path -> relativeName path ++ "/" ++ relativeName recipesLocation))
@@ -71,7 +71,7 @@ loadMaterial repository revision prefix source@(SourceRoot contract code _ _) kn
       unless (definitions == [definition | (definition,_,_) <- contracts])
         (throwE [errorDiagnostic "recipe.definition-changed" "Recipe definitions differ from the prepared target-build contracts"])
       ExceptT (readRecipeStates contracts recipeTree)
-  pure (Root contract facts code recipes)
+  pure (Root contract assertionFiles code recipes)
 openTree
   :: (Schema.SchemaInspection :> es, RootStore :> es, GuestCompilation :> es, GuestInspection :> es)
   => FileTree -> Eff es (Either [Diagnostic] Root)
@@ -85,12 +85,12 @@ openInput
   => FileTree -> Eff es (Either [Diagnostic] (Root, [RelativePath]))
 openInput tree = runExceptT $ do
   source@(SourceRoot contract code _ closure) <- ExceptT (openSource tree)
-  facts <- checked (fileTree [(p,b) | (p,b) <- files tree, isAssertionPath p])
+  assertionFiles <- checked (fileTree [(p,b) | (p,b) <- files tree, isAssertionPath p])
   recipes <- ExceptT (loadRecipes source tree)
-  pure (Root contract facts code recipes, closure)
+  pure (Root contract assertionFiles code recipes, closure)
 
 loadRecipes :: (RootStore :> es, GuestCompilation :> es, GuestInspection :> es)
-  => SourceRoot -> FileTree -> Eff es (Either [Diagnostic] [Fact StoredRecipe])
+  => SourceRoot -> FileTree -> Eff es (Either [Diagnostic] [NamedRecipe StoredRecipe])
 loadRecipes source tree = runExceptT $ do
   definitions <- ExceptT (readRootRecipes tree)
   contracts <- ExceptT (inspectRecipeContracts source definitions)

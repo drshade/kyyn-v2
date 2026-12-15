@@ -3,7 +3,7 @@ module Queries where
 
 import qualified Data.Text as Text
 
-import KyynQueryBindings
+import Kyyn.Root
 import Kyyn.Schema
 import qualified TodoSchemaV1 as Schema
 
@@ -16,10 +16,10 @@ metadata = SchemaMetadata [] []
 
 titleFor :: Input -> Query Result
 titleFor identity = do
-  found <- lookupOne (either (error . show) id (entityId identity)) todo
+  found <- lookupOne (either (error . show) id (parseEntityId identity)) todo
   pure (case found of Just (Schema.Todo title _) -> title; Nothing -> "")
 
 isDone :: Input -> Query DoneResult
 isDone identity = do
-  found <- lookupOne (either (error . show) id (entityId identity)) todo
+  found <- lookupOne (either (error . show) id (parseEntityId identity)) todo
   pure (case found of Just (Schema.Todo _ Schema.Done) -> True; _ -> False)

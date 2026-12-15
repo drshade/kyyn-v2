@@ -63,7 +63,6 @@ blobReferences datatype = parseEither (walk datatype)
         "None" -> pure []
         "Some" -> o .: "value" >>= walk t
         _ -> fail "Invalid optional tag") value
-    walk t value | Just payload <- sdkFactPayload t = withObject "fact" (\o -> o .: "value" >>= walk payload) value
     walk (Algebraic _ _ cs@[Constructor _ fields]) value | isRecord cs = fieldsAt fields value
     walk (Algebraic _ _ cs) value = withObject "union" (\o -> do
       tag <- o .: "tag"

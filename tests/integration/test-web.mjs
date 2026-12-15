@@ -76,7 +76,7 @@ metadata = SchemaMetadata [RoleDecl "title" "Display title" Title] [FieldRole "S
   write(path.join(target,'src/Report.hs'),`module Report where
 import Data.Text (Text)
 import Kyyn.Schema
-import KyynQueryBindings
+import Kyyn.Root
 import Schema (Todo(..))
 type Input = ()
 type Output = [Text]
@@ -84,7 +84,7 @@ metadata :: SchemaMetadata
 metadata = SchemaMetadata [] []
 titles :: Input -> Query Output
 titles () = do
-  ids <- subjects todos
+  ids <- entities todos
   rows <- traverse (\\key -> lookupOne key todos) ids
   pure [t | Just (Todo t _) <- rows]
 echoTask :: Todo -> Query Todo
@@ -118,8 +118,8 @@ instance Contract State where
 import qualified Agentic as A
 import Kyyn.Agentic (Flow, Step)
 import Kyyn.Recipe
-import Kyyn.Workspace.FactEdits (RootEdit)
-import qualified KyynQueryBindings as Schema
+import Kyyn.Workspace.AssertionEdits (RootEdit)
+import qualified Kyyn.Root as Schema
 import qualified Checkpoint
 flow :: Flow (RecipeInput Schema.Root () Checkpoint.State) (RecipeProposal RootEdit Checkpoint.State)
 flow = A.act action
@@ -144,9 +144,9 @@ import qualified Kyyn.Workspace.Target.RecipeFlows.DemoRecipe as DemoRecipe
 import qualified Checkpoint
 evolution :: Evolution Target.Root
 evolution = prepare (pure ()) $ ${firstStep} $ do
-  let key = either (error . show) id . entityId
-  zoom facts (Target.assert (key "one") Target.todos (Schema.Todo "First lesson" []))
-  zoom facts (Target.assert (key "one") Target.label "Training task")
+  let key = entityLiteral
+  zoom assertions (Target.assert (key "one") Target.todos (Schema.Todo "First lesson" []))
+  zoom assertions (Target.assert (key "one") Target.label "Training task")
 ${recipeEdits}
 `;
   write(change,'broken evolution');
@@ -414,7 +414,7 @@ import qualified Schema
 import qualified Kyyn.Workspace.Target as Target
 evolution :: Evolution Target.Root
 evolution = prepare (pure ()) $ edit (Rationale "Remove second task" [])
-  (zoom facts (Target.withdrawOne (either (error . show) id (entityId "two")) Target.todos))
+  (zoom assertions (Target.withdrawOne (entityLiteral "two") Target.todos))
 `);
   cli(['evolution','check',removed.id]);
   const suffix='?evolution='+removed.id;

@@ -36,7 +36,7 @@ rejectOutputMismatch compiler helper fixture = withSystemTempDirectory "kyyn-out
   removeFile query
   writeFile query (unlines
     ["module OutputQueries where", "import Data.Text (Text, pack)",
-     "import Kyyn.Schema (SchemaMetadata(..))", "import KyynQueryBindings (Query)",
+     "import Kyyn.Schema (SchemaMetadata(..))", "import Kyyn.Root (Query)",
      "type Arguments = ()", "type Result = Text", "metadata = SchemaMetadata [] []",
      "count :: Arguments -> Query Result", "count _ = pure (pack \"incompatible sink input\")"])
   (status,output,errors) <- readProcessWithExitCode helper [compiler,directory,directory </> "guest"] ""
@@ -170,7 +170,7 @@ checkInspection = do
     unless (all (not . Text.isInfixOf "Internal." . exportSignature) (concatMap moduleExports facade))
       (fail "Compiler signature ignores the authored public imports")
     writeFile "UsesBindings.hs" (unlines
-      ["module UsesBindings where", "import KyynQueryBindings", "selected = missing"])
+      ["module UsesBindings where", "import Kyyn.Root", "selected = missing"])
     uses <- requiredBindings libdir ["."] [] ["UsesBindings"]
     independent <- requiredBindings libdir ["."] [] ["Schema","Data.Maybe"]
     unless (uses == BindingNeeds True False False && independent == BindingNeeds False False False) (fail "Root prepass selection ignored compiler dependency closure")

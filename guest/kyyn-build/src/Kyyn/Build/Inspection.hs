@@ -121,7 +121,7 @@ requiredBindings libdir roots options modules = runGhc (Just libdir) $ do
         (concatMap (\summary -> ms_srcimps summary ++ [name | (_,_,name) <- ms_textual_imps summary]) (mgModSummaries graph))
       tools name = name `elem` ["Kyyn.Connectors","Kyyn.Agentic","KyynToolCalls"] || "Kyyn.Plugins." `isPrefixOf` name
       workspace name = "Kyyn.Workspace." `isPrefixOf` name || name == "KyynFrozenProposal"
-  pure (BindingNeeds ("KyynQueryBindings" `elem` requested) (any tools requested) (any workspace requested))
+  pure (BindingNeeds ("Kyyn.Root" `elem` requested) (any tools requested) (any workspace requested))
 
 configure :: [FilePath] -> [String] -> [String] -> Ghc DynFlags
 configure roots options modules = do

@@ -18,7 +18,7 @@ import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Domain.FileTree (FileTree, fileTree)
 import Kyyn.Domain.Path (relativePath)
 import Kyyn.Domain.StoredSnapshot
-import Kyyn.Types.Fact (Fact(..), FactId(..))
+import Kyyn.Types.KnowledgeBase (NamedRecipe(..), RecipeId(..))
 
 scaffoldInputTypes :: String -> StoredSnapshot -> Either [Diagnostic] (FileTree,[String])
 scaffoldInputTypes revision (StoredSnapshot knowledge recipes) = do
@@ -29,7 +29,7 @@ scaffoldInputTypes revision (StoredSnapshot knowledge recipes) = do
     pure ("Attribute" ++ number index,label,shape)) (zip [1..] (Map.toAscList grouped))
   let candidates = attributes ++
         [("Recipe" ++ number index,"recipe " ++ show name,shape) |
-          (index,Fact (FactId name) (RecordedRecipe _ (RecordedValue shape _))) <- zip [1..] recipes]
+          (index,NamedRecipe (RecipeId name) (RecordedRecipe _ (RecordedValue shape _))) <- zip [1..] recipes]
   entries <- traverse (\(name,label,shape) -> do
     source <- either (bad . ((label ++ ": ") ++)) Right (declarations shape)
     path <- either bad Right (relativePath ("Input/" ++ name ++ ".hs"))

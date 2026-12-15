@@ -2,7 +2,7 @@
 {-# LANGUAGE DataKinds, OverloadedStrings, TypeApplications #-}
 module Main (main) where
 
-import Kyyn.Types.KnowledgeBase (Lifetime(..))
+import Kyyn.Types.KnowledgeBase (Lifetime(..), NamedRecipe(..), RecipeId(..), Recipe(..))
 import Control.Monad (unless)
 import Data.Either (isLeft)
 import qualified Data.Text as Text
@@ -12,14 +12,12 @@ import qualified Kyyn.Types.Assertion as K
 import Kyyn.Attribute (attribute, AttributeDecl, descriptor, bind)
 import Kyyn.Types.Vocabulary (checkVocabulary)
 import Kyyn.Runtime.AssertionEvolution (evaluateEvolution, prepare, identityEvolution)
-import Kyyn.Evolution (facts,zoom)
-import Kyyn.Types.Fact (Fact(..), FactId(..))
+import Kyyn.Evolution (assertions,zoom)
 import Kyyn.Types.Evolution (Rationale(..), EvolutionFailure(..), Declaration(..), Subject(..))
 import Kyyn.Types.Evidence (EvidenceRef(EvidenceRef))
 import Kyyn.Types.Diagnostic (Diagnostic(Diagnostic), DiagnosticLocation(SourceLocation))
 import Kyyn.Types.SchemaMetadata
 import Kyyn.Types.GuestBuild (RecipeReference(..))
-import Kyyn.Types.KnowledgeBase (Recipe(..), RecipeId(..))
 import Kyyn.Evolution.Stored
 import Kyyn.Evolution.Target (declare, edit, step)
 import Kyyn.Evolution.Preparation (runPlan, withSources, retireRecipe)
@@ -36,7 +34,7 @@ main = do
   row <- right (K.parseRow "[\"one\",\"total\",[\"scalar\",\"integer\",[],\"0\"]]")
   let recipe = StoredRecipe (OpenAgent Ordinary "Review") (Just "Current.State") state
       working = A.Working v (K.assert K.One row K.empty)
-      initial = Snapshot working [Fact (FactId "weekly") recipe]
+      initial = Snapshot working [NamedRecipe (RecipeId "weekly") recipe]
       reason = Rationale "Target migration" []
       run = evaluateEvolution [Q.Handle total] [RecipeBinding (OpenState "Current.State") stateType] reason
   (result,steps) <- right (run identityEvolution initial)
@@ -45,7 +43,7 @@ main = do
     [Observation TargetProjection _ [] before after] -> before == initial && before == after
     _ -> False)
   let set why n = A.migrateAttribute @Integer why "total" total (\_ _ -> Right [n])
-      mutate = edit reason (zoom facts (A.assert e total 4))
+      mutate = edit reason (zoom assertions (A.assert e total 4))
       evolution = prepare (set reason 3) mutate
   (changed,observations) <- right (run evolution initial)
   (_,Snapshot (A.Working _ k) _,_) <- right (runPlan (pure ()) changed)
@@ -63,7 +61,7 @@ main = do
         original <- readTotal
         setTotal (original + 3)
         readTotal
-      mixed = step why registration (zoom facts $ do
+      mixed = step why registration (zoom assertions $ do
         original <- A.queryEdit (Q.lookupOne e total)
         A.assert e total (maybe 1 (+1) original))
       page = [Add (Page "views/totals.html")]
@@ -98,10 +96,12 @@ main = do
   rejectsClaims "read counted as mutation" (prepare (withSources schema (readTotal >> pure ())) mempty)
   rejectsClaims "two mutations accepted" (prepare (withSources schema (setTotal 1 >> setTotal 2)) mempty)
   let reject label snapshot = assert label (isLeft (run identityEvolution snapshot))
+  reject "empty recipe ID accepted" (Snapshot working [NamedRecipe (RecipeId "") recipe])
+  reject "duplicate recipe IDs accepted" (Snapshot working (replicate 2 (NamedRecipe (RecipeId "weekly") recipe)))
   rogue <- right (K.parseRow "[\"one\",\"unknown\",true]")
   reject "unknown attribute" (Snapshot (A.Working v (K.assert K.One rogue K.empty)) [])
   let withState name x = Snapshot working
-        [Fact (FactId "weekly") (StoredRecipe (OpenAgent Ordinary "Review") (Just name) x)]
+        [NamedRecipe (RecipeId "weekly") (StoredRecipe (OpenAgent Ordinary "Review") (Just name) x)]
       obsolete = withState "Absent.State" state
   reject "unresolved recipe retained" obsolete
   reject "wrong recipe state accepted" (withState "Current.State" count)

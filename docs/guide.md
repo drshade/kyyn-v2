@@ -155,23 +155,26 @@ The binding selects a Haskell declaration. The key `"todos"` identifies the
 attribute in storage. Each entity can have at most one value of a `One`
 attribute. Use `Many` for a set of distinct values per entity.
 
-Kyyn compiles these declarations first and generates `KyynQueryBindings`.
-Import it in the validator and queries. Keep the declaration module independent
+Kyyn compiles these declarations first and generates `Kyyn.Root`.
+Import it in the validator and queries. Use `entityLiteral` for fixed keys
+in source. It raises an error for an empty key. For input data use
+`parseEntityId` or `parseAttributeId` and handle the diagnostic.
+
+Keep the declaration module independent
 of these generated bindings. Replace `target/src/Validate.hs` with
 
 ```haskell
 module Validate where
 import qualified Data.Text as Text
 import Schema (Todo(..))
-import Kyyn.Schema (entityKey)
 import Kyyn.Validation
-import KyynQueryBindings
+import Kyyn.Root
 
 validate :: Root -> ValidationReport
 validate root = ValidationReport
   [ Diagnostic Error "todo.title" "Todo title must not be empty"
-      (Just (AssertionLocation (entityKey key) "todos" (Just "title")))
-  | key <- runQueryOn root (subjects todos)
+      (Just (assertionLocation key (attributeId todos) (Just "title")))
+  | key <- runQueryOn root (entities todos)
   , Just (Todo name) <- [runQueryOn root (lookupOne key todos)]
   , Text.null name
   ]
@@ -191,8 +194,8 @@ evolution = prepare (pure ()) $
   step (Rationale "Track tasks and reject empty titles." [])
     [Modify (Module "Schema"), Modify (Module "Validate"),
      Add (AttributeBinding "Schema.todos")]
-    (zoom facts (Target.assert key Target.todos (Todo "First task")))
-  where key = either (error . show) id (entityId "todo-001")
+    (zoom assertions (Target.assert key Target.todos (Todo "First task")))
+  where key = entityLiteral "todo-001"
 ```
 
 `prepare` runs the preparation steps on stored data, then checks the result
@@ -204,7 +207,7 @@ when preparation is the only authored work.
 
 An assertion is a triple of entity, attribute and value. Asserting a new
 `One` value replaces the previous value. `Target.withdrawOne` removes it.
-`Target.retract` removes an exact value. A `Todo` here is a single, strongly
+`Target.withdraw` removes an exact value. A `Todo` here is a single, strongly
 typed value. Independent attributes can also be combined on read. For example,
 `project (Person <$> require key name <*> require key email)` asks for both
 attributes and reports missing ones. Two projections requiring the same
@@ -224,8 +227,8 @@ its title. A `FieldRole` on a nested record field describes that field alone.
 Use `EntityId` for references. A reference can point to an entity with no
 current assertions.
 
-Use `subjects` to enumerate keys, `values` for a `Many` attribute, `having`
-to select an exact value, `referencing` for incoming links, and `subjectExists`
+Use `entities` to enumerate keys, `values` for a `Many` attribute, `having`
+to select an exact value, `referencing` for incoming links, and `entityExists`
 to check for any assertion about a key. Within a projection, `require`
 reports a missing `One` value. Use `include` to lift an ordinary query
 such as `include (values key roles)` into that projection. In an edit, `Target.queryEdit` sees
@@ -281,7 +284,7 @@ clash, import `Kyyn.Workspace.Evolution` qualified as `E` and write
 `E.Remove (E.Query "overdue")`.
 
 Keep schema module names stable. Only target code and the change helpers compile.
-For a changed attribute, use `migrateAttribute` to decode each subject’s
+For a changed attribute, use `migrateAttribute` to decode each entity’s
 values under their old shape and emit values for the target handle. Use
 `removeAttribute` to discard an obsolete attribute. Compatible assertions
 carry through unchanged. Use `migrateRecipe` for stored recipe state,
@@ -301,7 +304,25 @@ Keep a copy of the original data. If `kb.dhall` selects `schemaType`, replace
 it with `attributes` and declare the handles as above. Choose stable entity keys
 and attribute IDs. Convert the old `root/facts/` entries and any residual
 fields by hand. Preserve references when choosing keys and distinguish IDs
-from different collections if they meant different entities.
+from different collections if they meant different entities. Replace
+references to business records with `EntityId`. Use `RecipeId` when selecting
+a recipe. A recipe name and an entity key may contain the same text without
+identifying the same thing.
+
+Update retained Haskell sources that you plan to compile. Import `Kyyn.Root`
+for the generated query functions and attribute handles. Import `Kyyn.Recipe`
+for proposal types and `Kyyn.Workspace.AssertionEdits` for the generated
+edit constructors.
+In an ad hoc evolution use `zoom assertions` to edit the data or `onAssertions` to
+transform it while preserving recipes. Inside a recipe use `editAssertions`
+to preserve the selected recipe's state.
+
+For retained frozen proposals, update the assertion edit field from `subject`
+to `entity` and the exact removal constructor from `Retract` to `Withdraw`,
+including its Dhall union type. Rename `Withdraw_<attribute>` to
+`WithdrawOne_<attribute>` for removing the current value of a single-valued
+attribute. Source declarations still
+use `subject` to identify a module, query or other declared change.
 
 Write one compact JSON array per assertion in `root/assertions.jsonl`.
 For example, the rows below store a text label and a reference.
@@ -497,8 +518,8 @@ back to the index and related pages.
 | `/flows/ID` | Parent/children, waits, reply origins, delivery outcomes and execution attempts |
 | `/evolutions/ID` | Explanation, lifecycle state, recorded step values and source changes against the base |
 | `/attributes/NAME` | Assertions grouped by attribute |
-| `/entities/ID` | All assertions about one subject |
-| `/entities/ID/history` | Retained changes for one subject |
+| `/entities/ID` | All assertions about one entity |
+| `/entities/ID/history` | Retained changes for one entity |
 | `/records/ATTRIBUTE/ID` | Labelled fields, references and a link to retained history |
 | `/records/ATTRIBUTE/ID/history` | Retained changes by evolution ID, including withdrawn assertions |
 | `/types/NAME` | Checked fields, types, descriptions and presentation roles |
@@ -666,7 +687,7 @@ personal-data KBs for after that follow-up.
 ## Choose the right entry point
 
 - **Query:** a typed read of accepted KB assertions. Register it in `kb.dhall` to expose
-  a stable interface to consumers. `KyynQueryBindings` supplies the root-specific
+  a stable interface to consumers. `Kyyn.Root` supplies the root-specific
   `Query` type and attribute handles. `Kyyn.Query` supplies read operations.
 - **Tool:** a typed helper that can use permitted host capabilities, including
   captured evidence and model calls. Put it in `src/` and register it in
@@ -689,7 +710,7 @@ files in `target/`: those are evaluated data.
 
 Open recipes contain agent instructions. Creating an evolution with `--recipe`
 generates `RecipeEvolution Root RecipeState`; it can change domain assertions and only
-that recipe's state. Use `recipeEdit`, `editFacts` and recipe-state operations from
+that recipe's state. Use `recipeEdit`, `editAssertions` and recipe-state operations from
 its generated facade. Use an ad hoc evolution for schema, code, configuration or
 recipe-definition changes.
 
@@ -702,7 +723,7 @@ review :: Flow (RecipeInput Root Request ReviewState)
 
 It receives the accepted root, request and state, and returns proposed assertion edit
 steps with rationales plus the complete next state. Inspect `Kyyn.Recipe` and
-generated `Kyyn.Workspace.FactEdits` for those constructors. Generated
+generated `Kyyn.Workspace.AssertionEdits` for those constructors. Generated
 `Kyyn.Workspace.Target.RecipeTypes.*` and `RecipeFlows.*` handles supply the typed
 recipe definitions used in an ad hoc evolution; list them in that draft's context.
 

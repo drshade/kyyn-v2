@@ -108,7 +108,7 @@ may require a local build. No unmeasured build-latency promise is made.
 
 Nix identities cover compiler, SDK, library inputs and build options through the
 derivation. The capture digest also records selected source paths/bytes and entry
-selection. Fact values and invocation arguments are not compiler inputs. Retain
+selection. Assertion values and invocation arguments are not compiler inputs. Retain
 an output through ordinary Nix output retention for as long as an in-flight or
 cached CompiledProgram uses it; cache removal may release that retention. No
 accepted-revision closure registry or historical guest build is required.

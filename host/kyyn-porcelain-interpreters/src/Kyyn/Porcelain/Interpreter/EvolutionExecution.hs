@@ -14,8 +14,7 @@ import Kyyn.Porcelain.Protocol.StoredEvolution (executeStoredEvolution)
 import Kyyn.Domain.EvolutionReport (EvolutionReport(..))
 import Kyyn.Domain.Guest (InspectedSchema(..), InspectedVocabulary(..), checkedEntries)
 import qualified Kyyn.Types.Guest as G
-import Kyyn.Types.Fact (Fact(..), FactId(..))
-import Kyyn.Types.KnowledgeBase (RecipeId(..), Lifetime(..), FlowEntryRef(..))
+import Kyyn.Types.KnowledgeBase (NamedRecipe(..), RecipeId(..), Lifetime(..), FlowEntryRef(..))
 import Kyyn.Domain.Path (relativeName)
 import Kyyn.Domain.FileTree (files)
 import Kyyn.Domain.Root (Root(..))
@@ -27,7 +26,7 @@ import Kyyn.Plumbing.Capability.GuestCompilation (GuestCompilation, compileGuest
 import Kyyn.Plumbing.Capability.GuestInspection (GuestInspection, describeGuest)
 import Kyyn.Plumbing.Protocol.EvolutionSources (captureEvolutionSources)
 import Kyyn.Plumbing.Capability.GuestExecution (GuestExecution)
-import Kyyn.Plumbing.Protocol.FactProposal (lowerProposal)
+import Kyyn.Plumbing.Protocol.AssertionProposal (lowerProposal)
 import Kyyn.Porcelain.Capability.EvolutionExecution (EvolutionExecution(..))
 import Kyyn.Porcelain.Capability.RootStore (RootStore, checkRecipeValue, loadRootValueForChecking)
 
@@ -42,10 +41,10 @@ runEvolutionExecution = interpret $ \_ -> \case
     let reference (Stored.RecordedRecipe definition _) = case definition of
           Value.OpenRecipe _ _ name -> OpenState (Text.pack name)
           Value.ClosedRecipe lifetime (FlowEntryRef name) -> case lifetime of Ordinary -> ClosedFlow name; Interactive _ -> InteractiveFlow name
-        references = [reference recipe | Fact _ recipe <- recipes]
+        references = [reference recipe | NamedRecipe _ recipe <- recipes]
     selected <- case kind of
       AdHoc -> pure Nothing
-      RecipeBased identity@(RecipeId name) -> case [(reference recipe,state) | Fact (FactId actual) recipe@(Stored.RecordedRecipe _ state) <- recipes, name == actual] of
+      RecipeBased identity@(RecipeId name) -> case [(reference recipe,state) | NamedRecipe (RecipeId actual) recipe@(Stored.RecordedRecipe _ state) <- recipes, name == actual] of
         [value] -> pure (Just (identity,value))
         _ -> reject "recipe.unknown" "The selected recipe must exist in the stored snapshot"
     let selection modules = EvolutionSelection references (fmap (fst . snd) selected) modules

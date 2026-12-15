@@ -4,10 +4,9 @@ module Kyyn.Runtime.TargetEvolution (recipeCodecs, recipeSteps, RecipeBinding(..
 import Kyyn.Types.Evolution (EvolutionFailure)
 import Kyyn.Recipe.Evolution (RecipeEvolution(..))
 import Control.Monad.Trans.State.Strict (StateT(..), runStateT)
-import Kyyn.Types.Fact (Fact(..), FactId(..))
+import Kyyn.Types.KnowledgeBase (NamedRecipe(..), RecipeId(..), Lifetime(..), Recipe(..), FlowEntryRef(..))
 import Control.Monad (unless)
 import qualified Data.Text as Text
-import Kyyn.Types.KnowledgeBase (Lifetime(..), Recipe(..), RecipeId(..), FlowEntryRef(..))
 import Kyyn.Types.GuestBuild (RecipeReference(..))
 import Kyyn.Types.StoredShape
 import Kyyn.Recipe.Internal (RecipeType(..), RecipeDefinition(..))
@@ -50,17 +49,17 @@ recipeCodecs bindings = (decodeRecipe,encodeRecipe)
       state <- either (failure . Text.pack) Right (decode value)
       pure (StoredRecipe method authored (RecordedValue shape (encode state)))
 
-recipeSteps :: Text.Text -> RecipeType state -> RecipeEvolution root state -> TargetEdits root
-recipeSteps identity stateType (RecipeEvolution steps) =
+recipeSteps :: RecipeId -> RecipeType state -> RecipeEvolution root state -> TargetEdits root
+recipeSteps identity@(RecipeId name) stateType (RecipeEvolution steps) =
   foldMap (\(reason,action) -> edit reason (selected action)) steps
   where
     selected action = StateT $ \(Typed.KnowledgeBase root states) -> do
-      original <- case [state | Fact (FactId name) state <- states, name == identity] of
+      original <- case [state | NamedRecipe key state <- states, key == identity] of
         [state] -> Right state
-        _ -> failure ("Recipe " <> identity <> " is missing or ambiguous")
-      state <- Typed.readRecipeState (RecipeId identity) stateType original
+        _ -> failure ("Recipe " <> name <> " is missing or ambiguous")
+      state <- Typed.readRecipeState identity stateType original
       ((),(newRoot,newState)) <- runStateT action (root,state)
       let Typed.StoredRecipe definition _ = original
           changed = Typed.storeRecipe (Typed.RecipeDefinition (Typed.recipeMethod definition) stateType) newState
       pure ((),Typed.KnowledgeBase newRoot
-        [Fact key (if name == identity then changed else value) | Fact key@(FactId name) value <- states])
+        [NamedRecipe key (if key == identity then changed else value) | NamedRecipe key value <- states])

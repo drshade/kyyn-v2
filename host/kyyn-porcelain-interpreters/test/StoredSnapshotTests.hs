@@ -4,7 +4,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Main (main) where
 
-import Kyyn.Types.KnowledgeBase (Lifetime(..))
+import Kyyn.Types.KnowledgeBase (Lifetime(..), NamedRecipe(..), RecipeId(..), FlowEntryRef(..))
 import Control.Monad (unless, forM_)
 import Data.Aeson.Types (parseEither)
 import Data.Aeson (Value(..), object, (.=))
@@ -16,8 +16,6 @@ import Kyyn.Domain.Path (relativePath)
 import Kyyn.Domain.StoragePath
 import Kyyn.Domain.StoredSnapshot
 import Kyyn.Domain.Recipe (RecipeDefinition(..))
-import Kyyn.Types.Fact (Fact(..), FactId(..))
-import Kyyn.Types.KnowledgeBase (FlowEntryRef(..))
 import Kyyn.Plumbing.Interpreter.DhallHandling (runDhallHandling)
 import Kyyn.Porcelain.Protocol.RecipePersistence (encodeRecipes)
 import Kyyn.Porcelain.Protocol.SnapshotWire
@@ -29,7 +27,7 @@ import Kyyn.Porcelain.Protocol.StoredSnapshot
 main :: IO ()
 main = do
   recipeBytes <- right (runPureEff (runDhallHandling (encodeRecipes
-    [Fact (FactId "weekly") (ClosedRecipe Ordinary (FlowEntryRef "BrokenFlow.run"))])))
+    [NamedRecipe (RecipeId "weekly") (ClosedRecipe Ordinary (FlowEntryRef "BrokenFlow.run"))])))
   let original =
         [("assertions.jsonl","[\"a\",\"name\",\"Alice\"]\n[\"b\",\"name\",\"Bob\"]\n")
         ,("recipes.dhall", recipeBytes)
@@ -55,7 +53,7 @@ main = do
   assert "stored snapshot JSON roundtrip changes shape" (parseEither parseEvolutionSnapshot wire == Right encoded)
   assert "lost stored assertion" (length (K.assertions knowledge) == 2)
   assert "closed recipe needs no executable" (case recipes of
-    [Fact (FactId "weekly") (RecordedRecipe (ClosedRecipe Ordinary (FlowEntryRef "BrokenFlow.run")) _)] -> True
+    [NamedRecipe (RecipeId "weekly") (RecordedRecipe (ClosedRecipe Ordinary (FlowEntryRef "BrokenFlow.run")) _)] -> True
     _ -> False)
   reject "duplicate assertions accepted" (replace "assertions.jsonl" "[\"a\",\"name\",true]\n[\"a\",\"name\",true]\n")
   reject "missing assertion file" (without "assertions.jsonl")

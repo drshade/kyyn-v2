@@ -41,7 +41,7 @@ writeRecipeBindings generated roots = do
      "import qualified Kyyn.Schema",
      "import GHC.Stack (HasCallStack, withFrozenCallStack)",
      "import Data.Text (Text)",
-     "import KyynQueryBindings (Root)",
+     "import Kyyn.Root (Root)",
      "import Kyyn.Runtime.AssertionEvolution (Evolution, prepareWith)",
      "import qualified Kyyn.Runtime.AssertionEvolution as Assertions",
      "import Kyyn.Evolution (TargetEdits)",

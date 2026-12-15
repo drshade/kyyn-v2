@@ -9,7 +9,7 @@ import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret)
 import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Domain.Evolution
-import Kyyn.Domain.FactProposal (FactProposal)
+import Kyyn.Domain.AssertionProposal (AssertionProposal)
 import Kyyn.Domain.Recipe (StoredRecipe(..))
 import Kyyn.Domain.FileTree (fileTree, files)
 import Kyyn.Domain.Git (Repository(..), TreePath(..), GitRevision, revisionName)
@@ -17,11 +17,10 @@ import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..), knowledgeBasePath)
 import Kyyn.Domain.Path (relativePath, relativeName, scopedPath, directoryScope)
 import Kyyn.Domain.Root (Root(..), SourceRoot(..), isRootMaterial)
 import Kyyn.Domain.Workspace (WorkspaceSnapshot(..), WorkspaceManifest(..), EvolutionState(Draft), EvolutionKind(..))
-import Kyyn.Types.KnowledgeBase (RecipeId(..))
-import Kyyn.Types.Fact (Fact(..), FactId(..))
+import Kyyn.Types.KnowledgeBase (RecipeId(..), NamedRecipe(..))
 import qualified Kyyn.Plumbing.Capability.FileSystem as FileSystem
 import Kyyn.Plumbing.Capability.DhallHandling (DhallHandling)
-import Kyyn.Plumbing.Protocol.FactProposal (proposalChange)
+import Kyyn.Plumbing.Protocol.AssertionProposal (proposalChange)
 import Kyyn.Plumbing.Protocol.Evolution (identityEvolutionSource)
 import Kyyn.Plumbing.Protocol.RecipeEvolution (identityRecipeEvolutionSource)
 import Kyyn.Porcelain.Capability.EvolutionAuthoring (EvolutionAuthoring(..))
@@ -40,7 +39,7 @@ runEvolutionAuthoring
   => Eff (EvolutionAuthoring : es) a -> Eff es a
 runEvolutionAuthoring = interpret $ \_ -> \case
   CreateEvolution kb name revision kind inputTypes -> create kb name revision kind Nothing inputTypes
-  CreateFactProposal kb name revision recipe proposal -> create kb name revision (RecipeBased recipe) (Just proposal) False
+  CreateAssertionProposal kb name revision recipe proposal -> create kb name revision (RecipeBased recipe) (Just proposal) False
   CaptureEvolution location@(EvolutionWorkspace kb@(KnowledgeBase repository _) identity) -> runExceptT $ do
     snapshot@(WorkspaceSnapshot (WorkspaceManifest revision _ _ _ kind) target _ _) <- ExceptT (EvolutionStore.readWorkspace location)
     rootPath <- checked (rootLocation kb)
@@ -55,7 +54,7 @@ runEvolutionAuthoring = interpret $ \_ -> \case
 
 create :: (RootOpening.RootOpening :> es, RootStore :> es, Git :> es, WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es,
     FileSystem.FileSystem :> es, DhallHandling :> es)
-  => KnowledgeBase -> EvolutionName -> GitRevision -> EvolutionKind -> Maybe FactProposal -> Bool
+  => KnowledgeBase -> EvolutionName -> GitRevision -> EvolutionKind -> Maybe AssertionProposal -> Bool
   -> Eff es (Either [Diagnostic] EvolutionWorkspace)
 create kb@(KnowledgeBase repository@(Repository scope) _) (EvolutionName name) revision kind proposal inputTypes = runExceptT $ do
     rootPath <- checked (rootLocation kb)
@@ -77,7 +76,7 @@ create kb@(KnowledgeBase repository@(Repository scope) _) (EvolutionName name) r
         source@(SourceRoot contract code _ _) <-
           ExceptT (RootOpening.loadSourceAt repository revision (Subtree rootPath))
         Root _ _ _ recipes <- ExceptT (RootOpening.loadRootMaterialAt repository revision (Subtree rootPath) source)
-        state <- case [state | Fact (FactId actual) (StoredRecipe _ _ state _) <- recipes, actual == ident] of
+        state <- case [state | NamedRecipe (RecipeId actual) (StoredRecipe _ _ state _) <- recipes, actual == ident] of
           [state] -> pure state
           _ -> throwE [errorDiagnostic "recipe.unknown" "The selected recipe must exist in Before"]
         change <- case proposal of

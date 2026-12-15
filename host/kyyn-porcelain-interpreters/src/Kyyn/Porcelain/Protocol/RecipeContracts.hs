@@ -13,25 +13,24 @@ import Kyyn.Domain.FileTree (files)
 import Kyyn.Domain.Guest (InspectedSchema(..), InspectedVocabulary(..), checkedEntries)
 import Kyyn.Domain.Recipe (RecipeDefinition(..), checkRecipeDefinitions)
 import Kyyn.Domain.Root (SourceRoot(..))
-import Kyyn.Types.Fact (Fact(..))
-import Kyyn.Types.KnowledgeBase (Lifetime(..), FlowEntryRef(..))
+import Kyyn.Types.KnowledgeBase (NamedRecipe(..), Lifetime(..), FlowEntryRef(..))
 import qualified Kyyn.Types.Guest as G
 import Kyyn.Plumbing.Capability.GuestCompilation (GuestCompilation, compileGuest, guestSources, GuestSelection(..), RecipeReference(..))
 import Kyyn.Plumbing.Capability.GuestInspection (GuestInspection, describeGuest)
 
 inspectRecipeContracts :: (GuestCompilation :> es, GuestInspection :> es)
-  => SourceRoot -> [Fact RecipeDefinition]
-  -> Eff es (Either [Diagnostic] [(Fact RecipeDefinition, String, CheckedContract)])
+  => SourceRoot -> [NamedRecipe RecipeDefinition]
+  -> Eff es (Either [Diagnostic] [(NamedRecipe RecipeDefinition, String, CheckedContract)])
 inspectRecipeContracts (SourceRoot schema code _ _) definitions = runExceptT $ do
   _ <- ExceptT (pure (checkRecipeDefinitions definitions))
   if null definitions then pure [] else do
     let references = [case definition of
           OpenRecipe _ _ name -> OpenState (Text.pack name)
-          ClosedRecipe lifetime (FlowEntryRef name) -> case lifetime of Ordinary -> ClosedFlow name; Interactive _ -> InteractiveFlow name | Fact _ definition <- definitions]
+          ClosedRecipe lifetime (FlowEntryRef name) -> case lifetime of Ordinary -> ClosedFlow name; Interactive _ -> InteractiveFlow name | NamedRecipe _ definition <- definitions]
     source <- either (throwE . pure . errorDiagnostic "recipe.sources") pure (guestSources (RecipeEntries (references ++ [OpenState "()" | any (\ref -> case ref of InteractiveFlow{} -> True; _ -> False) references])) (files code))
     program <- ExceptT (compileGuest source)
     description <- ExceptT (describeGuest program)
-    traverse (\definition@(Fact _ method) -> case method of
+    traverse (\definition@(NamedRecipe _ method) -> case method of
       OpenRecipe _ _ name -> case [selected.contract | G.ContractEntry actual selected <- checkedEntries description,
           actual == "$state." <> Text.pack name] of
         [contract] -> pure (definition,name,contract)

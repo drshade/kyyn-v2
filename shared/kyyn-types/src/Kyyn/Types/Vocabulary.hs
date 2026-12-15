@@ -46,11 +46,11 @@ uniqueBindings label pairs = forM_ (nub (map fst pairs)) $ \key -> do
   unless (length names == 1) (Left ("duplicate " <> label <> " " <> key <> ": " <> T.intercalate ", " names))
 
 queryExports :: [Text]
-queryExports = ["project","require","include","subjectExists","lookupOne","values","subjects","having",
+queryExports = ["project","require","include","entityExists","lookupOne","values","entities","having",
                 "referencing","runQueryOn","attributeId"]
 
 editExports :: [Text]
-editExports = ["queryEdit","assert","retract","withdrawOne","migrateAttribute","removeAttribute","readAttributeValues"]
+editExports = ["queryEdit","assert","withdraw","withdrawOne"]
 
 checkBindings :: [Text] -> Either Text ()
 checkBindings names = do
@@ -67,7 +67,7 @@ checkVocabulary m@(SchemaMetadata roles fields) selected = do
   unless (all (\(RoleDecl r _ _) -> not (T.null r)) roles) (Left "empty role name")
   unique "role" [r | RoleDecl r _ _ <- roles]
   forM_ selected $ \(binding,Descriptor _ _ desc) -> do
-    either (Left . ((binding <> ": ") <>)) Right (validateAttributeDescription desc)
+    either (Left . ((binding <> ": ") <>)) Right (validateDescription desc)
   let titles = [(key,r) | AttributeRole key r <- fields]
   unless (length titles <= 1) (Left ("multiple entity titles: " <> T.intercalate ", " [k <> " (" <> r <> ")" | (k,r) <- titles]))
   forM_ titles $ \(key,r) -> do
@@ -90,7 +90,7 @@ assignment roles r = case [a | RoleDecl name _ a <- roles, r == name] of
   _ -> Left ("unknown role: " <> r)
 
 -- Resolve roles against the same source descriptions on both peers.
-checkFieldRoles :: [Description] -> [RoleDecl] -> [FieldRole] -> Either Text ()
+checkFieldRoles :: [Description] -> [RoleDecl] -> [RoleAssignment] -> Either Text ()
 checkFieldRoles descriptions roles fields = do
   let records = nub (concatMap named descriptions)
   unless (null [() | AttributeRole{} <- fields]) (Left "attribute roles require a vocabulary")

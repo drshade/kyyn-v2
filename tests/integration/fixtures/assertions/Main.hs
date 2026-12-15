@@ -9,14 +9,14 @@ import Kyyn.Schema
 import System.Environment (getArgs)
 import qualified Kyyn.Runtime.Bindings as Runtime
 import Kyyn.Validation
-import KyynQueryBindings
+import Kyyn.Root
 import KyynGuestVocabulary (vocabulary, handles)
 import qualified Kyyn.Workspace.Target as T
-import Kyyn.Workspace.FactEdits
+import Kyyn.Workspace.AssertionEdits
 import qualified Kyyn.Runtime.AssertionEvolution as E
 import Kyyn.Runtime.TargetEvolution (definitionBinding)
 import Kyyn.Recipe (RecipeProposal(..),ProposedStep(..))
-import Kyyn.Evolution (Rationale(..),Declaration(..), Subject(AttributeBinding), withSources, edit, zoom, facts, openRecipe)
+import Kyyn.Evolution (Rationale(..),Declaration(..), Subject(AttributeBinding), withSources, readAttributeValues, migrateAttribute, edit, zoom, assertions, openRecipe)
 import qualified Kyyn.Runtime.AssertionQuery as R
 import qualified Kyyn.Runtime.Json as W
 import Kyyn.Runtime.Transport
@@ -38,7 +38,7 @@ validate root = ValidationReport (runQueryOn root checks)
 
 query :: Text -> Query [Text]
 query key = do
-  let e = either (error . show) id (entityId key)
+  let e = either (error . show) id (parseEntityId key)
   selected <- having rolesOf "approved"
   tags <- values e rolesOf
   found <- lookupOne e name
@@ -51,15 +51,15 @@ main = withTransport $ \t -> do
   raw <- readJson t >>= either fail pure . W.parseValue
   args <- getArgs
   let forged = either (error . show) id (Runtime.bind (attribute "stale" :: AttributeDecl 'One Text))
-      broken root = runQueryOn root (subjects forged) `seq` ValidationReport []
+      broken root = runQueryOn root (entities forged) `seq` ValidationReport []
       validator = if args == ["stale"] then broken else validate
       result | args == ["evolve"] = E.executeEvolution v handles [] workspaceReason evolution raw
              | args == ["recipe"] = do
                  let state = either (error . show) id (Runtime.recipeType @Text "Data.Text.Text")
                      binding = definitionBinding (openRecipe state "Approve")
                      proposal = RecipeProposal [ProposedStep (why "Reclassify")
-                       [Edit_rolesOf (Retract acme "approved"), Edit_rolesOf (Assert acme "supplier"),
-                        Withdraw_name acme]] "done"
+                       [Edit_rolesOf (Withdraw acme "approved"), Edit_rolesOf (Assert acme "supplier"),
+                        WithdrawOne_name acme]] "done"
                      codec = proposalCodec W.textCodec
                  frozen <- W.decodeWith codec (W.encodeWith codec proposal)
                  E.executeEvolution v handles [binding] workspaceReason
@@ -77,21 +77,21 @@ workspaceReason :: Rationale
 workspaceReason = why "Workspace"
 
 acme :: EntityId
-acme = either (error . show) id (entityId "acme")
+acme = entityLiteral "acme"
 
 evolution :: E.Evolution Root
 evolution = E.prepareWith preparation $ \old ->
-  edit (why "Rename") (zoom facts $ do
+  edit (why "Rename") (zoom assertions $ do
     T.assert acme name "New"
     x <- T.queryEdit (lookupOne acme name)
     T.assert acme rolesOf (maybe "missing" id x)) <>
-  edit (why "Restore") (zoom facts $ do
+  edit (why "Restore") (zoom assertions $ do
     T.withdrawOne acme name
     mapM_ (\(e,x) -> T.assert e name x) old) <>
-  edit (why "No net change") (zoom facts $ T.assert acme rolesOf "temp" >> T.retract acme rolesOf "temp")
+  edit (why "No net change") (zoom assertions $ T.assert acme rolesOf "temp" >> T.withdraw acme rolesOf "temp")
   where
     preparation = do
-      old <- T.readAttributeValues @Text "old"
+      old <- readAttributeValues @Text "old"
       withSources [Remove (AttributeBinding "Schema.old"), Add (AttributeBinding "Schema.name")] $
-        T.migrateAttribute @Text (why "Move names") "old" name (\_ -> Right)
+        migrateAttribute @Text (why "Move names") "old" name (\_ -> Right)
       pure old

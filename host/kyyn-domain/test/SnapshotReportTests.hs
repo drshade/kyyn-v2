@@ -6,8 +6,7 @@ import Kyyn.Domain.DataType
 import Kyyn.Domain.StoredSnapshot
 import Kyyn.Domain.SnapshotReport
 import Kyyn.Domain.Recipe (RecipeDefinition(..))
-import Kyyn.Types.KnowledgeBase (Lifetime(..))
-import Kyyn.Types.Fact
+import Kyyn.Types.KnowledgeBase
 import Kyyn.Types.Evolution
 import qualified Kyyn.Types.Assertion as K
 
@@ -24,13 +23,13 @@ main = do
   assert "history keeps positions" (changesFor e a steps == [(2,reason,[Withdrawn old])])
   assert "equal snapshots" (null (assertionChanges before before))
   let empty = object ["tag" .= ("None" :: String)]
-      recipe key shape = Fact (FactId key) (RecordedRecipe (OpenRecipe Ordinary "Review" "State")
+      recipe key shape = NamedRecipe (RecipeId key) (RecordedRecipe (OpenRecipe Ordinary "Review" "State")
         (RecordedValue (Optional (Scalar shape)) empty))
       one = recipe "one" TextScalar
       two = recipe "two" BoolScalar
   assert "recipe order" (null (recipeChanges [one,two] [two,one]))
   assert "equal values with different types" (case recipeChanges [one] [recipe "one" BoolScalar] of
-    [SnapshotRecipeChange (FactId "one") (Just _) (Just _)] -> True
+    [SnapshotRecipeChange (RecipeId "one") (Just _) (Just _)] -> True
     _ -> False)
 
 assert :: String -> Bool -> IO ()

@@ -1,6 +1,6 @@
 module Kyyn.Runtime.Proposal (recipeProposalCodec, stateOnlyProposalCodec, rationaleCodec) where
 
-import Kyyn.Evolution.Proposal (ProposedStep(..), RecipeProposal(..))
+import Kyyn.Recipe (ProposedStep(..), RecipeProposal(..))
 import Kyyn.Types.Evolution (Rationale(..))
 import Kyyn.Types.Evidence (EvidenceRef(..))
 import Kyyn.Runtime.Json

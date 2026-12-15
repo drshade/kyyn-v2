@@ -4,7 +4,7 @@
 -- | The SDK supplies one Contract instance for library scalars and shared values.
 module Kyyn.Contract.Scalars
   ( integerText, decimalText, naturalText, dayText, instantText, probabilityText
-  , factIdText, blobCodec, fixedInfo
+  , blobCodec, fixedInfo
   ) where
 
 import Agentic.Contract
@@ -13,7 +13,6 @@ import Data.Proxy (Proxy(..))
 import Data.Time (Day, UTCTime)
 import Numeric.Natural (Natural)
 import Type.Reflection (Typeable)
-import Kyyn.Types.Fact (factIdText)
 import Kyyn.Types.Scalar
 import Kyyn.Types.Blob (blobCodec)
 

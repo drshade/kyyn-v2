@@ -462,7 +462,7 @@ the journal retains results required for replay. Selecting knowledge again is an
 explicit refresh. A changed schema incompatible with the running entry produces
 a contract diagnostic rather than coercion or silent reuse of stale types.
 
-`prepareProposal` uses the ordinary frozen fact-edit proposal and recipe-state
+`prepareProposal` uses the ordinary frozen assertion-edit proposal and recipe-state
 contract in [ADR 0028](0028-agentic-workflows.md), with the snapshot revision as Before. The host checks edits and
 state against the selected recipe/root contracts. A long conversation need not
 create a workspace at its start; it may refresh knowledge and prepare a proposal

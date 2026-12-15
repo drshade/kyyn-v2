@@ -11,7 +11,7 @@ import Effectful.Dispatch.Dynamic (send)
 import Kyyn.Domain.Contract (CheckedContract)
 import qualified Kyyn.Types.Assertion as K
 import Kyyn.Domain.Vocabulary (CheckedVocabulary)
-import Kyyn.Types.Fact (Fact)
+import Kyyn.Types.KnowledgeBase (NamedRecipe)
 import qualified Kyyn.Domain.Recipe as Value
 import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Domain.View (ViewDefinition)
@@ -29,10 +29,10 @@ rootLocation kb = relativePath "root" >>= knowledgeBasePath kb
 data RootStore :: Effect where
   ReadViews :: FileTree -> RootStore m (Either [Diagnostic] [ViewDefinition])
   ReadRootDefinition :: FileTree -> RootStore m (Either [Diagnostic] RootDefinition)
-  ReadRootRecipes :: FileTree -> RootStore m (Either [Diagnostic] [Fact Value.RecipeDefinition])
-  ReadRecipeStates :: [(Fact Value.RecipeDefinition, String, CheckedContract)] -> FileTree
-    -> RootStore m (Either [Diagnostic] [Fact Value.StoredRecipe])
-  EncodeRootRecipes :: [Fact Value.StoredRecipe] -> RootStore m (Either [Diagnostic] FileTree)
+  ReadRootRecipes :: FileTree -> RootStore m (Either [Diagnostic] [NamedRecipe Value.RecipeDefinition])
+  ReadRecipeStates :: [(NamedRecipe Value.RecipeDefinition, String, CheckedContract)] -> FileTree
+    -> RootStore m (Either [Diagnostic] [NamedRecipe Value.StoredRecipe])
+  EncodeRootRecipes :: [NamedRecipe Value.StoredRecipe] -> RootStore m (Either [Diagnostic] FileTree)
   CheckRecipeValue :: CheckedContract -> Value -> RootStore m (Either [Diagnostic] CheckedValue)
   CheckRootValue :: CheckedVocabulary -> Value -> RootStore m (Either [Diagnostic] CheckedValue)
   MaterializeRoot :: CheckedVocabulary -> FileTree -> Value.KnowledgeBase CheckedValue Value.StoredRecipe -> RootStore m (Either [Diagnostic] Root)
@@ -49,14 +49,14 @@ type instance DispatchOf RootStore = Dynamic
 readRootDefinition :: RootStore :> es => FileTree -> Eff es (Either [Diagnostic] RootDefinition)
 readRootDefinition = send . ReadRootDefinition
 
-readRootRecipes :: RootStore :> es => FileTree -> Eff es (Either [Diagnostic] [Fact Value.RecipeDefinition])
+readRootRecipes :: RootStore :> es => FileTree -> Eff es (Either [Diagnostic] [NamedRecipe Value.RecipeDefinition])
 readRootRecipes = send . ReadRootRecipes
 
-readRecipeStates :: RootStore :> es => [(Fact Value.RecipeDefinition, String, CheckedContract)] -> FileTree
-  -> Eff es (Either [Diagnostic] [Fact Value.StoredRecipe])
+readRecipeStates :: RootStore :> es => [(NamedRecipe Value.RecipeDefinition, String, CheckedContract)] -> FileTree
+  -> Eff es (Either [Diagnostic] [NamedRecipe Value.StoredRecipe])
 readRecipeStates definitions = send . ReadRecipeStates definitions
 
-encodeRootRecipes :: RootStore :> es => [Fact Value.StoredRecipe] -> Eff es (Either [Diagnostic] FileTree)
+encodeRootRecipes :: RootStore :> es => [NamedRecipe Value.StoredRecipe] -> Eff es (Either [Diagnostic] FileTree)
 encodeRootRecipes = send . EncodeRootRecipes
 
 checkRecipeValue :: RootStore :> es => CheckedContract -> Value -> Eff es (Either [Diagnostic] CheckedValue)
@@ -93,10 +93,10 @@ sameDocumentValue path before = send . SameDocumentValue path before
 
 -- The files exportRootFiles would write, for a candidate that has not been validated.
 candidateRootFiles :: RootStore :> es => Root -> Eff es (Either [Diagnostic] FileTree)
-candidateRootFiles (Root _ facts code recipes) = do
+candidateRootFiles (Root _ assertionFiles code recipes) = do
   encoded <- encodeRootRecipes recipes
   pure (encoded >>= \recipeFiles -> either (Left . pure . errorDiagnostic "root.storage") Right
-    (fileTree (files recipeFiles ++ files facts ++ files code)))
+    (fileTree (files recipeFiles ++ files assertionFiles ++ files code)))
 
 readViews :: RootStore :> es => FileTree -> Eff es (Either [Diagnostic] [ViewDefinition])
 readViews = send . ReadViews

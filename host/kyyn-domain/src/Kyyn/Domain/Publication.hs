@@ -36,7 +36,7 @@ data CommitPath = CommitPath RelativePath PathChange PathReason deriving (Eq, Sh
 
 data PathChange = PathAdded | PathModified | PathDeleted deriving (Eq, Show)
 
--- FormattingOnly: a fact or recipe-state file Kyyn re-encodes with an unchanged value.
+-- FormattingOnly: an assertion or recipe-state file Kyyn re-encodes with an unchanged value.
 -- WorkspaceRecord: the evolution workspace retained with the accepted root.
 -- ModeOnly: contents unchanged; the commit records a formerly executable file as non-executable.
 data PathReason = KnowledgeChange | SourceChange | FormattingOnly | ModeOnly | WorkspaceRecord deriving (Eq, Show)

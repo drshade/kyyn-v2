@@ -8,14 +8,12 @@ import Kyyn.Types.StoredShape (StoredShape)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Data.Aeson (Value)
-import Kyyn.Types.KnowledgeBase (RecipeId(..))
-import Kyyn.Types.KnowledgeBase (Lifetime, Recipe(OpenAgent, ClosedAgent), FlowEntryRef)
+import Kyyn.Types.KnowledgeBase (RecipeId(..), Lifetime, Recipe(OpenAgent, ClosedAgent), FlowEntryRef, NamedRecipe)
 import Kyyn.Types.Diagnostic (errorDiagnostic)
 import Kyyn.Types.Evolution (EvolutionFailure(..))
-import Kyyn.Types.Fact (Fact)
 
--- | Domain facts together with separately identified, typed recipes.
-data KnowledgeBase root = KnowledgeBase root [Fact StoredRecipe] deriving (Eq, Show)
+-- | Domain assertions together with separately identified, typed recipes.
+data KnowledgeBase root = KnowledgeBase root [NamedRecipe StoredRecipe] deriving (Eq, Show)
 
 -- | A generated binding identifying and encoding a recipe's state type.
 data RecipeType state = RecipeType Text StoredShape

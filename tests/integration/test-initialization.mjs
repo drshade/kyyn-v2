@@ -65,7 +65,7 @@ try {
   assert.equal(emptyApi.context.kb, kb);
   const catalogue = discover('module', 'list');
   assert.deepEqual(catalogue.modules.filter(name => name.startsWith('Kyyn.Workspace.')),
-    ['Kyyn.Workspace.Evolution', 'Kyyn.Workspace.Target', 'Kyyn.Workspace.FactEdits']);
+    ['Kyyn.Workspace.Evolution', 'Kyyn.Workspace.Target', 'Kyyn.Workspace.AssertionEdits']);
   git(kb, 'switch', '-c', 'discovery-other-head');
   git(kb, 'commit', '--allow-empty', '-m', 'Unrelated head advance');
   assert.equal(discover('module', 'list').context.beforeRevision, initialized.revision);
@@ -95,12 +95,12 @@ metadata = SchemaMetadata [] []
   assert(badSchema.diagnostics.some(diagnostic => diagnostic.message.includes('Schema.hs')));
   fs.writeFileSync(schemaPath, validSchema);
   const bindings = discover('module', 'show', 'Kyyn.Workspace.Evolution').symbols;
-  for (const name of ['edit', 'prepare', 'migrateAttribute']) {
+  for (const name of ['edit', 'prepare', 'migrateAttribute', 'assertions', 'onAssertions']) {
     const symbol = bindings.find(s => s.name === name);
     assert(symbol, name);
     assert(symbol.signature.length > 0, JSON.stringify(symbol));
   }
-  assert(!bindings.some(s => ['beforeRoot', 'afterRoot', 'evaluateEvolution'].includes(s.name)));
+  assert(!bindings.some(s => ['beforeRoot', 'afterRoot', 'evaluateEvolution', 'facts', 'onFacts'].includes(s.name)));
   const handle = discover('symbol', 'show', 'Kyyn.Workspace.Target.todos').symbols[0];
   assert.match(handle.signature, /Attribute.*One.*Schema.Todo/s);
   assert(handle.documentation.value?.includes('todos'));
@@ -117,7 +117,7 @@ import qualified Schema as After
 import qualified Kyyn.Workspace.Target as Target
 evolution :: Evolution Target.Root
 evolution = prepare (pure ()) $ step (Rationale "Record the first task." []) [Modify (Module "Schema"), Add (AttributeBinding "Schema.todos")]
-    (zoom facts (Target.assert (either (error . show) id (entityId "todo-001")) Target.todos (After.Todo "First task")))
+    (zoom assertions (Target.assert (entityLiteral "todo-001") Target.todos (After.Todo "First task")))
 `);
   cli(kb, ['evolution', 'check', created.id]);
   const manifestPath = path.join(created.path, 'manifest.dhall');

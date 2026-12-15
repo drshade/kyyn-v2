@@ -9,7 +9,7 @@ import Data.Text (Text)
 -- | Warnings permit a check to pass; errors reject it.
 data Severity = Warning | Error deriving (Eq, Show)
 
--- | Locate a problem in a fact (collection, ID, optional field), source (file, line, column), or named example.
+-- | Locate a problem in an assertion (entity, attribute, optional field), source (file, line, column), or named example.
 data DiagnosticLocation
   = AssertionLocation Text Text (Maybe Text)
   | SourceLocation Text Integer Integer

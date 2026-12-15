@@ -2,7 +2,7 @@
 -- target materialization and report checking. No historical code/schema is loaded.
 {-# LANGUAGE GHC2021, OverloadedStrings, OverloadedRecordDot #-}
 module Main (main) where
-import Kyyn.Types.KnowledgeBase (Lifetime(..))
+import Kyyn.Types.KnowledgeBase (Lifetime(..), NamedRecipe(..), RecipeId(..), FlowEntryRef(..))
 import Control.Monad (unless)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT)
 import qualified Data.ByteString as Bytes
@@ -18,8 +18,6 @@ import Kyyn.Domain.Root (Root(..))
 import Kyyn.Domain.SnapshotReport
 import Kyyn.Domain.Recipe (RecipeDefinition(..))
 import Kyyn.Types.Evolution (Rationale(..), Declaration(..), Subject(Module))
-import Kyyn.Types.Fact (Fact(..), FactId(..))
-import Kyyn.Types.KnowledgeBase (FlowEntryRef(..))
 import Kyyn.Plumbing.Capability.GuestInspection (describeGuest)
 import Kyyn.Plumbing.Interpreter.GuestInspection (runGuestInspection)
 import Kyyn.Plumbing.Interpreter.GuestExecution (runGuestExecution)
@@ -46,10 +44,10 @@ main = do
     result <- runEff . runFailure . runProcessExecutionIO . runFileSystemIO scope . runDhallHandling
       . runGuestExecution [("LC_ALL","C.UTF-8")] . runGuestInspection . runRootStore . runExceptT $ do
         definitions <- ExceptT (encodeRecipes
-          [Fact (FactId "weekly") (ClosedRecipe Ordinary (FlowEntryRef "Flows.review")),
-           Fact (FactId "notAFlow") (ClosedRecipe Ordinary (FlowEntryRef "Flows.oldFlow")),
-           Fact (FactId "noContract") (OpenRecipe Ordinary "Obsolete" "Flows.OldState"),
-           Fact (FactId "obsolete") (ClosedRecipe Ordinary (FlowEntryRef "Missing.obsolete"))])
+          [NamedRecipe (RecipeId "weekly") (ClosedRecipe Ordinary (FlowEntryRef "Flows.review")),
+           NamedRecipe (RecipeId "notAFlow") (ClosedRecipe Ordinary (FlowEntryRef "Flows.oldFlow")),
+           NamedRecipe (RecipeId "noContract") (OpenRecipe Ordinary "Obsolete" "Flows.OldState"),
+           NamedRecipe (RecipeId "obsolete") (ClosedRecipe Ordinary (FlowEntryRef "Missing.obsolete"))])
         let stored = either error id (fileTree
               [(path "assertions.jsonl","[\"one\",\"items\",[\"record\",[[\"amount\",[\"scalar\",\"integer\",[],\"7\"]]]]]\n[\"two\",\"obsolete-data\",\"old\"]\n"),
                (path "recipes.dhall",definitions),

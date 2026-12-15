@@ -13,7 +13,7 @@ are central to the working KBs. Types alone cannot verify business meaning.
 
 Keep three distinct results: structural decoding/contract errors, KB-authored
 semantic diagnostics, and executable example expectations. A diagnostic has
-severity, stable code, readable message, and optional fact/field/source location.
+severity, stable code, readable message, and optional assertion/field/source location.
 Errors block validation; warnings remain visible without automatically rejecting
 useful partial knowledge. A failed required example blocks readiness to accept.
 
@@ -36,12 +36,13 @@ data CheckResult a
   | Passed a ValidationReport
 ```
 
-`DiagnosticLocation` identifies a fact/field, source span or example, rather than
+`DiagnosticLocation` identifies a assertion/field, source span or example, rather than
 requiring callers to parse the message. `Passed` may contain warnings. These are
 pure values shared with the guest SDK; they do not contain native exceptions.
-The first shared representation uses `AssertionLocation entityId attributeId field`,
-where the field is optional; `SourceLocation file line column`, a one-based source
-position; and `ExampleLocation name`. A compiler without a structured position
+Authors use `assertionLocation :: EntityId -> AttributeId -> Maybe Text -> DiagnosticLocation`
+to construct `AssertionLocation entityKey attributeKey field` with an optional
+field. The other cases are `SourceLocation file line column` for a one-based
+source position and `ExampleLocation name`. A compiler without a structured position
 leaves the diagnostic's location absent. `errorDiagnostic` constructs an error
 without a location for structural/compilation failures. `checkReport` classifies
 a supplied report and retains it on either result; it does not itself execute
@@ -92,7 +93,7 @@ validate :: Root -> ValidationReport
 Reuse the same [product](0031-typed-assertions.md) as the business
 operation. For example, a KB can check the inputs of every approved
 payee with one pure program, where `missingInputs` is the KB's function
-from a subject and missing attributes to located error diagnostics.
+from an entity and missing attributes to located error diagnostics.
 
 ```haskell
 validate root = ValidationReport (runQueryOn root checks)
@@ -106,7 +107,7 @@ validate root = ValidationReport (runQueryOn root checks)
 An unapproved supplier may lack terms. Being able to construct a
 `Payee` does not itself grant approval. A rule requiring approval
 to imply supplier membership is a separate KB predicate. Report a
-missing attribute against the subject and stable attribute ID even
+missing attribute against the entity and stable attribute ID even
 when there is no assertion. The
 [local query runner](0009-capabilities.md) reads only the supplied
 root. Structural errors, including malformed attribute sets, fail

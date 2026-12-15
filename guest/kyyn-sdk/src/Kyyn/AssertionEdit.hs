@@ -1,6 +1,6 @@
 {-# LANGUAGE NoFieldSelectors, DataKinds, DeriveAnyClass, DerivingStrategies, DeriveGeneric, GADTs, OverloadedStrings, OverloadedRecordDot, ScopedTypeVariables, TypeApplications #-}
 module Kyyn.AssertionEdit
-  ( assert, retract, withdrawOne, queryEdit, AssertionEdit(..), applyAssertionEdit
+  ( assert, withdraw, withdrawOne, queryEdit, AssertionEdit(..), applyAssertionEdit
   , Preparation, Working(..), readAttributeValues, removeAttribute, migrateAttribute
   , Evolution(..), prepareWith, prepare, identityEvolution
   ) where
@@ -42,8 +42,8 @@ change e h operation = StateT $ \(Root declared k) -> do
 assert :: EntityId -> Attribute c a -> a -> Edit Root ()
 assert e h x = change e h (H.assert e h x)
 
-retract :: EntityId -> Attribute c a -> a -> Edit Root ()
-retract e h x = change e h (H.retract e h x)
+withdraw :: EntityId -> Attribute c a -> a -> Edit Root ()
+withdraw e h x = change e h (H.withdraw e h x)
 
 withdrawOne :: EntityId -> Attribute 'One a -> Edit Root ()
 withdrawOne e h = change e h (H.withdrawOne e h)
@@ -53,13 +53,13 @@ queryEdit q = StateT $ \root -> do
   (answer,_) <- either failure Right (runLocally root q)
   pure (answer,root)
 
-data AssertionEdit a = Assert { subject :: EntityId, value :: a } | Retract { subject :: EntityId, value :: a }
+data AssertionEdit a = Assert { entity :: EntityId, value :: a } | Withdraw { entity :: EntityId, value :: a }
   deriving stock (Generic,Eq,Show)
   deriving anyclass Contract
 
 applyAssertionEdit :: Attribute c a -> AssertionEdit a -> Edit Root ()
 applyAssertionEdit h (Assert e x) = assert e h x
-applyAssertionEdit h (Retract e x) = retract e h x
+applyAssertionEdit h (Withdraw e x) = withdraw e h x
 
 
 data Evolution root where

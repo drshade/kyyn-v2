@@ -35,7 +35,7 @@ try {
   fs.writeFileSync(path.join(source, 'Queries.hs'), `{-# LANGUAGE OverloadedStrings #-}
 module Queries where
 import Data.Text (Text)
-import KyynQueryBindings
+import Kyyn.Root
 answer :: Query Text
 answer = pure "Hello"
 `);
@@ -91,10 +91,10 @@ twice name = [greet name, greet name]
   assert.equal(listing.origins['Kyyn.Evolution'], 'sdk');
   assert.equal(listing.origins['Kyyn.Connectors'], 'generated');
   assert.equal(listing.origins['Kyyn.Workspace.Target'], 'generated');
-  assert.equal(listing.origins['KyynQueryBindings'], 'generated');
+  assert.equal(listing.origins['Kyyn.Root'], 'generated');
   assert.equal(listing.origins['LocalFile.Types'], 'plugin');
   assert(!listing.modules.includes('KyynToolCalls'));
-  const queryBindings = cli(['guest', 'module', 'show', 'KyynQueryBindings', ...selection]).result;
+  const queryBindings = cli(['guest', 'module', 'show', 'Kyyn.Root', ...selection]).result;
   assert(queryBindings.symbols.some(s => s.name === 'Query'));
   assert(cli(['guest', 'module', 'show', 'Queries', ...selection]).result.symbols.some(s => s.name === 'answer'));
   const pluginTypes = cli(['guest', 'module', 'show', 'LocalFile.Types', ...selection]).result;
@@ -143,7 +143,7 @@ instance Show Bad where
   const status = git('status', '--porcelain');
   const accepted = cli(['guest', 'module', 'show', 'Helpers']).result;
   assert.equal(cli(['guest', 'module', 'show', 'LocalFile.Types']).result.origin, 'plugin');
-  assert(cli(['guest', 'module', 'show', 'KyynQueryBindings']).result.symbols.some(s => s.name === 'Query'));
+  assert(cli(['guest', 'module', 'show', 'Kyyn.Root']).result.symbols.some(s => s.name === 'Query'));
   assert.equal(accepted.context.revision, git('rev-parse', 'HEAD').trim());
   assert.equal(accepted.context.evolution, null);
   assert.equal(accepted.origin, 'kb');

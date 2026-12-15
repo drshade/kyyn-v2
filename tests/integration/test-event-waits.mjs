@@ -97,7 +97,7 @@ import Kyyn.Evolution (removeRecipe)
 import qualified Kyyn.Workspace.Target.InteractiveFlows.Conversations as Flows
 import qualified Kyyn.Connectors as Connectors
 import qualified Kyyn.Plugins.P_event_fixture.Updates as Updates
-import qualified KyynQueryBindings as Schema
+import qualified Kyyn.Root as Schema
 `;
  fs.writeFileSync(path.join(draft.path,'change/Evolution.hs'),imports+`evolution :: Evolution Schema.Root
 evolution = prepare (pure ()) (step (Rationale "Synthetic event waits" []) [Add (PluginPackage "event-fixture"), Add (PluginConfiguration "event-fixture"), Add (Module "Conversations")] $ do

@@ -70,14 +70,14 @@ import qualified Data.Text as Text
 import Control.Monad.Trans.Except (throwE)
 import Kyyn.Agentic (Step, Flow, liftTool, interpret)
 import Kyyn.Recipe
-import Kyyn.Schema (entityId)
+import Kyyn.Schema (entityLiteral)
 import Kyyn.Evolution (Rationale(..), EvidenceRef(..))
 import Kyyn.Plugin (FetchError(..), Evidence(..), EvidencePayload(..), EvidenceId(..))
-import Kyyn.Workspace.FactEdits
+import Kyyn.Workspace.AssertionEdits
 import qualified Kyyn.Connectors as Connectors
 import qualified Kyyn.Plugins.P_local_file.Folder.Evidence as Evidence
 import qualified LocalFile.Types as Local
-import qualified KyynQueryBindings as QRoot
+import qualified Kyyn.Root as QRoot
 import qualified RootV2
 reconcile :: Flow (RecipeInput QRoot.Root Text.Text Integer) (RecipeProposal RootEdit Integer)
 reconcile = A.act reconcileStep
@@ -101,8 +101,8 @@ reconcileStep (RecipeInput root mode runs) = do
       citations = [EvidenceRef "local-file" "documents" key refs |
         (EvidenceId key, Just (Evidence _ refs _)) <- zip ids captured]
       edits = case texts of
-        [] -> [Withdraw_todos key | key <- QRoot.runQueryOn root (QRoot.subjects QRoot.todos)]
-        text:_ -> [Edit_todos (Assert (either (error . show) id (entityId "todo.txt")) (RootV2.Todo text))]
+        [] -> [WithdrawOne_todos key | key <- QRoot.runQueryOn root (QRoot.entities QRoot.todos)]
+        text:_ -> [Edit_todos (Assert (entityLiteral "todo.txt") (RootV2.Todo text))]
       rationale = Rationale (Text.pack ("Read current evidence; price items=" ++ show (length prices))) citations
   pure (RecipeProposal [ProposedStep rationale edits] (runs + 1))
 `);
@@ -197,7 +197,7 @@ evolution = prepare (pure ()) $ step (Rationale "Teach recipes" []) [Add (Module
   cli(['evidence', 'fetch', 'local-file', 'documents']);
   assert.match(JSON.stringify(cli(['evidence', 'show', 'local-file', 'documents', 'todo.txt'], 1)), /evidence.not-found/);
   const deletion = run('sync', ['--input', '"sync"']).result;
-  assert.match(fs.readFileSync(path.join(deletion.path, 'change/proposal.dhall'), 'utf8'), /Withdraw_todos/);
+  assert.match(fs.readFileSync(path.join(deletion.path, 'change/proposal.dhall'), 'utf8'), /WithdrawOne_todos/);
   cli(['evolution', 'check', deletion.id]);
   accept(deletion.id);
   assert.equal(state('sync').trim(), '+2');

@@ -21,6 +21,7 @@ import Kyyn.Types.Vocabulary (checkVocabulary)
 import Kyyn.Types.Assertion.Snapshot (ReadAccess(..))
 import Data.List.NonEmpty (NonEmpty(..))
 import Kyyn.Schema
+import Kyyn.Validation (assertionLocation)
 import qualified Kyyn.Types.Assertion as K
 import Kyyn.Types.Blob (BlobRef(..))
 
@@ -46,7 +47,7 @@ check label ok = unless ok (fail label)
 roundTrip :: forall a. (Eq a, Contract a) => a -> IO ()
 roundTrip x = do
   h <- right (H.bind (attribute "example" :: AttributeDecl 'One a))
-  e <- right (entityId "acme")
+  e <- right (parseEntityId "acme")
   k <- right (H.assert e h x K.empty)
   rows <- traverse (right . K.parseRow . K.rowBytes) (K.assertions k)
   reopened <- right (K.knowledge rows)
@@ -54,22 +55,26 @@ roundTrip x = do
 
 main :: IO ()
 main = do
-  e <- right (entityId "acme")
-  other <- right (entityId "alice")
+  e <- right (parseEntityId "acme")
+  other <- right (parseEntityId "alice")
   names <- right (H.bind (attribute "name" :: AttributeDecl 'One Text))
   roles <- right (H.bind (attribute "role" :: AttributeDecl 'Many Role))
   check "empty declaration" (isLeft (H.bind (attribute "" :: AttributeDecl 'One Text)))
-  check "empty subject" (isLeft (entityId ""))
+  check "empty entity" (isLeft (parseEntityId ""))
+  check "literal matches parsed entity" (entityLiteral "acme" == e)
+  check "attribute key matches handle" (parseAttributeId "name" == Right (Q.attributeId names))
+  check "typed assertion location" (assertionLocation e (Q.attributeId names) (Just "label") ==
+    AssertionLocation "acme" "name" (Just "label"))
   account <- right (H.assert e names "Acme" K.empty >>= H.assert e roles Customer)
   both <- right (H.assert e roles Supplier account >>= H.assert e roles Customer)
   check "canonical order ignores Eq and Ord" (fmap (map show) (H.values e roles both) == Right ["Customer","Supplier"])
-  check "exact withdrawal" (H.retract e roles Supplier both == Right account)
-  check "missing withdrawal" (isLeft (H.retract e roles Supplier account))
+  check "exact withdrawal" (H.withdraw e roles Supplier both == Right account)
+  check "missing withdrawal" (isLeft (H.withdraw e roles Supplier account))
   changed <- right (H.assert e names "New" both)
   let K.Changes removed added = K.difference both changed
   check "replacement diff" (map K.rowBytes removed == ["[\"acme\",\"name\",\"Acme\"]"]
     && map K.rowBytes added == ["[\"acme\",\"name\",\"New\"]"])
-  check "stale exact withdrawal" (isLeft (H.retract e names "Acme" changed))
+  check "stale exact withdrawal" (isLeft (H.withdraw e names "Acme" changed))
   cleared <- right (H.withdrawOne e names changed)
   check "withdraw once" (K.assertions cleared == filter (\(K.Assertion _ a _) -> a == H.attributeId roles) (K.assertions both)
     && isLeft (H.withdrawOne e names cleared))
@@ -98,15 +103,15 @@ main = do
   check "stale handle at open" (isLeft (Q.openRoot vocabulary [Q.Handle stale,Q.Handle roles,Q.Handle manager] k))
   check "stale handle on absent pair" (isLeft (Q.runLocally root (Q.lookupOne other stale)))
   check "inverse lookup" (Q.runQueryOn root (Q.referencing manager other) == [e])
-  check "distinct subjects" (Q.runQueryOn root (Q.subjects roles) == [e])
-  check "presence short circuits" (Q.runLocally root (Q.subjectExists e) ==
-    Right (True,[SubjectRead e managerKey]))
-  check "incoming reference alone" (Q.runLocally root (Q.subjectExists other) ==
-    Right (False,map (SubjectRead other) [managerKey,nameKey,roleKey]))
+  check "distinct entities" (Q.runQueryOn root (Q.entities roles) == [e])
+  check "presence short circuits" (Q.runLocally root (Q.entityExists e) ==
+    Right (True,[EntityRead e managerKey]))
+  check "incoming reference alone" (Q.runLocally root (Q.entityExists other) ==
+    Right (False,map (EntityRead other) [managerKey,nameKey,roleKey]))
   check "accumulates absent pairs in program order" (Q.runLocally root
     (Q.project ((,,) <$> Q.require other names <*> Q.include (Q.values other roles) <*> Q.require other manager))
     == Right (Left (Q.Missing other nameKey :| [Q.Missing other managerKey]),
-              map (SubjectRead other) [nameKey,roleKey,managerKey]))
+              map (EntityRead other) [nameKey,roleKey,managerKey]))
   check "complete product" (Q.runQueryOn root (Q.project ((,) <$> Q.require e names <*> Q.require e manager))
     == Right ("Acme",other))
   k' <- right (H.assert other roles Customer k >>= H.assert e names "Renamed")
@@ -123,13 +128,13 @@ main = do
     x <- E.queryEdit (Q.lookupOne e names)
     E.assert other names (maybe "missing" id x)
     E.withdrawOne e names
-    E.retract e roles Customer
+    E.withdraw e roles Customer
   check "working reads and targeted removal" (Q.runQueryOn changedRoot (Q.lookupOne other names) == Just "Current"
     && Q.runQueryOn changedRoot (Q.lookupOne e names) == Nothing
     && Q.runQueryOn changedRoot (Q.having roles Supplier) == [e])
   check "stale write" (isLeft (run (E.assert e stale 2)))
   check "withdraw absent" (isLeft (run (E.withdrawOne other names)))
-  check "strict retraction location" (case run (E.assert e names "New" >> E.retract e names "Acme") of
+  check "strict withdrawal location" (case run (E.assert e names "New" >> E.withdraw e names "Acme") of
     Left (EvolutionFailure [Diagnostic _ _ _ (Just (AssertionLocation "acme" "name" Nothing))]) -> True
     _ -> False)
   old <- right (H.bind (attribute "old" :: AttributeDecl 'Many Text))

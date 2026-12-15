@@ -23,9 +23,9 @@ decodeAssertionReply vocabulary = decodeReply access
       unless (isJust (lookupAttribute a vocabulary)) (fail "Undeclared attribute in read trace")
       case kind :: String of
         "Attribute" | sort (Keys.keys o) == ["attribute","tag"] -> pure (S.AttributeRead a)
-        "Subject" | sort (Keys.keys o) == ["attribute","entity","tag"] -> do
+        "Entity" | sort (Keys.keys o) == ["attribute","entity","tag"] -> do
           e <- o .: "entity" >>= either (fail . T.unpack) pure . entityId
-          pure (S.SubjectRead e a)
+          pure (S.EntityRead e a)
         _ -> fail "Invalid assertion read"
 
 decodeReply :: (Value -> Parser a) -> Bytes.ByteString -> Either String (Value,[a])

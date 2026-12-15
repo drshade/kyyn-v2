@@ -47,25 +47,29 @@ one set for all business data. A projected record has no independently writable 
 
 ### Entities and business roles
 
-An entity is the subject of one or more current assertions. The KB author
+Use the parsers for external input. The convenience function `entityLiteral`
+is for constant keys in authored code and raises an error on an empty key.
+
+An entity exists when at least one current assertion uses its key. The KB author
 chooses a stable nonempty text key, for example `"acme"`. Construction
-checks syntax only. The first assertion introduces the subject. Removing
-the last leaves no current subject, though references and retained history
-can still mention it. An incoming reference alone creates no subject.
-Authors must keep a key for the same subject across roles and time. Kyyn
+checks syntax only. The first assertion introduces the entity. Removing
+the last leaves no current entity, though references and retained history
+can still mention it. An incoming reference alone creates no entity.
+Authors must keep a key for the same entity across roles and time. Kyyn
 cannot establish that two uses really mean the same organisation, especially
 after pruning. It never merges identities on the strength of matching names.
 
 ```haskell
 data EntityId
-entityId :: Text -> Either Diagnostic EntityId
+parseEntityId :: Text -> Either Diagnostic EntityId
+entityLiteral :: HasCallStack => Text -> EntityId
 entityKey :: EntityId -> Text
 
 data AttributeId
 data Cardinality = One | Many
 data Attribute (c :: Cardinality) a
 attributeId :: Attribute c a -> AttributeId
-attributeIdFromText :: Text -> Either Diagnostic AttributeId
+parseAttributeId :: Text -> Either Diagnostic AttributeId
 attributeKey :: AttributeId -> Text
 ```
 
@@ -127,14 +131,14 @@ owns the enclosing step, migration and observation rules.
 queryEdit :: Query a -> Edit Root a
 withdrawOne :: EntityId -> Attribute 'One a -> Edit Root ()
 assert  :: EntityId -> Attribute c a -> a -> Edit Root ()
-retract :: EntityId -> Attribute c a -> a -> Edit Root ()
+withdraw :: EntityId -> Attribute c a -> a -> Edit Root ()
 ```
 
 For `One`, asserting a different value replaces the current assertion.
 For `Many`, it adds a distinct value to a set. Reasserting the same
 value leaves the set unchanged. The generated operations use the
 [contract comparison](0006-storage.md#materialising-attributes) for
-assertion, selection and retraction, regardless of authored equality
+assertion, selection and withdrawal, regardless of authored equality
 or ordering instances. Keep meaningful order inside a list
 value or express it in the domain.
 
@@ -151,17 +155,17 @@ relocate e fallback = do
 
 `withdrawOne` removes the current value and refuses absence. Use it
 when the intent is to clear the slot regardless of its contents.
-Use `retract` to require a particular value or withdraw one member
+Use `withdraw` to require a particular value or withdraw one member
 of a multi-valued attribute. The report retains the actual value in
 both cases. There is deliberately no blanket entity deletion. Ending
 a role must never erase independently acquired knowledge. Withdraw
 each intended assertion explicitly. The last withdrawal ends the
-current subject.
+current entity.
 
-Retraction requires the exact assertion to be present. Otherwise refuse
+Withdrawal requires the exact assertion to be present. Otherwise refuse
 the edit with the entity and attribute.
 An instruction to remove Alice must not silently succeed if Bob has taken
-over. Retraction never cascades into another attribute or entity.
+over. Withdrawal never cascades into another attribute or entity.
 
 ### Construct a product on one snapshot
 
@@ -177,22 +181,22 @@ data Projection a                         -- abstract, Applicative
 project     :: Projection a -> Query (Either (NonEmpty Missing) a)
 require     :: EntityId -> Attribute 'One a -> Projection a
 include     :: Query a -> Projection a
-subjectExists :: EntityId -> Query Bool
+entityExists :: EntityId -> Query Bool
 lookupOne   :: EntityId -> Attribute 'One a -> Query (Maybe a)
 values      :: EntityId -> Attribute 'Many a -> Query [a]
-subjects    :: Attribute c a -> Query [EntityId]
+entities    :: Attribute c a -> Query [EntityId]
 having      :: Attribute c a -> a -> Query [EntityId]
 referencing :: Attribute c EntityId -> EntityId -> Query [EntityId]
 referencing = having
 ```
 
 `project` runs each input left to right and collects all missing required
-pairs in that order. `subjectExists` tests whether any attribute
-has a member for that subject. An incoming reference
+pairs in that order. `entityExists` tests whether any attribute
+has a member for that entity. An incoming reference
 with the same key is insufficient. `include` lifts an ordinary result, including a
 computed answer, without making it required. For an absent attribute,
-`lookupOne` returns `Nothing` and `values` returns `[]`. `subjects` lists subjects
-with a value, and `having` selects subjects asserting that exact value.
+`lookupOne` returns `Nothing` and `values` returns `[]`. `entities` lists entities
+with a value, and `having` selects entities asserting that exact value.
 For `Many` this tests membership. Inverse lookup covers direct references
 only. A query must explicitly traverse references nested inside a product
 or list value. [ADR 0006](0006-storage.md) defines deterministic ordering.
@@ -245,13 +249,13 @@ Use the same Acme identity in every evolution.
 | Sign a supply agreement | Assert Net30 terms and ApprovedPayee, citing the agreement. | Both products read the same name. The approval rule passes. |
 | Track delivery commitments | Assert that two commitments depend on release R. | Inverse lookup from R returns both identities. |
 | Correct the agreement | Replace Net30 with Net60 and cite the amendment. | The payee sees Net60. The account is unchanged. The retained step explains both removal and addition. |
-| End account management | Retract Customer and Alice as manager. | Supplier and ApprovedPayee remain. The account projection reports the missing manager. |
+| End account management | Withdraw Customer and Alice as manager. | Supplier and ApprovedPayee remain. The account projection reports the missing manager. |
 
 Check that a query within an edit sees earlier assertions. Exercise
-withdrawal of a complete address, refusal on absence and exact retraction
+withdrawal of a complete address, refusal on absence and exact withdrawal
 against an intervening replacement. Check that an unrelated role survives.
 Verify that a date supplied as payment terms fails to type-check. With
-neither name nor terms, report both omissions. Reject retracting a
+neither name nor terms, report both omissions. Reject withdrawing a
 different manager. Check that removing one dependency preserves the other.
 Rename the terms binding and retain its ID. Remove the amendment report
 and confirm that Net60 is still visible without attributing it to the old
@@ -273,10 +277,10 @@ at construction. Domain ordering must be explicit, for example a list
 of references or a rank. Do not infer it from iteration or file order.
 
 To adopt this model owners or agents convert existing business data
-and authored code. For example, give each order a stable subject ID
+and authored code. For example, give each order a stable entity ID
 and assert its complete payload under a single order attribute. Resolve
 collection-local ID collisions and rewrite references deliberately.
-A former singleton field can use a KB-chosen subject. Preserve significant
+A former singleton field can use a KB-chosen entity. Preserve significant
 ordering explicitly. Remove old fact files. No compatibility reader,
 dual writes or automatic conversion. Update retained reports only if
 they need to be read. An unreadable report cannot prevent current reads.

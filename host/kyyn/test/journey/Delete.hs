@@ -9,4 +9,4 @@ evolution :: Evolution Target.Root
 evolution = prepare (pure ()) $
   step (Rationale "Retire the completed report and its example." [])
     [Modify DefinitionSource, Remove (Example "report-done")]
-    (zoom facts (Target.withdrawOne (either (error . show) id (entityId "todo-001")) Target.todo))
+    (zoom assertions (Target.withdrawOne (entityLiteral "todo-001") Target.todo))

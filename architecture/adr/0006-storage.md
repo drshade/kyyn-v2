@@ -51,7 +51,7 @@ Reserve the assertion path for data and reject a residual `facts/` tree
 so a partial conversion cannot silently hide knowledge.
 
 Check the complete vocabulary on typed loading. Reject undeclared IDs and
-more than one value per subject for a single-valued attribute. A multi-valued
+more than one value per entity for a single-valued attribute. A multi-valued
 attribute has one triple per distinct value. No assertion means absence.
 
 Each line is one JSON array `[entity,attribute,value]`. For example:
@@ -104,7 +104,7 @@ malformed value show the location and expected grammar instead of
 inventing a value. The owner or agent can correct the file directly. Neither a Git ancestor
 nor a historical report supplies missing data.
 
-Use one canonical comparison everywhere. Order subjects and attributes
+Use one canonical comparison everywhere. Order entities and attributes
 by their exact UTF-8 bytes and values by the canonical encoded bytes
 above. Use this same tuple order for enumeration, preparation, reports
 within each direction, wire transfer and file export. The file implements
@@ -326,10 +326,10 @@ not empty snapshots. Nonzero infrastructure outcomes remain GitUnavailable; the
 interpreter does not classify errors by parsing human-readable stderr. Commit
 construction and publication are described in [ADR 0012](0012-acceptance.md).
 
-`ReadAttribute` enumerates checked subject/value pairs in canonical
+`ReadAttribute` enumerates checked entity/value pairs in canonical
 order, returning an empty list for a declared attribute with no values.
-`ReadEntity` returns every attribute/value pair for an exact subject in
-the same order, empty when there is no such subject.
+`ReadEntity` returns every attribute/value pair for an exact entity in
+the same order, empty when there is no such entity.
 An unknown attribute is a diagnostic. The read remains an effect even
 when answered from an already loaded snapshot.
 `LoadRootValueForChecking` is the explicit diagnostic/execution path for a
@@ -393,11 +393,11 @@ Run the same equality and ordering vectors through the host codec and
 generated guest. Include integer 9 and 10, Unicode entity IDs, optionals,
 nested lists and products, reordered record declarations, escaped text, and an authored type whose `Eq` equates
 distinct encoded values and whose `Ord` reverses their order. Require
-identical set membership, duplicate detection, selection, retraction and
+identical set membership, duplicate detection, selection, withdrawal and
 canonical output. Compare the order in generated queries, migration
 input views, exported rows, reports and wire snapshots. Check diagnostic
 positions on an unsorted input containing escaped text. Compare the guest edits with independently computed
-host differences, including rejection of a missing retraction.
+host differences, including rejection of a missing withdrawal.
 
 A file per fact imposed paths, membership and ordering on every schema.
 An event log needs a baseline or complete chain after pruning. A single

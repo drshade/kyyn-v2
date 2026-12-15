@@ -288,11 +288,11 @@ rootParser = hsubparser
   <> group "attribute" "Explore declared attributes" (RootAttribute <$> hsubparser
     (group "list" "List attributes and element types" (ListAttributes <$> workspace)
     <> group "show" "Show an attribute contract" (ShowAttribute <$> attribute <*> workspace)))
-  <> group "entity" "Read a subject from the validated root" (RootAssertion <$> hsubparser
-    (group "show" "Show every assertion for one subject" (ShowEntity <$> entity)))
+  <> group "entity" "Read an entity from the validated root" (RootAssertion <$> hsubparser
+    (group "show" "Show every assertion for one entity" (ShowEntity <$> entity)))
   <> group "assertion" "Read assertions from the validated root" (RootAssertion <$> hsubparser
-    (group "list" "List all subjects and values" (ListAssertions <$> attribute)
-    <> group "show" "Show all values for a subject" (ShowAssertion <$> attribute <*> entity)))
+    (group "list" "List all entities and values" (ListAssertions <$> attribute)
+    <> group "show" "Show all values for an entity" (ShowAssertion <$> attribute <*> entity)))
   <> group "recipe" "Discover recipes and run authored flows" (RootRecipe <$> recipeParser)
   <> group "tool" "Discover and invoke KB-authored investigation helpers" (RootTool <$> hsubparser
     (group "list" "List registered KB tools" (ListTools <$> workspace)

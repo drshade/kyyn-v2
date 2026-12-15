@@ -65,7 +65,7 @@ compileFixture guest = do
     ["module Types where", "import Kyyn.Schema", "import Data.Text (Text)", "import GHC.Generics (Generic)",
      "data Address = Address { street :: Text } deriving stock Generic deriving anyclass Contract"])
   writeFile "src/Schema.hs" (unlines
-    ["module Schema where", "import Kyyn.Schema", "import Kyyn.Types.Fact (FactId)", "import Data.Text (Text)", "import Types",
+    ["module Schema where", "import Kyyn.Schema", "import Data.Text (Text)", "import Types",
      "type Label = AttributeDecl 'One Text",
      "manager :: AttributeDecl 'One EntityId", "manager = attribute \"manager\"",
      "rolesOf :: AttributeDecl 'Many Text", "rolesOf = attribute \"roles\"",
@@ -74,7 +74,6 @@ compileFixture guest = do
      "duplicate :: Label", "duplicate = attribute \"org-name\"",
      "values :: Label", "values = attribute \"reserved\"",
      "badId :: Label", "badId = attribute \"\"",
-     "legacy :: AttributeDecl 'One (Maybe FactId)", "legacy = attribute \"legacy\"",
      "poly :: AttributeDecl 'One a", "poly = attribute \"poly\"",
      "emptyMeta = SchemaMetadata [] []",
      "roles = SchemaMetadata [RoleDecl \"label\" \"Name\" Title] [AttributeRole \"org-name\" \"label\",FieldRole \"Types.Address\" \"street\" \"label\"]"])
@@ -84,7 +83,7 @@ compileFixture guest = do
         prepareVocabulary "ghc" libdir path ["-v0"] ["src"]
       reject path refs = do
         result <- try (build path refs "emptyMeta") :: IO (Either IOException ([FilePath],Vocabulary))
-        present <- doesFileExist (path ++ "/KyynQueryBindings.hs")
+        present <- doesFileExist (path ++ "/Kyyn/Root.hs")
         unless (either (const True) (const False) result && not present) (fail ("accepted " ++ path))
       check label b = unless b (fail label)
   (sources,v) <- build "generated" "[\"Schema.name\",\"Schema.addresses\"]" "roles"
@@ -121,31 +120,31 @@ compileFixture guest = do
     Left problem -> all (`T.isInfixOf` problem) ["org-name","Schema.name","Schema.other"]
     Right _ -> False)
   writeFile "Consumer.hs" (unlines
-    ["module Consumer where", "import KyynQueryBindings",
+    ["module Consumer where", "import Kyyn.Root",
      "import Kyyn.Schema", "import Types", "import Data.Text (Text)",
      "a :: Attribute 'One Text", "a = name", "b :: Attribute 'Many Address", "b = addresses"])
   callProcess "ghc" (guestLanguageFlags ++ ["-v0","-fno-code","-isrc","-igenerated","Consumer.hs"])
   (_,blank) <- build "empty" "[] : List Text" "emptyMeta"
   check "empty vocabulary" (null (attributes blank))
   writeFile "StateOnly.hs" (unlines
-    ["module Main where","import Kyyn.Workspace.FactEdits","import Kyyn.Recipe","import Kyyn.Runtime.Json",
+    ["module Main where","import Kyyn.Workspace.AssertionEdits","import Kyyn.Recipe","import Kyyn.Runtime.Json",
      "main = case decodeWith (proposalCodec textCodec) (record [(\"state\",encodeWith textCodec \"done\")]) of",
      "  Right (RecipeProposal [] \"done\") -> pure ()","  _ -> fail \"state-only proposal\""])
   callProcess "ghc" (guestLanguageFlags ++ ["-v0","-iempty","-outputdir","empty-build","StateOnly.hs","-o","state-only"])
   callProcess "./state-only" []
   reject "duplicate" "[\"Schema.name\",\"Schema.duplicate\"]"
   reject "badId" "[\"Schema.badId\"]"
-  reject "legacy" "[\"Schema.legacy\"]"
   reject "poly" "[\"Schema.poly\"]"
   reject "reserved" "[\"Schema.values\"]"
   (_,runtime) <- build "runtime" "[\"Schema.name\",\"Schema.rolesOf\",\"Schema.manager\",\"Schema.addresses\"]" "roles"
   callProcess "ghc" (guestLanguageFlags ++ ["-v0","-isrc","-iruntime","Main.hs","-o","guest"])
   reject "runtime" "[\"Schema.values\"]"
-  forM_ ["KyynQueryBindings.hs","KyynGuestVocabulary.hs","Kyyn/Workspace/Target.hs","Kyyn/Workspace/FactEdits.hs","vocabulary.json"] $ \file -> do
+  forM_ ["Kyyn/Root.hs","KyynGuestVocabulary.hs","Kyyn/Workspace/Target.hs","Kyyn/Workspace/AssertionEdits.hs","vocabulary.json"] $ \file -> do
     stale <- doesFileExist ("runtime/" ++ file)
     check ("stale output " ++ file) (not stale)
   exercise runtime
-  writeFile "src/KyynQueryBindings.hs" "module KyynQueryBindings where\n"
+  createDirectory "src/Kyyn"
+  writeFile "src/Kyyn/Root.hs" "module Kyyn.Root where\n"
   reject "collision" "[\"Schema.name\"]"
   putStrLn "Attribute discovery and generated bindings passed."
 
@@ -182,11 +181,11 @@ exercise selectedVocabulary = do
   let decode = decodeAssertionReply v . L.toStrict . J.encode
       expected = J.toJSON (["acme","beta","approved","supplier","Acme","Acme"] :: [T.Text])
   check "guest order, membership and trace" (decode answer == Right
-    (expected,[AttributeRead roles,SubjectRead acme roles,SubjectRead acme names,SubjectRead acme names]))
+    (expected,[AttributeRead roles,EntityRead acme roles,EntityRead acme names,EntityRead acme names]))
   let invalid a e = J.object ["result" J..= expected,"trace" J..=
-        [J.object ["tag" J..= J.String "Subject","attribute" J..= J.String a,"entity" J..= J.String e]]]
+        [J.object ["tag" J..= J.String "Entity","attribute" J..= J.String a,"entity" J..= J.String e]]]
   check "unknown attribute in trace" (isLeft (decode (invalid "absent" "acme")))
-  check "empty subject in trace" (isLeft (decode (invalid "roles" "")))
+  check "empty entity in trace" (isLeft (decode (invalid "roles" "")))
   let missing e a = Diagnostic Error "payee.missing" "Missing payee input" (Just (AssertionLocation e a Nothing))
   Just report <- pure (Keys.lookup "report" reply)
   check "ordered missing inputs" (decodeReport (L.toStrict (J.encode report)) ==
@@ -240,7 +239,7 @@ exercise selectedVocabulary = do
       KnowledgeChange (Withdrawn _),KnowledgeChange (Asserted _)],SnapshotStep Authored _ [SnapshotRecipeChange{}]] -> True
     _ -> False)
   rejected <- run ["recipe"] candidate
-  check "failed retraction has no output" (case rejected of
+  check "failed withdrawal has no output" (case rejected of
     J.Object o -> Keys.lookup "tag" o == Just (J.String "Rejected") && not (Keys.member "after" o)
     _ -> False)
   -- Construct continuous replies so only the intended boundary rejects each one.

@@ -37,7 +37,7 @@ import System.Environment (getArgs, getExecutablePath)
 import System.Exit (ExitCode(..))
 import qualified System.Process.Typed as Process
 import Kyyn.Schema
-import Kyyn.Runtime.AssertionQuery (Query, values, subjects, CheckedHandle(..), CompiledRoot)
+import Kyyn.Runtime.AssertionQuery (Query, values, entities, CheckedHandle(..), CompiledRoot)
 import Kyyn.Runtime.Bindings (bind, descriptor)
 import Kyyn.Types.Vocabulary (checkVocabulary)
 import Kyyn.Types.Diagnostic (ValidationReport(..))
@@ -55,7 +55,7 @@ fixture = compiledRoot (either (Left . show) Right (checkVocabulary (SchemaMetad
 
 total :: () -> Query (Fixed E2)
 total () = do
-  keys <- subjects items
+  keys <- entities items
   rows <- concat <$> traverse (\key -> values key items) keys
   pure (sum [item.amount | item <- rows])
 
@@ -165,7 +165,7 @@ checkApi withBindings executable = do
   _ <- right (Host.checkGuest description)
   unless (null description.entries) (fail "API discovery produced runnable entries")
   let symbols = [(m.moduleName,e.exportName) | m <- description.modules, e <- m.moduleExports]
-  let expected = if withBindings then [("Queries","total"),("KyynQueryBindings","items")]
+  let expected = if withBindings then [("Queries","total"),("Kyyn.Root","items")]
         else [("Example","answer"),("Data.Maybe","fromMaybe"),("Kyyn.Optics","field")]
   unless (all (`elem` symbols) expected)
     (fail "Authored or installed-library exports missing")
@@ -595,7 +595,7 @@ checkRootApi executable = do
   description <- right (eitherDecodeStrict' (Lazy.toStrict (encode value)) :: Either String G.GuestDescription)
   _ <- right (Host.checkGuest description)
   unless (null description.entries && all (\name -> any (\entry -> entry.moduleName == name && not (null entry.moduleExports)) description.modules)
-    ["Kyyn.Workspace.Evolution","Kyyn.Workspace.FactEdits","Kyyn.Connectors","Kyyn.Agentic","Kyyn.Plugins.P_local_file.Files"])
+    ["Kyyn.Workspace.Evolution","Kyyn.Workspace.AssertionEdits","Kyyn.Connectors","Kyyn.Agentic","Kyyn.Plugins.P_local_file.Files"])
     (fail "Root catalogue is missing generated API exports")
   unless (any (\entry -> entry.moduleName == "Unfinished" && null entry.moduleExports && entry.moduleSource == "src/Unfinished.hs") description.modules)
     (fail "Root inventory compiled unfinished authored source or lost its name")

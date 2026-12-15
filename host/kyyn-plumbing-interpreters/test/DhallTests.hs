@@ -23,7 +23,7 @@ import Kyyn.Plumbing.Interpreter.DhallHandling (runDhallHandling)
 import Kyyn.Plumbing.Protocol.Description (descriptionShape, descriptionValue, parseDescription)
 import qualified Kyyn.Types.Contract as D
 import qualified Kyyn.Contract as Guest
-import Kyyn.Types.Fact (Fact, FactId)
+import Kyyn.Types.Assertion.Value (EntityId)
 import Agentic.Questions (Probability)
 import GHC.Generics (Generic)
 import Kyyn.Types.SchemaMetadata
@@ -85,7 +85,7 @@ main = do
   integerContract <- either (fail . show) pure (checkContract (described @Integer) (SchemaMetadata [] []))
   unless (contractId probabilityContract /= contractId integerContract) (fail "Probability and Integer identities collided")
   let choice = described @Choice
-      fact = described @(Fact Text)
+      item = described @(Item Text)
   forM_ [((described @()), object []), (D.ListDescription (described @()), toJSON [object [], object []]),
       (D.OptionalDescription (described @()), object ["tag" .= ("Some" :: Text), "value" .= object []]),
       ((described @Text), String "München 🦋"), ((described @Integer), String "9007199254740993123456789"),
@@ -95,7 +95,7 @@ main = do
       (D.OptionalDescription (described @Text), object ["tag" .= ("Some" :: Text), "value" .= ("name" :: Text)]),
       (choice, object ["tag" .= ("All" :: Text)]),
       (choice, object ["tag" .= ("Named" :: Text), "value" .= object ["name" .= ("todo" :: Text)]]),
-      (D.ListDescription fact, toJSON [object ["id" .= ("todo-001" :: Text), "value" .= ("task" :: Text)]])] $ \(valueType,value) -> do
+      (D.ListDescription item, toJSON [object ["id" .= ("todo-001" :: Text), "value" .= ("task" :: Text)]])] $ \(valueType,value) -> do
     valueContract <- either (fail . show) pure (checkContract valueType (SchemaMetadata [] []))
     roundTrip valueContract value
   contract <- either (fail . show) pure (checkContract root (SchemaMetadata [] []))
@@ -109,15 +109,15 @@ main = do
   empty <- either (fail . show) pure (runPureEff (runDhallHandling (decodeValue (contractShape contract) emptySource)))
   expectedEmpty <- either fail pure (eitherDecodeStrict' (Text.encodeUtf8 emptyJson) :: Either String Value)
   unless (empty == expectedEmpty) (fail (show (empty)))
-  collectionContract <- either (fail . show) pure
-    (checkContract collectionRoot (SchemaMetadata [] []))
-  collectionValue <- either (fail . show) pure (runPureEff (runDhallHandling (decodeValue (contractShape collectionContract) collectionSource)))
-  expectedCollection <- either fail pure (eitherDecodeStrict' (Text.encodeUtf8 collectionJson) :: Either String Value)
-  unless (collectionValue == expectedCollection) (fail (show (collectionValue)))
+  nestedContract <- either (fail . show) pure
+    (checkContract nestedRoot (SchemaMetadata [] []))
+  nestedValue <- either (fail . show) pure (runPureEff (runDhallHandling (decodeValue (contractShape nestedContract) nestedSource)))
+  expectedNested <- either fail pure (eitherDecodeStrict' (Text.encodeUtf8 nestedJson) :: Either String Value)
+  unless (nestedValue == expectedNested) (fail (show (nestedValue)))
   forM_ [expected, expectedEmpty, set "title" (String "quote: \" slash: \\ newline:\n${notAnImport} 🌍") expected] $
     roundTrip contract
-  roundTrip collectionContract expectedCollection
-  roundTrip collectionContract (object ["items" .= ([] :: [Value])])
+  roundTrip nestedContract expectedNested
+  roundTrip nestedContract (object ["items" .= ([] :: [Value])])
   forM_ badWire $ \value -> case runPureEff (runDhallHandling (encodeValue (contractShape contract) value)) of
     Left _ -> pure ()
     Right _ -> fail ("Encoded invalid wire value: " ++ show value)
@@ -167,10 +167,11 @@ described = case Guest.compileContract (Guest.contract @a) of
 data Choice = All | Named { name :: Text } deriving stock (Generic) deriving anyclass (Guest.Contract)
 data Status = Open | Done Integer deriving stock (Generic) deriving anyclass (Guest.Contract)
 data RecordRoot = RecordRoot
-  { title :: Text, count :: Integer, active :: Bool, note :: Maybe Text, labels :: [Text], status :: Status, identity :: FactId }
+  { title :: Text, count :: Integer, active :: Bool, note :: Maybe Text, labels :: [Text], status :: Status, identity :: EntityId }
   deriving stock (Generic) deriving anyclass (Guest.Contract)
-data CollectionRoot = CollectionRoot { items :: [Fact Payload] } deriving stock (Generic) deriving anyclass (Guest.Contract)
-data Payload = Payload { parent :: Maybe FactId, result :: Result } deriving stock (Generic) deriving anyclass (Guest.Contract)
+data Item a = Item { id :: EntityId, value :: a } deriving stock (Generic) deriving anyclass (Guest.Contract)
+data NestedRoot = NestedRoot { items :: [Item Payload] } deriving stock (Generic) deriving anyclass (Guest.Contract)
+data Payload = Payload { parent :: Maybe EntityId, result :: Result } deriving stock (Generic) deriving anyclass (Guest.Contract)
 data Result = Pending | Ready { notes :: [Maybe Text] } deriving stock (Generic) deriving anyclass (Guest.Contract)
 
 root :: D.Description
@@ -194,11 +195,11 @@ invalid = ["{", "{ title = \"only one field\" }", "env:HOME", "./fact.dhall", "h
 emptyJson :: Text
 emptyJson = "{\"title\":\"\",\"count\":\"0\",\"active\":false,\"note\":{\"tag\":\"None\"},\"labels\":[],\"status\":{\"tag\":\"Open\"},\"identity\":\"todo-002\"}"
 
-collectionRoot :: D.Description
-collectionRoot = described @CollectionRoot
+nestedRoot :: D.Description
+nestedRoot = described @NestedRoot
 
-collectionSource :: Text
-collectionSource = "{ items = [{ id = \"one\", value = { parent = Some \"other\", result = < Pending | Ready : { notes : List (Optional Text) } >.Ready { notes = [Some \"hello\", None Text] } } }] }"
+nestedSource :: Text
+nestedSource = "{ items = [{ id = \"one\", value = { parent = Some \"other\", result = < Pending | Ready : { notes : List (Optional Text) } >.Ready { notes = [Some \"hello\", None Text] } } }] }"
 
-collectionJson :: Text
-collectionJson = "{\"items\":[{\"id\":\"one\",\"value\":{\"parent\":{\"tag\":\"Some\",\"value\":\"other\"},\"result\":{\"tag\":\"Ready\",\"value\":{\"notes\":[{\"tag\":\"Some\",\"value\":\"hello\"},{\"tag\":\"None\"}]}}}}]}"
+nestedJson :: Text
+nestedJson = "{\"items\":[{\"id\":\"one\",\"value\":{\"parent\":{\"tag\":\"Some\",\"value\":\"other\"},\"result\":{\"tag\":\"Ready\",\"value\":{\"notes\":[{\"tag\":\"Some\",\"value\":\"hello\"},{\"tag\":\"None\"}]}}}}]}"

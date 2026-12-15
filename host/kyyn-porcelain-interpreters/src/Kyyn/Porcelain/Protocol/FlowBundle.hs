@@ -26,9 +26,8 @@ import Kyyn.Domain.Plugin
 import Kyyn.Domain.Recipe (RecipeDefinition(..))
 import Kyyn.Domain.Secret (secretNameText)
 import Kyyn.Domain.Value (CheckedValue(..))
-import Kyyn.Types.Fact (Fact(..), FactId(..))
+import Kyyn.Types.KnowledgeBase (NamedRecipe(..), RecipeId(..), FlowEntryRef(..), Lifetime(..), InteractionBindings(..))
 import qualified Kyyn.Types.Guest as G
-import Kyyn.Types.KnowledgeBase (RecipeId(..), FlowEntryRef(..), Lifetime(..), InteractionBindings(..))
 import Kyyn.Plumbing.Protocol.ModelConfiguration (decodeConfiguration)
 import Kyyn.Porcelain.Capability.FlowPreparation
 import Kyyn.Domain.PreparedPlugin
@@ -96,7 +95,7 @@ parseBundle = exactObject "execution bundle" ["revision","program","guest","flow
   case flows of
     [] -> fail "Captured closure is empty"
     first:_ -> do
-      let definitions = [Fact (FactId ident) (ClosedRecipe (Interactive bindings) source) |
+      let definitions = [NamedRecipe (RecipeId ident) (ClosedRecipe (Interactive bindings) source) |
             flow <- flows, FlowDeclaration (RecipeId ident) source bindings <- [flow.declaration]]
       resolved <- either (fail . show) pure (flowClosure definitions first.declaration.recipe)
       unless (resolved == map (.declaration) flows) (fail "Captured closure is incomplete or contains undeclared entries")

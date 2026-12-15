@@ -27,7 +27,6 @@ import Kyyn.Contract.Scalars
 import Kyyn.Types.Contract (Description)
 import qualified Kyyn.Types.Contract as D
 import Kyyn.Types.Assertion.Value (EntityId, entityCodec)
-import Kyyn.Types.Fact (FactId)
 import Kyyn.Types.Blob (BlobRef)
 
 data CompiledContract a = CompiledContract
@@ -163,7 +162,6 @@ scalarProjection (Scalar info _)
   | Just HRefl <- eqTypeRep (typeRep @a) (typeRep @Natural) = known D.NaturalScalar naturalText
   | Just HRefl <- eqTypeRep (typeRep @a) (typeRep @Probability) = known D.ProbabilityScalar probabilityText
   | Just HRefl <- eqTypeRep (typeRep @a) (typeRep @EntityId) = known D.EntityIdScalar entityCodec
-  | Just HRefl <- eqTypeRep (typeRep @a) (typeRep @FactId) = known D.FactIdScalar factIdText
   | Just HRefl <- eqTypeRep (typeRep @a) (typeRep @BlobRef) = (\c -> (D.BlobRefScalar, blobCodec (optionalWire c))) <$> wire (contract @Text)
   | Just HRefl <- eqTypeRep (typeRep @a) (typeRep @Day) = known D.DateScalar dayText
   | Just HRefl <- eqTypeRep (typeRep @a) (typeRep @UTCTime) = known D.InstantScalar instantText

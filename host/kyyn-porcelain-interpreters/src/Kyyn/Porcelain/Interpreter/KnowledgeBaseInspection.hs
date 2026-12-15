@@ -25,7 +25,7 @@ import Kyyn.Plumbing.Protocol.Plugin (decodeOrigin)
 import Kyyn.Domain.Path (relativeName)
 import Kyyn.Domain.DataType (definingModule)
 import Kyyn.Domain.Recipe (RecipeDefinition(..), recipeDefinition, DescriptionFormat(Mermaid))
-import Kyyn.Types.Fact (Fact(..), FactId(..))
+import Kyyn.Types.KnowledgeBase (NamedRecipe(..), RecipeId(..))
 import Kyyn.Domain.Evolution
 import Kyyn.Domain.EvolutionScope (scopeProblems)
 import Kyyn.Domain.EvolutionReport (EvolutionReport(..), sourceDeltas)
@@ -182,7 +182,7 @@ runKnowledgeBaseInspection = interpret $ \_ -> \case
           _ -> unknown "tool" name
         ToolInspection declaration descriptor model <$> source implementation
       RecipeRequest name -> do
-        recipe <- case [value | Fact (FactId actual) value <- recipes, actual == name] of
+        recipe <- case [value | NamedRecipe (RecipeId actual) value <- recipes, actual == name] of
           [value] -> pure value
           _ -> unknown "recipe" (Text.unpack name)
         let method = recipeDefinition recipe

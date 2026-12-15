@@ -37,7 +37,7 @@ Web has two kinds of page:
 | `GET /records/<attribute>/<id>` | All values of one attribute on this entity, links to references and history |
 | `GET /records/<attribute>/<id>/history` | Retained changes to this pair, even after withdrawal |
 | `GET /entities/<id>` | Entity key, optional title, current assertions and retained history link |
-| `GET /entities/<id>/history` | Accepted assertion changes across attributes for this subject |
+| `GET /entities/<id>/history` | Accepted assertion changes across attributes for this entity |
 | `GET /types/<name>` | A schema type's fields, their types and descriptions |
 | `GET /queries/<name>` | Description, input and result types, the module that implements it and, when `input` is given, the result |
 | `GET /tools/<name>` | Description, input and result types, model selection and the module that implements it |
@@ -206,25 +206,25 @@ entityHistory
   -> Eff es ([RecordHistoryEntry], [Diagnostic])
 ```
 
-The entity page uses the same snapshot and subject grouping as
+The entity page uses the same snapshot and entity grouping as
 [`root entity show`](0018-surfaces.md#root-browsing), using the checked
 candidate in draft context. Link every entity reference to this page,
 including nested references. Preserve the selected context. If there are
 no assertions, show the missing key and offer the retained history link.
 Never infer membership or fabricate a target from the reference.
 
-A record page groups assertions by stable attribute ID and exact subject
+A record page groups assertions by stable attribute ID and exact entity
 key. Filter retained additions and withdrawals by both keys for
-`recordHistory`, or only by subject for `entityHistory`. Link from direct
+`recordHistory`, or only by entity for `entityHistory`. Link from direct
 references and record pages. Each matching assertion change appears once,
 including withdrawals after retirement. No current schema is needed.
 A computed product has no independent record history.
 
 Test entity navigation with and without a title, including a reference
-to a missing entity and a subject with multiple roles.
+to a missing entity and an entity with multiple roles.
 Test the lookup after retiring Acme's terms and deleting the source
 workspace of the earlier agreement. Expect the withdrawal without old
-code. Exclude another subject's terms and, on the pair route, Acme's
+code. Exclude another entity's terms and, on the pair route, Acme's
 other attributes.
 
 Group by evolution ID in lexical order and preserve step order within each

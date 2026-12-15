@@ -31,7 +31,7 @@ try {
 module Reporting where
 import Data.Text (Text)
 import Kyyn.Schema
-import KyynQueryBindings (Query)
+import Kyyn.Root (Query)
 type Input = Text
 type Output = Text
 metadata :: SchemaMetadata

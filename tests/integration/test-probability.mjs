@@ -77,9 +77,9 @@ import Kyyn.Schema
 import Results (Result(..))
 import qualified Kyyn.Workspace.Target as After
 evolution :: Evolution After.Root
-evolution = prepare (pure ()) $ step (Rationale "Store confidence" []) [Add (Module "RootV2"), Add (AttributeBinding "RootV2.estimates"), Add (AttributeBinding "RootV2.probabilities"), Modify MetadataBinding, Add (Module "Results"), Add (Module "Tools"), Add (Tool "echo")] (zoom facts (do
-    After.assert (either (error . show) id (entityId "estimate")) After.estimates (Result 0.85 [0, 1])
-    After.assert (either (error . show) id (entityId "direct")) After.probabilities 0.85))
+evolution = prepare (pure ()) $ step (Rationale "Store confidence" []) [Add (Module "RootV2"), Add (AttributeBinding "RootV2.estimates"), Add (AttributeBinding "RootV2.probabilities"), Modify MetadataBinding, Add (Module "Results"), Add (Module "Tools"), Add (Tool "echo")] (zoom assertions (do
+    After.assert (entityLiteral "estimate") After.estimates (Result 0.85 [0, 1])
+    After.assert (entityLiteral "direct") After.probabilities 0.85))
 `);
   const selection = ['--evolution', draft.id];
   assert.match(cli(['root', 'schema', 'show', 'Results.Result', ...selection]).result.dhallType, /Natural/);

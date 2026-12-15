@@ -10,7 +10,7 @@ import Kyyn.Contract
 import qualified Kyyn.Edit as Edit
 import qualified Kyyn.Runtime.Bindings as Bindings
 import Control.Monad.Trans.State.Strict (execStateT)
-import Kyyn.Runtime.AssertionQuery (Root, openRoot, runQueryOn, subjects, CheckedHandle(..))
+import Kyyn.Runtime.AssertionQuery (Root, openRoot, runQueryOn, entities, CheckedHandle(..))
 import Kyyn.Types.Vocabulary (checkVocabulary)
 import Kyyn.Types.SchemaMetadata (SchemaMetadata(..))
 import qualified Kyyn.Types.Assertion as K
@@ -27,13 +27,13 @@ main = do
       encoded = compiled.codec.encode selected
       expected = Value.Object [("tag",Value.String "Edit_items"),("value",Value.Object
         [("tag",Value.String "Assert"),("value",Value.Object
-          [("subject",Value.String "one"),("value",Value.Object [("amount",Value.String "2")])])])]
+          [("entity",Value.String "one"),("value",Value.Object [("amount",Value.String "2")])])])]
   unless (encoded == expected) (fail ("Generated edit wire shape changed: " ++ show encoded))
   decoded <- right (compiled.codec.decode encoded)
   vocabulary <- right (checkVocabulary (SchemaMetadata [] []) [("EditProvider.items", Bindings.descriptor Provider.items)])
   initial <- right (openRoot vocabulary [Handle Provider.items] K.empty)
   updated <- right (execStateT (applyRootEdit decoded) initial)
-  unless (map K.entityKey (runQueryOn updated (subjects Provider.items)) == ["one"])
+  unless (map K.entityKey (runQueryOn updated (entities Provider.items)) == ["one"])
     (fail "Generated edit did not assert the private payload")
 
 right :: Show e => Either e a -> IO a

@@ -90,7 +90,7 @@ main = do
   let escaped = encodeUtf8 "[\"雪\",\"name\",\"\\u000a\\u0000\\\"\\\\🌍\"]"
   x <- right (parseRow escaped)
   check "canonical string" (rowBytes x == escaped)
-  -- UTF-16 code-unit ordering would reverse these two subjects.
+  -- UTF-16 code-unit ordering would reverse these two entities.
   bmp <- right (parseRow (encodeUtf8 "[\"\xffff\",\"name\",\"Acme\"]"))
   astral <- right (parseRow (encodeUtf8 "[\"\x10000\",\"name\",\"Acme\"]"))
   check "UTF-8 tuple order" (bmp < astral)

@@ -12,8 +12,7 @@ import Data.Text (Text)
 import Kyyn.Types.Assertion (Knowledge)
 import Kyyn.Types.Vocabulary (Vocabulary)
 import Kyyn.Contract (Contract)
-import Kyyn.Types.Fact (Fact(..), FactId(..))
-import Kyyn.Types.KnowledgeBase (RecipeId(..), Recipe(..))
+import Kyyn.Types.KnowledgeBase (NamedRecipe(..), RecipeId(..), Recipe(..))
 import Kyyn.Types.Evolution (EvolutionFailure(..), Rationale, Declaration)
 import Kyyn.Recipe.Internal (RecipeDefinition(..), RecipeType(..))
 import Kyyn.Evolution.Stored
@@ -55,23 +54,23 @@ required label key entries = case [value | (name,value) <- entries, name == key]
   _ -> failure ("Missing or duplicate " <> label)
 
 readRecipeState :: Contract input => RecipeId -> Preparation root input
-readRecipeState (RecipeId name) = readSnapshot $ \(Snapshot _ recipes) -> do
-  StoredRecipe _ _ state <- required ("recipe " <> name) (FactId name) [(ident,value) | Fact ident value <- recipes]
+readRecipeState key@(RecipeId name) = readSnapshot $ \(Snapshot _ recipes) -> do
+  StoredRecipe _ _ state <- required ("recipe " <> name) key [(ident,value) | NamedRecipe ident value <- recipes]
   decodeStored state
 
 migrateRecipe :: Contract input => Rationale -> RecipeId -> RecipeDefinition output
   -> (input -> Either EvolutionFailure output) -> Preparation root ()
-migrateRecipe rationale (RecipeId name) (RecipeDefinition method (RecipeType typeName shape encode _)) convert =
+migrateRecipe rationale key@(RecipeId name) (RecipeDefinition method (RecipeType typeName shape encode _)) convert =
   mutateSnapshot rationale $ \(Snapshot payload recipes) -> do
-    StoredRecipe _ _ state <- required ("recipe " <> name) (FactId name) [(ident,value) | Fact ident value <- recipes]
+    StoredRecipe _ _ state <- required ("recipe " <> name) key [(ident,value) | NamedRecipe ident value <- recipes]
     output <- decodeStored state >>= convert
     let selected = StoredRecipe method
           (case method of OpenAgent _ _ -> Just typeName; ClosedAgent _ _ -> Nothing)
           (RecordedValue shape (encode output))
     pure (Snapshot payload
-      [Fact ident (if ident == FactId name then selected else value) | Fact ident value <- recipes])
+      [NamedRecipe ident (if ident == key then selected else value) | NamedRecipe ident value <- recipes])
 
 retireRecipe :: Rationale -> RecipeId -> Preparation root ()
-retireRecipe rationale (RecipeId name) = mutateSnapshot rationale $ \(Snapshot payload recipes) -> do
-  _ <- required ("recipe " <> name) (FactId name) [(ident,value) | Fact ident value <- recipes]
-  pure (Snapshot payload [value | value@(Fact ident _) <- recipes, ident /= FactId name])
+retireRecipe rationale key@(RecipeId name) = mutateSnapshot rationale $ \(Snapshot payload recipes) -> do
+  _ <- required ("recipe " <> name) key [(ident,value) | NamedRecipe ident value <- recipes]
+  pure (Snapshot payload [value | value@(NamedRecipe ident _) <- recipes, ident /= key])

@@ -53,7 +53,7 @@ schemaEntry output refs annotations = unlines $
 queryBindings :: [Reference] -> String
 queryBindings refs = unlines $
   ["{-# OPTIONS_GHC -Wno-missing-signatures #-}",
-   "module KyynQueryBindings (" ++ intercalate ", " (api ++ map (T.unpack . bindingName . referenceName) refs) ++ ") where",
+   "module Kyyn.Root (" ++ intercalate ", " (api ++ map (T.unpack . bindingName . referenceName) refs) ++ ") where",
    "import Kyyn.Runtime.AssertionQuery (" ++ intercalate ", " api ++ ")",
    "import qualified Prelude as P",
    "import qualified Kyyn.Runtime.Bindings as Runtime"] ++ imports refs ++
@@ -64,16 +64,16 @@ queryBindings refs = unlines $
 
 targetBindings :: String
 targetBindings = unlines
-  ["module Kyyn.Workspace.Target (module KyynQueryBindings, " ++ api ++ ") where",
-   "import KyynQueryBindings", "import qualified Kyyn.Schema",
+  ["module Kyyn.Workspace.Target (module Kyyn.Root, " ++ api ++ ") where",
+   "import Kyyn.Root", "import qualified Kyyn.Schema",
    "import Kyyn.Runtime.AssertionEvolution (" ++ api ++ ")"]
   where api = intercalate ", " (map T.unpack editExports)
 
 proposalBindings :: Vocabulary -> String
 proposalBindings v = unlines $
   ["{-# LANGUAGE TemplateHaskell #-}",
-   "module Kyyn.Workspace.FactEdits (RootEdit(..), applyRootEdit, proposalCodec, applyProposal, AssertionEdit(..)) where",
-   "import qualified KyynQueryBindings as Fields",
+   "module Kyyn.Workspace.AssertionEdits (RootEdit(..), applyRootEdit, proposalCodec, applyProposal, AssertionEdit(..)) where",
+   "import qualified Kyyn.Root as Fields",
    "import Kyyn.Build.Edits (attributeEdits)",
    "import qualified Kyyn.Edit as Edit",
    "import qualified Kyyn.Schema as Schema",
@@ -82,13 +82,13 @@ proposalBindings v = unlines $
    "import qualified Kyyn.Runtime.Bindings as Runtime",
    "import qualified Kyyn.Runtime.Proposal as Codec",
    "import Kyyn.Runtime.Json (Codec(..))",
-   "import Kyyn.Recipe (RecipeProposal(..), ProposedStep(..), RecipeEvolution, recipeEdit, editFacts, putRecipeState)",
+   "import Kyyn.Recipe (RecipeProposal(..), ProposedStep(..), RecipeEvolution, recipeEdit, editAssertions, putRecipeState)",
    "import Kyyn.Evolution (Rationale)",
    "withdrawSelected h e = Proposal.withdrawOne e h",
    "$(attributeEdits ''Fields.Root [" ++ intercalate "," handles ++ "])",
    "applyProposal :: Rationale -> RecipeProposal RootEdit state -> RecipeEvolution Fields.Root state",
    "applyProposal reason (RecipeProposal steps state) = foldMap apply steps <> recipeEdit reason (putRecipeState state)",
-   "  where apply (ProposedStep why edits) = recipeEdit why (editFacts (mapM_ applyRootEdit edits))",
+   "  where apply (ProposedStep why edits) = recipeEdit why (editAssertions (mapM_ applyRootEdit edits))",
    "proposalCodec :: Codec state -> Codec (RecipeProposal RootEdit state)"] ++
   if null handles then ["proposalCodec = Codec.stateOnlyProposalCodec"]
   else ["proposalCodec = Codec.recipeProposalCodec (either (error . show) id (Runtime.contractCodec @RootEdit))"]
@@ -101,7 +101,7 @@ proposalBindings v = unlines $
 runtimeVocabulary :: Reference -> Vocabulary -> String
 runtimeVocabulary annotations checked = unlines $
   ["module KyynGuestVocabulary (vocabulary, handles) where",
-   "import qualified KyynQueryBindings as Fields",
+   "import qualified Kyyn.Root as Fields",
    "import Kyyn.Runtime.AssertionQuery (CheckedHandle(..))",
    "import Kyyn.Runtime.Bindings (descriptor)",
    "import Kyyn.Types.Contract (fingerprint)",

@@ -1,5 +1,5 @@
 // Installed recipe references and description: entry/signature refusal, accepted
-// open/closed changes, archive inspection, FactEdits discovery and schema changes.
+// open/closed changes, archive inspection, AssertionEdits discovery and schema changes.
 // Tree/DOT/Mermaid project a flow with a failing action without invoking it;
 // type-invalid validators/corrupt facts do not block description. No live provider.
 
@@ -73,8 +73,8 @@ import qualified Agentic as A
 import qualified Data.Text as T
 import Kyyn.Agentic (Flow)
 import Kyyn.Recipe
-import Kyyn.Workspace.FactEdits (RootEdit)
-import qualified KyynQueryBindings as QRoot
+import Kyyn.Workspace.AssertionEdits (RootEdit)
+import qualified Kyyn.Root as QRoot
 reconcile :: Flow (RecipeInput QRoot.Root () ()) (RecipeProposal RootEdit ())
 reconcile = A.note (T.pack "Read λ notes") (T.pack "Inspect captured notes") (A.arr id)
   A.>>> A.note (T.pack "Propose edits") (T.pack "Prepare curation")
@@ -82,8 +82,8 @@ reconcile = A.note (T.pack "Read λ notes") (T.pack "Inspect captured notes") (A
 `);
   const scoped = ['--evolution', closed.id];
   assert.equal(cli(['guest', 'module', 'show', 'Tasks', ...scoped]).result.origin, 'kb');
-  assert.equal(cli(['guest', 'module', 'list', ...scoped]).result.origins['Kyyn.Workspace.FactEdits'], 'generated');
-  assert(cli(['guest', 'module', 'show', 'Kyyn.Workspace.FactEdits', ...scoped]).result.symbols.some(s => s.name === 'RootEdit'));
+  assert.equal(cli(['guest', 'module', 'list', ...scoped]).result.origins['Kyyn.Workspace.AssertionEdits'], 'generated');
+  assert(cli(['guest', 'module', 'show', 'Kyyn.Workspace.AssertionEdits', ...scoped]).result.symbols.some(s => s.name === 'RootEdit'));
   cli(['evolution', 'check', closed.id]);
   const review = JSON.stringify(cli(['evolution', 'show', closed.id]));
   assert.match(review, /"kind":"OpenAgent"/);
@@ -91,7 +91,7 @@ reconcile = A.note (T.pack "Read λ notes") (T.pack "Inspect captured notes") (A
   accept(closed.id);
   cli(['root', 'check']);
   assert(cli(['guest', 'module', 'show', 'Tasks']).result.symbols.some(s => s.name === 'reconcile'));
-  assert(cli(['guest', 'module', 'show', 'Kyyn.Workspace.FactEdits']).result.symbols.some(s => s.name === 'Edit_todos'));
+  assert(cli(['guest', 'module', 'show', 'Kyyn.Workspace.AssertionEdits']).result.symbols.some(s => s.name === 'Edit_todos'));
   for (const [flags,format,pattern] of [[[], 'tree', /Read λ notes/], [['--dot'], 'dot', /^digraph/],
     [['--mermaid'], 'mermaid', /^flowchart/]]) {
     const result = cli(['root', 'recipe', 'describe', 'sync', ...flags]).result;
@@ -120,7 +120,7 @@ reconcile = A.note (T.pack "Read λ notes") (T.pack "Inspect captured notes") (A
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('RootV2', 'RootV3'));
   }
   const targetScope = ['--evolution', changed.id];
-  const recipeApi = cli(['guest', 'module', 'show', 'Kyyn.Workspace.FactEdits', ...targetScope]).result;
+  const recipeApi = cli(['guest', 'module', 'show', 'Kyyn.Workspace.AssertionEdits', ...targetScope]).result;
   assert.match(recipeApi.symbols.find(s => s.name === 'Edit_todos').signature, /RootV3.Todo/);
   assert.doesNotMatch(recipeApi.symbols.find(s => s.name === 'Edit_todos').signature, /RootV2.Todo/);
   assert(cli(['guest', 'module', 'show', 'Tasks', ...targetScope]).result.symbols.some(s => s.name === 'reconcile'));

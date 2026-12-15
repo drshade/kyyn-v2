@@ -75,7 +75,7 @@ to become a native Cabal package.
 
 ### Shared source ownership
 
-`shared/kyyn-types` holds genuinely shared pure vocabulary: fact identity/envelopes,
+`shared/kyyn-types` holds genuinely shared pure vocabulary: entity and attribute IDs, assertions, recipe IDs and named recipes,
 diagnostics and validation reports, and schema metadata where both
 host and guest use the same definitions. Native packages and the guest SDK compile
 the same source in their independently pinned GHC builds. The SDK may re-export this

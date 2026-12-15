@@ -27,7 +27,7 @@ import qualified Kyyn.Plumbing.Capability.FileSystem as FileSystem
 import Kyyn.Plumbing.Protocol.SnapshotArchive (encodeAssertionArchive, decodeAssertionArchive)
 import Kyyn.Plumbing.Capability.Failure (Failure, raiseFailure)
 import qualified Kyyn.Plumbing.Capability.DhallHandling as DhallHandling
-import Kyyn.Types.Fact (Fact(..), FactId(..))
+import Kyyn.Types.KnowledgeBase (NamedRecipe(..), RecipeId(..))
 import Kyyn.Porcelain.Capability.EvolutionStore (EvolutionStore(..), StoredCandidate(..), workspaceLocation)
 import qualified Kyyn.Porcelain.Capability.WorkspaceSnapshotCodec as WorkspaceSnapshotCodec
 import qualified Kyyn.Porcelain.Capability.RootStore as RootStore
@@ -116,7 +116,7 @@ acceptedWorkspace (Candidate (EvolutionContext kb@(KnowledgeBase (Repository sco
 
 storeCandidate :: (FileSystem.FileSystem :> es, WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es, RootStore.RootStore :> es, DhallHandling.DhallHandling :> es, Failure :> es) => String -> Candidate Root -> Eff es StoredCandidate
 storeCandidate prefix (Candidate (EvolutionContext kb identity selectedBefore
-      snapshot@(WorkspaceSnapshot (WorkspaceManifest selected _ _ _ _) target _ _)) report root@(Root after facts code recipes)) = do
+      snapshot@(WorkspaceSnapshot (WorkspaceManifest selected _ _ _ _) target _ _)) report root@(Root after assertionFiles code recipes)) = do
     parent <- candidateScope kb
     let revision = beforeRevision selectedBefore
     unless (revision == selected && code == target)
@@ -125,7 +125,7 @@ storeCandidate prefix (Candidate (EvolutionContext kb identity selectedBefore
     checkSavedReport WriteFile report
     capture <- WorkspaceSnapshotCodec.encodeWorkspaceSnapshot snapshot >>= stored WriteFile "capture"
     recipeFiles <- RootStore.encodeRootRecipes recipes >>= stored WriteFile "recipes.dhall"
-    tree <- stored WriteFile "root" (fileTree (files recipeFiles ++ files facts ++ files code))
+    tree <- stored WriteFile "root" (fileTree (files recipeFiles ++ files assertionFiles ++ files code))
     let KnowledgeBase (Repository repositoryScope) _ = kb
     cache <- stored WriteFile (relativeName cacheLocation) (knowledgeBasePath kb cacheLocation)
     FileSystem.ensureIgnoredDirectory repositoryScope cache
@@ -170,21 +170,21 @@ loadCandidateAt prefix (EvolutionWorkspace kb identity) = do
                 case captured of
                   Right snapshot@(WorkspaceSnapshot (WorkspaceManifest revision _ _ _ _) target _ _) -> do
                     rootFiles <- stored ReadFile "root" (subtree "root/" tree)
-                    facts <- stored ReadFile ("root/" ++ relativeName assertionsLocation) (fileTree [(p,b) | (p,b) <- files rootFiles, isAssertionPath p])
+                    assertionFiles <- stored ReadFile ("root/" ++ relativeName assertionsLocation) (fileTree [(p,b) | (p,b) <- files rootFiles, isAssertionPath p])
                     code <- stored ReadFile "root" (fileTree [(p,b) | (p,b) <- files rootFiles, not (isRootMaterial p)])
                     definitions <- RootStore.readRootRecipes rootFiles >>= stored ReadFile "root/recipes.dhall"
                     contractBytes <- maybe (storageFailure ReadFile "recipe-contracts.dhall" "Missing candidate recipe contracts") pure
                       (lookup "recipe-contracts.dhall" [(relativeName p,b) | (p,b) <- files tree])
                     contracts <- decodeRecipeContracts contractBytes >>= stored ReadFile "recipe-contracts.dhall"
-                    unless (sort [name | Fact (FactId name) _ <- definitions] == sort [name | (FactId name,_,_) <- contracts])
+                    unless (sort [recipeKey | NamedRecipe recipeKey _ <- definitions] == sort [recipeKey | (recipeKey,_,_) <- contracts])
                       (storageFailure ReadFile "recipe-contracts.dhall" "Candidate recipe membership differs from its contracts")
-                    resolved <- traverse (\definition@(Fact ident _) -> case [(name,contract) | (actual,name,contract) <- contracts, actual == ident] of
+                    resolved <- traverse (\definition@(NamedRecipe ident _) -> case [(name,contract) | (actual,name,contract) <- contracts, actual == ident] of
                       [(name,contract)] -> pure (definition,name,contract)
                       _ -> storageFailure ReadFile "recipe-contracts.dhall" "Missing or ambiguous recipe contract") definitions
                     recipes <- RootStore.readRecipeStates resolved rootFiles >>= stored ReadFile "root/recipes"
                     unless (code == target) (storageFailure ReadFile "root" "Saved root code differs from the captured target")
                     unless (owner == identity) (storageFailure ReadFile "candidate.dhall" "Saved result belongs to another evolution")
-                    let root = Root after facts code recipes
+                    let root = Root after assertionFiles code recipes
                     _ <- RootStore.loadRootValueForChecking root >>= stored ReadFile "root"
                     checkSavedReport ReadFile report
                     pure (Right (Just (Candidate (EvolutionContext kb identity (Before revision) snapshot) report root)))
@@ -238,7 +238,7 @@ checkSavedReport operation (EvolutionReport _ steps _ _) = do
   unless (length [() | SnapshotStep TargetProjection _ _ <- steps] == 1)
     (storageFailure operation "candidate.dhall" "Stored report must contain one target projection")
   forM_ steps $ \(SnapshotStep _ _ changes) -> forM_ changes $ \change -> case change of
-    SnapshotRecipeChange (FactId identity) before after -> do
+    SnapshotRecipeChange (RecipeId identity) before after -> do
       present before after
       _ <- stored operation "candidate.dhall" (recipeId (Text.unpack identity))
       pure ()

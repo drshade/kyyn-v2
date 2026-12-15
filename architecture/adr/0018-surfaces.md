@@ -335,7 +335,7 @@ argument types. Distinguish `sdk`, `generated`, `kb` and `plugin` origins in hum
 and structured output. Accepted discovery reads a fixed Git revision;
 `--evolution ID` selects that workspace's target source.
 
-`KyynQueryBindings` exposes the selected root's `Query` alias,
+`Kyyn.Root` exposes the selected root's `Query` alias,
 and [attribute bindings](0008-authoring.md#attribute-bindings).
 For each attribute expose its stable ID, qualified declaration, cardinality
 and element type. Identify entity references. A successful projection does not establish
@@ -343,9 +343,9 @@ a stored fact about the resulting product. Include the same generated source use
 an authored module that imports it. Private generated codecs and execution wrappers
 are not catalogue entries.
 
-Recipe-flow modules receive the same root-specific fact-edit bindings used to
-check and execute closed recipes. Expose `Kyyn.Workspace.FactEdits` when the
-selected root declares attributes. Recipe inspection uses a same-schema binding
+Recipe-flow modules receive the same root-specific assertion-edit bindings used to
+check and execute closed recipes. Expose `Kyyn.Workspace.AssertionEdits` even for an
+empty vocabulary, where only recipe state can change. Recipe inspection uses a same-schema binding
 for that root (the target root in a draft); it must not merge those modules with
 the evolution's KnowledgeBase-focused target editing bindings. Inspect each context with
 its own generated sources.
@@ -372,15 +372,15 @@ loading and schema inspection without loading fact material or executing validat
 or model calls. Draft browsing checks the target source without running its evolution.
 
 Assertion browsing uses the validated accepted root. Use
-`ReadAttribute` from [ADR 0006](0006-storage.md) to list all subject/value
-pairs, or select all values for one exact subject. Show the stable keys
+`ReadAttribute` from [ADR 0006](0006-storage.md) to list all entity/value
+pairs, or select all values for one exact entity. Show the stable keys
 and complete structural values, including reference links and available
 presentation roles. Diagnose unknown attributes and absent requested
 pairs. A declared attribute can list zero assertions.
 
 `root entity show ENTITY` uses `ReadEntity` on the same validated snapshot.
 Show the exact key, optional [title](0005-contracts.md), and every current
-attribute and value in canonical order. An empty result means the subject
+attribute and value in canonical order. An empty result means the entity
 is absent, even when other entities refer to it. Return a not-found
 diagnostic. Neither lookup consults history.
 

@@ -22,7 +22,7 @@ maintain a parallel question vocabulary or compatibility facade.
 
 Authors use `Agentic.judge` and `Agentic.Questions`. Independent questions compose
 applicatively; the result can feed later flow steps, including drafting, plugin
-reads and fact proposals. A tool can expose a judgement-only flow to an open agent.
+reads and assertion proposals. A tool can expose a judgement-only flow to an open agent.
 
 ```haskell
 -- Library types, not definitions copied into Kyyn.
