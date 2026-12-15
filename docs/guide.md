@@ -226,7 +226,9 @@ current assertions.
 
 Use `subjects` to enumerate keys, `values` for a `Many` attribute, `having`
 to select an exact value, `referencing` for incoming links, and `subjectExists`
-to check for any assertion about a key. In an edit, `Target.queryEdit` sees
+to check for any assertion about a key. Within a projection, `require`
+reports a missing `One` value. Use `include` to lift an ordinary query
+such as `include (values key roles)` into that projection. In an edit, `Target.queryEdit` sees
 earlier changes in that edit. During preparation, `readAttributeValues`
 reads the stored values and `prepareWith` passes a result to the typed edits.
 
@@ -498,7 +500,7 @@ back to the index and related pages.
 | `/entities/ID` | All assertions about one subject |
 | `/entities/ID/history` | Retained changes for one subject |
 | `/records/ATTRIBUTE/ID` | Labelled fields, references and a link to retained history |
-| `/records/ATTRIBUTE/ID/history` | Retained changes by evolution ID, including deleted records |
+| `/records/ATTRIBUTE/ID/history` | Retained changes by evolution ID, including withdrawn assertions |
 | `/types/NAME` | Checked fields, types, descriptions and presentation roles |
 | `/queries/NAME` | Description, input/result types, captured implementation module and optional query result |
 | `/tools/NAME` | Description, input/result types, model selection and captured implementation module |
@@ -527,7 +529,7 @@ source remains readable without JavaScript.
 For entity and attribute keys equal to `.` or `..`, or beginning with `~`,
 prefix the key with `~` before URL encoding. This keeps browsers from
 normalising dot segments away. URL-encode each name or ID as a path segment. For example,
-`/records/people/alex?evolution=000009-update-people` shows a draft record.
+`/records/people/alex?evolution=000009-update-people` shows the draft values of `people` on entity `alex`.
 Choose **View retained history** to scan accepted reports for the same
 attribute and entity ID. You can also open the history URL after deletion.
 Follow a step link to see its rationale alongside the rest of the proposal.
@@ -537,19 +539,19 @@ history incomplete. Direct edits and removed reports can leave gaps even when
 every retained report is readable.
 `?evolution=ID` selects the last successfully checked candidate for inspection
 pages; without it they show the accepted KB. Links retain that selection.
-A draft evolution page selects its own candidate for changed-record links,
-even when opened without a selector or from another draft. Only records still
-present in that candidate receive links.
+A draft evolution page selects its own candidate for links to changed assertions,
+even when opened without a selector or from another draft. The current-values link appears
+only for pairs still present in that candidate.
 The server's `--evolution` flag selects **only domain views under `/kb/`**.
 
 An unchecked evolution still has an explanation and a live source comparison.
 After a successful check, its source comparison and step report use that saved
-capture, including when later edits or checks fail. Record and type pages also
+capture, including when later edits or checks fail. Assertion and type pages also
 use the saved candidate. Source comparisons are labelled and show line additions/removals with
-unchanged lines collapsed; added and removed files show their whole content; removed and intermediate records remain in the step
-report even when there is no current record to link to. Archived evolution
-reports show their recorded values; record links open the explicitly shown KB
-context, not a historical snapshot.
+unchanged lines collapsed. Added and removed files show their whole content.
+Withdrawn and intermediate assertions remain in the step report even if the
+pair has no current values. Archived reports show the values recorded at
+the time. Their links open the selected KB context.
 
 If an accepted evolution’s `result.dhall` is missing or fails to decode,
 `evolution show ID` reports the path and reason. The web page keeps the
