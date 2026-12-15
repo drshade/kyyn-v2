@@ -13,6 +13,7 @@ import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Types.Contract (ContractId, Description)
 import qualified Kyyn.Types.Contract as D
 import Kyyn.Types.SchemaMetadata
+import Kyyn.Types.Vocabulary (checkFieldRoles)
 
 parseContractFingerprint :: String -> Either String ContractId
 parseContractFingerprint = either (Left . Text.unpack) Right . D.parseFingerprint . Text.pack
@@ -60,9 +61,7 @@ checkContract description meta = either (Left . pure . errorDiagnostic "schema.i
   unique "collection root fields" rootNames
   forM_ (roleNames ++ collectionNames) $ \name ->
     unless (not (null name)) (Left "role and collection names must not be empty")
-  assigned <- mapM (checkRole root roles) assignments
-  unique "role assignments per record" [(record,role) | FieldRole record _ role <- assignments]
-  unique "singular affordance assignments per record" [(record,affordance) | (record,affordance) <- assigned, affordance /= Badge]
+  either (Left . Text.unpack) Right (checkFieldRoles [description] roles assignments)
   collections <- mapM (checkCollection rootFields collectionNames) declarations
   originalShape <- shapeOf root
   collectionShapes <- mapM (\c@(CollectionContract _ f _ _) -> (,) f <$> collectionShape c) collections
@@ -101,31 +100,6 @@ validateStructure root = do
         unique (n ++ " fields") [f | (Just f,_) <- fs]
         unless (all (not . null) [f | (Just f,_) <- fs]) (Left (n ++ ": empty field name"))
     _ -> pure ()
-
-checkRole :: DataType -> [RoleDecl] -> FieldRole -> Either String (String, Affordance)
-checkRole _ _ (AttributeRole _ _) = Left "attribute roles require a vocabulary"
-checkRole root roles (FieldRole recordText fieldText roleText) = do
-  let record = Text.unpack recordText; field = Text.unpack fieldText; role = Text.unpack roleText
-  affordance <- case [a | RoleDecl n _ a <- roles, n == roleText] of
-    [a] -> Right a
-    _ -> Left (role ++ ": unknown role")
-  selected <- case [t | t@(Algebraic name _ _) <- reachableTypes root, name == record] of
-    [t] -> Right t
-    [] -> Left (record ++ ": unknown record type")
-    _ -> Left (record ++ ": ambiguous applied record type")
-  fields <- recordFields selected
-  t <- maybe (Left (record ++ "." ++ field ++ ": missing field")) Right (lookup field fields)
-  unless (compatible affordance t) (Left (record ++ "." ++ field ++ ": incompatible " ++ show affordance ++ " role"))
-  pure (record, affordance)
-
-compatible :: Affordance -> DataType -> Bool
-compatible a (OptionalType t) = compatible a t
-compatible Title StringType = True
-compatible Title TextType = True
-compatible Badge (Algebraic _ _ cs) = not (null cs) && all (\(Constructor _ fs) -> null fs) cs
-compatible Timeline (ScalarType _ D.DateScalar) = True
-compatible Timeline (ScalarType _ D.InstantScalar) = True
-compatible _ _ = False
 
 factPayload :: DataType -> Maybe DataType
 factPayload (ListType t) = sdkFactPayload t

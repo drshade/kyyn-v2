@@ -7,7 +7,7 @@ import Data.List (nub, intercalate)
 import qualified Data.Text as T
 import Kyyn.Build.Manifest
 import Kyyn.Build.Reification (expandSynonyms)
-import Kyyn.Types.Vocabulary (bindingName)
+import Kyyn.Types.Vocabulary (bindingName, queryExports)
 import Language.Haskell.TH
 
 -- Refuse polymorphic exports before a use site can instantiate or default them.
@@ -51,8 +51,11 @@ schemaEntry output refs annotations = unlines $
 queryBindings :: [Reference] -> String
 queryBindings refs = unlines $
   ["{-# OPTIONS_GHC -Wno-missing-signatures #-}",
-   "module KyynQueryBindings where", "import qualified Prelude as P",
+   "module KyynQueryBindings (" ++ intercalate ", " (api ++ map (T.unpack . bindingName . referenceName) refs) ++ ") where",
+   "import Kyyn.Runtime.AssertionQuery (" ++ intercalate ", " api ++ ")",
+   "import qualified Prelude as P",
    "import qualified Kyyn.Runtime.Bindings as Runtime"] ++ imports refs ++
   concat [["-- | Checked attribute declared by " ++ name ++ ".",
            T.unpack (bindingName ref) ++ " = P.either (P.error P.. P.show) P.id (Runtime.bind " ++ name ++ ")"]
           | ref <- map referenceName refs, let name = T.unpack ref]
+  where api = ["Root","Query","Projection","Missing(..)"] ++ map T.unpack queryExports

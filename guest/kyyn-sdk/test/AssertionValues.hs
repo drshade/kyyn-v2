@@ -10,6 +10,10 @@ import qualified Data.Text as T
 import Data.Time (fromGregorian)
 import GHC.Generics (Generic)
 import qualified Kyyn.Attribute as H
+import qualified Kyyn.AssertionQuery as Q
+import Kyyn.Types.Vocabulary (checkVocabulary)
+import Kyyn.Types.Assertion.Snapshot (ReadAccess(..))
+import Data.List.NonEmpty (NonEmpty(..))
 import Kyyn.Schema
 import qualified Kyyn.Types.Assertion as K
 import Kyyn.Types.Blob (BlobRef(..))
@@ -76,3 +80,33 @@ main = do
   linked <- right (H.assert e manager other K.empty)
   check "reference is tagged" (map K.rowBytes (K.assertions linked) == ["[\"acme\",\"manager\",[\"ref\",\"alice\"]]"])
   check "round trip identity" (H.values e manager linked == Right [other])
+  vocabulary <- right (checkVocabulary (SchemaMetadata [] [] [])
+    [("Schema.name",H.descriptor names),("Schema.roles",H.descriptor roles),("Schema.manager",H.descriptor manager)])
+  let handles = [Q.Handle names,Q.Handle roles,Q.Handle manager]
+      nameKey = H.attributeId names
+      managerKey = H.attributeId manager
+      roleKey = H.attributeId roles
+  stale <- right (H.bind (attribute "name" :: AttributeDecl 'One Integer))
+  k <- right (H.assert e manager other both)
+  root <- right (Q.openRoot vocabulary handles k)
+  check "stale handle at open" (isLeft (Q.openRoot vocabulary [Q.Handle stale,Q.Handle roles,Q.Handle manager] k))
+  check "stale handle on absent pair" (isLeft (Q.runLocally root (Q.lookupOne other stale)))
+  check "inverse lookup" (Q.runQueryOn root (Q.referencing manager other) == [e])
+  check "distinct subjects" (Q.runQueryOn root (Q.subjects roles) == [e])
+  check "presence short circuits" (Q.runLocally root (Q.subjectExists e) ==
+    Right (True,[SubjectRead e managerKey]))
+  check "incoming reference alone" (Q.runLocally root (Q.subjectExists other) ==
+    Right (False,map (SubjectRead other) [managerKey,nameKey,roleKey]))
+  check "accumulates absent pairs in program order" (Q.runLocally root
+    (Q.project ((,,) <$> Q.require other names <*> Q.include (Q.values other roles) <*> Q.require other manager))
+    == Right (Left (Q.Missing other nameKey :| [Q.Missing other managerKey]),
+              map (SubjectRead other) [nameKey,roleKey,managerKey]))
+  check "complete product" (Q.runQueryOn root (Q.project ((,) <$> Q.require e names <*> Q.require e manager))
+    == Right ("Acme",other))
+  k' <- right (H.assert other roles Customer k >>= H.assert e names "Renamed")
+  root' <- right (Q.openRoot vocabulary handles k')
+  check "membership ignores authored Eq" (Q.runQueryOn root' (Q.having roles Supplier) == [e])
+  check "replacement preserves neighbors" (Q.runQueryOn root' (Q.having roles Customer) == [e,other]
+    && Q.runQueryOn root' (Q.lookupOne e manager) == Just other)
+  check "snapshot isolation" (Q.runQueryOn root (Q.lookupOne e names) == Just "Acme"
+    && Q.runQueryOn root' (Q.lookupOne e names) == Just "Renamed")

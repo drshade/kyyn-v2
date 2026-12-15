@@ -2,7 +2,7 @@
 -- | Internal bridge between authored declarations and checked value codecs.
 module Kyyn.Attribute
   ( AttributeDecl, attribute, Attribute, bind, descriptor, attributeId
-  , assert, retract, withdrawOne, values
+  , encodeValue, decodeValue, assert, retract, withdrawOne, values
   ) where
 
 import Control.Monad ((>=>))
@@ -41,20 +41,26 @@ descriptor (Attribute ident card compiled) = K.Descriptor ident card compiled.de
 attributeId :: Attribute c a -> AttributeId
 attributeId (Attribute ident _ _) = ident
 
+encodeValue :: Attribute c a -> a -> Either Text K.Value
+encodeValue (Attribute _ _ compiled) = storeValue compiled.description . compiled.codec.encode
+
+decodeValue :: Attribute c a -> K.Value -> Either Text a
+decodeValue (Attribute _ _ compiled) = loadValue compiled.description >=> compiled.codec.decode
+
 assert :: EntityId -> Attribute c a -> a -> Knowledge -> Either Text Knowledge
-assert e (Attribute key card compiled) x k = do
-  v <- storeValue compiled.description (compiled.codec.encode x)
+assert e h@(Attribute key card _) x k = do
+  v <- encodeValue h x
   pure (K.assert card (Assertion e key v) k)
 
 retract :: EntityId -> Attribute c a -> a -> Knowledge -> Either Text Knowledge
-retract e (Attribute key _ compiled) x k = do
-  v <- storeValue compiled.description (compiled.codec.encode x)
+retract e h@(Attribute key _ _) x k = do
+  v <- encodeValue h x
   K.retract (Assertion e key v) k
 
 withdrawOne :: EntityId -> Attribute 'One a -> Knowledge -> Either Text Knowledge
 withdrawOne e handle = K.withdrawOne e (attributeId handle)
 
 values :: EntityId -> Attribute c a -> Knowledge -> Either Text [a]
-values e (Attribute key card compiled) k = case (card,K.values e key k) of
+values e h@(Attribute key card _) k = case (card,K.values e key k) of
   (One,_:_:_) -> Left "multiple values for a single-valued attribute"
-  (_,vs) -> traverse (loadValue compiled.description >=> compiled.codec.decode) vs
+  (_,vs) -> traverse (decodeValue h) vs

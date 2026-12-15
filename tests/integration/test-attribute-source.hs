@@ -1,10 +1,24 @@
 -- Real compiler prepass and generated handle consumer, using the Cabal
--- package environment. No installed guest transport or runtime selection.
+-- package environment and a framed guest. No installed driver selection.
 {-# LANGUAGE OverloadedStrings #-}
 module Main where
 
 import Control.Exception (try, IOException)
-import Control.Monad (unless)
+import Control.Monad (unless, forM_)
+import qualified Data.Aeson as J
+import qualified Data.Aeson.KeyMap as Keys
+import qualified Data.ByteString.Lazy as L
+import Data.Either (isLeft)
+import System.Exit (ExitCode(..))
+import qualified Data.ByteString as B
+import qualified Kyyn.Plumbing.Protocol.Frame as Frame
+import Kyyn.Plumbing.Protocol.Query (decodeAssertionReply)
+import Kyyn.Types.Assertion.Snapshot (ReadAccess(..))
+import Kyyn.Plumbing.Protocol.Validation (decodeReport)
+import qualified Kyyn.Porcelain.Protocol.AssertionStore as Host
+import Kyyn.Types.Diagnostic
+import Kyyn.Types.Wire (parseWire)
+import qualified System.Process.Typed as Process
 import qualified Data.Text as T
 import qualified Data.Text.IO as T
 import System.Directory (withCurrentDirectory, createDirectory, doesFileExist)
@@ -28,15 +42,23 @@ manifest refs annotations = T.unlines
   ,", model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text } }"]
 
 main :: IO ()
-main = withSystemTempDirectory "kyyn-vocabulary" $ \dir -> withCurrentDirectory dir $ do
+main = do
+  guest <- T.readFile "tests/integration/fixtures/assertions/Main.hs"
+  withSystemTempDirectory "kyyn-vocabulary" $ \dir -> withCurrentDirectory dir (compileFixture guest)
+
+compileFixture :: T.Text -> IO ()
+compileFixture guest = do
   libdir <- takeWhile (/= '\n') <$> readProcess "ghc" ["--print-libdir"] ""
   createDirectory "src"
+  T.writeFile "Main.hs" guest
   writeFile "src/Types.hs" (unlines
     ["module Types where", "import Kyyn.Schema", "import Data.Text (Text)", "import GHC.Generics (Generic)",
      "data Address = Address { street :: Text } deriving stock Generic deriving anyclass Contract"])
   writeFile "src/Schema.hs" (unlines
     ["module Schema where", "import Kyyn.Schema", "import Data.Text (Text)", "import Types",
      "type Label = AttributeDecl 'One Text",
+     "manager :: AttributeDecl 'One EntityId", "manager = attribute \"manager\"",
+     "rolesOf :: AttributeDecl 'Many Text", "rolesOf = attribute \"roles\"",
      "name :: Label", "name = attribute \"org-name\"",
      "addresses :: AttributeDecl 'Many Address", "addresses = attribute \"address\"",
      "duplicate :: Label", "duplicate = attribute \"org-name\"",
@@ -100,6 +122,57 @@ main = withSystemTempDirectory "kyyn-vocabulary" $ \dir -> withCurrentDirectory 
   reject "legacy" "[\"Schema.legacy\"]"
   reject "poly" "[\"Schema.poly\"]"
   reject "reserved" "[\"Schema.values\"]"
+  (_,runtime) <- build "runtime" "[\"Schema.name\",\"Schema.rolesOf\",\"Schema.manager\",\"Schema.addresses\"]" "roles"
+  callProcess "ghc" (guestLanguageFlags ++ ["-v0","-isrc","-iruntime","Main.hs","-o","guest"])
+  exercise runtime
   writeFile "src/KyynQueryBindings.hs" "module KyynQueryBindings where\n"
   reject "collision" "[\"Schema.name\"]"
   putStrLn "Attribute discovery and generated bindings passed."
+
+exercise :: Vocabulary -> IO ()
+exercise v = do
+  let row e a x = J.toJSON [J.String e,J.String a,x]
+      name = row "acme" "org-name" (J.String "Acme")
+      role = row "acme" "roles" . J.String
+      approved = role "approved"
+      other = row "beta" "roles" (J.String "approved")
+      valid = [name,approved,role "supplier",other]
+      check label b = unless b (fail label)
+      right x = either (fail . show) pure x
+      invoke args raw = Process.setStdin (Process.byteStringInput input) (Process.proc "./guest" args)
+        where input = L.fromChunks (Frame.encodeFrame (Frame.jsonFrame (L.toStrict (J.encode raw))))
+      ask raw = do
+        output <- Process.readProcessStdout_ (invoke [] raw)
+        (Frame.Frame bytes "", "") <- Frame.readFrame (pure Nothing) (L.toStrict output) >>= either fail pure
+        either fail pure (parseWire bytes)
+  checked <- right (Host.decodeSnapshot v (J.toJSON valid))
+  wire <- right (Host.encodeSnapshot v checked)
+  check "host order" (wire == J.toJSON valid)
+  -- A forged handle in pure validator code is a guest execution failure.
+  -- No successful report or partial reply may escape on stdout.
+  (ExitFailure _,out,err) <- Process.readProcess (invoke ["stale"] wire)
+  check "invalid validator must fail closed" (L.null out && B.isInfixOf "inactive attribute: stale" (L.toStrict err))
+  J.Object reply <- ask wire
+  acme <- right (entityId "acme")
+  roles <- right (attributeIdFromText "roles")
+  names <- right (attributeIdFromText "org-name")
+  Just answer <- pure (Keys.lookup "answer" reply)
+  let decode = decodeAssertionReply v . L.toStrict . J.encode
+      expected = J.toJSON (["acme","beta","approved","supplier","Acme","Acme"] :: [T.Text])
+  check "guest order, membership and trace" (decode answer == Right
+    (expected,[AttributeRead roles,SubjectRead acme roles,SubjectRead acme names,SubjectRead acme names]))
+  let invalid a e = J.object ["result" J..= expected,"trace" J..=
+        [J.object ["tag" J..= J.String "Subject","attribute" J..= J.String a,"entity" J..= J.String e]]]
+  check "unknown attribute in trace" (isLeft (decode (invalid "absent" "acme")))
+  check "empty subject in trace" (isLeft (decode (invalid "roles" "")))
+  let missing e a = Diagnostic Error "payee.missing" "Missing payee input" (Just (AssertionLocation e a Nothing))
+  Just report <- pure (Keys.lookup "report" reply)
+  check "ordered missing inputs" (decodeReport (L.toStrict (J.encode report)) ==
+    Right (ValidationReport [missing "acme" "manager",missing "beta" "org-name",missing "beta" "manager"]))
+  forM_ [reverse valid,[name,name],[name,row "acme" "org-name" (J.String "New")],
+         [row "acme" "address" (J.Bool True)], [row "acme" "unknown" (J.String "x")],
+         [row "acme" "manager" (J.String "alice")], [row "acme" "manager" (J.toJSON [J.String "bad"])]] $ \bad -> do
+    let raw = J.toJSON bad
+    check "host accepted malformed snapshot" (isLeft (Host.decodeSnapshot v raw))
+    J.String problem <- ask raw
+    check "missing guest rejection" (not (T.null problem))

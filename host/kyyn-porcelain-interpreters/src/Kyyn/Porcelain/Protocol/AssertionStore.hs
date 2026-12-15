@@ -1,14 +1,15 @@
 -- | Pure root-relative file adapter. Preparation needs structural loading
 -- even when the target vocabulary cannot yet interpret the input.
 module Kyyn.Porcelain.Protocol.AssertionStore
-  ( loadStored, loadChecked, exportChecked, checkKnowledge, CheckedKnowledge, checkedKnowledge
+  ( decodeSnapshot, encodeSnapshot, loadStored, loadChecked, exportChecked, checkKnowledge, CheckedKnowledge, checkedKnowledge
   ) where
 
 import Data.Bifunctor (first)
 import qualified Data.ByteString as B
 import qualified Data.ByteString.Char8 as Lines
 import Data.List (sortOn, groupBy)
-import qualified Data.Map.Strict as Map
+import Data.Aeson (Value)
+import Kyyn.Domain.Contract (checkContract)
 import qualified Data.Text as T
 import Data.Text (Text)
 import Data.Text.Encoding (decodeUtf8)
@@ -16,10 +17,10 @@ import Kyyn.Domain.Diagnostic (Diagnostic(..), DiagnosticLocation(..), Severity(
 import Kyyn.Domain.FileTree (FileTree, fileTree, files)
 import Kyyn.Domain.Path (relativePath, relativeName)
 import Kyyn.Domain.Root (isFactPath)
-import Kyyn.Types.Assertion
-import Kyyn.Types.Assertion.Value (loadValue)
+import Kyyn.Types.Assertion hiding (Value)
+import Kyyn.Types.Assertion.Snapshot
 import Kyyn.Types.Contract (ContractId)
-import Kyyn.Types.Vocabulary (Vocabulary, attributes, vocabularyId)
+import Kyyn.Types.Vocabulary (Vocabulary, attributes, vocabularyId, metadata, elementMetadata)
 
 path :: Text
 path = "assertions.jsonl"
@@ -76,26 +77,35 @@ checkedKnowledge :: CheckedKnowledge -> Knowledge
 checkedKnowledge (CheckedKnowledge _ k) = k
 
 loadChecked :: Vocabulary -> FileTree -> Either [Diagnostic] CheckedKnowledge
-loadChecked vocabulary tree =
+loadChecked vocabulary tree = do
+  checkElements vocabulary
   CheckedKnowledge (vocabularyId vocabulary) <$> loadRows (contractProblems vocabulary) tree
 
 checkKnowledge :: Vocabulary -> Knowledge -> Either [Diagnostic] CheckedKnowledge
-checkKnowledge vocabulary k = case contractProblems vocabulary (zip [1..] (assertions k)) of
-  [] -> Right (CheckedKnowledge (vocabularyId vocabulary) k)
-  issues -> Left issues
+checkKnowledge vocabulary k = do
+  checkElements vocabulary
+  case contractProblems vocabulary (zip [1..] (assertions k)) of
+    [] -> Right (CheckedKnowledge (vocabularyId vocabulary) k)
+    issues -> Left issues
 
 contractProblems :: Vocabulary -> [Located] -> [Diagnostic]
-contractProblems vocabulary rows = concat (zipWith check rows previous)
-  where
-    byId = Map.fromList [(a,d) | (_,d@(Descriptor a _ _)) <- attributes vocabulary]
-    previous = Nothing : [Just (e,a) | (_,Assertion e a _) <- rows]
-    check (i,Assertion e a v) prior =
-      let reject msg = problem "assertion.contract" i (entityKey e <> " / " <> attributeKey a <> ": " <> msg)
-      in case Map.lookup a byId of
-        Nothing -> [reject "undeclared attribute"]
-        Just (Descriptor _ card desc) ->
-          [reject "multiple values for One" | card == One && prior == Just (e,a)] ++
-          [reject msg | Left msg <- [loadValue desc v]]
+contractProblems vocabulary rows =
+  [problem "assertion.contract" i msg | (i,msg) <- contractIssues vocabulary rows]
+
+checkElements :: Vocabulary -> Either [Diagnostic] ()
+checkElements v = mapM_ check (attributes v)
+  where check (_,Descriptor _ _ d) = checkContract d (elementMetadata (metadata v) d)
+
+-- A checked file and a guest payload use the same contract boundary.
+decodeSnapshot :: Vocabulary -> Value -> Either [Diagnostic] CheckedKnowledge
+decodeSnapshot v raw = do
+  k <- first (pure . problem "assertion.snapshot" 1) (parseSnapshot raw)
+  checkKnowledge v k
+
+encodeSnapshot :: Vocabulary -> CheckedKnowledge -> Either [Diagnostic] Value
+encodeSnapshot v (CheckedKnowledge ident k)
+  | ident /= vocabularyId v = Left [problem "assertion.vocabulary" 1 "Checked against a different vocabulary"]
+  | otherwise = first (pure . problem "assertion.snapshot" 1 . T.pack) (snapshotValue k)
 
 -- Return just the data subtree. The caller composes it with the other root files.
 exportChecked :: Vocabulary -> CheckedKnowledge -> Either [Diagnostic] FileTree

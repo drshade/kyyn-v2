@@ -65,6 +65,8 @@ encodeDiagnostic (Diagnostic severity code message location) = Object
   [("severity",String (case severity of Warning -> "warning"; Error -> "error")),("code",String code),("message",String message),
    ("location",maybe (tag "none") (tagged "some" . encodeLocation) location)]
   where
+    encodeLocation (AssertionLocation entity ident selected) = tagged "assertion" (Object
+      [("entity",String entity),("attribute",String ident),("field",maybe (tag "none") (tagged "some" . String) selected)])
     encodeLocation (FactLocation collection ident selected) = tagged "fact" (Object
       [("collection",String collection),("id",String ident),("field",maybe (tag "none") (tagged "some" . String) selected)])
     encodeLocation (SourceLocation path line column) = tagged "source" (Object
@@ -80,6 +82,10 @@ decodeDiagnostic value = do
     <*> (field "location" fields >>= optional location)
   where
     location value' = variant value' >>= \selected -> case selected of
+      ("assertion",Just body) -> do
+        fields <- record ["entity","attribute","field"] body
+        AssertionLocation <$> (field "entity" fields >>= text) <*> (field "attribute" fields >>= text)
+          <*> (field "field" fields >>= optional text)
       ("fact",Just body) -> do
         fields <- record ["collection","id","field"] body
         FactLocation <$> (field "collection" fields >>= text) <*> (field "id" fields >>= text)
@@ -104,6 +110,7 @@ diagnosticSchema :: S.Schema
 diagnosticSchema = recordSchema [("severity",S.schemaOf (S.SEnum [("warning",Nothing),("error",Nothing)])),
   ("code",textSchema),("message",textSchema),("location",optionalSchema (sumSchema
     [("fact",Just (recordSchema [("collection",textSchema),("id",textSchema),("field",optionalSchema textSchema)])),
+     ("assertion",Just (recordSchema [("entity",textSchema),("attribute",textSchema),("field",optionalSchema textSchema)])),
      ("source",Just (recordSchema [("path",textSchema),("line",textSchema),("column",textSchema)])),
      ("example",Just textSchema)]))]
 textSchema :: S.Schema
