@@ -3,7 +3,7 @@
 -- again, including its identity. No declaration order or source paths in the key.
 module Kyyn.Types.Vocabulary
   ( Vocabulary, checkVocabulary, attributes, vocabularyId, metadata, entityTitle
-  , elementMetadata, bindingName, checkBindings, queryExports
+  , elementMetadata, bindingName, checkBindings, queryExports, checkFieldRoles
   ) where
 
 import Control.Monad (unless, forM_)
@@ -67,20 +67,35 @@ checkVocabulary m@(SchemaMetadata roles fields collections) selected = do
   forM_ selected $ \(binding,Descriptor _ _ desc) -> do
     either (Left . ((binding <> ": ") <>)) Right (validateAttributeDescription desc)
   let titles = [(key,r) | AttributeRole key r <- fields]
-      records = nub (concat [named d | (_,Descriptor _ _ d) <- selected])
-      assignment r = case [a | RoleDecl name _ a <- roles, r == name] of
-        [a] -> Right a
-        _ -> Left ("unknown role: " <> r)
   unless (length titles <= 1) (Left ("multiple entity titles: " <> T.intercalate ", " [k <> " (" <> r <> ")" | (k,r) <- titles]))
   forM_ titles $ \(key,r) -> do
-    role <- assignment r
+    role <- assignment roles r
     case [d | (_,Descriptor a One d) <- selected, attributeKey a == key] of
       [d] | role == Title, ScalarDescription _ TextScalar _ _ <- bare d -> pure ()
       _ -> Left ("entity title requires a One text attribute and Title role: " <> key)
+  checkFieldRoles [d | (_,Descriptor _ _ d) <- selected] roles [f | f@FieldRole{} <- fields]
+  let ordered = sortOn (\(_,Descriptor a _ _) -> a) selected
+      entries = [(attributeKey a,binding,cardName card,contractIdentity d (elementMetadata m d))
+                | (binding,Descriptor a card d) <- ordered]
+  pure (Vocabulary m ordered (vocabularyIdentity m entries))
+
+unique :: Eq a => Text -> [a] -> Either Text ()
+unique label xs = unless (length xs == length (nub xs)) (Left ("duplicate " <> label))
+
+assignment :: [RoleDecl] -> Text -> Either Text Affordance
+assignment roles r = case [a | RoleDecl name _ a <- roles, r == name] of
+  [a] -> Right a
+  _ -> Left ("unknown role: " <> r)
+
+-- Resolve roles against the same source descriptions on both peers.
+checkFieldRoles :: [Description] -> [RoleDecl] -> [FieldRole] -> Either Text ()
+checkFieldRoles descriptions roles fields = do
+  let records = nub (concatMap named descriptions)
+  unless (null [() | AttributeRole{} <- fields]) (Left "attribute roles require a vocabulary")
   let assignments = [(t,f,r) | FieldRole t f r <- fields]
   unique "role assignment" [(t,r) | (t,_,r) <- assignments]
   singular <- mapM (\(t,f,r) -> do
-    role <- assignment r
+    role <- assignment roles r
     case [d | (name,_,d) <- records, name == t] of
       [RecordDescription _ NamedFields fs] ->
         case [d | FieldDescription field _ d <- fs, f == field] of
@@ -88,12 +103,6 @@ checkVocabulary m@(SchemaMetadata roles fields collections) selected = do
           _ -> Left ("missing or incompatible field: " <> t <> "." <> f)
       _ -> Left ("unknown or ambiguous record: " <> t)) assignments
   unique "singular affordance" [x | x@(_,a) <- singular, a /= Badge]
-  let ordered = sortOn (\(_,Descriptor a _ _) -> a) selected
-      entries = [(attributeKey a,binding,cardName card,contractIdentity d (elementMetadata m d))
-                | (binding,Descriptor a card d) <- ordered]
-  pure (Vocabulary m ordered (vocabularyIdentity m entries))
-  where
-    unique label xs = unless (length xs == length (nub xs)) (Left ("duplicate " <> label))
 
 elementMetadata :: SchemaMetadata -> Description -> SchemaMetadata
 elementMetadata (SchemaMetadata roles fields _) d = SchemaMetadata

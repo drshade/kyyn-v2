@@ -7,11 +7,14 @@ module Main (main) where
 import Control.Monad (unless)
 import Data.Either (isLeft, isRight)
 import Kyyn.Domain.Contract (checkContract)
+import Kyyn.Types.Assertion
+import Kyyn.Types.Vocabulary
 import Kyyn.Types.Contract
 import Kyyn.Types.SchemaMetadata
 
 main :: IO ()
 main = do
+  key <- either (fail . show) pure (attributeIdFromText "todo")
   let named name = NamedDescription (TypeIdentity "test" "Schema" name [])
       text = ScalarDescription (TypeIdentity "text" "Data.Text.Internal" "Text" []) TextScalar "Text" []
       fieldType name value = FieldDescription name "" value
@@ -25,6 +28,10 @@ main = do
       check assignments = checkContract record (SchemaMetadata roles assignments [])
       badges = [field "status" "status",field "priority" "priority"]
       assert label ok = unless ok (fail label)
+  let agrees assignments = isRight (check assignments) == isRight
+        (checkVocabulary (SchemaMetadata roles assignments []) [("Schema.todo",Descriptor key One record)])
+  assert "host and vocabulary disagree" (all agrees
+    [badges,field "name" "name":badges,badges ++ badges,[field "name" "status"],[field "absent" "name"]])
   assert "attribute title outside vocabulary" (isLeft (check [AttributeRole "name" "name"]))
   assert "distinct badge roles refused" (isRight (check badges))
   assert "title with multiple badges refused" (isRight (check (field "name" "name":badges)))
