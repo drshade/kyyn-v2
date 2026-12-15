@@ -57,7 +57,7 @@ main = withSystemTempDirectory "kyyn-vocabulary" $ \dir -> withCurrentDirectory 
   check "only selected exports" (map fst (attributes v) == ["Schema.addresses","Schema.name"])
   check "attribute title" (fmap attributeKey (entityTitle v) == Just "org-name")
   let entries = attributes v
-      changed m xs = fmap vocabularyId (checkVocabulary m xs) /= Right (vocabularyId v)
+      changed m xs = either (const False) ((/= vocabularyId v) . vocabularyId) (checkVocabulary m xs)
       checkBad m xs = either (const True) (const False) (checkVocabulary m xs)
       titles fields = SchemaMetadata [RoleDecl "t" "title" Title] fields []
       title k = AttributeRole k "t"
