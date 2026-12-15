@@ -4,7 +4,7 @@ module Kyyn.Types.Contract
   ( TypeIdentity(..), FieldStyle(..), ScalarKind(..), Description(..)
   , FieldDescription(..), CaseDescription(..), ContractId
   , contractIdentity, vocabularyIdentity, fingerprint, parseFingerprint, validateDescription
-  , qualifiedTypeName, descriptionTypeName, descriptionValue, parseDescription
+  , validateAttributeDescription, qualifiedTypeName, descriptionTypeName, descriptionValue, parseDescription
   ) where
 
 import Control.DeepSeq (NFData)
@@ -116,6 +116,12 @@ parseFingerprint text
 
 qualifiedTypeName :: TypeIdentity -> Text
 qualifiedTypeName (TypeIdentity _ moduleName name _) = moduleName <> "." <> name
+
+validateAttributeDescription :: Description -> Either Text ()
+validateAttributeDescription d = do
+  validateDescription d
+  unless (null [() | ScalarDescription _ FactIdScalar _ _ <- ordered d])
+    (Left "FactId is unsupported in attributes, use EntityId")
 
 validateDescription :: Description -> Either Text ()
 validateDescription description = case description of

@@ -44,7 +44,9 @@ schemaEntry output refs annotations = unlines $
   where
     names = map (T.unpack . referenceName) refs
     meta = T.unpack (referenceName annotations)
-    entries = ["(\\h -> (" ++ show name ++ ", Runtime.descriptor h)) <$> Runtime.bind " ++ name | name <- names]
+    entries = ["either (Left . (" ++ show (name ++ ": ") ++ " <>)) " ++
+               "(\\h -> Right (" ++ show name ++ ", Runtime.descriptor h)) (Runtime.bind " ++ name ++ ")"
+              | name <- names]
 
 queryBindings :: [Reference] -> String
 queryBindings refs = unlines $

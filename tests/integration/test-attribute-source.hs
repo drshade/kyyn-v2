@@ -40,6 +40,9 @@ main = withSystemTempDirectory "kyyn-vocabulary" $ \dir -> withCurrentDirectory 
      "name :: Label", "name = attribute \"org-name\"",
      "addresses :: AttributeDecl 'Many Address", "addresses = attribute \"address\"",
      "duplicate :: Label", "duplicate = attribute \"org-name\"",
+     "values :: Label", "values = attribute \"reserved\"",
+     "badId :: Label", "badId = attribute \"\"",
+     "legacy :: AttributeDecl 'One (Maybe FactId)", "legacy = attribute \"legacy\"",
      "poly :: AttributeDecl 'One a", "poly = attribute \"poly\"",
      "emptyMeta = SchemaMetadata [] [] []",
      "roles = SchemaMetadata [RoleDecl \"label\" \"Name\" Title] [AttributeRole \"org-name\" \"label\",FieldRole \"Types.Address\" \"street\" \"label\"] []"])
@@ -73,10 +76,18 @@ main = withSystemTempDirectory "kyyn-vocabulary" $ \dir -> withCurrentDirectory 
   check "renaming participates" (changed (metadata v) [("Other." <> bindingName n,d) | (n,d) <- entries])
   check "unknown title" (checkBad (titles [title "missing"]) entries)
   check "wrong title" (checkBad (titles [title "address"]) entries)
+  check "Many text title" (checkBad (metadata v)
+    [(n,Descriptor a Many d) | (n,Descriptor a _ d) <- entries])
   check "duplicate titles" (checkBad (titles [title "org-name",title "org-name"]) entries)
   check "wrong list type" (either (const True) (const False) (parseAttributeManifest (manifest "[] : List Bool" "emptyMeta")))
-  check "binding collision" (either (const True) (const False)
-    (parseAttributeManifest (manifest "[\"A.name\",\"B.name\"]" "emptyMeta")))
+  check "binding collision identifies both exports" (case parseAttributeManifest
+      (manifest "[\"A.name\",\"B.name\"]" "emptyMeta") of
+    Left problem -> all (\n -> n `T.isInfixOf` T.pack problem) ["A.name","B.name"]
+    Right _ -> False)
+  check "duplicate ID identifies both exports" (case checkVocabulary (metadata v)
+      (entries ++ [("Schema.other",d) | ("Schema.name",d) <- entries]) of
+    Left problem -> all (`T.isInfixOf` problem) ["org-name","Schema.name","Schema.other"]
+    Right _ -> False)
   writeFile "Consumer.hs" (unlines
     ["module Consumer where", "import KyynQueryBindings",
      "import Kyyn.Schema", "import Types", "import Data.Text (Text)",
@@ -85,5 +96,10 @@ main = withSystemTempDirectory "kyyn-vocabulary" $ \dir -> withCurrentDirectory 
   (_,blank) <- build "empty" "[] : List Text" "emptyMeta"
   check "empty vocabulary" (null (attributes blank))
   reject "duplicate" "[\"Schema.name\",\"Schema.duplicate\"]"
+  reject "badId" "[\"Schema.badId\"]"
+  reject "legacy" "[\"Schema.legacy\"]"
   reject "poly" "[\"Schema.poly\"]"
+  reject "reserved" "[\"Schema.values\"]"
+  writeFile "src/KyynQueryBindings.hs" "module KyynQueryBindings where\n"
+  reject "collision" "[\"Schema.name\"]"
   putStrLn "Attribute discovery and generated bindings passed."

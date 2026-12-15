@@ -3,7 +3,7 @@
 -- again, including its identity. No declaration order or source paths in the key.
 module Kyyn.Types.Vocabulary
   ( Vocabulary, checkVocabulary, attributes, vocabularyId, metadata, entityTitle
-  , elementMetadata, bindingName
+  , elementMetadata, bindingName, checkBindings
   ) where
 
 import Control.Monad (unless, forM_)
@@ -40,26 +40,35 @@ cardName :: Cardinality -> Text
 cardName One = "One"
 cardName Many = "Many"
 
-checkVocabulary :: SchemaMetadata -> [(Text,Descriptor)] -> Either Text Vocabulary
-checkVocabulary m@(SchemaMetadata roles fields collections) selected = do
-  unless (null collections) (Left "collection declarations are not valid in an attribute vocabulary")
-  unique "attribute ID" [attributeKey a | (_,Descriptor a _ _) <- selected]
-  unique "binding name" (map (bindingName . fst) selected)
-  unless (all (not . T.null . bindingName . fst) selected) (Left "empty attribute binding")
-  unless (all (\(RoleDecl r _ _) -> not (T.null r)) roles) (Left "empty role name")
-  unique "role" [r | RoleDecl r _ _ <- roles]
-  forM_ selected $ \(binding,Descriptor _ _ desc) -> do
-    unless (not (T.null (fst (T.breakOnEnd "." binding))) && bindingName binding `notElem`
+uniqueBindings :: Text -> [(Text,Text)] -> Either Text ()
+uniqueBindings label pairs = forM_ (nub (map fst pairs)) $ \key -> do
+  let names = [name | (k,name) <- pairs, k == key]
+  unless (length names == 1) (Left ("duplicate " <> label <> " " <> key <> ": " <> T.intercalate ", " names))
+
+checkBindings :: [Text] -> Either Text ()
+checkBindings names = do
+  uniqueBindings "binding name" [(bindingName n,n) | n <- names]
+  forM_ names $ \binding ->
+    unless (not (T.null (bindingName binding)) && not (T.null (fst (T.breakOnEnd "." binding))) && bindingName binding `notElem`
       ["project","require","include","subjectExists","lookupOne","values","subjects","having",
        "referencing","runQueryOn","queryEdit","assert","retract","withdrawOne","attributeId"])
       (Left ("invalid or reserved attribute binding: " <> binding))
-    validateDescription desc
+
+checkVocabulary :: SchemaMetadata -> [(Text,Descriptor)] -> Either Text Vocabulary
+checkVocabulary m@(SchemaMetadata roles fields collections) selected = do
+  unless (null collections) (Left "collection declarations are not valid in an attribute vocabulary")
+  uniqueBindings "attribute ID" [(attributeKey a,n) | (n,Descriptor a _ _) <- selected]
+  checkBindings (map fst selected)
+  unless (all (\(RoleDecl r _ _) -> not (T.null r)) roles) (Left "empty role name")
+  unique "role" [r | RoleDecl r _ _ <- roles]
+  forM_ selected $ \(binding,Descriptor _ _ desc) -> do
+    either (Left . ((binding <> ": ") <>)) Right (validateAttributeDescription desc)
   let titles = [(key,r) | AttributeRole key r <- fields]
       records = nub (concat [named d | (_,Descriptor _ _ d) <- selected])
       assignment r = case [a | RoleDecl name _ a <- roles, r == name] of
         [a] -> Right a
         _ -> Left ("unknown role: " <> r)
-  unless (length titles <= 1) (Left "multiple entity titles")
+  unless (length titles <= 1) (Left ("multiple entity titles: " <> T.intercalate ", " [k <> " (" <> r <> ")" | (k,r) <- titles]))
   forM_ titles $ \(key,r) -> do
     role <- assignment r
     case [d | (_,Descriptor a One d) <- selected, attributeKey a == key] of

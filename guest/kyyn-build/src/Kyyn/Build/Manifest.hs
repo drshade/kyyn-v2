@@ -17,6 +17,8 @@ import qualified Dhall.Map as Map
 import qualified Dhall.Parser as Parser
 import qualified Dhall.TypeCheck as TypeCheck
 
+import Kyyn.Types.Vocabulary (checkBindings)
+
 -- References are names, never Haskell expressions supplied to code generation.
 newtype Reference = Reference Text deriving (Eq, Show)
 
@@ -55,7 +57,7 @@ parseAttributeManifest source = do
       expression <- field "attributes" fields
       checkList D.Text expression
       refs <- list expression >>= traverse selected
-      unique "attribute binding" [last (Text.splitOn "." (referenceName ref)) | ref <- refs]
+      first Text.unpack (checkBindings (map referenceName refs))
       pure refs
     selected (D.TextLit (D.Chunks [] name)) = qualifiedReference False name
     selected _ = Left "Expected a qualified attribute export"
