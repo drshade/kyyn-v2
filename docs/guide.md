@@ -319,8 +319,9 @@ to preserve the selected recipe's state.
 
 For retained frozen proposals, update the assertion edit field from `subject`
 to `entity` and the exact removal constructor from `Retract` to `Withdraw`,
-including its Dhall union type. Keep `Withdraw_<attribute>` for removing
-the current value of a single-valued attribute. Source declarations still
+including its Dhall union type. Rename `Withdraw_<attribute>` to
+`WithdrawOne_<attribute>` for removing the current value of a single-valued
+attribute. Source declarations still
 use `subject` to identify a module, query or other declared change.
 
 Write one compact JSON array per assertion in `root/assertions.jsonl`.

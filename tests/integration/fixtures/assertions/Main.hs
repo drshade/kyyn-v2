@@ -59,7 +59,7 @@ main = withTransport $ \t -> do
                      binding = definitionBinding (openRecipe state "Approve")
                      proposal = RecipeProposal [ProposedStep (why "Reclassify")
                        [Edit_rolesOf (Withdraw acme "approved"), Edit_rolesOf (Assert acme "supplier"),
-                        Withdraw_name acme]] "done"
+                        WithdrawOne_name acme]] "done"
                      codec = proposalCodec W.textCodec
                  frozen <- W.decodeWith codec (W.encodeWith codec proposal)
                  E.executeEvolution v handles [binding] workspaceReason

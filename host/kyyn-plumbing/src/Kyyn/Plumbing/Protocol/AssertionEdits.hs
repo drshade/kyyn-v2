@@ -18,4 +18,4 @@ assertionEditShape = Union . concatMap alternatives . rootSchema
       let field = Text.unpack (bindingName name)
           row = Record [("entity",entity),("value",contractShape payload)]
       in ("Edit_" ++ field,Just (Union [("Assert",Just row),("Withdraw",Just row)])) :
-         [("Withdraw_" ++ field,Just entity) | card == One]
+         [("WithdrawOne_" ++ field,Just entity) | card == One]

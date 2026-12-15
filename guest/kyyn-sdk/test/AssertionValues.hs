@@ -105,13 +105,13 @@ main = do
   check "inverse lookup" (Q.runQueryOn root (Q.referencing manager other) == [e])
   check "distinct entities" (Q.runQueryOn root (Q.entities roles) == [e])
   check "presence short circuits" (Q.runLocally root (Q.entityExists e) ==
-    Right (True,[SubjectRead e managerKey]))
+    Right (True,[EntityRead e managerKey]))
   check "incoming reference alone" (Q.runLocally root (Q.entityExists other) ==
-    Right (False,map (SubjectRead other) [managerKey,nameKey,roleKey]))
+    Right (False,map (EntityRead other) [managerKey,nameKey,roleKey]))
   check "accumulates absent pairs in program order" (Q.runLocally root
     (Q.project ((,,) <$> Q.require other names <*> Q.include (Q.values other roles) <*> Q.require other manager))
     == Right (Left (Q.Missing other nameKey :| [Q.Missing other managerKey]),
-              map (SubjectRead other) [nameKey,roleKey,managerKey]))
+              map (EntityRead other) [nameKey,roleKey,managerKey]))
   check "complete product" (Q.runQueryOn root (Q.project ((,) <$> Q.require e names <*> Q.require e manager))
     == Right ("Acme",other))
   k' <- right (H.assert other roles Customer k >>= H.assert e names "Renamed")

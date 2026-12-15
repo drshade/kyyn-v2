@@ -44,8 +44,8 @@ checkRows codecs rows = concat (zipWith check rows previous)
           [reject "multiple values for One" | card == One && prior == Just (e,a)] ++
           [reject msg | Left msg <- [decode v]]
 
-data ReadAccess = AttributeRead AttributeId | SubjectRead EntityId AttributeId deriving (Eq,Show)
+data ReadAccess = AttributeRead AttributeId | EntityRead EntityId AttributeId deriving (Eq,Show)
 
 accessValue :: ReadAccess -> J.Value
 accessValue (AttributeRead a) = J.object ["tag" J..= T.pack "Attribute","attribute" J..= attributeKey a]
-accessValue (SubjectRead e a) = J.object ["tag" J..= T.pack "Subject","entity" J..= entityKey e,"attribute" J..= attributeKey a]
+accessValue (EntityRead e a) = J.object ["tag" J..= T.pack "Entity","entity" J..= entityKey e,"attribute" J..= attributeKey a]

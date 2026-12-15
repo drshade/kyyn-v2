@@ -97,7 +97,7 @@ runLocally (Root declared k) (Query program) = do
     step :: SnapshotRead x -> Interpreter x
     step (ReadValues e h) = do
       active h
-      modify' (SubjectRead e (attributeId h) :)
+      modify' (EntityRead e (attributeId h) :)
       lift (H.values e h k)
     step (ScanAttribute h selection) = do
       active h
@@ -109,7 +109,7 @@ runLocally (Root declared k) (Query program) = do
       where
         probe [] = pure False
         probe (Descriptor a _ _:rest) = do
-          modify' (SubjectRead e a :)
+          modify' (EntityRead e a :)
           if null (K.values e a k) then probe rest else pure True
 
 -- Generated handles have already been checked when opening the snapshot.

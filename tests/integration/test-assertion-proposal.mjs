@@ -71,7 +71,7 @@ evolution = prepare (pure ()) $ step (Rationale "Teach recipe" []) [Add (Module 
   const dataPath = path.join(draft.path, 'change/proposal.dhall');
   const proposal = `let Change = { entity : Text, value : { title : Text } }
 let Edit = < Assert : Change | Withdraw : Change >
-let RootEdit = < Edit_todos : Edit | Withdraw_todos : Text >
+let RootEdit = < Edit_todos : Edit | WithdrawOne_todos : Text >
 in { steps = [ { rationale = { explanation = "Record useful work", evidence =
        [ { producer = "notes", connector = "inbox", source = "file:///tasks", externalReferences = [ "todo-1" ] } ] }
      , edits = [ RootEdit.Edit_todos (Edit.Assert { entity = "todo-1", value = { title = "Do this" } }) ] } ]

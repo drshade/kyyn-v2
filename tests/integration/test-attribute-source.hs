@@ -181,9 +181,9 @@ exercise selectedVocabulary = do
   let decode = decodeAssertionReply v . L.toStrict . J.encode
       expected = J.toJSON (["acme","beta","approved","supplier","Acme","Acme"] :: [T.Text])
   check "guest order, membership and trace" (decode answer == Right
-    (expected,[AttributeRead roles,SubjectRead acme roles,SubjectRead acme names,SubjectRead acme names]))
+    (expected,[AttributeRead roles,EntityRead acme roles,EntityRead acme names,EntityRead acme names]))
   let invalid a e = J.object ["result" J..= expected,"trace" J..=
-        [J.object ["tag" J..= J.String "Subject","attribute" J..= J.String a,"entity" J..= J.String e]]]
+        [J.object ["tag" J..= J.String "Entity","attribute" J..= J.String a,"entity" J..= J.String e]]]
   check "unknown attribute in trace" (isLeft (decode (invalid "absent" "acme")))
   check "empty entity in trace" (isLeft (decode (invalid "roles" "")))
   let missing e a = Diagnostic Error "payee.missing" "Missing payee input" (Just (AssertionLocation e a Nothing))

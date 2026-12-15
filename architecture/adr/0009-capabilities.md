@@ -211,7 +211,7 @@ data SnapshotRead a where
 newtype Query a = Query (Program SnapshotRead a)
 
 runLocally :: Root -> Query a -> Either Text (a, [ReadAccess])
-data ReadAccess = AttributeRead AttributeId | SubjectRead EntityId AttributeId
+data ReadAccess = AttributeRead AttributeId | EntityRead EntityId AttributeId
 ```
 
 The opaque `Root` pairs the assertion set with the selected attribute

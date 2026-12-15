@@ -22,7 +22,7 @@ attributeEdits root handles = do
           in (NormalC constructor [(Bang NoSourceUnpackedness NoSourceStrictness,argument)],
               Clause [ConP constructor [] [VarP operation]] (NormalB body) [])
     pure (alternative "Edit_" (AppT (ConT (mkName "Proposal.AssertionEdit")) payload)
-      "Proposal.applyAssertionEdit" : [alternative "Withdraw_" (ConT (mkName "Schema.EntityId"))
+      "Proposal.applyAssertionEdit" : [alternative "WithdrawOne_" (ConT (mkName "Schema.EntityId"))
         "withdrawSelected" | single])
   editSum root (concat selected)
 
