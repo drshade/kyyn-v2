@@ -7,7 +7,7 @@ module Main (main) where
 import Control.Monad (unless)
 import Data.Either (isLeft, isRight)
 import Kyyn.Domain.Contract (checkContract)
-import Kyyn.Types.Assertion
+import Kyyn.Types.Assertion (Descriptor(..), Cardinality(One), attributeIdFromText)
 import Kyyn.Types.Vocabulary
 import Kyyn.Types.Contract
 import Kyyn.Types.SchemaMetadata
