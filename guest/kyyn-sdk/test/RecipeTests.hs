@@ -16,7 +16,7 @@ main = do
       let result = RecipeProposal [] (state + 1) :: RecipeProposal (AssertionEdit String) Int
       check "state-only proposals need no assertion edits" (result == RecipeProposal [] 4)
   let rationale = Rationale "Record the result" []
-      fact = Assert (either (error . show) id (entityId "one")) ("done" :: String)
-      proposal = RecipeProposal [ProposedStep rationale [fact]] ()
+      assertion = Assert (either (error . show) id (entityId "one")) ("done" :: String)
+      proposal = RecipeProposal [ProposedStep rationale [assertion]] ()
   check "stateless recipes carry unit state"
-    (proposal == RecipeProposal [ProposedStep rationale [fact]] ())
+    (proposal == RecipeProposal [ProposedStep rationale [assertion]] ())

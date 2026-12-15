@@ -1,4 +1,4 @@
--- Pure recipe/fact state focusing and common evolution observation/failure laws.
+-- Pure recipe/assertion state focusing and common evolution observation/failure laws.
 -- Pure recipe edits; no persistence or generated workspace API.
 {-# LANGUAGE OverloadedStrings #-}
 module RecipeEditTests (main) where
@@ -26,11 +26,11 @@ main = do
       after = Root "Ready"
       next = ReviewState ["email-1", "email-2", "email-3"]
       pair = (before, state)
-  assert "fact and recipe edits compose" (execStateT action pair == Right (after, next))
+  assert "assertion and recipe edits compose" (execStateT action pair == Right (after, next))
   assert "state read preserves both values" (execStateT getRecipeState pair == Right pair)
   assert "state-only edit preserves assertions"
     (execStateT (putRecipeState next) pair == Right (before, next))
-  assert "fact-only edit preserves state"
+  assert "assertion-only edit preserves state"
     (execStateT (editAssertions (put after)) pair == Right (after, state))
   assert "stateless recipe uses unit"
     (execStateT (editAssertions (put after) >> putRecipeState ()) (before, ()) == Right (after, ()))
@@ -41,9 +41,9 @@ main = do
       editAssertions (put old)) pair == Right pair
   let refusal = [errorDiagnostic "recipe.test-refused" "Refused"]
       failure = EvolutionFailure refusal
-  assert "fact refusal discards earlier state edit" $
+  assert "assertion refusal discards earlier state edit" $
     execStateT (putRecipeState next >> editAssertions (refuse refusal)) pair == Left failure
-  assert "state refusal discards earlier fact edit" $
+  assert "state refusal discards earlier assertion edit" $
     execStateT (editAssertions (put after) >> refuse refusal) pair == Left failure
   putStrLn "Recipe state focusing and shared evolution semantics passed."
 
