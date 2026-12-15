@@ -1,7 +1,7 @@
 {-# LANGUAGE RankNTypes, OverloadedStrings #-}
 module Kyyn.Evolution.KnowledgeBase
   ( KnowledgeBase, RecipeType, RecipeDefinition
-  , facts, onFacts, openRecipe, unitRecipeType
+  , assertions, onAssertions, openRecipe, unitRecipeType
   , createRecipe, updateRecipe, removeRecipe
   ) where
 
@@ -18,15 +18,15 @@ import Kyyn.Types.Fact (Fact(..), FactId(..))
 import Kyyn.Edit (Edit)
 import Kyyn.Optics (Lens, lens)
 
--- | Focus the domain facts, preserving recipes even when the facts type changes.
-facts :: Lens (KnowledgeBase a) (KnowledgeBase b) a b
-facts = lens (\(KnowledgeBase value _) -> value)
+-- | Focus the domain assertions, preserving recipes even when the root type changes.
+assertions :: Lens (KnowledgeBase a) (KnowledgeBase b) a b
+assertions = lens (\(KnowledgeBase value _) -> value)
   (\(KnowledgeBase _ recipes) value -> KnowledgeBase value recipes)
 
 -- | Apply a fallible domain transformation while keeping recipes unchanged.
-onFacts :: (a -> Either EvolutionFailure b)
+onAssertions :: (a -> Either EvolutionFailure b)
   -> KnowledgeBase a -> Either EvolutionFailure (KnowledgeBase b)
-onFacts transform (KnowledgeBase value recipes) =
+onAssertions transform (KnowledgeBase value recipes) =
   (\after -> KnowledgeBase after recipes) <$> transform value
 
 -- | Instructions for an open agent, with an explicit recipe state type.

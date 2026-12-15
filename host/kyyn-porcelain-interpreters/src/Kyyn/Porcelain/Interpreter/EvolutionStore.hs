@@ -116,7 +116,7 @@ acceptedWorkspace (Candidate (EvolutionContext kb@(KnowledgeBase (Repository sco
 
 storeCandidate :: (FileSystem.FileSystem :> es, WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es, RootStore.RootStore :> es, DhallHandling.DhallHandling :> es, Failure :> es) => String -> Candidate Root -> Eff es StoredCandidate
 storeCandidate prefix (Candidate (EvolutionContext kb identity selectedBefore
-      snapshot@(WorkspaceSnapshot (WorkspaceManifest selected _ _ _ _) target _ _)) report root@(Root after facts code recipes)) = do
+      snapshot@(WorkspaceSnapshot (WorkspaceManifest selected _ _ _ _) target _ _)) report root@(Root after assertionFiles code recipes)) = do
     parent <- candidateScope kb
     let revision = beforeRevision selectedBefore
     unless (revision == selected && code == target)
@@ -125,7 +125,7 @@ storeCandidate prefix (Candidate (EvolutionContext kb identity selectedBefore
     checkSavedReport WriteFile report
     capture <- WorkspaceSnapshotCodec.encodeWorkspaceSnapshot snapshot >>= stored WriteFile "capture"
     recipeFiles <- RootStore.encodeRootRecipes recipes >>= stored WriteFile "recipes.dhall"
-    tree <- stored WriteFile "root" (fileTree (files recipeFiles ++ files facts ++ files code))
+    tree <- stored WriteFile "root" (fileTree (files recipeFiles ++ files assertionFiles ++ files code))
     let KnowledgeBase (Repository repositoryScope) _ = kb
     cache <- stored WriteFile (relativeName cacheLocation) (knowledgeBasePath kb cacheLocation)
     FileSystem.ensureIgnoredDirectory repositoryScope cache
@@ -170,7 +170,7 @@ loadCandidateAt prefix (EvolutionWorkspace kb identity) = do
                 case captured of
                   Right snapshot@(WorkspaceSnapshot (WorkspaceManifest revision _ _ _ _) target _ _) -> do
                     rootFiles <- stored ReadFile "root" (subtree "root/" tree)
-                    facts <- stored ReadFile ("root/" ++ relativeName assertionsLocation) (fileTree [(p,b) | (p,b) <- files rootFiles, isAssertionPath p])
+                    assertionFiles <- stored ReadFile ("root/" ++ relativeName assertionsLocation) (fileTree [(p,b) | (p,b) <- files rootFiles, isAssertionPath p])
                     code <- stored ReadFile "root" (fileTree [(p,b) | (p,b) <- files rootFiles, not (isRootMaterial p)])
                     definitions <- RootStore.readRootRecipes rootFiles >>= stored ReadFile "root/recipes.dhall"
                     contractBytes <- maybe (storageFailure ReadFile "recipe-contracts.dhall" "Missing candidate recipe contracts") pure
@@ -184,7 +184,7 @@ loadCandidateAt prefix (EvolutionWorkspace kb identity) = do
                     recipes <- RootStore.readRecipeStates resolved rootFiles >>= stored ReadFile "root/recipes"
                     unless (code == target) (storageFailure ReadFile "root" "Saved root code differs from the captured target")
                     unless (owner == identity) (storageFailure ReadFile "candidate.dhall" "Saved result belongs to another evolution")
-                    let root = Root after facts code recipes
+                    let root = Root after assertionFiles code recipes
                     _ <- RootStore.loadRootValueForChecking root >>= stored ReadFile "root"
                     checkSavedReport ReadFile report
                     pure (Right (Just (Candidate (EvolutionContext kb identity (Before revision) snapshot) report root)))

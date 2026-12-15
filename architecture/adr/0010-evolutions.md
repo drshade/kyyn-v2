@@ -6,7 +6,7 @@ title: 'Target-owned evolutions over stored snapshots'
 
 ## Context
 
-Facts, schema, recipe state and executable meaning change together. A migration
+Assertions, schema, recipe state and executable meaning change together. A migration
 must be able to repair readable data even when the old application cannot compile
 under the target compiler or dependencies. Requiring old recipe implementations
 merely to recover their saved-state types couples migration to obsolete code.
@@ -22,7 +22,7 @@ old dependencies. The input is a fixed snapshot of stored data and source.
 For Git-backed authoring the host reads that snapshot at the selected revision.
 The input requires no historical Haskell Root type.
 
-The host supplies a structurally checked snapshot at runtime. Facts,
+The host supplies a structurally checked snapshot at runtime. Assertions,
 recipe state, evidence and secrets do not become Nix compilation inputs. The
 target schema, codecs, generated handles and entry adapters remain compiler-owned
 under ADRs 0002 and 0005.
@@ -116,7 +116,7 @@ convert _ = traverse parseTerms
 
 A same-shape or code-only change uses `prepare (pure ())`. Corrections
 use `edit` and typed assertion operations. Source/dependency changes still
-re-decode every retained value and run target validation, even with no fact diff.
+re-decode every retained value and run target validation, even with no assertion diff.
 
 ### One rationale per authored step
 
@@ -306,20 +306,20 @@ refuse :: [Diagnostic] -> Edit root a
 
 The [attribute edits](0031-typed-assertions.md#write-through-evolutions)
 focus on the target knowledge. The same operations work unchanged
-inside a recipe's `editFacts`. Use `zoom facts` once for a
+inside a recipe's `editAssertions`. Use `zoom assertions` once for a
 group of such operations in an ad hoc step. The enclosing step edits
 `KnowledgeBase Root`. For example, with `acme :: EntityId`:
 
 ```haskell
 approve :: TargetEdits Root
 approve = edit (Rationale "Approve Acme under the signed agreement." []) $
-  zoom facts $ do
+  zoom assertions $ do
     assert acme Attributes.paymentTerms Net30
     assert acme Attributes.roles ApprovedPayee
 ```
 
 A step changing source as well uses `step` with its declarations and
-the same focused edit. Recipe fact edits use `editFacts` directly and
+the same focused edit. Recipe assertion edits use `editAssertions` directly and
 retain the prohibition on source changes. No attribute operation edits
 the accepted root.
 
@@ -423,7 +423,7 @@ The target contract is independently inspected and checked; decoded input views
 may be labelled by their selected type but never replace the raw baseline. Code,
 metadata, lock and configuration changes are attributed through source effects
 and remain visible in the complete workspace comparison.
-Equal stored facts are not all relabelled as per-fact changes merely because the
+Unchanged assertions are not relabelled as changes merely because the
 target Haskell module name changed. Historical semantic metadata cannot be
 recovered without old code and is not manufactured for the report.
 
@@ -456,7 +456,7 @@ Preparation captures the workspace, reads its base revision's data through the
 storage checks above, and inspects the target. It does not read the base as a
 validated executable Root. Discovery inspects target schema/generated bindings
 without compiling an unfinished `change/Evolution.hs`; it does not evaluate the
-evolution, load facts or run validation. The implementation effects stay beneath
+evolution, load assertions or run validation. The implementation effects stay beneath
 the porcelain boundary in ADR 0003.
 
 ```text
@@ -470,7 +470,7 @@ evolutions/<id>/
 
 There is no copied `before/` source tree. Creation copies accepted code/configuration
 and examples to target, without building the old application. Target is a complete
-replacement subtree for code; removing a target file proposes deletion. Fact and
+replacement subtree for code; removing a target file proposes deletion. Assertion and
 recipe material is produced through the evolution, not through parallel editable
 `target/assertions.jsonl`, `target/recipes` or `target/recipes.dhall` overrides. Snapshot data
 preservation is not an overlay rule for source publication. Change helpers are
@@ -522,7 +522,7 @@ data EvolutionKind = AdHoc | RecipeBased RecipeId
 data RecipeEvolution root state
 data RecipeEdit root state a
 recipeEdit :: Rationale -> RecipeEdit root state () -> RecipeEvolution root state
-editFacts :: Edit root a -> RecipeEdit root state a
+editAssertions :: Edit root a -> RecipeEdit root state a
 getRecipeState :: RecipeEdit root state state
 putRecipeState :: state -> RecipeEdit root state ()
 modifyRecipeState :: (state -> state) -> RecipeEdit root state ()
@@ -536,7 +536,7 @@ Like `TargetEdits`, `RecipeEvolution` composes ordered steps with `(<>)` and use
 Ad hoc work can migrate data, change source/configuration and create/update/remove
 recipes. Recipe-based work selects one existing recipe and preserves domain schema,
 source/configuration and all recipe definitions/state types. It changes domain
-facts and that recipe's state, preserving all other state. These are checked
+assertions and that recipe's state, preserving all other state. These are checked
 artifact constraints, not a conclusion from equal Haskell types alone.
 
 For recipe runs the selected current application is intentionally compiled and

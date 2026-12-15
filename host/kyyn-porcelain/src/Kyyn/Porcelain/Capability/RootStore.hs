@@ -93,10 +93,10 @@ sameDocumentValue path before = send . SameDocumentValue path before
 
 -- The files exportRootFiles would write, for a candidate that has not been validated.
 candidateRootFiles :: RootStore :> es => Root -> Eff es (Either [Diagnostic] FileTree)
-candidateRootFiles (Root _ facts code recipes) = do
+candidateRootFiles (Root _ assertionFiles code recipes) = do
   encoded <- encodeRootRecipes recipes
   pure (encoded >>= \recipeFiles -> either (Left . pure . errorDiagnostic "root.storage") Right
-    (fileTree (files recipeFiles ++ files facts ++ files code)))
+    (fileTree (files recipeFiles ++ files assertionFiles ++ files code)))
 
 readViews :: RootStore :> es => FileTree -> Eff es (Either [Diagnostic] [ViewDefinition])
 readViews = send . ReadViews

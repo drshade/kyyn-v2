@@ -34,8 +34,8 @@ library
     Kyyn.Plumbing.Protocol.ConnectorConfig
     Kyyn.Plumbing.Protocol.Evolution
     Kyyn.Plumbing.Protocol.EvolutionSources
-    Kyyn.Plumbing.Protocol.FactEdits
-    Kyyn.Plumbing.Protocol.FactProposal
+    Kyyn.Plumbing.Protocol.AssertionEdits
+    Kyyn.Plumbing.Protocol.AssertionProposal
     Kyyn.Plumbing.Protocol.Interactive
     Kyyn.Plumbing.Protocol.RecipeRun
     Kyyn.Plumbing.Protocol.Recipes

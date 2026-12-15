@@ -22,4 +22,4 @@ evolution = prepare
   <> edit (Rationale "Review the completed report before sharing it." [])
     (store "todo-003" (Target.Todo "Review sales report" Target.Open)))
   where
-    store key value = zoom facts (Attributes.assert (either (error . show) id (entityId key)) Attributes.todo value)
+    store key value = zoom assertions (Attributes.assert (either (error . show) id (entityId key)) Attributes.todo value)

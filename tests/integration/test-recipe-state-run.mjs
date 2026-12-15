@@ -39,7 +39,7 @@ import Data.Text (Text)
 import Control.Arrow (arr)
 import Kyyn.Agentic (Flow)
 import Kyyn.Recipe
-import Kyyn.Workspace.FactEdits (RootEdit)
+import Kyyn.Workspace.AssertionEdits (RootEdit)
 import qualified KyynQueryBindings as Schema
 import qualified Review
 review :: Flow (RecipeInput Schema.Root Text Review.State) (RecipeProposal RootEdit Review.State)

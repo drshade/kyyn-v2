@@ -34,24 +34,24 @@ main = do
       appendTask = createRecipe ident definition ()
       updateTask = do
         updateRecipe unitRecipeType ident changedDefinition Right
-        modifying facts (+ 1)
-  assert "append recipe preserves domain facts" (execute appendTask initial == Right withTask)
+        modifying assertions (+ 1)
+  assert "append recipe preserves domain assertions" (execute appendTask initial == Right withTask)
   assert "recipe/domain edits share one state action" (execute updateTask withTask == Right edited)
-  assert "remove recipe preserves domain facts" (execute (removeRecipe ident) withTask == Right initial)
+  assert "remove recipe preserves domain assertions" (execute (removeRecipe ident) withTask == Right initial)
   assert "duplicate recipe ID refuses" (isFailure (execute appendTask withTask))
   assert "missing recipe refuses" (isFailure (execute (removeRecipe ident) initial))
   assert "updating missing recipe refuses" (isFailure (execute updateTask initial))
   assert "ambiguous recipe refuses" (isFailure
     (execute updateTask (KnowledgeBase (7 :: Integer) [task,task])))
-  assert "type-changing facts lens preserves recipes"
-    (set facts ("seven" :: String) withTask == KnowledgeBase "seven" [task])
-  assert "onFacts preserves recipes during schema change"
-    (onFacts (Right . show) withTask == Right (KnowledgeBase "7" [task]))
+  assert "type-changing assertions lens preserves recipes"
+    (set assertions ("seven" :: String) withTask == KnowledgeBase "seven" [task])
+  assert "onAssertions preserves recipes during schema change"
+    (onAssertions (Right . show) withTask == Right (KnowledgeBase "7" [task]))
   let failure = EvolutionFailure [errorDiagnostic "test.refused" "No change"]
-  assert "onFacts preserves failure" (onFacts (\_ -> Left failure) withTask ==
+  assert "onAssertions preserves failure" (onAssertions (\_ -> Left failure) withTask ==
     (Left failure :: Either EvolutionFailure (KnowledgeBase String)))
   assert "refusal discards recipe and domain changes" (execute
-    (do appendTask; modifying facts (+ 1); refuse [errorDiagnostic "test.refused" "No change"])
+    (do appendTask; modifying assertions (+ 1); refuse [errorDiagnostic "test.refused" "No change"])
     initial == Left failure)
   let second = RecipeId "otherTask"
       boolDefinition = openRecipe boolType "Remember a flag"
@@ -73,7 +73,7 @@ main = do
   assert "current decoder rejects invalid state" (isFailure (execute
     (updateRecipe (changedContract boolType) ident boolDefinition Right) both))
   assert "failed migration returns no partial root" (execute
-    (do modifying facts (+ 1); updateRecipe boolType ident stringDefinition (const (Left failure))) both == Left failure)
+    (do modifying assertions (+ 1); updateRecipe boolType ident stringDefinition (const (Left failure))) both == Left failure)
   assert "remove and recreate require the new initial value" (execute
     (do removeRecipe ident; createRecipe ident stringDefinition "Fresh") both ==
     Right (KnowledgeBase 7 [secondValue,Fact key (storeRecipe stringDefinition "Fresh")]))

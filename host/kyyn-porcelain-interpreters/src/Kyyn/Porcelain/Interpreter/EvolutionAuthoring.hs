@@ -9,7 +9,7 @@ import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret)
 import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Domain.Evolution
-import Kyyn.Domain.FactProposal (FactProposal)
+import Kyyn.Domain.AssertionProposal (AssertionProposal)
 import Kyyn.Domain.Recipe (StoredRecipe(..))
 import Kyyn.Domain.FileTree (fileTree, files)
 import Kyyn.Domain.Git (Repository(..), TreePath(..), GitRevision, revisionName)
@@ -21,7 +21,7 @@ import Kyyn.Types.KnowledgeBase (RecipeId(..))
 import Kyyn.Types.Fact (Fact(..), FactId(..))
 import qualified Kyyn.Plumbing.Capability.FileSystem as FileSystem
 import Kyyn.Plumbing.Capability.DhallHandling (DhallHandling)
-import Kyyn.Plumbing.Protocol.FactProposal (proposalChange)
+import Kyyn.Plumbing.Protocol.AssertionProposal (proposalChange)
 import Kyyn.Plumbing.Protocol.Evolution (identityEvolutionSource)
 import Kyyn.Plumbing.Protocol.RecipeEvolution (identityRecipeEvolutionSource)
 import Kyyn.Porcelain.Capability.EvolutionAuthoring (EvolutionAuthoring(..))
@@ -40,7 +40,7 @@ runEvolutionAuthoring
   => Eff (EvolutionAuthoring : es) a -> Eff es a
 runEvolutionAuthoring = interpret $ \_ -> \case
   CreateEvolution kb name revision kind inputTypes -> create kb name revision kind Nothing inputTypes
-  CreateFactProposal kb name revision recipe proposal -> create kb name revision (RecipeBased recipe) (Just proposal) False
+  CreateAssertionProposal kb name revision recipe proposal -> create kb name revision (RecipeBased recipe) (Just proposal) False
   CaptureEvolution location@(EvolutionWorkspace kb@(KnowledgeBase repository _) identity) -> runExceptT $ do
     snapshot@(WorkspaceSnapshot (WorkspaceManifest revision _ _ _ kind) target _ _) <- ExceptT (EvolutionStore.readWorkspace location)
     rootPath <- checked (rootLocation kb)
@@ -55,7 +55,7 @@ runEvolutionAuthoring = interpret $ \_ -> \case
 
 create :: (RootOpening.RootOpening :> es, RootStore :> es, Git :> es, WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es,
     FileSystem.FileSystem :> es, DhallHandling :> es)
-  => KnowledgeBase -> EvolutionName -> GitRevision -> EvolutionKind -> Maybe FactProposal -> Bool
+  => KnowledgeBase -> EvolutionName -> GitRevision -> EvolutionKind -> Maybe AssertionProposal -> Bool
   -> Eff es (Either [Diagnostic] EvolutionWorkspace)
 create kb@(KnowledgeBase repository@(Repository scope) _) (EvolutionName name) revision kind proposal inputTypes = runExceptT $ do
     rootPath <- checked (rootLocation kb)

@@ -191,7 +191,7 @@ evolution = prepare (pure ()) $
   step (Rationale "Track tasks and reject empty titles." [])
     [Modify (Module "Schema"), Modify (Module "Validate"),
      Add (AttributeBinding "Schema.todos")]
-    (zoom facts (Target.assert key Target.todos (Todo "First task")))
+    (zoom assertions (Target.assert key Target.todos (Todo "First task")))
   where key = either (error . show) id (entityId "todo-001")
 ```
 
@@ -302,6 +302,12 @@ it with `attributes` and declare the handles as above. Choose stable entity keys
 and attribute IDs. Convert the old `root/facts/` entries and any residual
 fields by hand. Preserve references when choosing keys and distinguish IDs
 from different collections if they meant different entities.
+
+Update retained Haskell sources that you plan to compile. Import
+`Kyyn.Workspace.AssertionEdits` for closed recipe proposals. In an ad hoc
+evolution use `zoom assertions` to edit the data or `onAssertions` to
+transform it while preserving recipes. Inside a recipe use `editAssertions`
+to preserve the selected recipe's state.
 
 Write one compact JSON array per assertion in `root/assertions.jsonl`.
 For example, the rows below store a text label and a reference.
@@ -689,7 +695,7 @@ files in `target/`: those are evaluated data.
 
 Open recipes contain agent instructions. Creating an evolution with `--recipe`
 generates `RecipeEvolution Root RecipeState`; it can change domain assertions and only
-that recipe's state. Use `recipeEdit`, `editFacts` and recipe-state operations from
+that recipe's state. Use `recipeEdit`, `editAssertions` and recipe-state operations from
 its generated facade. Use an ad hoc evolution for schema, code, configuration or
 recipe-definition changes.
 
@@ -702,7 +708,7 @@ review :: Flow (RecipeInput Root Request ReviewState)
 
 It receives the accepted root, request and state, and returns proposed assertion edit
 steps with rationales plus the complete next state. Inspect `Kyyn.Recipe` and
-generated `Kyyn.Workspace.FactEdits` for those constructors. Generated
+generated `Kyyn.Workspace.AssertionEdits` for those constructors. Generated
 `Kyyn.Workspace.Target.RecipeTypes.*` and `RecipeFlows.*` handles supply the typed
 recipe definitions used in an ad hoc evolution; list them in that draft's context.
 

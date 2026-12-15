@@ -93,7 +93,7 @@ import Kyyn.Domain.Path
 import Kyyn.Domain.Plugin (packageIdentity, ConnectorTypeName(..))
 import Kyyn.Domain.Root (SourceRoot(..), CheckedValue(..))
 import qualified Kyyn.Domain.Recipe as R
-import Kyyn.Domain.FactProposal (FactProposal(..), FactProposalStep(..))
+import Kyyn.Domain.AssertionProposal (AssertionProposal(..), AssertionProposalStep(..))
 import Kyyn.Types.Fact (Fact(..), FactId(..))
 import Kyyn.Porcelain.Protocol.RecipeContracts (inspectRecipeContracts)
 import Kyyn.Types.KnowledgeBase (FlowEntryRef(..))
@@ -190,7 +190,7 @@ main = do
     tree <- right rendered
     unless (not (Text.null tree)) (fail "Missing flow rendering")
     case proposal of
-      Right (FactProposal [FactProposalStep _ [_]] (CheckedValue identity value))
+      Right (AssertionProposal [AssertionProposalStep _ [_]] (CheckedValue identity value))
         | identity == contractId state && value == object ["runs" .= String "5"] -> pure ()
       other -> fail ("Wrong native recipe result: " ++ show other)
     let declaration ident children = Fact (FactId ident) (R.ClosedRecipe

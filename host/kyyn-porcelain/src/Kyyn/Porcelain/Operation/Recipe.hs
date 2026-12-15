@@ -21,7 +21,7 @@ import Kyyn.Domain.Root (Root(..))
 import Kyyn.Domain.Recipe (RecipeDefinition(..), StoredRecipe(..), DescriptionFormat)
 import Kyyn.Domain.Evolution (EvolutionName(..), EvolutionWorkspace(..))
 import Kyyn.Porcelain.Capability.RecipeExecution (RecipeExecution, PreparedRecipe(..), prepareRecipeFlow, executeRecipeFlow)
-import Kyyn.Porcelain.Capability.EvolutionAuthoring (EvolutionAuthoring, createFactProposal)
+import Kyyn.Porcelain.Capability.EvolutionAuthoring (EvolutionAuthoring, createAssertionProposal)
 import Kyyn.Porcelain.Capability.RootStore (rootLocation)
 import Kyyn.Porcelain.Capability.RecipeCatalogue (RecipeCatalogue, loadRecipesAt)
 import Kyyn.Porcelain.Capability.RecipeInspection (RecipeInspection, describeRecipe)
@@ -51,7 +51,7 @@ proposeFromRecipe kb@(KnowledgeBase repository _) revision recipe@(RecipeId name
   ExceptT $ withRecipeRun (PreparedRecipeRun kb recipe entry revision (entryProgram prepared.entry).identity prepared.graph prepared.mermaid Nothing) $ \writer@(RecipeRunWriter _ header) -> do
     result <- runExceptT $ do
       proposal <- ExceptT (executeRecipeFlow writer prepared)
-      workspace@(EvolutionWorkspace _ draft) <- ExceptT (createFactProposal kb (EvolutionName ("run " ++ Text.unpack name)) revision recipe proposal)
+      workspace@(EvolutionWorkspace _ draft) <- ExceptT (createAssertionProposal kb (EvolutionName ("run " ++ Text.unpack name)) revision recipe proposal)
       lift (void (appendRunEvent writer (RunCompleted draft)))
       pure (header, workspace)
     case result of

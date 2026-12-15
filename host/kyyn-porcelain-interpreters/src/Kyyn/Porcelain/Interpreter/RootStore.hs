@@ -76,9 +76,9 @@ runRootStore = interpret $ \_ -> \case
   ReadExamples (Root _ _ code _) descriptors -> runExceptT (loadExamples code descriptors)
   EncodeExample example -> runExceptT (saveExample example)
   ExportRootFiles checked -> runExceptT $ do
-    let Root _ facts code recipes = validatedValue checked
+    let Root _ assertionFiles code recipes = validatedValue checked
     recipeFiles <- ExceptT (encodeStoredRecipes recipes)
-    liftChecked (fileTree (files recipeFiles ++ files facts ++ files code))
+    liftChecked (fileTree (files recipeFiles ++ files assertionFiles ++ files code))
 
 -- Decode the whole definition once for consumers that compare registrations.
 readDefinition :: Dhall.DhallHandling :> es

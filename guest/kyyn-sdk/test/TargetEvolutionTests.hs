@@ -12,7 +12,7 @@ import qualified Kyyn.Types.Assertion as K
 import Kyyn.Attribute (attribute, AttributeDecl, descriptor, bind)
 import Kyyn.Types.Vocabulary (checkVocabulary)
 import Kyyn.Runtime.AssertionEvolution (evaluateEvolution, prepare, identityEvolution)
-import Kyyn.Evolution (facts,zoom)
+import Kyyn.Evolution (assertions,zoom)
 import Kyyn.Types.Fact (Fact(..), FactId(..))
 import Kyyn.Types.Evolution (Rationale(..), EvolutionFailure(..), Declaration(..), Subject(..))
 import Kyyn.Types.Evidence (EvidenceRef(EvidenceRef))
@@ -45,7 +45,7 @@ main = do
     [Observation TargetProjection _ [] before after] -> before == initial && before == after
     _ -> False)
   let set why n = A.migrateAttribute @Integer why "total" total (\_ _ -> Right [n])
-      mutate = edit reason (zoom facts (A.assert e total 4))
+      mutate = edit reason (zoom assertions (A.assert e total 4))
       evolution = prepare (set reason 3) mutate
   (changed,observations) <- right (run evolution initial)
   (_,Snapshot (A.Working _ k) _,_) <- right (runPlan (pure ()) changed)
@@ -63,7 +63,7 @@ main = do
         original <- readTotal
         setTotal (original + 3)
         readTotal
-      mixed = step why registration (zoom facts $ do
+      mixed = step why registration (zoom assertions $ do
         original <- A.queryEdit (Q.lookupOne e total)
         A.assert e total (maybe 1 (+1) original))
       page = [Add (Page "views/totals.html")]

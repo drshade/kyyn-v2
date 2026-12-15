@@ -19,7 +19,7 @@ import Kyyn.Recipe
 import Kyyn.Evolution (Rationale(..))
 import Kyyn.Schema (entityId)
 import KyynQueryBindings (Root)
-import Kyyn.Workspace.FactEdits (RootEdit(..), AssertionEdit(..))
+import Kyyn.Workspace.AssertionEdits (RootEdit(..), AssertionEdit(..))
 import qualified Kyyn.Workspace.Target
 import qualified Kyyn.Workspace.Evolution
 import Main (Item(..))

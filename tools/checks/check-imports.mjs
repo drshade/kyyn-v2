@@ -49,7 +49,7 @@ const hostPackages = {
     modules: [...agentic, 'Crypto.Hash.SHA256', 'Data.ByteString.Base64', 'Data.List.NonEmpty', 'Kyyn.Plumbing.Capability.GuestCompilation.Types',
       'Kyyn.Runtime.Json', 'Kyyn.Runtime.ModelWire', 'Kyyn.Runtime.JudgementWire',
       ...['Blob', 'CompiledEntry', 'CompiledProgram', 'Contract', 'DataType', 'Diagnostic', 'Evidence', 'Evolution',
-        'EvolutionReport', 'EvolutionScope', 'FactProposal', 'Failure', 'FileTree', 'FlowInstance', 'Git', 'Guest', 'GuestApi', 'Model',
+        'EvolutionReport', 'EvolutionScope', 'AssertionProposal', 'Failure', 'FileTree', 'FlowInstance', 'Git', 'Guest', 'GuestApi', 'Model',
         'Path', 'Plugin', 'Recipe', 'RecipeRun', 'Root', 'Secret', 'SnapshotReport', 'StoredSnapshot', 'Tap', 'Value',
         'View', 'Vocabulary'].map(name => `Kyyn.Domain.${name}`)] },
   // The native layer: this is where IO libraries enter.

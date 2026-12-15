@@ -33,7 +33,7 @@ data KnowledgeBase = KnowledgeBase
 
 data Root = Root
   { schema :: CheckedVocabulary
-  , facts  :: FileTree
+  , assertionFiles :: FileTree
   , code   :: FileTree
   , recipes :: [Fact StoredRecipe]
   }

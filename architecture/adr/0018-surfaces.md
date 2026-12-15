@@ -343,9 +343,9 @@ a stored fact about the resulting product. Include the same generated source use
 an authored module that imports it. Private generated codecs and execution wrappers
 are not catalogue entries.
 
-Recipe-flow modules receive the same root-specific fact-edit bindings used to
-check and execute closed recipes. Expose `Kyyn.Workspace.FactEdits` when the
-selected root declares attributes. Recipe inspection uses a same-schema binding
+Recipe-flow modules receive the same root-specific assertion-edit bindings used to
+check and execute closed recipes. Expose `Kyyn.Workspace.AssertionEdits` even for an
+empty vocabulary, where only recipe state can change. Recipe inspection uses a same-schema binding
 for that root (the target root in a draft); it must not merge those modules with
 the evolution's KnowledgeBase-focused target editing bindings. Inspect each context with
 its own generated sources.

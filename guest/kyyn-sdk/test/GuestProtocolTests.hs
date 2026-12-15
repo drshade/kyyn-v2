@@ -595,7 +595,7 @@ checkRootApi executable = do
   description <- right (eitherDecodeStrict' (Lazy.toStrict (encode value)) :: Either String G.GuestDescription)
   _ <- right (Host.checkGuest description)
   unless (null description.entries && all (\name -> any (\entry -> entry.moduleName == name && not (null entry.moduleExports)) description.modules)
-    ["Kyyn.Workspace.Evolution","Kyyn.Workspace.FactEdits","Kyyn.Connectors","Kyyn.Agentic","Kyyn.Plugins.P_local_file.Files"])
+    ["Kyyn.Workspace.Evolution","Kyyn.Workspace.AssertionEdits","Kyyn.Connectors","Kyyn.Agentic","Kyyn.Plugins.P_local_file.Files"])
     (fail "Root catalogue is missing generated API exports")
   unless (any (\entry -> entry.moduleName == "Unfinished" && null entry.moduleExports && entry.moduleSource == "src/Unfinished.hs") description.modules)
     (fail "Root inventory compiled unfinished authored source or lost its name")

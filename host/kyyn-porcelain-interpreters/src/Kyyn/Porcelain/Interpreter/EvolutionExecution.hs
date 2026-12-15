@@ -27,7 +27,7 @@ import Kyyn.Plumbing.Capability.GuestCompilation (GuestCompilation, compileGuest
 import Kyyn.Plumbing.Capability.GuestInspection (GuestInspection, describeGuest)
 import Kyyn.Plumbing.Protocol.EvolutionSources (captureEvolutionSources)
 import Kyyn.Plumbing.Capability.GuestExecution (GuestExecution)
-import Kyyn.Plumbing.Protocol.FactProposal (lowerProposal)
+import Kyyn.Plumbing.Protocol.AssertionProposal (lowerProposal)
 import Kyyn.Porcelain.Capability.EvolutionExecution (EvolutionExecution(..))
 import Kyyn.Porcelain.Capability.RootStore (RootStore, checkRecipeValue, loadRootValueForChecking)
 

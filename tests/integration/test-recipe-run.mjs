@@ -73,7 +73,7 @@ import Kyyn.Recipe
 import Kyyn.Schema (entityId)
 import Kyyn.Evolution (Rationale(..), EvidenceRef(..))
 import Kyyn.Plugin (FetchError(..), Evidence(..), EvidencePayload(..), EvidenceId(..))
-import Kyyn.Workspace.FactEdits
+import Kyyn.Workspace.AssertionEdits
 import qualified Kyyn.Connectors as Connectors
 import qualified Kyyn.Plugins.P_local_file.Folder.Evidence as Evidence
 import qualified LocalFile.Types as Local

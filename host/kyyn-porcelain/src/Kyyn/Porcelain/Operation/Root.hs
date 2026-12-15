@@ -102,7 +102,7 @@ inspectRootAt kb revision = do
       value <- loadRootValueForChecking (validatedValue root)
       pure $ case value of
         Left diagnostics -> Rejected (ValidationReport (warnings ++ diagnostics))
-        Right facts -> Passed (root,facts) (ValidationReport warnings)
+        Right assertions -> Passed (root,assertions) (ValidationReport warnings)
 
 -- Open the scaffold, validate it, and publish only a validated root.
 initializeKnowledgeBase :: (KnowledgeBaseInitialization :> es, RootOpening :> es, RootExecution :> es, RootStore :> es)

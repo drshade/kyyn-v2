@@ -1,11 +1,11 @@
 {-# LANGUAGE DataKinds, TypeFamilies #-}
 module Kyyn.Porcelain.Capability.EvolutionAuthoring
-  ( EvolutionAuthoring(..), createEvolution, createEvolutionWithInputTypes, createFactProposal, captureEvolution ) where
+  ( EvolutionAuthoring(..), createEvolution, createEvolutionWithInputTypes, createAssertionProposal, captureEvolution ) where
 
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
 import Effectful.Dispatch.Dynamic (send)
 import Kyyn.Domain.Diagnostic (Diagnostic)
-import Kyyn.Domain.FactProposal (FactProposal)
+import Kyyn.Domain.AssertionProposal (AssertionProposal)
 import Kyyn.Domain.Evolution (EvolutionName, EvolutionWorkspace, CapturedEvolution)
 import Kyyn.Domain.Git (GitRevision)
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase)
@@ -15,7 +15,7 @@ import Kyyn.Types.KnowledgeBase (RecipeId)
 data EvolutionAuthoring :: Effect where
   CreateEvolution :: KnowledgeBase -> EvolutionName -> GitRevision -> EvolutionKind -> Bool
     -> EvolutionAuthoring m (Either [Diagnostic] EvolutionWorkspace)
-  CreateFactProposal :: KnowledgeBase -> EvolutionName -> GitRevision -> RecipeId -> FactProposal
+  CreateAssertionProposal :: KnowledgeBase -> EvolutionName -> GitRevision -> RecipeId -> AssertionProposal
     -> EvolutionAuthoring m (Either [Diagnostic] EvolutionWorkspace)
   CaptureEvolution :: EvolutionWorkspace
     -> EvolutionAuthoring m (Either [Diagnostic] CapturedEvolution)
@@ -30,9 +30,9 @@ createEvolutionWithInputTypes :: EvolutionAuthoring :> es => KnowledgeBase -> Ev
   -> Eff es (Either [Diagnostic] EvolutionWorkspace)
 createEvolutionWithInputTypes kb name revision kind = send . CreateEvolution kb name revision kind
 
-createFactProposal :: EvolutionAuthoring :> es => KnowledgeBase -> EvolutionName -> GitRevision
-  -> RecipeId -> FactProposal -> Eff es (Either [Diagnostic] EvolutionWorkspace)
-createFactProposal kb name revision recipe = send . CreateFactProposal kb name revision recipe
+createAssertionProposal :: EvolutionAuthoring :> es => KnowledgeBase -> EvolutionName -> GitRevision
+  -> RecipeId -> AssertionProposal -> Eff es (Either [Diagnostic] EvolutionWorkspace)
+createAssertionProposal kb name revision recipe = send . CreateAssertionProposal kb name revision recipe
 
 captureEvolution :: EvolutionAuthoring :> es => EvolutionWorkspace
   -> Eff es (Either [Diagnostic] CapturedEvolution)

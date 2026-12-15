@@ -23,7 +23,7 @@ library
     Kyyn.Domain.Blob
     Kyyn.Domain.Secret
     Kyyn.Domain.Model
-    Kyyn.Domain.FactProposal
+    Kyyn.Domain.AssertionProposal
     Kyyn.Domain.Recipe
     Kyyn.Domain.FlowInstance
     Kyyn.Domain.ContentDigest

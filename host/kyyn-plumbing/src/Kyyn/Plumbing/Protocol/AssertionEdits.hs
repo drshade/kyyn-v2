@@ -1,4 +1,4 @@
-module Kyyn.Plumbing.Protocol.FactEdits (factEditShape) where
+module Kyyn.Plumbing.Protocol.AssertionEdits (assertionEditShape) where
 
 import qualified Data.Text as Text
 import Kyyn.Domain.Contract (contractShape)
@@ -10,8 +10,8 @@ import Kyyn.Types.Vocabulary (bindingName)
 
 -- Mirror the generated RootEdit alternatives. Only One permits withdrawal
 -- without a value. Retract always identifies the complete triple.
-factEditShape :: CheckedVocabulary -> Shape
-factEditShape = Union . concatMap alternatives . rootSchema
+assertionEditShape :: CheckedVocabulary -> Shape
+assertionEditShape = Union . concatMap alternatives . rootSchema
   where
     subject = Scalar (ExactScalar D.EntityIdScalar)
     alternatives (CheckedAttribute name _ card payload) =

@@ -14,7 +14,7 @@ main = do
     RecipeInput root input state -> do
       check "caller input stays separate from state" (root == "root" && input && state == 3)
       let result = RecipeProposal [] (state + 1) :: RecipeProposal (AssertionEdit String) Int
-      check "state-only proposals need no fact edits" (result == RecipeProposal [] 4)
+      check "state-only proposals need no assertion edits" (result == RecipeProposal [] 4)
   let rationale = Rationale "Record the result" []
       fact = Assert (either (error . show) id (entityId "one")) ("done" :: String)
       proposal = RecipeProposal [ProposedStep rationale [fact]] ()

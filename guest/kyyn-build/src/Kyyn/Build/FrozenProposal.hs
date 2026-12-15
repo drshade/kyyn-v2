@@ -10,7 +10,7 @@ import System.FilePath ((</>))
 writeFrozenProposal :: FilePath -> Maybe (Value, Bool) -> IO ()
 writeFrozenProposal generated selected = writeFile (generated </> "KyynFrozenProposal.hs") (unlines
   [ "module KyynFrozenProposal (frozen, proposal) where",
-   "import Kyyn.Workspace.Evolution", "import Kyyn.Workspace.FactEdits (RootEdit, applyRootEdit, proposalCodec)",
+   "import Kyyn.Workspace.Evolution", "import Kyyn.Workspace.AssertionEdits (RootEdit, applyRootEdit, proposalCodec)",
    "import qualified KyynRecipeStateCodec",
    "import Kyyn.Runtime.Bindings (rejectEvolution)",
    "import Kyyn.Types.Evolution (EvolutionFailure(..))",
@@ -21,7 +21,7 @@ writeFrozenProposal generated selected = writeFile (generated </> "KyynFrozenPro
    "frozen = case proposal of",
    "  Right (RecipeProposal steps state) -> foldr ((<>) . step) (" ++ finalStep ++ ") steps",
    "  Left message -> rejectEvolution (EvolutionFailure [Diagnostic Error \"proposal.decode\" (Text.pack message) Nothing])",
-   "step (ProposedStep why operations) = recipeEdit why (editFacts (mapM_ applyRootEdit operations))",
+   "step (ProposedStep why operations) = recipeEdit why (editAssertions (mapM_ applyRootEdit operations))",
    "proposal :: Either String (RecipeProposal RootEdit RecipeState)",
    "proposal = " ++ body])
   where

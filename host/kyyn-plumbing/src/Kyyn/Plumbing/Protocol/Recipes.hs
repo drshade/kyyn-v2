@@ -2,7 +2,7 @@ module Kyyn.Plumbing.Protocol.Recipes
   ( methodShape, methodValue, parseMethod
   , recipeDefinitionShape, recipeDefinitionValue, parseRecipeDefinition
   , recipesShape, recipesValue, parseRecipes
-  , proposedRecipeValue, parseProposedRecipe, knowledgeBaseValue, parseKnowledgeBase ) where
+  , proposedRecipeValue, parseProposedRecipe ) where
 
 import Control.Monad (unless)
 import Data.Aeson (Value(..), object, (.=), (.:), withObject, toJSON)
@@ -11,7 +11,7 @@ import Data.Aeson.Key (Key)
 import qualified Data.Aeson.KeyMap as Keys
 import Data.List (sort)
 import Kyyn.Domain.DataType (Shape(..), ScalarKind(..))
-import Kyyn.Domain.Recipe (KnowledgeBase(..), RecipeDefinition(..), ProposedRecipe(..))
+import Kyyn.Domain.Recipe (RecipeDefinition(..), ProposedRecipe(..))
 import Kyyn.Types.Fact (Fact(..), FactId(..))
 import Kyyn.Types.KnowledgeBase (Recipe(..), FlowEntryRef(..))
 
@@ -79,17 +79,6 @@ proposedRecipeValue (ProposedRecipe definition value) = object
 parseProposedRecipe :: Value -> Parser ProposedRecipe
 parseProposedRecipe = exact "Recipe" ["definition","state"] $ \fields ->
   ProposedRecipe <$> (fields .: "definition" >>= parseRecipeDefinition) <*> fields .: "state"
-
-knowledgeBaseValue :: KnowledgeBase Value ProposedRecipe -> Value
-knowledgeBaseValue (KnowledgeBase value entries) = object
-  ["facts" .= value, "recipes" .= [object ["id" .= name,"value" .= proposedRecipeValue recipe] |
-    Fact (FactId name) recipe <- entries]]
-
-parseKnowledgeBase :: Value -> Parser (KnowledgeBase Value ProposedRecipe)
-parseKnowledgeBase = exact "KnowledgeBase" ["facts","recipes"] $ \fields ->
-  KnowledgeBase <$> fields .: "facts" <*> (fields .: "recipes" >>= parseJSON >>= traverse
-    (exact "Recipe fact" ["id","value"] $ \entry ->
-      Fact <$> (FactId <$> entry .: "id") <*> (entry .: "value" >>= parseProposedRecipe)))
 
 exact :: String -> [Key] -> (Keys.KeyMap Value -> Parser a) -> Value -> Parser a
 exact label expected decode = withObject label $ \fields -> do

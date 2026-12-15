@@ -264,7 +264,7 @@ its signature check.
 
 Root-specific attribute handles and edit bindings retain a narrow schema-only
 prepass. It derives `KyynQueryBindings`, workspace Target handles and
-FactEdits before compiling their consumers, in the same derivation and under the
+AssertionEdits before compiling their consumers, in the same derivation and under the
 same dependencies. The Root schema must not import its own generated bindings;
 there is no general restriction separating type definitions from flows or other
 consumers. Generated handles carry checked attribute identity and codecs.

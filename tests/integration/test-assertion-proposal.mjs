@@ -1,4 +1,4 @@
-// Captured Dhall fact proposal through repeated checks, review and acceptance.
+// Captured Dhall assertion proposal through repeated checks, review and acceptance.
 // Checks stale/malformed input preservation, citations, recipes and archive;
 // no model invocation.
 
@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-if (process.argv.length !== 3) throw new Error('Usage: node tests/integration/test-fact-proposal.mjs INSTALLED_EXECUTABLE');
+if (process.argv.length !== 3) throw new Error('Usage: node tests/integration/test-assertion-proposal.mjs INSTALLED_EXECUTABLE');
 const executable = path.resolve(process.argv[2]);
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'kyyn-proposal-'));
 const kb = path.join(temporary, 'kb');
@@ -48,7 +48,7 @@ metadata = SchemaMetadata [] []
   fs.writeFileSync(path.join(target, 'src/Tasks.hs'), `module Tasks where
 import Kyyn.Agentic (Flow)
 import Kyyn.Recipe
-import Kyyn.Workspace.FactEdits (RootEdit)
+import Kyyn.Workspace.AssertionEdits (RootEdit)
 import qualified Agentic as A
 import qualified KyynQueryBindings as QRoot
 sync :: Flow (RecipeInput QRoot.Root () ()) (RecipeProposal RootEdit ())

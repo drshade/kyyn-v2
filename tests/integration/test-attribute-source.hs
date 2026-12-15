@@ -128,7 +128,7 @@ compileFixture guest = do
   (_,blank) <- build "empty" "[] : List Text" "emptyMeta"
   check "empty vocabulary" (null (attributes blank))
   writeFile "StateOnly.hs" (unlines
-    ["module Main where","import Kyyn.Workspace.FactEdits","import Kyyn.Recipe","import Kyyn.Runtime.Json",
+    ["module Main where","import Kyyn.Workspace.AssertionEdits","import Kyyn.Recipe","import Kyyn.Runtime.Json",
      "main = case decodeWith (proposalCodec textCodec) (record [(\"state\",encodeWith textCodec \"done\")]) of",
      "  Right (RecipeProposal [] \"done\") -> pure ()","  _ -> fail \"state-only proposal\""])
   callProcess "ghc" (guestLanguageFlags ++ ["-v0","-iempty","-outputdir","empty-build","StateOnly.hs","-o","state-only"])
@@ -141,7 +141,7 @@ compileFixture guest = do
   (_,runtime) <- build "runtime" "[\"Schema.name\",\"Schema.rolesOf\",\"Schema.manager\",\"Schema.addresses\"]" "roles"
   callProcess "ghc" (guestLanguageFlags ++ ["-v0","-isrc","-iruntime","Main.hs","-o","guest"])
   reject "runtime" "[\"Schema.values\"]"
-  forM_ ["KyynQueryBindings.hs","KyynGuestVocabulary.hs","Kyyn/Workspace/Target.hs","Kyyn/Workspace/FactEdits.hs","vocabulary.json"] $ \file -> do
+  forM_ ["KyynQueryBindings.hs","KyynGuestVocabulary.hs","Kyyn/Workspace/Target.hs","Kyyn/Workspace/AssertionEdits.hs","vocabulary.json"] $ \file -> do
     stale <- doesFileExist ("runtime/" ++ file)
     check ("stale output " ++ file) (not stale)
   exercise runtime

@@ -12,11 +12,11 @@ import Kyyn.Validation
 import KyynQueryBindings
 import KyynGuestVocabulary (vocabulary, handles)
 import qualified Kyyn.Workspace.Target as T
-import Kyyn.Workspace.FactEdits
+import Kyyn.Workspace.AssertionEdits
 import qualified Kyyn.Runtime.AssertionEvolution as E
 import Kyyn.Runtime.TargetEvolution (definitionBinding)
 import Kyyn.Recipe (RecipeProposal(..),ProposedStep(..))
-import Kyyn.Evolution (Rationale(..),Declaration(..), Subject(AttributeBinding), withSources, edit, zoom, facts, openRecipe)
+import Kyyn.Evolution (Rationale(..),Declaration(..), Subject(AttributeBinding), withSources, edit, zoom, assertions, openRecipe)
 import qualified Kyyn.Runtime.AssertionQuery as R
 import qualified Kyyn.Runtime.Json as W
 import Kyyn.Runtime.Transport
@@ -81,14 +81,14 @@ acme = either (error . show) id (entityId "acme")
 
 evolution :: E.Evolution Root
 evolution = E.prepareWith preparation $ \old ->
-  edit (why "Rename") (zoom facts $ do
+  edit (why "Rename") (zoom assertions $ do
     T.assert acme name "New"
     x <- T.queryEdit (lookupOne acme name)
     T.assert acme rolesOf (maybe "missing" id x)) <>
-  edit (why "Restore") (zoom facts $ do
+  edit (why "Restore") (zoom assertions $ do
     T.withdrawOne acme name
     mapM_ (\(e,x) -> T.assert e name x) old) <>
-  edit (why "No net change") (zoom facts $ T.assert acme rolesOf "temp" >> T.retract acme rolesOf "temp")
+  edit (why "No net change") (zoom assertions $ T.assert acme rolesOf "temp" >> T.retract acme rolesOf "temp")
   where
     preparation = do
       old <- T.readAttributeValues @Text "old"

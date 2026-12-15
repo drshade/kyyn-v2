@@ -14,7 +14,7 @@ import Kyyn.Types.Diagnostic (errorDiagnostic)
 import Kyyn.Types.Evolution (EvolutionFailure(..))
 import Kyyn.Types.Fact (Fact)
 
--- | Domain facts together with separately identified, typed recipes.
+-- | Domain assertions together with separately identified, typed recipes.
 data KnowledgeBase root = KnowledgeBase root [Fact StoredRecipe] deriving (Eq, Show)
 
 -- | A generated binding identifying and encoding a recipe's state type.

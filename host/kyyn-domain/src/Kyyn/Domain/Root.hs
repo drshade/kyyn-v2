@@ -39,7 +39,7 @@ pluginPackageExclusions = map (either error id . relativePath) [".git", ".kyyn",
 isAssertionPath :: RelativePath -> Bool
 isAssertionPath path = path == assertionsLocation
 
-data Root = Root { schema :: CheckedVocabulary, facts :: FileTree, code :: FileTree, recipes :: [Fact StoredRecipe] } deriving (Eq, Show)
+data Root = Root { schema :: CheckedVocabulary, assertionFiles :: FileTree, code :: FileTree, recipes :: [Fact StoredRecipe] } deriving (Eq, Show)
 data SourceRoot = SourceRoot
   { schema :: CheckedVocabulary, code :: FileTree, definition :: RootDefinition
   , loadedSources :: [RelativePath] } deriving (Eq, Show)

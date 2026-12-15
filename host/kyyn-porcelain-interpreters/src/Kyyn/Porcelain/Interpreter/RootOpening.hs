@@ -47,7 +47,7 @@ loadMaterial repository revision prefix source@(SourceRoot contract code _ _) kn
     Subtree path -> relativeName path ++ "/" ++ relativeName assertionsLocation))
   bytesAtRoot <- ExceptT (Git.readFileAt repository revision location)
   assertionBytes <- maybe (throwE [errorDiagnostic "assertion.missing" "Missing root/assertions.jsonl. An empty KB requires an empty file."]) pure bytesAtRoot
-  facts <- checked (fileTree [(assertionsLocation,assertionBytes)])
+  assertionFiles <- checked (fileTree [(assertionsLocation,assertionBytes)])
   recipePath <- checked (relativePath (case prefix of
     WholeTree -> relativeName recipesLocation
     Subtree path -> relativeName path ++ "/" ++ relativeName recipesLocation))
@@ -71,7 +71,7 @@ loadMaterial repository revision prefix source@(SourceRoot contract code _ _) kn
       unless (definitions == [definition | (definition,_,_) <- contracts])
         (throwE [errorDiagnostic "recipe.definition-changed" "Recipe definitions differ from the prepared target-build contracts"])
       ExceptT (readRecipeStates contracts recipeTree)
-  pure (Root contract facts code recipes)
+  pure (Root contract assertionFiles code recipes)
 openTree
   :: (Schema.SchemaInspection :> es, RootStore :> es, GuestCompilation :> es, GuestInspection :> es)
   => FileTree -> Eff es (Either [Diagnostic] Root)
@@ -85,9 +85,9 @@ openInput
   => FileTree -> Eff es (Either [Diagnostic] (Root, [RelativePath]))
 openInput tree = runExceptT $ do
   source@(SourceRoot contract code _ closure) <- ExceptT (openSource tree)
-  facts <- checked (fileTree [(p,b) | (p,b) <- files tree, isAssertionPath p])
+  assertionFiles <- checked (fileTree [(p,b) | (p,b) <- files tree, isAssertionPath p])
   recipes <- ExceptT (loadRecipes source tree)
-  pure (Root contract facts code recipes, closure)
+  pure (Root contract assertionFiles code recipes, closure)
 
 loadRecipes :: (RootStore :> es, GuestCompilation :> es, GuestInspection :> es)
   => SourceRoot -> FileTree -> Eff es (Either [Diagnostic] [Fact StoredRecipe])

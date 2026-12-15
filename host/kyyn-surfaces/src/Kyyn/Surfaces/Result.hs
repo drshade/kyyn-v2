@@ -221,7 +221,7 @@ checkResult subject result = case result of
 inspectionCheckResult :: GitRevision -> CheckResult (Validated Root, CheckedValue) -> Response
 inspectionCheckResult revision result = case result of
   Rejected report -> validationResult ("Root at " ++ revisionName revision) report False
-  Passed (root,facts) (ValidationReport warnings) -> case rootResult revision (validatedValue root) facts of
+  Passed (root,assertions) (ValidationReport warnings) -> case rootResult revision (validatedValue root) assertions of
     Response outcome value text _ context -> Response outcome value text warnings context
 
 stateResult :: EvolutionId -> EvolutionState -> Response

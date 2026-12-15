@@ -19,7 +19,7 @@ interactive lifetimes. Kyyn executes authored coordination rather than choosing
 its own goals; evolutions remain pure and flow completion never accepts them. The host
 performs individual model turns with per-KB credentials hidden from guest code.
 SystemOne and SystemTwo use Agentic's types directly. Closed agents propose only
-fact edits and their own next recipe state, not schema or code changes.
+assertion edits and their own next recipe state, not schema or code changes.
 Flows remain inspectable and testable with deterministic fixtures.
 
 ## Decision
@@ -191,7 +191,7 @@ invocation. Reads do not update recipe state. Source selection and processing po
 code; empty evidence does not prohibit a run. The returned state may preserve
 the input state or record whatever the recipe chooses, without host interpretation.
 
-### Describe fact edits as data
+### Describe assertion edits as data
 
 A closed agent returns ordered operations on typed attribute values.
 
@@ -225,7 +225,7 @@ in the listed order, preserving strict retraction and the step rationale.
 Freezing the proposal retains those typed inputs, never the handle or a
 query result as a writable product.
 
-Generated bindings supply the pure interpreter. Proposals cannot change
+`Kyyn.Workspace.AssertionEdits` supplies the pure interpreter. Proposals cannot change
 recipe definitions, schema, code, plugin configuration or any other
 root artifacts. The separately typed next state updates only the selected
 recipe. For an empty vocabulary the only legal steps list is empty.
@@ -237,7 +237,7 @@ Keep the accepted vocabulary and metadata fixed throughout.
 All model calls happen during tool/recipe execution. A successful closed recipe
 returns typed proposal **data**; it does not return a remotely executable closure
 or publish a root. The host writes an ordinary evolution workspace against the
-captured Before, with the returned fact-edit steps and typed next recipe state. The workspace's pure `evolution` applies those inputs through checked
+captured Before, with the returned assertion-edit steps and typed next recipe state. The workspace's pure `evolution` applies those inputs through checked
 KB code. The current check, diff, readiness and acceptance operations then apply
 unchanged. Running a recipe does not mark its workspace Ready or accept it.
 
@@ -291,7 +291,7 @@ the text with recipe, flow, revision and format. Open recipes receive a diagnost
 pointing to `root recipe show`.
 
 Description requires the checked source contract and the referenced flow, not
-fact validation or evidence acquisition. Its interpreter compiles and evaluates
+assertion validation or evidence acquisition. Its interpreter compiles and evaluates
 the description projection with no model, secret or evidence-read handlers. It
 does not interpret the flow's actions. Conceptually:
 
@@ -319,7 +319,7 @@ interactive execution under [ADR 0030](0030-interactive-agentic-workflows.md).
 
 [ADR 0030](0030-interactive-agentic-workflows.md) owns interactive lifetimes,
 waiting, resumption and child coordination. Open/closed direction and interactive
-lifetime are independent. The ordinary invocation, fact-edit and recording
+lifetime are independent. The ordinary invocation, assertion-edit and recording
 contracts here remain shared foundations.
 
 ### Record recipe execution for live viewing and playback
