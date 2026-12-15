@@ -141,7 +141,7 @@ compileFixture guest = do
   (_,runtime) <- build "runtime" "[\"Schema.name\",\"Schema.rolesOf\",\"Schema.manager\",\"Schema.addresses\"]" "roles"
   callProcess "ghc" (guestLanguageFlags ++ ["-v0","-isrc","-iruntime","Main.hs","-o","guest"])
   reject "runtime" "[\"Schema.values\"]"
-  forM_ ["KyynGuestVocabulary.hs","Kyyn/Workspace/Target.hs","Kyyn/Workspace/FactEdits.hs","vocabulary.json"] $ \file -> do
+  forM_ ["KyynQueryBindings.hs","KyynGuestVocabulary.hs","Kyyn/Workspace/Target.hs","Kyyn/Workspace/FactEdits.hs","vocabulary.json"] $ \file -> do
     stale <- doesFileExist ("runtime/" ++ file)
     check ("stale output " ++ file) (not stale)
   exercise runtime
