@@ -10,6 +10,8 @@ import qualified Data.Aeson.KeyMap as Keys
 import qualified Data.ByteString.Lazy as L
 import Data.Either (isLeft)
 import qualified Kyyn.Plumbing.Protocol.Frame as Frame
+import Kyyn.Plumbing.Protocol.Query (decodeAssertionReply)
+import Kyyn.Types.Assertion.Snapshot (ReadAccess(..))
 import Kyyn.Plumbing.Protocol.Validation (decodeReport)
 import qualified Kyyn.Porcelain.Protocol.AssertionStore as Host
 import Kyyn.Types.Diagnostic
@@ -144,11 +146,18 @@ exercise v = do
   wire <- right (Host.encodeSnapshot v checked)
   check "host order" (wire == J.toJSON valid)
   J.Object reply <- ask wire
-  let scan = J.object ["tag" J..= J.String "Attribute","attribute" J..= J.String "roles"]
-      readAt a = J.object ["tag" J..= J.String "Subject","entity" J..= J.String "acme","attribute" J..= J.String a]
-      expected = J.object ["result" J..= (["acme","beta","approved","supplier","Acme","Acme"] :: [T.Text]),
-        "trace" J..= [scan,readAt "roles",readAt "org-name",readAt "org-name"]]
-  check "guest order, membership and trace" (Keys.lookup "answer" reply == Just expected)
+  acme <- right (entityId "acme")
+  roles <- right (attributeIdFromText "roles")
+  names <- right (attributeIdFromText "org-name")
+  Just answer <- pure (Keys.lookup "answer" reply)
+  let decode = decodeAssertionReply v . L.toStrict . J.encode
+      expected = J.toJSON (["acme","beta","approved","supplier","Acme","Acme"] :: [T.Text])
+  check "guest order, membership and trace" (decode answer == Right
+    (expected,[AttributeRead roles,SubjectRead acme roles,SubjectRead acme names,SubjectRead acme names]))
+  let invalid a e = J.object ["result" J..= expected,"trace" J..=
+        [J.object ["tag" J..= J.String "Subject","attribute" J..= J.String a,"entity" J..= J.String e]]]
+  check "unknown attribute in trace" (isLeft (decode (invalid "absent" "acme")))
+  check "empty subject in trace" (isLeft (decode (invalid "roles" "")))
   let missing e a = Diagnostic Error "payee.missing" "Missing payee input" (Just (AssertionLocation e a Nothing))
   Just report <- pure (Keys.lookup "report" reply)
   check "ordered missing inputs" (decodeReport (L.toStrict (J.encode report)) ==
