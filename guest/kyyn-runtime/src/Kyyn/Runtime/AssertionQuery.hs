@@ -4,7 +4,8 @@ module Kyyn.Runtime.AssertionQuery
 
 import Data.Aeson (Value, toJSON)
 import qualified Data.Text as T
-import Kyyn.AssertionQuery
+import Kyyn.AssertionQuery hiding (Root(..))
+import Kyyn.AssertionQuery (Root)
 import Kyyn.Runtime.Json
 import Kyyn.Runtime.Validation (encodeReportValue)
 import Kyyn.Types.Assertion.Snapshot (parseSnapshot, accessValue)

@@ -42,6 +42,7 @@ import Kyyn.Types.Fact (Fact(..))
 import Kyyn.Types.KnowledgeBase (Lifetime(..), FlowEntryRef(..))
 import Kyyn.Types.Evidence (EvidenceRef(..))
 import Kyyn.Domain.Path (relativeName, scopePath)
+import qualified Kyyn.Types.Assertion as K
 import Kyyn.Domain.SnapshotReport
 import Kyyn.Domain.StoredSnapshot (RecordedValue(..), RecordedRecipe(..))
 import Kyyn.Domain.Workspace (WorkspaceManifest(..), EvolutionState(..))
@@ -404,6 +405,10 @@ evolutionBody selected snapshot (EvolutionInspection (WorkspaceManifest base _ e
               h4_ $ recordLink name identity (name <> "/" <> identity)
               comparison (recorded before) (recorded after)
             SnapshotFieldChange name before after -> h4_ (toHtml name) >> comparison (recorded before) (recorded after)
+            KnowledgeChange delta -> do
+              let (label,row) = case delta of Asserted x -> ("Asserted",x); Withdrawn x -> ("Withdrawn",x)
+              h4_ (toHtml (label :: Text.Text))
+              pre_ (toHtml (Text.decodeUtf8 (K.rowBytes row)))
             SnapshotMembershipChange name before after -> h4_ (toHtml (name <> " membership")) >> comparison (members name <$> before) (members name <$> after)
             SnapshotRecipeChange (FactId name) before after -> h4_ (toHtml ("Recipe " <> name)) >> comparison (recipeBody selected <$> before) (recipeBody selected <$> after)
       unless (null unclaimed) $ do

@@ -23,7 +23,7 @@ data Declaration path = Add (Subject path) | Modify (Subject path) | Remove (Sub
 
 data Subject path
   = Query Text | Tool Text | View Text | Output Text
-  | SchemaBinding | MetadataBinding | ValidatorBinding | ModelConfiguration
+  | AttributeBinding Text | SchemaBinding | MetadataBinding | ValidatorBinding | ModelConfiguration
   | PluginPackage Text | PluginConfiguration Text
   | Module Text | Page path | Example Text
   | BuildDefinition | DependencyLock | SupportingFile path
@@ -45,6 +45,7 @@ declarationValue render declaration = case declaration of
       Tool name -> named "Tool" name
       View name -> named "View" name
       Output name -> named "Output" name
+      AttributeBinding name -> named "AttributeBinding" name
       SchemaBinding -> single "SchemaBinding"
       MetadataBinding -> single "MetadataBinding"
       ValidatorBinding -> single "ValidatorBinding"

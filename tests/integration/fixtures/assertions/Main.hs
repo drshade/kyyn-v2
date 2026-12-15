@@ -10,6 +10,12 @@ import System.Environment (getArgs)
 import qualified Kyyn.Runtime.Bindings as Runtime
 import Kyyn.Validation
 import KyynQueryBindings
+import qualified Kyyn.Workspace.Target as T
+import Kyyn.Workspace.FactEdits
+import qualified Kyyn.Runtime.AssertionEvolution as E
+import Kyyn.Runtime.TargetEvolution (definitionBinding)
+import Kyyn.Recipe (RecipeProposal(..),ProposedStep(..))
+import Kyyn.Evolution (Rationale(..),Declaration(..), Subject(AttributeBinding), withSources, edit, zoom, facts, openRecipe)
 import qualified Kyyn.Runtime.AssertionQuery as R
 import qualified Kyyn.Runtime.Json as W
 import Kyyn.Runtime.Transport
@@ -47,8 +53,45 @@ main = withTransport $ \t -> do
       broken root = runQueryOn root (subjects forged) `seq` ValidationReport []
       validator = if args == ["stale"] then broken else validate
       handles = [R.Handle name,R.Handle manager,R.Handle rolesOf,R.Handle addresses]
-      result = do
+      result | args == ["evolve"] = E.executeEvolution v handles [] workspaceReason evolution raw
+             | args == ["recipe"] = do
+                 let state = either (error . show) id (Runtime.recipeType @Text "Data.Text.Text")
+                     binding = definitionBinding (openRecipe state "Approve")
+                     proposal = RecipeProposal [ProposedStep (why "Reclassify")
+                       [Edit_rolesOf (Retract acme "approved"), Edit_rolesOf (Assert acme "supplier"),
+                        Withdraw_name acme]] "done"
+                     codec = proposalCodec W.textCodec
+                 frozen <- W.decodeWith codec (W.encodeWith codec proposal)
+                 E.executeEvolution v handles [binding] workspaceReason
+                   (E.recipeEvolution "review" state (applyProposal (why "Record completion") frozen)) raw
+             | otherwise = do
         report <- R.validateRoot v handles validator raw
         answer <- R.executeQuery v handles W.textCodec (W.listCodec W.textCodec) query raw (J.String "acme")
         pure (W.record [("report",report),("answer",answer)])
   writeValue t (either (W.encodeWith W.stringCodec) id result)
+
+why :: Text -> Rationale
+why x = Rationale x []
+
+workspaceReason :: Rationale
+workspaceReason = why "Workspace"
+
+acme :: EntityId
+acme = either (error . show) id (entityId "acme")
+
+evolution :: E.Evolution Root
+evolution = E.prepareWith preparation $ \old ->
+  edit (why "Rename") (zoom facts $ do
+    T.assert acme name "New"
+    x <- T.queryEdit (lookupOne acme name)
+    T.assert acme rolesOf (maybe "missing" id x)) <>
+  edit (why "Restore") (zoom facts $ do
+    T.withdrawOne acme name
+    mapM_ (\(e,x) -> T.assert e name x) old) <>
+  edit (why "No net change") (zoom facts $ T.assert acme rolesOf "temp" >> T.retract acme rolesOf "temp")
+  where
+    preparation = do
+      old <- T.readAttributeValues @Text "old"
+      withSources [Remove (AttributeBinding "Schema.old"), Add (AttributeBinding "Schema.name")] $
+        T.migrateAttribute @Text (why "Move names") "old" name (\_ -> Right)
+      pure old

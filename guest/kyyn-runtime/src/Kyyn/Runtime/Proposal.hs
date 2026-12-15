@@ -1,4 +1,4 @@
-module Kyyn.Runtime.Proposal (recipeProposalCodec) where
+module Kyyn.Runtime.Proposal (recipeProposalCodec, stateOnlyProposalCodec, rationaleCodec) where
 
 import Kyyn.Evolution.Proposal (ProposedStep(..), RecipeProposal(..))
 import Kyyn.Types.Evolution (Rationale(..))
@@ -39,3 +39,13 @@ rationaleCodec = Codec encode decode
       values <- fields ["producer","connector","source","externalReferences"] value
       EvidenceRef <$> field "producer" textCodec values <*> field "connector" textCodec values
         <*> field "source" textCodec values <*> field "externalReferences" (listCodec textCodec) values
+
+-- Even a step with an empty edit list would claim an unavailable operation.
+stateOnlyProposalCodec :: Codec state -> Codec (RecipeProposal edits state)
+stateOnlyProposalCodec state = Codec encode decode
+  where
+    encode (RecipeProposal [] next) = record [("state",encodeWith state next)]
+    encode _ = error "An empty vocabulary permits only state changes"
+    decode value = do
+      values <- fields ["state"] value
+      RecipeProposal [] <$> field "state" state values

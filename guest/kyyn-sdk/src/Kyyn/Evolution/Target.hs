@@ -2,7 +2,7 @@
 -- | The pure preparation-to-target boundary. Bindings are compiler-generated;
 -- observations keep source claims alongside the edit that motivated them.
 module Kyyn.Evolution.Target
-  ( Evolution, TargetEdits, TargetBinding(..), prepare, step, edit, declare, identityEvolution
+  ( Evolution, TargetEdits(..), TargetBinding(..), checkIds, recipeContext, prepare, step, edit, declare, identityEvolution
   , evaluateEvolution
   ) where
 
