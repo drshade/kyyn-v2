@@ -38,13 +38,11 @@ function git(...args) {
 try {
   cli(['kb', 'init']);
   const root = path.join(kb, 'root');
-  const manifest = fs.readFileSync(path.join(root, 'kb.dhall'),'utf8').replaceAll('Schema.metadata','Annotations.metadata');
+  const manifest = fs.readFileSync(path.join(root, 'kb.dhall'),'utf8').replaceAll('Schema.metadata','Annotations.metadata').replace('attributes = [] : List Text', 'attributes = [ "Schema.items", "Schema.total" ]');
   write('root/kb.dhall', manifest);
   write('root/src/Schema.hs', 'module Schema where\nold source cannot compile\n');
   write('root/src/Flows.hs', 'module Flows where\nold source cannot compile\n');
-  write('root/facts/root.dhall','{=}');
-  write('root/facts/items/index.dhall','["one"]');
-  write('root/facts/items/one.dhall','{ id = "one", value = { amount = +7 } }');
+  write('root/assertions.jsonl','["one","items",["record",[["amount",["scalar","integer",[],"7"]]]]]\n["two","obsolete-data","old"]\n');
   write('root/recipes.dhall', 'let Recipe = < OpenAgent : { instructions : Text, stateType : Text } | ClosedAgent : { flow : Text } > in [{ id = "weekly", value = Recipe.ClosedAgent { flow = "Flows.review" } }]');
   git('add','root'); git('commit','-qm','Fixture with missing lifetime');
   const missingLifetime = refusal(['root','recipe','list']);
@@ -61,7 +59,7 @@ try {
   const base = git('rev-parse','HEAD');
   const draft = cli(['evolution','new','migrate stored data','--input-types']);
   assert.equal(fs.existsSync(path.join(draft.path,'before')),false);
-  assert.match(fs.readFileSync(path.join(draft.path,'change/Input/Collection001.hs'),'utf8'),/amount :: Integer/);
+  assert.match(fs.readFileSync(path.join(draft.path,'change/Input/Attribute001.hs'),'utf8'),/amount :: Integer/);
   for (const name of ['Schema.hs','Flows.hs','Annotations.hs']) fs.copyFileSync(path.join(fixture,'src',name),path.join(draft.path,'target/src',name));
   fs.cpSync(path.join(fixture,'.kyyn-change/Input'),path.join(draft.path,'change/Input'),{recursive:true});
   fs.copyFileSync(path.join(fixture,'.kyyn-change/Evolution.hs'),path.join(draft.path,'change/Evolution.hs'));
@@ -72,11 +70,11 @@ try {
   assert.equal(git('rev-parse','HEAD'),base);
   const report = cli(['evolution','show',draft.id]).report;
   assert.equal(report.steps.filter(s=>s.origin==='TargetProjection').length,1);
-  assert(report.steps.some(s=>s.changes.some(c=>c.kind==='Field' && c.name==='total')));
+  assert(report.steps.some(s=>s.changes.some(c=>c.kind==='Asserted' && c.attribute==='items')));
   cli(['evolution','ready',draft.id]);
   assert.equal(cli(['evolution','accept',draft.id]).accepted,true);
   assert.deepEqual(cli(['evolution','show',draft.id]).report,report);
-  assert.deepEqual(cli(['root','fact','show','items','one']).value,{amount:'7',note:'migrated'});
+  assert.deepEqual(cli(['root','assertion','show','items','one']).assertions[0].value,{amount:'7',note:'migrated'});
   assert.equal(cli(['root','recipe','list']).recipes.length,3);
   cli(['root','check']);
   const interactive = cli(['root','recipe','show','conversation']);
@@ -86,7 +84,7 @@ try {
   const removed = cli(['evolution','new','remove referenced child']);
   fs.writeFileSync(path.join(removed.path,'change/Evolution.hs'), `module Evolution where
 import Kyyn.Workspace.Evolution
-import qualified Schema
+import qualified KyynQueryBindings as Schema
 
 evolution :: Evolution Schema.Root
 evolution = prepare (retireRecipe (Rationale "Remove child" []) (RecipeId "conversation")) mempty

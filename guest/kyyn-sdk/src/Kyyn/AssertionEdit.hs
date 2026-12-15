@@ -17,7 +17,7 @@ import Kyyn.Attribute (Attribute, attributeId, descriptor, encodeValue)
 import qualified Kyyn.Attribute as H
 import Kyyn.Contract (Contract(..), CompiledContract(..), Codec(..), compileContract)
 import Kyyn.Edit (Edit)
-import Kyyn.Evolution.Preparation (Plan, readSnapshot, mutateSnapshot)
+import Kyyn.Evolution.Preparation (Preparation, Working(..), readSnapshot, mutateSnapshot)
 import Kyyn.Evolution.Stored (Snapshot(..), failure)
 import Kyyn.Evolution.Target (TargetEdits)
 import Kyyn.Types.Assertion (EntityId, AttributeId, Assertion(..), Knowledge, Cardinality(..), Descriptor(..))
@@ -25,7 +25,7 @@ import qualified Kyyn.Types.Assertion as K
 import Kyyn.Types.Assertion.Value (loadValue)
 import Kyyn.Types.Diagnostic (Diagnostic(..), DiagnosticLocation(..), Severity(..))
 import Kyyn.Types.Evolution (EvolutionFailure(..), Rationale)
-import Kyyn.Types.Vocabulary (Vocabulary, attributes)
+import Kyyn.Types.Vocabulary (attributes)
 
 located :: EntityId -> AttributeId -> Either Text a -> Either EvolutionFailure a
 located e a = either (\msg -> Left (EvolutionFailure [Diagnostic Error "evolution.assertion" msg
@@ -61,9 +61,6 @@ applyAssertionEdit :: Attribute c a -> AssertionEdit a -> Edit Root ()
 applyAssertionEdit h (Assert e x) = assert e h x
 applyAssertionEdit h (Retract e x) = retract e h x
 
--- Preparation can read obsolete attributes without projecting the entire input.
-data Working = Working Vocabulary Knowledge
-type Preparation = Plan Working
 
 data Evolution root where
   Evolution :: Preparation root a -> (a -> TargetEdits root) -> Evolution root

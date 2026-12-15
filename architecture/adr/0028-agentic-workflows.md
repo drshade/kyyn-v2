@@ -196,7 +196,9 @@ the input state or record whatever the recipe chooses, without host interpretati
 A closed agent returns ordered operations on typed attribute values.
 
 ```haskell
-data AssertionEdit a = Assert EntityId a | Retract EntityId a
+data AssertionEdit a
+  = Assert  { subject :: EntityId, value :: a }
+  | Retract { subject :: EntityId, value :: a }
 
 data ProposedStep edits = ProposedStep Rationale [edits]
 

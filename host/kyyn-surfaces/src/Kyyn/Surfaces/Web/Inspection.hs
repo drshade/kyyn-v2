@@ -9,7 +9,7 @@ import Kyyn.Domain.Blob (BlobRef(..), sdkBlobRefType)
 import Kyyn.Domain.Plugin (pluginNameText, ConnectorName(..), ConnectorTypeName(..), BindingName(..), PackageIdentity(..), PluginOrigin(..), PluginRepository(..))
 import Control.Monad (forM_, unless, when)
 import Data.Algorithm.Diff (PolyDiff(..), getGroupedDiff)
-import Data.Aeson (Value(..), encode)
+import Data.Aeson (Value(..), encode, decodeStrict')
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as Keys
 import qualified Data.ByteString.Lazy as Lazy
@@ -21,6 +21,10 @@ import qualified Data.Text.Encoding as Text
 import qualified Data.ByteString as Bytes
 import Lucid
 import Network.HTTP.Types (urlEncode)
+import Data.List (nub)
+import Kyyn.Surfaces.RootBrowsing (entityTitle)
+import qualified Kyyn.Domain.Vocabulary as V
+import Kyyn.Types.Assertion.Snapshot (parseSnapshot)
 import Kyyn.Domain.Contract
 import Kyyn.Domain.DataType
 import Kyyn.Domain.Diagnostic (Diagnostic(..), errorDiagnostic)
@@ -51,8 +55,8 @@ import Kyyn.Types.Evolution (Rationale(..))
 import Kyyn.Types.Fact (FactId(..))
 import Kyyn.Types.SchemaMetadata
 
-data InspectionRoute = IndexPage | EvolutionPage EvolutionId | CollectionPage String
-  | RecordPage String Text | HistoryPage Text Text | TypePage String
+data InspectionRoute = IndexPage | EvolutionPage EvolutionId | AttributePage K.AttributeId | EntityPage K.EntityId | EntityHistoryPage K.EntityId
+  | RecordPage K.AttributeId K.EntityId | HistoryPage K.AttributeId K.EntityId | TypePage String
   | QueryPage String (Maybe Text) | ToolPage String | RecipePage Text | RecipeTypePage Text String
   | PluginPage Text | PluginTypePage Text Text Text String | OutputPage String | OutputTypePage String Text String
   | ConnectorPage Text Text | EvidencePage Text Text Text | CaptureTypePage Text Text Text String
@@ -66,25 +70,45 @@ renderInspection selected snapshot route history summaries evolution declaration
     EvolutionPage identity -> case evolution of
       Just details -> Right ("Evolution " <> Text.pack (evolutionIdName identity), evolutionBody selected snapshot details references)
       Nothing -> missing "evolution" (evolutionIdName identity)
-    CollectionPage name -> do
-      current <- snapshot
-      (contract,shape,rows) <- collection current name
-      pure (Text.pack name, collectionBody selected contract name shape rows)
-    RecordPage name identity -> do
-      current <- snapshot
-      (_,shape,rows) <- collection current name
-      value <- maybe (missing "record" (name ++ "/" ++ Text.unpack identity)) Right (lookup identity rows)
-      pure (identity, do
-        p_ $ a_ [href_ (inspectionLink selected ["collections",Text.pack name])] (toHtml name)
-        renderValue selected shape value
-        p_ $ a_ [href_ (inspectionLink selected ["records",Text.pack name,identity,"history"])] "View retained history")
-    HistoryPage name identity -> Right (name <> " / " <> identity, historyBody selected history)
+    AttributePage key -> do
+      (root,rows) <- snapshot >>= assertionRows
+      contract <- maybe (missing "attribute" (Text.unpack (K.attributeKey key))) Right (V.lookupAttribute key root)
+      pure (K.attributeKey key,attributeBody selected contract rows)
+    RecordPage key identity -> do
+      (root,rows) <- snapshot >>= assertionRows
+      let name = K.attributeKey key
+          subject = K.entityKey identity
+          matching = [v | K.Assertion e a v <- rows,e == identity,a == key]
+      when (null matching) (missing "record" (Text.unpack subject))
+      pure (name <> " / " <> subject,do
+        p_ $ entityLink selected subject
+        case V.lookupAttribute key root of
+          Just (V.CheckedAttribute _ _ _ c) | not (null matching) -> do
+            p_ $ a_ [href_ (inspectionLink selected ["attributes",name])] (toHtml name)
+            forM_ matching (renderValue selected (contractShape c) . K.valueJSON)
+          _ -> p_ "No current assertions for this pair."
+        p_ $ a_ [href_ (inspectionLink selected ["records",name,subject,"history"])] "View retained history")
+    EntityPage identity -> do
+      (root,rows) <- snapshot >>= assertionRows
+      let pairs = [(a,v) | K.Assertion e a v <- rows,e == identity]
+          subject = K.entityKey identity
+          title = subject <> maybe "" (" — " <>) (entityTitle root pairs)
+      pure (title,do
+        when (null pairs) (p_ "This entity has no current assertions.")
+        dl_ $ forM_ pairs $ \(key,v) -> forM_ (V.lookupAttribute key root) $ \(V.CheckedAttribute _ _ _ c) -> do
+          let name = K.attributeKey key
+          dt_ $ a_ [href_ (inspectionLink selected ["records",name,subject])] (toHtml name)
+          dd_ $ renderValue selected (contractShape c) (K.valueJSON v)
+        p_ $ a_ [href_ (inspectionLink selected ["entities",subject,"history"])] "View retained history")
+    EntityHistoryPage identity -> Right (K.entityKey identity,historyBody selected history)
+    HistoryPage name identity -> Right (K.attributeKey name <> " / " <> K.entityKey identity, historyBody selected history)
     TypePage name -> do
       SnapshotInspection _ _ (Root root _ _ _) _ _ <- snapshot
-      target <- case [t | t@(Algebraic _ _ _) <- reachableTypes (rootType (rootSchema root)), haskellType t == name] of
+      (target,c) <- case [(t,contract) | V.CheckedAttribute _ _ _ contract <- V.rootSchema root,
+          t@(Algebraic _ _ _) <- reachableTypes (rootType contract), haskellType t == name] of
         t:_ -> Right t
         _ -> missing "type" name
-      pure (Text.pack name,typeBody (inspectionLink selected . ("types":) . pure . Text.pack) (rootSchema root) target)
+      pure (Text.pack name,typeBody (inspectionLink selected . ("types":) . pure . Text.pack) c target)
     RecipeTypePage recipeName name -> do
       SnapshotInspection _ _ (Root _ _ _ recipes) _ _ <- snapshot
       contract <- case [contract | Fact (FactId actual) (StoredRecipe _ _ contract _) <- recipes, actual == recipeName] of
@@ -174,9 +198,16 @@ originLabel Authored = "Authored change"
 originLabel TargetProjection = "Target schema projection"
 
 inspectionLink :: Maybe EvolutionId -> [Text] -> Text
-inspectionLink selected segments = "/" <> Text.intercalate "/" (map escaped segments) <>
+inspectionLink selected segments = "/" <> Text.intercalate "/" (map escaped (keys segments)) <>
   maybe "" (\identity -> "?evolution=" <> escaped (Text.pack (evolutionIdName identity))) selected
-  where escaped = Text.decodeUtf8 . urlEncode True . Text.encodeUtf8
+  where
+    escaped = Text.decodeUtf8 . urlEncode True . Text.encodeUtf8
+    -- Browsers normalise even percent-encoded dot segments before dispatch.
+    keys ("records":a:e:rest) = "records":key a:key e:rest
+    keys (page:k:rest) | page `elem` ["attributes","entities"] = page:key k:rest
+    keys other = other
+    key k | k == "." || k == ".." || "~" `Text.isPrefixOf` k = "~" <> k
+          | otherwise = k
 
 document :: Maybe EvolutionId -> Either [Diagnostic] SnapshotInspection -> Text -> Html () -> Html ()
 document selected snapshot title content = pageDocument selected (Just banner) title mempty content
@@ -217,11 +248,12 @@ indexBody selected snapshot summaries = do
   case snapshot of
     Left diagnostics -> diagnosticsBody diagnostics
     Right (SnapshotInspection _ _ (Root root _ _ recipes) _ (RootDefinition _ _ _ queries tools _ _)) -> do
-      h2_ "Collections"
-      ul_ $ forM_ (collectionContracts (rootSchema root)) $ \(CollectionContract name _ _ _) ->
-        li_ $ a_ [href_ (inspectionLink selected ["collections",Text.pack name])] (toHtml name)
+      h2_ "Attributes"
+      ul_ $ forM_ (V.rootSchema root) $ \(V.CheckedAttribute _ key card c) -> li_ $ do
+        a_ [href_ (inspectionLink selected ["attributes",K.attributeKey key])] (toHtml (K.attributeKey key))
+        toHtml (" · " ++ show card ++ " " ++ haskellType (rootType c))
       h2_ "Types"
-      ul_ $ forM_ [haskellType t | t@(Algebraic _ _ _) <- reachableTypes (rootType (rootSchema root))] $ \name ->
+      ul_ $ forM_ (typeNames root) $ \name ->
         li_ $ a_ [href_ (inspectionLink selected ["types",Text.pack name])] (toHtml name)
       h2_ "Queries"
       ul_ $ forM_ queries $ \(QueryDefinition name description _ _ _ _ _) -> li_ $ do
@@ -248,29 +280,29 @@ indexBody selected snapshot summaries = do
 diagnosticsBody :: [Diagnostic] -> Html ()
 diagnosticsBody diagnostics = forM_ diagnostics $ \(Diagnostic _ _ message _) -> p_ (toHtml message)
 
-collection :: SnapshotInspection -> String -> Either [Diagnostic] (RootContract,Shape,[(Text,Value)])
-collection (SnapshotInspection _ _ (Root root _ _ _) value _) name = case
-  [c | c@(CollectionContract actual _ _ _) <- collectionContracts (rootSchema root), actual == name] of
-    [CollectionContract _ field _ shape] -> case value of
-      Object fields | Just (Array values) <- Keys.lookup (Key.fromString field) fields ->
-        Right (root,shape,[(identity,payload) | Object entry <- toList values,
-          Just (String identity) <- [Keys.lookup "id" entry], Just payload <- [Keys.lookup "value" entry]])
-      _ -> Left [errorDiagnostic "inspection.collection" "Collection is missing from the stored snapshot"]
-    _ -> Left [errorDiagnostic "inspection.unknown" ("Unknown collection: " ++ name)]
+typeNames :: V.CheckedVocabulary -> [String]
+typeNames root = nub [haskellType t | V.CheckedAttribute _ _ _ contract <- V.rootSchema root,
+  t@(Algebraic _ _ _) <- reachableTypes (rootType contract)]
 
-collectionBody :: Maybe EvolutionId -> RootContract -> String -> Shape -> [(Text,Value)] -> Html ()
-collectionBody selected root name _ rows = do
-  let payloads = [payload | CollectionContract actual _ payload _ <- collectionContracts (rootSchema root), actual == name]
-      titleFields = [field | payload <- payloads, (field,_,_,Title) <- roles (rootSchema root) payload]
-      title value = case (titleFields,value) of
-        (field:_,Object fields) -> maybe "" scalarText (Keys.lookup (Key.fromText field) fields)
-        _ -> ""
-  forM_ payloads $ \payload -> p_ $ a_ [href_ (inspectionLink selected ["types",Text.pack (haskellType payload)])] (toHtml (haskellType payload))
-  if null rows then p_ "No records." else table_ $ do
-    thead_ $ tr_ $ th_ "Record" >> th_ "Title"
-    tbody_ $ forM_ rows $ \(identity,value) -> tr_ $ do
-      td_ $ a_ [href_ (inspectionLink selected ["records",Text.pack name,identity])] (toHtml identity)
-      td_ (toHtml (title value))
+assertionRows :: SnapshotInspection -> Either [Diagnostic] (V.CheckedVocabulary,[K.Assertion])
+assertionRows (SnapshotInspection _ _ (Root root _ _ _) raw _) =
+  either (Left . pure . errorDiagnostic "inspection.snapshot" . Text.unpack)
+    (Right . (root,) . K.assertions) (parseSnapshot raw)
+
+entityLink :: Maybe EvolutionId -> Text -> Html ()
+entityLink selected subject = a_ [href_ (inspectionLink selected ["entities",subject])] (toHtml subject)
+
+attributeBody :: Maybe EvolutionId -> V.CheckedAttribute -> [K.Assertion] -> Html ()
+attributeBody selected (V.CheckedAttribute binding key card contract) rows = do
+  p_ (toHtml (Text.unpack binding ++ " · " ++ show card ++ " " ++ haskellType (rootType contract)))
+  let pairs = [(K.entityKey e,v) | K.Assertion e a v <- rows,a == key]
+  when (null pairs) (p_ "No current assertions.")
+  table_ $ do
+    thead_ $ tr_ (th_ "Entity" >> th_ "Value" >> th_ "Record")
+    tbody_ $ forM_ pairs $ \(e,v) -> tr_ $ do
+      td_ $ entityLink selected e
+      td_ $ renderValue selected (contractShape contract) (K.valueJSON v)
+      td_ $ a_ [href_ (inspectionLink selected ["records",K.attributeKey key,e])] "Details"
 
 renderValue :: Maybe EvolutionId -> Shape -> Value -> Html ()
 renderValue selected shape value = case (shape,value) of
@@ -290,7 +322,7 @@ renderValue selected shape value = case (shape,value) of
   (Scalar (ExactScalar Contract.BlobRefScalar),_) ->
     either (const (toHtml (scalarText value))) (\fields -> renderValue selected fields value) (shapeOf sdkBlobRefType)
   (Scalar TextScalar,String text) -> span_ [class_ "text-value"] (toHtml text)
-  (Reference target,String identity) -> a_ [href_ (inspectionLink selected ["records",Text.pack target,identity])] (toHtml identity)
+  (Scalar (ExactScalar Contract.EntityIdScalar),String identity) -> entityLink selected identity
   _ -> toHtml (scalarText value)
 
 scalarText :: Value -> Text
@@ -306,7 +338,7 @@ roles :: CheckedContract -> DataType -> [(Text,Text,Text,Affordance)]
 roles root selected = [(field,role,description,affordance) |
   FieldRole record field assigned <- assignments, Algebraic name _ _ <- [selected], record == Text.pack name,
   RoleDecl role description affordance <- declarations, role == assigned]
-  where SchemaMetadata declarations assignments _ = metadataOf root
+  where SchemaMetadata declarations assignments = metadataOf root
 
 typeBody :: (String -> Text) -> CheckedContract -> DataType -> Html ()
 typeBody link root target = do
@@ -350,21 +382,51 @@ typeFields wanted description = case description of
 historyBody :: Maybe EvolutionId -> ([RecordHistoryEntry],[Diagnostic]) -> Html ()
 historyBody selected (entries,issues) = do
   h2_ "Retained changes by evolution ID"
-  p_ "These are accepted changes to this collection and record ID. Direct edits and removed reports may leave gaps."
+  p_ "These are accepted changes to this selection. Direct edits and removed reports may leave gaps."
   unless (null issues) $ do
     p_ (strong_ "History is incomplete.")
     diagnosticsBody issues
   when (null entries) (p_ "No matching changes in readable reports.")
-  forM_ entries $ \(RecordHistoryEntry evolution number origin (Rationale reason evidence) before after) -> section_ $ do
+  forM_ entries $ \(RecordHistoryEntry evolution number origin (Rationale reason evidence) delta) -> section_ $ do
     let name = Text.pack (evolutionIdName evolution)
         position = Text.pack (show number)
         link = inspectionLink selected ["evolutions",name] <> "#step-" <> position
     h3_ $ a_ [href_ link] (toHtml (name <> " · " <> position <> " · " <> originLabel origin))
     p_ (toHtml reason)
     forM_ evidence (evidenceBody [])
-    comparison (recorded before) (recorded after)
+    changeBody selected Nothing delta
+
+changeBody :: Maybe EvolutionId -> Maybe [K.Assertion] -> AssertionChange -> Html ()
+changeBody selected current delta = do
+  let (label,row) = case delta of Asserted x -> ("Asserted",x); Withdrawn x -> ("Withdrawn",x)
+      K.Assertion e a value = row
+      name = K.attributeKey a
+      subject = K.entityKey e
+  h4_ $ do
+    toHtml (label <> " " :: Text)
+    entityLink selected subject
+    " / "
+    a_ [href_ (inspectionLink selected ["records",name,subject,"history"])] (toHtml name)
+  when (maybe False (any (\(K.Assertion key attr _) -> e == key && a == attr)) current) $
+    a_ [href_ (inspectionLink selected ["records",name,subject])] "Current values"
+  -- The recorded tags survive retirement of both the attribute and its schema.
+  maybe (toHtml (scalarText (K.valueJSON value))) display (decodeStrict' (K.valueBytes value))
   where
-    recorded = fmap (\(RecordedValue shape value) -> renderValue selected shape value)
+    display :: Value -> Html ()
+    display (Array nodes) = case toList nodes of
+      [String "ref",String key] -> entityLink selected key
+      [String "scalar",_,_,String text] -> toHtml text
+      [String "some",x] -> display x
+      [String "none"] -> "None"
+      [String "case",String tag] -> toHtml tag
+      [String "case",String tag,x] -> toHtml tag >> " " >> display x
+      [String "blob",x] -> display x
+      [String "list",Array xs] -> ul_ (forM_ xs (li_ . display))
+      [String "record",Array fields] -> dl_ $ forM_ fields $ \entry -> case entry of
+        Array pair | [String key,x] <- toList pair -> dt_ (toHtml key) >> dd_ (display x)
+        _ -> toHtml (scalarText entry)
+      _ -> toHtml (scalarText (Array nodes))
+    display x = toHtml (scalarText x)
 
 evolutionBody :: Maybe EvolutionId -> Either [Diagnostic] SnapshotInspection -> EvolutionInspection -> [(EvidenceRef,Either [Diagnostic] ())] -> Html ()
 evolutionBody _ _ (UnreadableReport (EvolutionSummary _ (EvolutionName name) state) diagnostics) _ = do
@@ -401,16 +463,7 @@ evolutionBody selected snapshot (EvolutionInspection (WorkspaceManifest base _ e
           forM_ unmatched $ \claim -> p_ (toHtml ("Unmatched declaration: " ++ show (fmap relativeName claim)))
           when (null changed && null effects && null unmatched) (p_ "No changes.")
           forM_ changed $ \change -> case change of
-            SnapshotFactChange name (FactId identity) before after -> do
-              h4_ $ recordLink name identity (name <> "/" <> identity)
-              comparison (recorded before) (recorded after)
-            SnapshotFieldChange name before after -> h4_ (toHtml name) >> comparison (recorded before) (recorded after)
-            KnowledgeChange delta -> do
-              let (label,row) = case delta of Asserted x -> ("Asserted",x); Withdrawn x -> ("Withdrawn",x)
-                  K.Assertion e a value = row
-              h4_ (toHtml (label <> " " <> K.entityKey e <> " / " <> K.attributeKey a))
-              pre_ (toHtml (scalarText (K.valueJSON value)))
-            SnapshotMembershipChange name before after -> h4_ (toHtml (name <> " membership")) >> comparison (members name <$> before) (members name <$> after)
+            KnowledgeChange delta -> changeBody selected (snd <$> either (const Nothing) Just (snapshot >>= assertionRows)) delta
             SnapshotRecipeChange (FactId name) before after -> h4_ (toHtml ("Recipe " <> name)) >> comparison (recipeBody selected <$> before) (recipeBody selected <$> after)
       unless (null unclaimed) $ do
         h3_ "Unclaimed changes"
@@ -438,14 +491,6 @@ evolutionBody selected snapshot (EvolutionInspection (WorkspaceManifest base _ e
   where
     anchors = Map.fromList [(relativeName (deltaPath delta),"source-" <> Text.pack (show n)) | (n,delta) <- zip [1 :: Int ..] changes]
     anchor path = Map.findWithDefault "unknown-source" path anchors
-    recorded = fmap (\(RecordedValue shape value) -> renderValue selected shape value)
-    recordLink :: Text -> Text -> Text -> Html ()
-    recordLink name identity label = case snapshot >>= (\s -> collection s (Text.unpack name)) of
-      Right (_,_,rows) | identity `elem` map fst rows -> a_ [href_ (inspectionLink selected ["records",name,identity])] (toHtml label)
-      _ -> toHtml label
-    members :: Text -> [FactId] -> Html ()
-    members name identities = if null identities then p_ "No records." else
-      ul_ $ forM_ identities $ \(FactId identity) -> li_ (recordLink name identity identity)
 
 evidenceBody :: [(EvidenceRef,Either [Diagnostic] ())] -> EvidenceRef -> Html ()
 evidenceBody resolved ref@(EvidenceRef producer instanceName source references) = details_ $ do
@@ -566,7 +611,7 @@ declarationBody selected (SnapshotInspection _ _ (Root root _ _ _) _ _) declarat
             summary_ "State"
             renderValue selected (contractShape contract) state
   where
-    names = [haskellType typ | typ@(Algebraic _ _ _) <- reachableTypes (rootType (rootSchema root))]
+    names = typeNames root
     typeLink :: String -> Html ()
     typeLink name = if name `elem` names
       then a_ [href_ (inspectionLink selected ["types",Text.pack name])] (toHtml name)

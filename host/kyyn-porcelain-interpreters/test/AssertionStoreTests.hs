@@ -42,7 +42,7 @@ main = do
   zero <- snapshot ""
   noFile <- right (fileTree [])
   check "missing is not empty" (isLeft (loadStored noFile))
-  let vocab entries = either (Left . show) (either (Left . show) Right . checkElements) (checkVocabulary (SchemaMetadata [] [] []) entries)
+  let vocab entries = either (Left . show) (either (Left . show) Right . checkElements) (checkVocabulary (SchemaMetadata [] []) entries)
   none <- right (vocab [])
   single <- right (vocab [("Schema.name",one)])
   multiple <- right (vocab [("Schema.name",many)])

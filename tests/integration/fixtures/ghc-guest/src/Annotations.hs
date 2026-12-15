@@ -3,7 +3,7 @@ module Annotations (metadata, emptyMetadata) where
 import Kyyn.Schema
 
 metadata :: SchemaMetadata
-metadata = SchemaMetadata [] [] [CollectionDecl "items-é" "items" []]
+metadata = SchemaMetadata [] []
 
 emptyMetadata :: SchemaMetadata
-emptyMetadata = SchemaMetadata [] [] []
+emptyMetadata = SchemaMetadata [] []

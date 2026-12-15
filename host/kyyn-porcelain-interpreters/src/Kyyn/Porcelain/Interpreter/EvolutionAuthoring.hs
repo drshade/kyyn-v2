@@ -15,7 +15,7 @@ import Kyyn.Domain.FileTree (fileTree, files)
 import Kyyn.Domain.Git (Repository(..), TreePath(..), GitRevision, revisionName)
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..), knowledgeBasePath)
 import Kyyn.Domain.Path (relativePath, relativeName, scopedPath, directoryScope)
-import Kyyn.Domain.Root (Root(..), SourceRoot(..), RootDefinition(..), isRootMaterial)
+import Kyyn.Domain.Root (Root(..), SourceRoot(..), isRootMaterial)
 import Kyyn.Domain.Workspace (WorkspaceSnapshot(..), WorkspaceManifest(..), EvolutionState(Draft), EvolutionKind(..))
 import Kyyn.Types.KnowledgeBase (RecipeId(..))
 import Kyyn.Types.Fact (Fact(..), FactId(..))
@@ -66,22 +66,22 @@ create kb@(KnowledgeBase repository@(Repository scope) _) (EvolutionName name) r
         material <- ExceptT (Git.readTreeAt repository revision (Subtree rootPath))
         stored <- ExceptT (readStoredSnapshot material)
         code <- checked (fileTree [(path,bytes) | (path,bytes) <- files material, not (isRootMaterial path)])
-        RootDefinition selected _ _ _ _ _ _ <- ExceptT (readRootDefinition code)
+        _ <- ExceptT (readRootDefinition code)
         (helpers,notes) <- if inputTypes then ExceptT (pure (scaffoldInputTypes (revisionName revision) stored)) else pure (empty,[])
         notePath <- checked (relativePath "Input/README.md")
         let note = [(notePath,Bytes.pack (unlines ("# Stored input types" : "" : notes))) | inputTypes]
-        change <- checked (fileTree ((entryPath,identityEvolutionSource selected) : files helpers ++ note))
+        change <- checked (fileTree ((entryPath,identityEvolutionSource) : files helpers ++ note))
         pure (code,change)
       RecipeBased (RecipeId ident) -> do
         unless (not inputTypes) (throwE [errorDiagnostic "evolution.input-types" "--input-types applies to ad hoc evolutions"] )
-        source@(SourceRoot contract code (RootDefinition selected _ _ _ _ _ _) _) <-
+        source@(SourceRoot contract code _ _) <-
           ExceptT (RootOpening.loadSourceAt repository revision (Subtree rootPath))
         Root _ _ _ recipes <- ExceptT (RootOpening.loadRootMaterialAt repository revision (Subtree rootPath) source)
         state <- case [state | Fact (FactId actual) (StoredRecipe _ _ state _) <- recipes, actual == ident] of
           [state] -> pure state
           _ -> throwE [errorDiagnostic "recipe.unknown" "The selected recipe must exist in Before"]
         change <- case proposal of
-          Nothing -> checked (fileTree [(entryPath,identityRecipeEvolutionSource selected)])
+          Nothing -> checked (fileTree [(entryPath,identityRecipeEvolutionSource)])
           Just value -> ExceptT (proposalChange contract state value)
         pure (code,change)
     tree <- ExceptT (WorkspaceSnapshotCodec.encodeWorkspaceSnapshot

@@ -1,12 +1,13 @@
 {-# LANGUAGE OverloadedStrings, OverloadedRecordDot #-}
 module Kyyn.Domain.Guest
-  ( CheckedGuest, CheckedEntry, InspectedSchema(..), checkGuest, checkedEntries, checkedModules
+  ( CheckedGuest, CheckedEntry, InspectedSchema(..), InspectedVocabulary(..), checkGuest, checkedEntries, checkedModules
   ) where
 
 import Control.Monad (unless, forM_, void)
 import Data.List (nub)
 import Data.Text (Text)
 import qualified Data.Text as Text
+import Kyyn.Domain.Vocabulary (CheckedVocabulary, checkElements)
 import Kyyn.Domain.Contract
 import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import qualified Kyyn.Domain.Plugin as Plugin
@@ -19,7 +20,8 @@ import qualified Kyyn.Types.Guest as G
 data CheckedGuest = CheckedGuest [CheckedEntry] [G.ModuleDescription] deriving (Eq, Show)
 data InspectedSchema = InspectedSchema
   { contract :: CheckedContract, loadedSources :: [RelativePath] } deriving (Eq, Show)
-type CheckedEntry = G.GuestEntry InspectedSchema
+data InspectedVocabulary = InspectedVocabulary { checkedVocabulary :: CheckedVocabulary, rootSources :: [RelativePath] } deriving (Eq, Show)
+type CheckedEntry = G.GuestEntry InspectedVocabulary InspectedSchema
 
 checkedEntries :: CheckedGuest -> [CheckedEntry]
 checkedEntries (CheckedGuest entries _) = entries
@@ -50,6 +52,7 @@ checkGuest description = do
 
 checkEntry :: G.EntryDescription -> Either [Diagnostic] CheckedEntry
 checkEntry entry = case entry of
+  G.RootEntry name selected -> G.RootEntry name <$> root selected
   G.ValidatorEntry name selected -> do
     ensure (name == "validate") "guest.entry" "Validator must use the validate entry"
     G.ValidatorEntry name <$> root selected
@@ -73,10 +76,7 @@ checkEntry entry = case entry of
     pure (G.ConnectorEntry identity checked)
   G.ContractEntry name selected -> G.ContractEntry name <$> check selected
   where
-    root selected = do
-      inspected <- check selected
-      void (checkRootLayout inspected.contract)
-      pure inspected
+    root (G.DescribedRoot v sources) = InspectedVocabulary <$> checkElements v <*> traverse source sources
     check selected = do
       sources <- traverse source selected.loadedSources
       contract <- checkContract selected.structure selected.metadata

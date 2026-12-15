@@ -6,27 +6,24 @@ module RecipeEditTests (main) where
 import Kyyn.Evolution
 import Kyyn.Recipe (RecipeEdit, editFacts, getRecipeState,
   putRecipeState, modifyRecipeState)
-import Kyyn.Edit.Internal (Collection(..), execStateT)
+import Kyyn.Edit.Internal (execStateT)
 import Kyyn.Types.Diagnostic (errorDiagnostic)
-import Kyyn.Types.Fact (Fact(..), FactId(..))
 
-data Root = Root [Fact String] deriving (Eq, Show)
+data Root = Root String deriving (Eq, Show)
 data ReviewState = ReviewState [String] deriving (Eq, Show)
 
-todos :: Collection Root String
-todos = Collection "todos" (lens (\(Root values) -> values) (\_ -> Root))
 
 main :: IO ()
 main = do
-  let before = Root [Fact (FactId "one") "Draft"]
+  let before = Root "Draft"
       state = ReviewState ["email-1"]
       action :: RecipeEdit Root ReviewState ()
       action = do
         ReviewState seen <- getRecipeState
-        editFacts $ within todos $ update (FactId "one") (put "Ready")
+        editFacts $ put (Root "Ready")
         putRecipeState (ReviewState (seen ++ ["email-2"]))
         modifyRecipeState (\(ReviewState ids) -> ReviewState (ids ++ ["email-3"]))
-      after = Root [Fact (FactId "one") "Ready"]
+      after = Root "Ready"
       next = ReviewState ["email-1", "email-2", "email-3"]
       pair = (before, state)
   assert "fact and recipe edits compose" (execStateT action pair == Right (after, next))

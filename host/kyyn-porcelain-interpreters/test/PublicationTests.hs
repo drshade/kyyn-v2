@@ -5,6 +5,8 @@
 {-# LANGUAGE DataKinds, GADTs, LambdaCase, OverloadedStrings, TypeApplications #-}
 module PublicationTests (publicationTests) where
 
+import Kyyn.Domain.Vocabulary (CheckedVocabulary)
+import qualified Kyyn.Domain.Vocabulary as V
 import GuestFixture (fixtureProgram)
 import Kyyn.Plumbing.Capability.GuestCompilation (GuestCompilation(..))
 import Kyyn.Plumbing.Capability.GuestInspection (GuestInspection(..))
@@ -14,7 +16,7 @@ import qualified Kyyn.Types.Guest as G
 import Control.Exception (AsyncException(..), throwIO, try)
 import qualified Kyyn.Domain.Recipe as KB
 import Control.Monad (unless, when, forM_)
-import Data.Aeson (Value, object, (.=))
+import Data.Aeson (Value(..))
 import Data.Coerce (coerce)
 import Data.IORef (newIORef, atomicModifyIORef')
 import qualified Data.Text as Text
@@ -22,7 +24,6 @@ import qualified Data.Text.Encoding as Text
 import qualified Data.ByteString as Bytes
 import Effectful (Eff, IOE, (:>), runEff, runPureEff, liftIO)
 import Effectful.Dispatch.Dynamic (interpret, send)
-import Kyyn.Domain.Contract
 import Kyyn.Domain.Diagnostic
 import Kyyn.Domain.Evolution
 import Kyyn.Domain.EvolutionScope (ScopeReport(..))
@@ -48,7 +49,7 @@ import Kyyn.Plumbing.Interpreter.Failure (runFailure)
 import Kyyn.Plumbing.Interpreter.FileSystem (runFileSystemIO)
 import Kyyn.Plumbing.Interpreter.Git (runGit)
 import Kyyn.Plumbing.Interpreter.ProcessExecution (runProcessExecutionIO)
-import Kyyn.Plumbing.Protocol.SnapshotArchive (decodeSnapshotArchive)
+import Kyyn.Plumbing.Protocol.SnapshotArchive (decodeAssertionArchive)
 import Kyyn.Domain.SnapshotReport
 import Kyyn.Porcelain.Protocol.StoredSnapshot (readStoredSnapshot)
 import Kyyn.Porcelain.Operation.Evolution (applyEvolution, acceptStoredEvolution)
@@ -70,7 +71,7 @@ import Kyyn.Porcelain.Interpreter.RootPublication (runRootPublication)
 import Kyyn.Porcelain.Interpreter.RootStore (runRootStore)
 import Kyyn.Porcelain.Interpreter.WorkspaceSnapshotCodec (runWorkspaceSnapshotCodec)
 import Kyyn.Porcelain.Validated (Validated, validatedValue)
-import System.Directory (createDirectoryIfMissing, findExecutable, removeFile, doesPathExist, getPermissions, setPermissions, setOwnerExecutable)
+import System.Directory (createDirectoryIfMissing, findExecutable, removeFile, getPermissions, setPermissions, setOwnerExecutable)
 import System.FilePath ((</>), takeDirectory)
 import System.IO.Temp (withSystemTempDirectory)
 
@@ -90,20 +91,20 @@ publicationTests (Root contract facts _ _) = forM_ [False, True] $ \interrupt ->
         kb = KnowledgeBase repo prefix
         kbPath name = either error relativeName (relativePath name >>= knowledgeBasePath kb)
         rootPath = either error id (rootLocation kb)
-        manifest = "{ model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }, views = [] : List { name : Text, description : Text, path : Text }, schemaType = \"Example.Root\", schemaMetadata = \"Example.schemaMetadata\", validator = \"Example.validate\", queries = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, inputMetadata : Text, resultType : Text, resultMetadata : Text }, tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text } }"
+        manifest = "{ model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }, views = [] : List { name : Text, description : Text, path : Text }, attributes = [ \"Example.todos\" ], schemaMetadata = \"Example.schemaMetadata\", validator = \"Example.validate\", queries = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, inputMetadata : Text, resultType : Text, resultMetadata : Text }, tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text } }"
         pluginFile = "plugins/packages/existing/source/src/Plugin.hs"
         pluginBytes = "module Plugin where\n"
         code = tree [(path "kb.dhall",manifest), (path "src/Schema.hs","authored source"),
           (path pluginFile,pluginBytes),(path "flake.nix","recorded fixture"),(path "flake.lock","recorded lock")]
-        described = G.describeContract (descriptionOf (rootSchema contract)) (metadataOf (rootSchema contract)) []
+        described = G.DescribedRoot (V.vocabulary contract) []
         guest = either (error . show) id (checkGuest (G.GuestDescription
-          [G.ContractEntry "$evolution.target" described] []))
+          [G.RootEntry "$evolution.target" described] []))
         compiled :: Eff (GuestCompilation : es) a -> Eff es a
         compiled operation = interpret (\_ (CompileGuest _) -> pure (Right (fixtureProgram "not executed"))) operation
         inspected :: Eff (GuestInspection : es) a -> Eff es a
         inspected operation = interpret (\_ (DescribeGuest _) -> pure (Right guest)) operation
         initialRoot = Root contract facts code []
-        output = object ["description" .= ("accepted" :: String), "todos" .= ([] :: [Value])]
+        output = Array mempty
         write name bytes = do
           createDirectoryIfMissing True (takeDirectory (directory </> name))
           Bytes.writeFile (directory </> name) bytes
@@ -289,11 +290,10 @@ publicationTests (Root contract facts _ _) = forM_ [False, True] $ \interrupt ->
     assert "Published root is not the checked candidate" (reopened == candidateRoot && validatedValueRoot checked == candidateRoot)
     archive <- publication (Git.readTreeAt repo accepted (Subtree (path workspacePath))) >>= right
     recordBytes <- maybe (fail "Missing archive report") pure (lookup (path "result.dhall") (files archive))
-    (owner,targetContract,archivedReport) <- right (runPureEff (runDhallHandling (decodeSnapshotArchive recordBytes)))
+    (owner,targetContract,archivedReport) <- right (runPureEff (runDhallHandling (decodeAssertionArchive recordBytes)))
     assert "Archive lost fixed report/contracts" (owner == identity && targetContract == contract && archivedReport == report)
-    forM_ (files facts) $ \(p,_) -> when (relativeName p == "facts/todos/a.dhall") $ do
-      exists <- doesPathExist (directory </> relativeName rootPath </> relativeName p)
-      assert "Deleted fact remains in checkout" (not exists)
+    cleared <- Bytes.readFile (directory </> relativeName rootPath </> "assertions.jsonl")
+    assert "Withdrawn assertions remain in checkout" (Bytes.null cleared)
     stagedAfter <- inspect ["rev-parse", ":outside"]
     outside <- Bytes.readFile (directory </> "outside")
     untracked <- Bytes.readFile (directory </> "untracked-outside")
@@ -323,10 +323,10 @@ publicationTests (Root contract facts _ _) = forM_ [False, True] $ \interrupt ->
     next <- normal (acceptStoredEvolution branch metadata other)
     later <- case next of AcceptedCommit revision WorkingTreeUpdated -> pure revision; _ -> fail (show next)
     laterArchive <- Bytes.readFile (directory </> otherPath </> "manifest.dhall")
-    write (relativeName rootPath ++ "/facts/root.dhall") "broken local root"
+    write (relativeName rootPath ++ "/assertions.jsonl") "broken local root"
     restore
-    restored <- Bytes.readFile (directory </> relativeName rootPath </> "facts/root.dhall")
-    expectedBytes <- inspect ["show","HEAD:" ++ relativeName rootPath ++ "/facts/root.dhall"]
+    restored <- Bytes.readFile (directory </> relativeName rootPath </> "assertions.jsonl")
+    expectedBytes <- inspect ["show","HEAD:" ++ relativeName rootPath ++ "/assertions.jsonl"]
     assert "Manual repair restored an old root" (restored == expectedBytes)
     laterArchiveAfter <- Bytes.readFile (directory </> otherPath </> "manifest.dhall")
     assert "Repair touched another accepted archive" (laterArchive == laterArchiveAfter)
@@ -356,11 +356,11 @@ noOpening = interpret $ \_ _ -> error "Publication reopened source"
 noEvidence :: Eff (EvidenceStore : es) a -> Eff es a
 noEvidence = interpret $ \_ _ -> error "Publication read evidence"
 
-schemaMock :: RootContract -> Eff (Schema.SchemaInspection : es) a -> Eff es a
+schemaMock :: CheckedVocabulary -> Eff (Schema.SchemaInspection : es) a -> Eff es a
 schemaMock contract = interpret $ \_ -> \case
-  Schema.InspectSchema _ -> pure (Right (Schema.InspectedSchema (rootSchema contract) []))
+  Schema.InspectSchema _ -> pure (Right (Schema.InspectedVocabulary contract []))
 
-evaluationMock :: (RootStore :> es, DhallHandling :> es) => RootContract -> Value -> Eff (EvolutionExecution : es) a -> Eff es a
+evaluationMock :: (RootStore :> es, DhallHandling :> es) => CheckedVocabulary -> Value -> Eff (EvolutionExecution : es) a -> Eff es a
 evaluationMock contract output = interpret $ \_ -> \case
   EvaluateEvolution captured@(CapturedEvolution (EvolutionContext _ _ _
       (WorkspaceSnapshot (WorkspaceManifest _ _ explanation _ _) code _ _)) input _) -> do

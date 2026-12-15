@@ -20,7 +20,7 @@ function cli(args, status = 0) {
 }
 const helper = 'module Helpers (greet) where\nimport Data.Text (Text)\ngreet :: Text -> Text\ngreet = id\n';
 function inspect(flags) {
-  assert(cli(['guest', 'module', 'show', 'Kyyn.Schema', ...flags]).result.symbols.some(s => s.name === 'Fact'));
+  assert(cli(['guest', 'module', 'show', 'Kyyn.Schema', ...flags]).result.symbols.some(s => s.name === 'EntityId'));
   const selected = cli(['guest', 'symbol', 'show', 'Helpers.greet', ...flags]).result.symbols;
   assert.equal(selected.length, 1);
   assert.match(selected[0].signature, /Text.*Text/s);

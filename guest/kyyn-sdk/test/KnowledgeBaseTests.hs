@@ -53,11 +53,6 @@ main = do
   assert "refusal discards recipe and domain changes" (execute
     (do appendTask; modifying facts (+ 1); refuse [errorDiagnostic "test.refused" "No change"])
     initial == Left failure)
-  let domain = Internal.Collection "recipes" (facts . lens id (\_ next -> next))
-      sameName = KnowledgeBase [Fact key ("domain value" :: String)] [task]
-  assert "domain collection and recipe names stay independent" (execute
-    (within domain $ update key $ put "updated domain value") sameName ==
-    Right (KnowledgeBase [Fact key "updated domain value"] [task]))
   let second = RecipeId "otherTask"
       boolDefinition = openRecipe boolType "Remember a flag"
       stringDefinition = openRecipe stringType "Remember a note"

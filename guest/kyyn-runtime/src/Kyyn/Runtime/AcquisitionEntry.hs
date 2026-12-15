@@ -90,7 +90,7 @@ makeAcquisition name sources options state select resultCodec = do
   pure (Adapter (Invocation name contracts) run)
 
 describe :: [Text] -> CompiledContract a -> DescribedContract
-describe sources compiled = describeContract compiled.description (SchemaMetadata [] [] []) sources
+describe sources compiled = describeContract compiled.description (SchemaMetadata [] []) sources
 
 decode :: CompiledContract a -> Json.Value -> Either String a
 decode compiled = either (Left . Text.unpack) Right . compiled.codec.decode . fromAeson

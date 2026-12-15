@@ -44,4 +44,4 @@ eventDispatchEntry name sources selected = do
     executeNetworkAction transport (runtimeCodec cursor.codec) (selected configuration input))
 
 describe :: [Text] -> CompiledContract a -> DescribedContract
-describe sources compiled = describeContract compiled.description (SchemaMetadata [] [] []) sources
+describe sources compiled = describeContract compiled.description (SchemaMetadata [] []) sources

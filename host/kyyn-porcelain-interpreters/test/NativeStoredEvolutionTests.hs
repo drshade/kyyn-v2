@@ -51,9 +51,7 @@ main = do
            Fact (FactId "noContract") (OpenRecipe Ordinary "Obsolete" "Flows.OldState"),
            Fact (FactId "obsolete") (ClosedRecipe Ordinary (FlowEntryRef "Missing.obsolete"))])
         let stored = either error id (fileTree
-              [(path "facts/root.dhall","{=}"),
-               (path "facts/items/index.dhall","[\"one\"]"),
-               (path "facts/items/one.dhall","{ id = \"one\", value = { amount = +7 } }"),
+              [(path "assertions.jsonl","[\"one\",\"items\",[\"record\",[[\"amount\",[\"scalar\",\"integer\",[],\"7\"]]]]]\n[\"two\",\"obsolete-data\",\"old\"]\n"),
                (path "recipes.dhall",definitions),
                (path "recipes/weekly/state.dhall","{ count = +4 }"),
                (path "recipes/obsolete/state.dhall","{=}"),

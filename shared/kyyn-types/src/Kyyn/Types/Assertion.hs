@@ -4,7 +4,7 @@ module Kyyn.Types.Assertion
   ( EntityId, entityId, entityKey, AttributeId, attributeIdFromText, attributeKey
   , Descriptor(..), Cardinality(..), Assertion(..), Knowledge, assertions, knowledge, empty
   , values, assert, retract, withdrawOne, Changes(..), difference
-  , rowBytes, parseRow, parseTriple, Value, valueJSON, valueBytes
+  , rowBytes, parseRow, parseTriple, Value, valueJSON, valueBytes, valueReferences
   ) where
 
 import qualified Data.Aeson as J

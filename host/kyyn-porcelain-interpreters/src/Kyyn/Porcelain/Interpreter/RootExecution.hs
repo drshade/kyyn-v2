@@ -7,7 +7,8 @@ import Data.Aeson (toJSON)
 import qualified Data.Text as Text
 import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret)
-import Kyyn.Domain.Contract (rootSchema, contractShape, contractId)
+import Kyyn.Domain.Vocabulary (vocabularyId)
+import Kyyn.Domain.Contract (contractShape, contractId)
 import Kyyn.Domain.Diagnostic (Diagnostic, ValidationReport(..), errorDiagnostic)
 import Kyyn.Domain.Failure (OperationalFailure(..), ProcessDiagnostic(..), ProcessOperation(..))
 import Kyyn.Domain.Root (Root(..), SourceRoot(..), RootDefinition(..), CheckedValue(..))
@@ -15,14 +16,14 @@ import Kyyn.Domain.Recipe (RecipeDefinition(..), StoredRecipe(..), recipeDefinit
 import Kyyn.Domain.Query (QueryDefinition(..), QueryDescriptor(..), QueryResult(..))
 import Kyyn.Domain.FileTree (files)
 import Kyyn.Domain.CompiledEntry (compiledEntries, entryDescription)
-import Kyyn.Domain.Guest (InspectedSchema(..))
+import Kyyn.Domain.Guest (InspectedSchema(..), InspectedVocabulary(..))
 import qualified Kyyn.Types.Guest as G
 import Kyyn.Plumbing.Capability.Failure (Failure, raiseFailure)
 import Kyyn.Plumbing.Capability.GuestCompilation (GuestCompilation, compileGuest, guestSources, GuestSelection(..))
 import Kyyn.Plumbing.Capability.GuestInspection (GuestInspection, describeGuest)
 import Kyyn.Plumbing.Capability.GuestExecution (GuestExecution, executeEntry)
 import Kyyn.Plumbing.Protocol.Validation (decodeReport)
-import Kyyn.Plumbing.Protocol.Query (decodeQueryReply)
+import Kyyn.Plumbing.Protocol.Query (decodeAssertionReply)
 import Kyyn.Types.Fact (Fact(..))
 import qualified Kyyn.Plumbing.Capability.DhallHandling as Dhall
 import Kyyn.Porcelain.Capability.RootStore (RootStore, readRootDefinition, loadRootValueForChecking, checkRecipeValue)
@@ -47,7 +48,7 @@ runRootExecution = interpret $ \_ -> \case
     description <- ExceptT (describeGuest program)
     let entries = compiledEntries program description
     validatorEntry <- case [entry | entry <- entries, G.ValidatorEntry _ schema <- [entryDescription entry],
-          contractId schema.contract == contractId (rootSchema contract)] of
+          vocabularyId schema.checkedVocabulary == vocabularyId contract] of
       [entry] -> pure entry
       _ -> throwE [errorDiagnostic "root.validator" "Guest did not describe the selected Root validator"]
     plugins <- ExceptT (preparePluginsFromGuest code program description)
@@ -64,7 +65,7 @@ runRootExecution = interpret $ \_ -> \case
     queries <- forM declarations $ \(QueryDefinition name documentation _ _ _ _ _) ->
       case [(entry,input.contract,result.contract) | entry <- entries,
           G.QueryEntry actual (G.QueryContracts schema input result) <- [entryDescription entry],
-          actual == Text.pack name, contractId schema.contract == contractId (rootSchema contract)] of
+          actual == Text.pack name, vocabularyId schema.checkedVocabulary == vocabularyId contract] of
         [(entry,input,result)] -> pure (PreparedQuery (QueryDescriptor name documentation input result) name entry)
         _ -> throwE [errorDiagnostic "query.description" ("Guest did not describe query " ++ name)]
     preparedOutput <- ExceptT (pure (prepareOutputs queries plugins outputs))
@@ -89,7 +90,7 @@ runRootExecution = interpret $ \_ -> \case
     _ <- ExceptT (Dhall.encodeValue (contractShape input) arguments)
     CheckedValue _ value <- ExceptT (loadRootValueForChecking root)
     output <- ExceptT (Right <$> executeEntry entry (toJSON (G.QueryInvocation value arguments)))
-    (valueResult, trace) <- either (protocolFailure selected) pure (decodeQueryReply output)
+    (valueResult, trace) <- either (protocolFailure selected) pure (decodeAssertionReply root.schema output)
     checkedResult <- ExceptT (Right <$> Dhall.encodeValue (contractShape result) valueResult)
     case checkedResult of
       Left diagnostics -> protocolFailure selected ("Query result violates its contract: " ++ show diagnostics)

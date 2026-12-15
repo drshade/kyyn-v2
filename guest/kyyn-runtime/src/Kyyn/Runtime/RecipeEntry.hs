@@ -12,31 +12,31 @@ import Agentic.Runtime (FlowError)
 import qualified Agentic as A
 import Control.Monad.Trans.Except (ExceptT, runExceptT)
 import Kyyn.Contract
-import Kyyn.Recipe (RecipeInput(..), RecipeProposal)
+import Kyyn.Recipe (RecipeInput(..), RecipeProposal(..))
 import Kyyn.Types.Guest
 import Kyyn.Types.SchemaMetadata (SchemaMetadata(..))
-import Kyyn.Types.Plugin (FetchError)
+import Kyyn.Types.Plugin (FetchError(..))
 import Kyyn.Types.Program (Program)
 import Kyyn.Runtime.Contract (runtimeCodec)
 import Kyyn.Runtime.Entry (Entry(..), writeReply)
 import Kyyn.Runtime.Transport (Transport)
 import Kyyn.Runtime.Plugin (execute, eitherCodec)
-import Kyyn.Runtime.Proposal (recipeProposalCodec)
+import Kyyn.Runtime.AssertionQuery (Root, CompiledRoot, snapshot)
 import qualified Kyyn.Runtime.Json as Wire
 
-recipeEntry :: forall root input state edits calls. (Contract root, Contract input, Contract state)
-  => Text -> (SchemaMetadata,[Text]) -> [Text] -> Wire.Codec edits
+recipeEntry :: forall input state edits calls. (Contract input, Contract state)
+  => Text -> CompiledRoot -> [Text] -> (Wire.Codec state -> Wire.Codec (RecipeProposal edits state))
   -> (forall a. Transport -> Integer -> calls a -> IO a)
   -> A.Runtime (ExceptT FetchError (Program calls))
-  -> A.Agentic (ExceptT FetchError (Program calls)) (RecipeInput root input state) (RecipeProposal edits state)
+  -> A.Agentic (ExceptT FetchError (Program calls)) (RecipeInput Root input state) (RecipeProposal edits state)
   -> Either FlowError Flow.Description -> Either ProjectionError Entry
-recipeEntry reference (metadata,sources) flowSources edits dispatch runtime selected description = do
-  root <- compileContract (contract @root)
+recipeEntry reference compiledRoot flowSources proposal dispatch runtime selected description = do
+  (root@(DescribedRoot v _),handles) <- compiledRoot
   input <- compileContract (contract @input)
   state <- compileContract (contract @state)
-  let contracts = RecipeContracts (describeContract root.description metadata sources)
-        (describeContract input.description (SchemaMetadata [] [] []) flowSources)
-        (describeContract state.description (SchemaMetadata [] [] []) flowSources)
+  let contracts = RecipeContracts root
+        (describeContract input.description (SchemaMetadata [] []) flowSources)
+        (describeContract state.description (SchemaMetadata [] []) flowSources)
       run transport value = do
         invocation <- either fail pure (Json.parseEither Json.parseJSON value)
         case invocation of
@@ -49,11 +49,15 @@ recipeEntry reference (metadata,sources) flowSources edits dispatch runtime sele
             writeReply transport (Json.object ["graph" Json..= Wire.encodeWith valueCodec (Flow.flowGraphValue (Flow.flowGraph described)),
               "mermaid" Json..= Flow.mermaid described])
           RunRecipe rootValue inputValue stateValue -> do
-            decodedRoot <- decode root rootValue
+            decodedRoot <- either fail pure (snapshot v handles rootValue)
             decodedInput <- decode input inputValue
             decodedState <- decode state stateValue
-            execute transport (eitherCodec (recipeProposalCodec edits (runtimeCodec state.codec)))
-              (dispatch transport) (runExceptT (A.interpret runtime selected (RecipeInput decodedRoot decodedInput decodedState)))
+            let check (Right (RecipeProposal (_:_) _)) | null handles =
+                  Left (FetchError "An empty vocabulary permits only state changes")
+                check result = result
+                action = A.interpret runtime selected (RecipeInput decodedRoot decodedInput decodedState)
+            execute transport (eitherCodec (proposal (runtimeCodec state.codec)))
+              (dispatch transport) (check <$> runExceptT action)
   pure (Entry (RecipeEntry ("$recipe." <> reference) reference contracts) run)
   where
     decode compiled = either (fail . Text.unpack) pure . compiled.codec.decode . fromAeson

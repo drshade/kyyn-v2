@@ -5,21 +5,21 @@ import Kyyn.Workspace.Evolution
 import Kyyn.Schema
 import qualified Input.Todo as Input
 import qualified TodoSchemaV2 as Target
-import qualified Kyyn.Workspace.Target as Collections
+import qualified Kyyn.Workspace.Target as Attributes
 
-evolution :: Evolution Target.Root
+evolution :: Evolution Attributes.Root
 evolution = prepare
   (withSources
     [ Remove (Module "TodoSchemaV1"), Add (Module "TodoSchemaV2")
     , Modify (Module "Queries"), Modify (Module "Validate")
-    , Modify SchemaBinding, Modify MetadataBinding, Add (Example "report-done")
-    ] $ migrateCollection (Rationale "Track completion only; unfinished work remains Open." [])
-    "todos" Collections.todos
-    (traverse (\(Fact identity (Input.Todo title status)) -> Right
-      (Fact identity (Target.Todo title (case status of Input.Done -> Target.Done; _ -> Target.Open))))))
+    , Remove (AttributeBinding "TodoSchemaV1.todo"), Add (AttributeBinding "TodoSchemaV2.todo"), Modify MetadataBinding, Add (Example "report-done")
+    ] $ migrateAttribute (Rationale "Track completion only; unfinished work remains Open." [])
+    "todo" Attributes.todo
+    (\_ -> traverse (\(Input.Todo title status) -> Right
+      (Target.Todo title (case status of Input.Done -> Target.Done; _ -> Target.Open)))))
   (edit (Rationale "The sales report is complete; make its title specific." [])
-    (within Collections.todos $ update (FactId "todo-001") $
-      put (Target.Todo "Write sales report λ" Target.Done))
+    (store "todo-001" (Target.Todo "Write sales report λ" Target.Done))
   <> edit (Rationale "Review the completed report before sharing it." [])
-    (within Collections.todos $
-      append (Fact (FactId "todo-003") (Target.Todo "Review sales report" Target.Open))))
+    (store "todo-003" (Target.Todo "Review sales report" Target.Open)))
+  where
+    store key value = zoom facts (Attributes.assert (either (error . show) id (entityId key)) Attributes.todo value)

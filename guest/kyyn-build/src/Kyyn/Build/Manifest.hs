@@ -1,7 +1,7 @@
 {-# LANGUAGE RankNTypes, OverloadedStrings #-}
 module Kyyn.Build.Manifest
   ( Manifest(..), Query(..), Tool(..), Output(..), Reference, referenceName
-  , referenceModule, parseAttributeManifest, parseManifest, parsePluginManifest, qualifiedReference, ConfiguredInstance(..), parseInstances
+  , referenceModule, parseManifest, parsePluginManifest, qualifiedReference, ConfiguredInstance(..), parseInstances
   ) where
 
 import Control.Monad (unless)
@@ -29,7 +29,7 @@ referenceModule :: Reference -> Text
 referenceModule (Reference name) = Text.intercalate "." (init (Text.splitOn "." name))
 
 data Manifest = Manifest
-  { schemaType :: Reference, schemaMetadata :: Reference, validator :: Reference
+  { attributes :: [Reference], schemaMetadata :: Reference, validator :: Reference
   , queries :: [Query], tools :: [Tool], outputs :: [Output]
   } deriving (Eq, Show)
 
@@ -44,16 +44,10 @@ data Output = Output Text Text Text Text Text Text deriving (Eq, Show)
 
 parseManifest :: Text -> Either String Manifest
 parseManifest source = do
-  (root,metadata,validate,qs,ts,os) <- parseDefinition "schemaType" (refField True "schemaType") source
+  (root,metadata,validate,qs,ts,os) <- parseDefinition "attributes" selections source
   pure (Manifest root metadata validate qs ts os)
-
--- Source-only discovery keeps the same strict manifest checks as a full build.
-parseAttributeManifest :: Text -> Either String ([Reference],Reference)
-parseAttributeManifest source = do
-  (attrs,metadata,_,_,_,_) <- parseDefinition "attributes" attributes source
-  pure (attrs,metadata)
   where
-    attributes fields = do
+    selections fields = do
       expression <- field "attributes" fields
       checkList D.Text expression
       refs <- list expression >>= traverse selected

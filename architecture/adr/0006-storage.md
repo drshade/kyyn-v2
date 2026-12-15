@@ -128,7 +128,7 @@ data RootStore :: Effect where
     :: [(TypeRef, CheckedContract)] -> FileTree
     -> RootStore m (Either [Diagnostic] [StoredRecipe])
   CheckRootValue
-    :: RootContract -> [Assertion] -> RootStore m (Either [Diagnostic] CheckedKnowledge)
+    :: CheckedVocabulary -> [Assertion] -> RootStore m (Either [Diagnostic] CheckedKnowledge)
   LoadRootValueForChecking
     :: Root -> RootStore m (Either [Diagnostic] CheckedKnowledge)
   ReadAttribute
@@ -144,7 +144,7 @@ data RootStore :: Effect where
   ExportRootFiles
     :: Validated Root -> RootStore m (Either [Diagnostic] FileTree)
   MaterializeRoot
-    :: RootContract -> CodeSnapshot -> KnowledgeBase CheckedKnowledge
+    :: CheckedVocabulary -> FileTree -> KnowledgeBase CheckedKnowledge
     -> RootStore m (Either [Diagnostic] Root)
 
 runRootStore
@@ -164,7 +164,7 @@ requires capabilities that snapshot-only materialization and publication do not:
 
 ```haskell
 data SourceRoot = SourceRoot
-  { schema :: RootContract
+  { schema :: CheckedVocabulary
   , code :: FileTree
   , definition :: RootDefinition
   , loadedSources :: [RelativePath]
@@ -260,11 +260,11 @@ data SubtreeReplacement = SubtreeReplacement
   }
 ```
 
-Use plain immutable file trees for `FactSnapshot`, `CodeSnapshot` and captured
+Use plain immutable file trees for assertions, source code and captured
 workspace material. Their owning store defines the path base and partitions;
 they contain bytes, not live paths or callbacks. `FileTree` is a representation,
 not a CAS service. Duplicate paths and file/directory collisions are errors.
-The fact snapshot contains exactly the assertion file.
+The assertion snapshot contains exactly the assertion file.
 
 These pure host values, including repository/path primitives, live in
 `kyyn-domain`; plumbing may import the pure value modules the import checker names,

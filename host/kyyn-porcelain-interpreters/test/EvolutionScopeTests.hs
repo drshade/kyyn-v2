@@ -53,7 +53,7 @@ evolutionScopeTests manifest = do
       Left (Diagnostic _ _ message _ : _) -> (side <> " kb.dhall") `Text.isInfixOf` message
       _ -> False)
   let example = "examples/" ++ encodeComponent "weekly review" ++ "/"
-      old = code manifest [("src/Old.hs","old"),(example ++ "expected.dhall","old"),("facts/root.dhall","old")]
+      old = code manifest [("src/Old.hs","old"),(example ++ "expected.dhall","old"),("assertions.jsonl","old")]
       new = code manifest [("src/A/B.lhs","new"),(example ++ "arguments.dhall","new"),("recipes.dhall","new"),
         ("views/home/index.html","page"),("flake.nix","build"),("flake.lock","lock"),("support","support"),
         ("plugins/config/mail.dhall","config")]

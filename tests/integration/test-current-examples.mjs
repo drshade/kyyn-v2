@@ -38,7 +38,7 @@ type Unit = ()
 -- | The result before its documentation edit.
 data Answer = Answer { count :: Integer } deriving stock Generic deriving anyclass Contract
 metadata :: SchemaMetadata
-metadata = SchemaMetadata [] [] []
+metadata = SchemaMetadata [] []
 answer :: Unit -> Query Answer
 answer () = pure (Answer 7)
 `;

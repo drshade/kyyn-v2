@@ -26,7 +26,7 @@ function author(draft, imports, body) {
   fs.writeFileSync(path.join(draft.path, 'change/Evolution.hs'), `{-# LANGUAGE OverloadedStrings #-}
 module Evolution where
 import Kyyn.Workspace.Evolution
-import qualified Schema
+import qualified KyynQueryBindings as Schema
 ${imports}
 evolution :: Evolution Schema.Root
 evolution = prepare (pure ()) $ ${body}

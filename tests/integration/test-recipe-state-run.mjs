@@ -40,7 +40,7 @@ import Control.Arrow (arr)
 import Kyyn.Agentic (Flow)
 import Kyyn.Recipe
 import Kyyn.Workspace.FactEdits (RootEdit)
-import qualified Schema
+import qualified KyynQueryBindings as Schema
 import qualified Review
 review :: Flow (RecipeInput Schema.Root Text Review.State) (RecipeProposal RootEdit Review.State)
 review = arr (\\(RecipeInput _ request (Review.State seen)) ->
@@ -52,7 +52,7 @@ unit = arr (\\_ -> RecipeProposal [] ())
 module Evolution where
 import Kyyn.Workspace.Evolution
 import qualified Kyyn.Workspace.Target.RecipeFlows.Flows as Flows
-import qualified Schema
+import qualified KyynQueryBindings as Schema
 import qualified Review
 evolution :: Evolution Schema.Root
 evolution = prepare (pure ()) $ step (Rationale "Teach review recipes" []) [Add (Module "Review"), Add (Module "Flows")] $ do

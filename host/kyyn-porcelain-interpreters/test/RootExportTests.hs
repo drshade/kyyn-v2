@@ -1,17 +1,17 @@
 {-# LANGUAGE DataKinds, GADTs, LambdaCase, OverloadedStrings #-}
 module RootExportTests (rootExportTests) where
 
+import Kyyn.Domain.Vocabulary (CheckedVocabulary)
 import GuestFixture (noGuest)
 
 import Kyyn.Porcelain.Protocol.RecipePersistence (encodeRecipes)
 import Control.Monad (unless)
 import qualified Data.ByteString as Bytes
 import qualified Data.ByteString.Char8 as Char8
-import Data.List (partition, isPrefixOf)
+import Data.List (partition)
 import Effectful (Eff, IOE, runEff, runPureEff)
 import Effectful.Dispatch.Dynamic (interpret)
 import Kyyn.Domain.Diagnostic
-import Kyyn.Domain.Contract (CheckedContract, rootSchema)
 import Kyyn.Domain.FileTree
 import Kyyn.Domain.Git
 import Kyyn.Domain.Path
@@ -30,7 +30,7 @@ import qualified Kyyn.Plumbing.Capability.ProcessExecution as Process
 import Kyyn.Plumbing.Interpreter.DhallHandling
 import Kyyn.Plumbing.Interpreter.Failure
 import Kyyn.Plumbing.Interpreter.FileSystem (runFileSystemIO)
-import Kyyn.Plumbing.Protocol.SnapshotArchive (decodeSnapshotArchive)
+import Kyyn.Plumbing.Protocol.SnapshotArchive (decodeAssertionArchive)
 import Kyyn.Plumbing.Interpreter.Git
 import Kyyn.Plumbing.Interpreter.ProcessExecution
 import Kyyn.Porcelain.Capability.RootExecution
@@ -55,7 +55,7 @@ rootExportTests original@(Root contract facts code _) = withSystemTempDirectory 
   let path = either error id . relativePath
       tree = either error id . fileTree
       repo = Repository scope
-      manifest = "{ model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }, views = [] : List { name : Text, description : Text, path : Text }, schemaType = \"Example.Root\", schemaMetadata = \"Example.schemaMetadata\", validator = \"Example.validate\", queries = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, inputMetadata : Text, resultType : Text, resultMetadata : Text }, tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text } }"
+      manifest = "{ model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }, views = [] : List { name : Text, description : Text, path : Text }, attributes = [ \"Example.todos\" ], schemaMetadata = \"Example.schemaMetadata\", validator = \"Example.validate\", queries = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, inputMetadata : Text, resultType : Text, resultMetadata : Text }, tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text } }"
       completeCode = tree ([(p,if relativeName p == "kb.dhall" then manifest else b) | (p,b) <- files code] ++ [(path "plugins/config/example.dhall","{ enabled = True }"),
         (path "assets/template.bin",Bytes.pack [0..255])])
       root = Root contract facts completeCode []
@@ -121,9 +121,9 @@ rootExportTests original@(Root contract facts code _) = withSystemTempDirectory 
   reopenedArchive <- readGit (readTreeAt repo revision archivePrefix)
   unless (reopenedArchive == archiveFiles) (fail "Committed archive differed from exported capture/report/notes")
   recordBytes <- maybe (fail "Committed archive lacks result.dhall") pure (lookup (path "result.dhall") (files reopenedArchive))
-  decodedRecord <- either (fail . show) pure (runPureEff (runDhallHandling (decodeSnapshotArchive recordBytes)))
+  decodedRecord <- either (fail . show) pure (runPureEff (runDhallHandling (decodeAssertionArchive recordBytes)))
   unless (decodedRecord == (workspaceId,contract,report)) (fail "Committed record changed contracts/report")
-  opened <- runEff . runFailure . runProcessExecutionIO . runGit executable [] . schemaMock (rootSchema contract)
+  opened <- runEff . runFailure . runProcessExecutionIO . runGit executable [] . schemaMock contract
     . runDhallHandling . runRootStore . noGuest . runRootOpening $ openCapturedRoot reopened
   unless (opened == Right (Right (validatedValue checked))) (fail "Reopened Root differs from the validated input")
   contents <- process ["show",revisionName revision ++ ":outside"]
@@ -134,7 +134,7 @@ rootExportTests original@(Root contract facts code _) = withSystemTempDirectory 
   liveOutside <- Bytes.readFile (directory </> "outside")
   unless (currentIndex == indexBefore && liveOutside == "unstaged outside")
     (fail "Export/commit/ref primitives modified the checkout")
-  let (factEntries,codeEntries) = partition (\(p,_) -> "facts/" `isPrefixOf` relativeName p) (files reopened)
+  let (factEntries,codeEntries) = partition (\(p,_) -> relativeName p == "assertions.jsonl") (files reopened)
   reopenedValue <- either (fail . show) pure (storage (loadRootValueForChecking (Root contract (tree factEntries) (tree codeEntries) [])))
   originalValue <- either (fail . show) pure (storage (loadRootValueForChecking original))
   unless (reopenedValue == originalValue) (fail "Reopened committed facts changed")
@@ -152,6 +152,6 @@ checkingMock expected = interpret $ \_ -> \case
     same :: Root -> Eff xs ()
     same root = unless (root == expected) (error "Validation switched roots")
 
-schemaMock :: CheckedContract -> Eff (Schema.SchemaInspection : es) a -> Eff es a
+schemaMock :: CheckedVocabulary -> Eff (Schema.SchemaInspection : es) a -> Eff es a
 schemaMock contract = interpret $ \_ -> \case
-  Schema.InspectSchema _ -> pure (Right (Schema.InspectedSchema contract []))
+  Schema.InspectSchema _ -> pure (Right (Schema.InspectedVocabulary contract []))

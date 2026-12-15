@@ -1,7 +1,7 @@
 module Validate where
 
-import qualified Schema
+import KyynQueryBindings (Root)
 import Kyyn.Validation
 
-validate :: Schema.Root -> ValidationReport
+validate :: Root -> ValidationReport
 validate _ = ValidationReport []

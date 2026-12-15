@@ -36,9 +36,9 @@ rejectOutputMismatch compiler helper fixture = withSystemTempDirectory "kyyn-out
   removeFile query
   writeFile query (unlines
     ["module OutputQueries where", "import Data.Text (Text, pack)",
-     "import Kyyn.Schema (SchemaMetadata(..))", "import Kyyn.Types.Query (Query)", "import Main (Root)",
-     "type Arguments = ()", "type Result = Text", "metadata = SchemaMetadata [] [] []",
-     "count :: Arguments -> Query Root Result", "count _ = pure (pack \"incompatible sink input\")"])
+     "import Kyyn.Schema (SchemaMetadata(..))", "import KyynQueryBindings (Query)",
+     "type Arguments = ()", "type Result = Text", "metadata = SchemaMetadata [] []",
+     "count :: Arguments -> Query Result", "count _ = pure (pack \"incompatible sink input\")"])
   (status,output,errors) <- readProcessWithExitCode helper [compiler,directory,directory </> "guest"] ""
   unless (status /= ExitSuccess && "KyynOutputBindings.hs" `Text.isInfixOf` Text.pack (output ++ errors)
     && "output_snapshot_0" `Text.isInfixOf` Text.pack errors
@@ -206,7 +206,7 @@ checkInspection = do
     Left _ -> pure ()
     Right _ -> fail "Configuration import accepted"
   let validManifest = Text.unlines
-        ["{ model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }, views = [] : List { name : Text, description : Text, path : Text }, schemaType = \"Schema.Root\", schemaMetadata = \"Schema.metadata\", validator = \"Schema.validate\"",
+        ["{ model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }, views = [] : List { name : Text, description : Text, path : Text }, attributes = [ \"Schema.todos\" ], schemaMetadata = \"Schema.metadata\", validator = \"Schema.validate\"",
          ", queries = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, inputMetadata : Text, resultType : Text, resultMetadata : Text }",
          ", tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text } }"]
   case parseManifest validManifest of
@@ -218,12 +218,12 @@ checkInspection = do
   let rejects source = case parseManifest source of
         Left _ -> pure ()
         Right _ -> fail "Malformed manifest accepted"
-  rejects ("(" <> validManifest <> ").{schemaType,schemaMetadata,validator,queries,tools,views,outputs}")
-  rejects ("(" <> validManifest <> ").{schemaType,schemaMetadata,validator,queries,tools,views,model}")
+  rejects ("(" <> validManifest <> ").{attributes,schemaMetadata,validator,queries,tools,views,outputs}")
+  rejects ("(" <> validManifest <> ").{attributes,schemaMetadata,validator,queries,tools,views,model}")
   rejects ("(" <> validManifest <> ") // { model = None Text }")
   rejects ("(" <> validManifest <> ") // { model = { provider = < OpenAI | Anthropic >.Anthropic, model = \"fixture\", credential = \"KEY\" } }")
   rejects "./some-other-manifest.dhall"
-  rejects (Text.replace "Schema.Root" "Schema.Root; error \"injected\"" validManifest)
+  rejects (Text.replace "Schema.todos" "Schema.todos; error \"injected\"" validManifest)
   rejects (Text.replace "Schema.validate" "validate" validManifest)
   rejects (Text.replace ", tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text }"
     ", tools = [] : List Natural" validManifest)

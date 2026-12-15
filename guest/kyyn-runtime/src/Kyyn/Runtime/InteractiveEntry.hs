@@ -39,7 +39,7 @@ interactiveEntry :: forall input output calls. (Contract input, Contract output)
 interactiveEntry reference sources dispatch runtime inject selected description = do
   input <- compileContract (contract @input)
   output <- compileContract (contract @output)
-  let describe compiled = describeContract compiled.description (SchemaMetadata [] [] []) sources
+  let describe compiled = describeContract compiled.description (SchemaMetadata [] []) sources
       contracts = InteractiveContracts (describe input) (describe output)
       run transport value = do
         invocation <- either fail pure (Json.parseEither Json.parseJSON value)

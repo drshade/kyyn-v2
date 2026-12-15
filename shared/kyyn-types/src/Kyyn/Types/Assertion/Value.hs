@@ -2,7 +2,7 @@
 -- | ADR 0006. Structural values can be inspected without an old application.
 module Kyyn.Types.Assertion.Value
   ( EntityId, entityId, entityKey, entityCodec
-  , Value, valueJSON, valueBytes, quoted, parseValue, storeValue, loadValue
+  , Value, valueJSON, valueBytes, valueReferences, quoted, parseValue, storeValue, loadValue
   ) where
 
 import Agentic.Aeson (toAeson)
@@ -55,14 +55,14 @@ render (Arr xs) = B.char8 '[' <> mconcat (intersperse (B.char8 ',') (map render 
 
 -- Cache the comparison key. In particular, ordinary wire text alone
 -- cannot distinguish a reference from a literal or an exact scalar.
-data Value = Value ByteString A.Value deriving Show
+data Value = Value ByteString A.Value [EntityId] deriving Show
 
 -- Structural decoding already excludes non-wire nodes and duplicate fields.
 valueJSON :: Value -> J.Value
-valueJSON (Value _ wire) = toAeson wire
+valueJSON (Value _ wire _) = toAeson wire
 
 valueBytes :: Value -> ByteString
-valueBytes (Value bytes _) = bytes
+valueBytes (Value bytes _ _) = bytes
 
 instance Eq Value where
   a == b = valueBytes a == valueBytes b
@@ -72,7 +72,18 @@ instance Ord Value where
 checked :: Node -> Either Text Value
 checked n = do
   (canonical, wire) <- inspect n
-  pure (Value (L.toStrict (B.toLazyByteString (render canonical))) wire)
+  pure (Value (L.toStrict (B.toLazyByteString (render canonical))) wire (references canonical))
+  where
+    -- Traverse value positions only. A record field named "ref" is not a link.
+    references (Arr [Str "ref",Str key]) = [EntityId key]
+    references (Arr [Str "record",Arr fields]) = concat [references v | Arr [_,v] <- fields]
+    references (Arr [Str "list",Arr items]) = concatMap references items
+    references (Arr [Str "some",x]) = references x
+    references (Arr [Str "case",_,x]) = references x
+    references _ = []
+
+valueReferences :: Value -> [EntityId]
+valueReferences (Value _ _ keys) = keys
 
 parseValue :: J.Value -> Either Text Value
 parseValue json = node json >>= checked
@@ -151,7 +162,7 @@ validateScalar kind args text = case (kind,args) of
 -- Reconstruct the expected tags from the selected contract. A successful
 -- wire decode alone would accept e.g. a natural where text was declared.
 loadValue :: Description -> Value -> Either Text A.Value
-loadValue desc v@(Value _ w) = do
+loadValue desc v@(Value _ w _) = do
   encoded <- storeValue desc w
   unless (encoded == v) (Left "stored tags do not match the attribute contract")
   pure w

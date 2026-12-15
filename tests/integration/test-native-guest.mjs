@@ -29,15 +29,15 @@ try {
   assert.equal(initialized.checkoutSynchronized, true);
   const lock = fs.readFileSync(path.join(kb, 'root', 'flake.lock'), 'utf8');
   assert(JSON.parse(lock).nodes.root.inputs.kyyn);
-  assert.deepEqual(cli('root', 'show').value, {});
+  assert.deepEqual(cli('root', 'show').value, []);
   const evolution = cli('evolution', 'new', 'native identity');
   fs.copyFileSync(new URL('./fixtures/default-libraries/LibraryDefaults.hs', import.meta.url),
     path.join(evolution.path, 'target/src/LibraryDefaults.hs'));
   fs.writeFileSync(path.join(evolution.path, 'target/src/Validate.hs'), `module Validate where
-import qualified Schema
+import KyynQueryBindings (Root)
 import Kyyn.Validation
 import LibraryDefaults (librariesWork)
-validate :: Schema.Root -> ValidationReport
+validate :: Root -> ValidationReport
 validate _ | librariesWork = ValidationReport []
            | otherwise = error "Default guest libraries did not execute correctly"
 `);

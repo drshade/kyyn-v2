@@ -203,21 +203,22 @@ The first snapshot interpreter is entirely local and pure. Its typed
 instructions operate on the selected assertion set.
 
 ```haskell
-data SnapshotRead root a where
-  ReadValues :: EntityId -> Attribute c v -> SnapshotRead Knowledge [v]
-  ScanAttribute :: Attribute c v -> SnapshotRead Knowledge [(EntityId,v)]
+data SnapshotRead a where
+  ReadValues :: EntityId -> Attribute c v -> SnapshotRead [v]
+  ScanAttribute :: Attribute c v -> Maybe v -> SnapshotRead [EntityId]
+  Exists :: EntityId -> SnapshotRead Bool
 
-newtype Query root a = Query (Program (SnapshotRead root) a)
+newtype Query a = Query (Program SnapshotRead a)
 
-runLocally :: Knowledge -> Program (SnapshotRead Knowledge) a -> (a, [ReadAccess])
+runLocally :: Root -> Query a -> Either Text (a, [ReadAccess])
 data ReadAccess = AttributeRead AttributeId | SubjectRead EntityId AttributeId
 ```
 
-The SDK parameter `root` ties a program to its interpreter input.
-Only `Knowledge` has snapshot instructions. Generated code fixes that
-parameter for both queries and projections. Authors never supply a
-root type to read or project assertions. The same interpreter runs
-`queryEdit` on the in-progress knowledge supplied by the pure edit.
+The opaque `Root` pairs the assertion set with the selected attribute
+descriptors. The interpreter checks the handle against these descriptors
+even for an absent pair. Generated bindings supply the handles.
+The same interpreter runs `queryEdit` on the in-progress knowledge supplied
+by the pure edit.
 
 The adapter receives the whole root and query arguments on stdin and returns the
 result and ordered logical read trace. There is no request wire encoding or host
@@ -227,7 +228,7 @@ This is execution information, not declared evolution evidence, a cache key, or
 a claim that arbitrary Haskell computation is statically understandable. It does
 not list every physical read needed to load the root.
 
-Generated bindings give authored modules a root-specific `Query a` alias. Changing
+Generated bindings expose the SDK’s `Query a` type. Changing
 the storage/transport interpreter must not force business queries to handle wire
 values or continuations themselves. Neither paging nor plugin calls are implicit
 capabilities of SnapshotRead.
@@ -238,14 +239,13 @@ selection and direct inverse lookup. Return distinct subjects in ID order.
 Subject existence probes declared attributes in ascending ID order,
 stopping at the first present value. Record
 the logical accesses under the existing trace rules, even if an index
-answers a selection. The generated aliases specialise the following
-library boundary to the KB root.
+answers a selection. `Nothing` scans all subjects for the attribute and
+`Just value` selects subjects with that exact value.
 
 ```haskell
-data Projection root a                 -- Applicative in a
-project :: Projection root a -> Query root (Either (NonEmpty Missing) a)
-runQueryOn :: Knowledge -> Query Knowledge a -> a
-runQueryOn root (Query program) = fst (runLocally root program)
+data Projection a                 -- Applicative in a
+project :: Projection a -> Query (Either (NonEmpty Missing) a)
+runQueryOn :: Root -> Query a -> a
 ```
 
 [ADR 0031](0031-typed-assertions.md) specifies how independent inputs

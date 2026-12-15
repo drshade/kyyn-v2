@@ -27,7 +27,5 @@ metadataShape :: Shape.Shape
 metadataShape = Shape.Record
   [("roles",Shape.List (Shape.Record [("name",text),("description",text),("affordance",Shape.Union
     [("Title",Nothing),("Timeline",Nothing),("Badge",Nothing)])])),
-   ("fields",Shape.List (Shape.Record [("type",text),("field",text),("role",text)])),
-   ("collections",Shape.List (Shape.Record [("name",text),("field",text),
-     ("references",Shape.List (Shape.Record [("field",text),("collection",text)]))]))]
+   ("fields",Shape.List (Shape.Record [("type",text),("field",text),("role",text)]))]
   where text = Shape.Scalar Shape.TextScalar

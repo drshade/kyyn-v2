@@ -5,7 +5,7 @@ module Kyyn.Build.Attributes (schemaEntry, runtimeVocabulary, queryBindings, tar
 import Control.Monad (forM_)
 import Data.List (nub, intercalate)
 import qualified Data.Text as T
-import Kyyn.Build.Manifest
+import Kyyn.Build.Manifest (Reference, referenceModule, referenceName)
 import Kyyn.Build.Reification (expandSynonyms)
 import Kyyn.Types.Contract (fingerprint)
 import Kyyn.Types.Vocabulary (vocabularyId, bindingName, queryExports, editExports, Vocabulary, attributes)
@@ -65,7 +65,7 @@ queryBindings refs = unlines $
 targetBindings :: String
 targetBindings = unlines
   ["module Kyyn.Workspace.Target (module KyynQueryBindings, " ++ api ++ ") where",
-   "import KyynQueryBindings",
+   "import KyynQueryBindings", "import qualified Kyyn.Schema",
    "import Kyyn.Runtime.AssertionEvolution (" ++ api ++ ")"]
   where api = intercalate ", " (map T.unpack editExports)
 

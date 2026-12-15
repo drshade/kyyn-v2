@@ -58,7 +58,8 @@ business-invalid data; there is no prerequisite run of the old validator.
 
 ### Preparation followed by typed edits
 
-The public guest entry uses `Root`, the SDK alias for `Knowledge`.
+The public guest entry uses an opaque `Root` holding `Knowledge` and the
+selected attribute descriptors. Only the assertions are persisted as data.
 In the combinators below `root` relates the preparation, target edits,
 recipe state wrapper and result to the same snapshot type. `Edit` also
 focuses on smaller values or the whole `KnowledgeBase root`. These

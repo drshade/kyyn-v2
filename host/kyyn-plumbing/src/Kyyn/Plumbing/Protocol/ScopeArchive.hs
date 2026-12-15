@@ -19,11 +19,11 @@ import Kyyn.Types.Evolution (Declaration(..), Subject(..), declarationValue)
 text :: Shape
 text = Scalar TextScalar
 
-declarationShape :: Bool -> Shape
-declarationShape assertions = Record [("operation",text),("subject",Union
+declarationShape :: Shape
+declarationShape = Record [("operation",text),("subject",Union
   ([(name,Just text) | name <- ["Query","Tool","View","Output","PluginPackage","PluginConfiguration",
-    "Module","Page","Example","SupportingFile"] ++ ["AttributeBinding" | assertions]] ++ [(name,Nothing) | name <-
-    ["SchemaBinding" | not assertions] ++ ["MetadataBinding","ValidatorBinding","ModelConfiguration","BuildDefinition",
+    "Module","Page","Example","SupportingFile","AttributeBinding"]] ++ [(name,Nothing) | name <-
+    ["MetadataBinding","ValidatorBinding","ModelConfiguration","BuildDefinition",
      "DependencyLock","DefinitionSource"]]))]
 
 -- Used for both the guest reply and the stored report.
@@ -57,7 +57,6 @@ parseDeclaration = withObject "Declaration" $ \fields -> do
       "Example" -> named (pure . Example)
       "SupportingFile" -> path SupportingFile
       "AttributeBinding" -> named (pure . AttributeBinding)
-      "SchemaBinding" -> single SchemaBinding
       "MetadataBinding" -> single MetadataBinding
       "ValidatorBinding" -> single ValidatorBinding
       "ModelConfiguration" -> single ModelConfiguration
@@ -66,9 +65,9 @@ parseDeclaration = withObject "Declaration" $ \fields -> do
       "DefinitionSource" -> single DefinitionSource
       _ -> fail "Unknown source subject"))
 
-scopeShape :: Bool -> Shape
-scopeShape assertions = Record [("claims",List (List (declarationShape assertions))),
-  ("observed",List (Record [("declaration",declarationShape assertions),("paths",List text)]))]
+scopeShape :: Shape
+scopeShape = Record [("claims",List (List (declarationShape))),
+  ("observed",List (Record [("declaration",declarationShape),("paths",List text)]))]
 
 scopeValue :: ScopeReport -> Value
 scopeValue (ScopeReport claims effects) = object

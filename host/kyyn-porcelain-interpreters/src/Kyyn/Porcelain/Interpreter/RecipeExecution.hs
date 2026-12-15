@@ -9,10 +9,11 @@ import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret)
 import Kyyn.Domain.Root (Root(..), CheckedValue(..))
 import Kyyn.Domain.Diagnostic (errorDiagnostic)
+import Kyyn.Domain.Vocabulary (vocabularyId)
 import Kyyn.Domain.Contract
 import Kyyn.Domain.DataType (DataType(UnitType))
 import Kyyn.Domain.CompiledEntry (compiledEntries, entryDescription)
-import Kyyn.Domain.Guest (InspectedSchema(..))
+import Kyyn.Domain.Guest (InspectedSchema(..), InspectedVocabulary(..))
 import Kyyn.Domain.FileTree (files)
 import qualified Kyyn.Types.Guest as G
 import Kyyn.Types.KnowledgeBase (FlowEntryRef(..))
@@ -45,11 +46,11 @@ runRecipeExecution = interpret $ \_ -> \case
     program <- ExceptT (compileGuest source)
     description <- ExceptT (describeGuest program)
     (entry,actualRoot,inputContract,stateContract) <- case
-        [(selected,domain.contract,input.contract,state.contract) | selected <- compiledEntries program description,
+        [(selected,domain.checkedVocabulary,input.contract,state.contract) | selected <- compiledEntries program description,
          G.RecipeEntry _ actual (G.RecipeContracts domain input state) <- [entryDescription selected], actual == name] of
       [selected] -> pure selected
       _ -> throwE [errorDiagnostic "recipe.description" "Guest did not describe the selected recipe flow"]
-    unless (contractId actualRoot == contractId (rootSchema contract))
+    unless (vocabularyId actualRoot == vocabularyId contract)
       (throwE [errorDiagnostic "recipe.root-type" "Recipe flow takes a different Root contract"])
     plugins <- ExceptT (preparePluginsFromGuest code program description)
     _ <- ExceptT (encodeValue (contractShape stateContract) stateValue)
@@ -68,4 +69,4 @@ runRecipeExecution = interpret $ \_ -> \case
     result <- ExceptT (executeRecordedRecipeProgram writer prepared.entry prepared.plugins prepared.model prepared.arguments)
     shape <- checked (proposalShape prepared.rootContract prepared.stateContract)
     _ <- ExceptT (encodeValue shape result)
-    checked (parseEither (parseProposal prepared.stateContract) result)
+    checked (parseEither (parseProposal prepared.rootContract prepared.stateContract) result)

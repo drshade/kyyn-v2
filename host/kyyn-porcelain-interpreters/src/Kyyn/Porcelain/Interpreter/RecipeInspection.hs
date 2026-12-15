@@ -9,10 +9,10 @@ import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret)
 import Kyyn.Domain.Diagnostic (errorDiagnostic)
 import Kyyn.Domain.Root (SourceRoot(..))
-import Kyyn.Domain.Contract (rootSchema, contractId)
+import Kyyn.Domain.Vocabulary (vocabularyId)
 import Kyyn.Domain.FileTree (files)
 import Kyyn.Domain.CompiledEntry (compiledEntries, entryDescription)
-import Kyyn.Domain.Guest (InspectedSchema(..))
+import Kyyn.Domain.Guest (InspectedVocabulary(..))
 import Kyyn.Types.KnowledgeBase (Lifetime(..), FlowEntryRef(..))
 import qualified Kyyn.Types.Guest as G
 import Kyyn.Plumbing.Capability.Failure (Failure)
@@ -30,11 +30,11 @@ runRecipeInspection = interpret $ \_ (DescribeRecipe (SourceRoot contract code _
   description <- ExceptT (describeGuest program)
   (entry,invocation) <- case lifetime of
     Ordinary -> do
-      (selected,root) <- case [(candidate,domain.contract) | candidate <- compiledEntries program description,
+      (selected,root) <- case [(candidate,domain.checkedVocabulary) | candidate <- compiledEntries program description,
           G.RecipeEntry _ actual (G.RecipeContracts domain _ _) <- [entryDescription candidate], actual == name] of
         [found] -> pure found
         _ -> throwE [errorDiagnostic "recipe.description" "Guest did not describe the selected recipe flow"]
-      unless (contractId root == contractId (rootSchema contract))
+      unless (vocabularyId root == vocabularyId contract)
         (throwE [errorDiagnostic "recipe.root-type" "Recipe flow takes a different Root contract"])
       pure (selected,toJSON (G.RenderRecipe format))
     Interactive _ -> case [selected | selected <- compiledEntries program description,

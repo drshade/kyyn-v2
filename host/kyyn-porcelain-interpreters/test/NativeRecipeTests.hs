@@ -83,8 +83,9 @@ import Kyyn.Porcelain.Protocol.ToolBroker (executeInteractiveProgram, executeRec
 import Kyyn.Porcelain.Capability.RecipeRunStore
 import Kyyn.Porcelain.Interpreter.RecipeRunStore (runRecipeRunStore)
 import Kyyn.Plumbing.Interpreter.AppendJournal (runAppendJournalIO)
-import Kyyn.Domain.Contract (contractId, checkRootLayout, descriptionOf)
-import Kyyn.Domain.Guest (InspectedSchema(..), checkedEntries)
+import Kyyn.Domain.Vocabulary (vocabularyId)
+import Kyyn.Domain.Contract (contractId, descriptionOf)
+import Kyyn.Domain.Guest (InspectedVocabulary(..), InspectedSchema(..), checkedEntries)
 import Kyyn.Domain.Evidence (EvidenceSnapshotRef(..), ConnectorInstanceRef(..), EvidenceProducer(..), FetchId(..), FetchSummary(..))
 import Kyyn.Domain.EvidenceIndex (EvidenceIndex(EvidenceIndex))
 import Kyyn.Domain.FileTree (fileTree, files)
@@ -151,10 +152,10 @@ main = do
     description <- right described
     plugins <- right configured
     definition <- right defined
-    (schema,state) <- case [(root.contract,state.contract) | G.RecipeEntry _ "Flows.review" (G.RecipeContracts root _ state) <- checkedEntries description] of
+    (schema,state) <- case [(root.checkedVocabulary,state.contract) | G.RecipeEntry _ "Flows.review" (G.RecipeContracts root _ state) <- checkedEntries description] of
       [selected] -> pure selected
       _ -> fail "Missing recipe"
-    rootContract <- right (checkRootLayout schema)
+    let rootContract = schema
     (plugin,payload) <- case [(name,payload) | PreparedPlugin (PreparedPackage name _ connectors) _ <- plugins,
         PreparedConnector {connectorType = ConnectorTypeName "Files",payloadContract = payload} <- connectors] of
       [selected] -> pure selected
@@ -171,7 +172,7 @@ main = do
         contracts <- inspectRecipeContracts (SourceRoot rootContract code definition [])
           [Fact (FactId "review") (R.ClosedRecipe Ordinary (FlowEntryRef "Flows.review"))]
         rendered <- describeRecipe (SourceRoot rootContract code definition []) Ordinary (FlowEntryRef "Flows.review") G.Tree
-        stored <- materializeRoot rootContract code (R.KnowledgeBase (CheckedValue (contractId schema) (object ["items" .= ([] :: [Value])])) [])
+        stored <- materializeRoot rootContract code (R.KnowledgeBase (CheckedValue (vocabularyId schema) (Array mempty)) [])
         proposal <- case stored of
           Left errors -> pure (Left errors)
           Right root -> do
@@ -325,7 +326,7 @@ main = do
           (R.RecipeId "waitingOrdinary") (FlowEntryRef "Flows.waitingOrdinary")
           (either error id (gitRevision (replicate 40 'a'))) program.identity graph mermaid Nothing) $ \writer ->
             executeRecordedRecipeProgram writer ordinaryEntry plugins Nothing (toJSON (G.RunRecipe
-              (object ["items" .= ([] :: [Value])]) (object []) (object ["runs" .= String "4"])))
+              (Array mempty) (object []) (object ["runs" .= String "4"])))
     refused <- right ordinary
     unless (case refused of Left errors -> any (Text.isInfixOf "AwaitWithoutJournal" . (.message)) errors; Right _ -> False)
       (fail "Ordinary recipe was silently promoted to interactive execution")

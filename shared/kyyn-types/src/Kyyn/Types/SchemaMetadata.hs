@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Kyyn.Types.SchemaMetadata
-  ( Affordance(..), RoleDecl(..), FieldRole(..), CollectionDecl(..), SchemaMetadata(..)
+  ( Affordance(..), RoleDecl(..), FieldRole(..), SchemaMetadata(..)
   ) where
 
 import Control.Applicative ((<|>))
@@ -18,33 +18,22 @@ data RoleDecl = RoleDecl Text Text Affordance deriving (Eq, Show)
 -- | Assign a named role to a field: record type name, field name, role name.
 data FieldRole = FieldRole Text Text Text | AttributeRole Text Text deriving (Eq, Show)
 
--- | Describe a collection: logical name, root field, and reference-field/target-collection pairs.
-data CollectionDecl = CollectionDecl Text Text [(Text, Text)] deriving (Eq, Show)
-
--- | Schema annotations comprising role declarations, field roles and fact collections.
-data SchemaMetadata = SchemaMetadata [RoleDecl] [FieldRole] [CollectionDecl] deriving (Eq, Show)
+data SchemaMetadata = SchemaMetadata [RoleDecl] [FieldRole] deriving (Eq, Show)
 
 instance ToJSON SchemaMetadata where
-  toJSON (SchemaMetadata roles assignments collections) = object
+  toJSON (SchemaMetadata roles assignments) = object
     ["roles" .= [object ["name" .= name,"description" .= description,
       "affordance" .= object ["tag" .= affordanceName affordance]] | RoleDecl name description affordance <- roles],
-     "fields" .= map assignment assignments,
-     "collections" .= [object ["name" .= name,"field" .= field,"references" .=
-       [object ["field" .= f,"collection" .= c] | (f,c) <- references]] | CollectionDecl name field references <- collections]]
-
+     "fields" .= map assignment assignments]
     where
       assignment (FieldRole record field role) = object ["type" .= record,"field" .= field,"role" .= role]
       assignment (AttributeRole key role) = object ["attribute" .= key,"role" .= role]
 
 instance FromJSON SchemaMetadata where
-  parseJSON = exactObject "schema metadata" ["roles","fields","collections"] $ \record -> SchemaMetadata
+  parseJSON = exactObject "schema metadata" ["roles","fields"] $ \record -> SchemaMetadata
     <$> (record .: "roles" >>= traverse (exactObject "role" ["name","description","affordance"] (\role -> RoleDecl
       <$> role .: "name" <*> role .: "description" <*> (role .: "affordance" >>= parseAffordance))))
     <*> (record .: "fields" >>= traverse parseAssignment)
-    <*> (record .: "collections" >>= traverse (exactObject "collection" ["name","field","references"] (\collection -> CollectionDecl
-      <$> collection .: "name" <*> collection .: "field"
-      <*> (collection .: "references" >>= traverse (exactObject "reference" ["field","collection"] (\ref ->
-        (,) <$> ref .: "field" <*> ref .: "collection"))))))
 
 parseAssignment :: Value -> Parser FieldRole
 parseAssignment v =

@@ -10,12 +10,12 @@ import System.FilePath ((</>))
 writeFrozenProposal :: FilePath -> Maybe (Value, Bool) -> IO ()
 writeFrozenProposal generated selected = writeFile (generated </> "KyynFrozenProposal.hs") (unlines
   [ "module KyynFrozenProposal (frozen, proposal) where",
-   "import Kyyn.Workspace.Evolution", "import Kyyn.Workspace.FactEdits (RootEdit, applyRootEdit)",
-   "import qualified KyynFactEditCodec", "import qualified KyynRecipeStateCodec",
+   "import Kyyn.Workspace.Evolution", "import Kyyn.Workspace.FactEdits (RootEdit, applyRootEdit, proposalCodec)",
+   "import qualified KyynRecipeStateCodec",
    "import Kyyn.Runtime.Bindings (rejectEvolution)",
    "import Kyyn.Types.Evolution (EvolutionFailure(..))",
    "import Kyyn.Types.Diagnostic (Diagnostic(..), Severity(..))",
-   "import Kyyn.Runtime.Json", "import qualified Data.Text as Text", "import Kyyn.Runtime.Proposal (recipeProposalCodec)",
+   "import Kyyn.Runtime.Json", "import qualified Data.Text as Text",
    "-- | Apply the captured proposal without invoking its recipe again.",
    "frozen :: RecipeEvolution Root RecipeState",
    "frozen = case proposal of",
@@ -31,4 +31,4 @@ writeFrozenProposal generated selected = writeFile (generated </> "KyynFrozenPro
     body = case selected of
       Nothing -> "Left \"discovery build: proposal data is not loaded\""
       Just (value,_) -> "parseValue " ++ show (Text.unpack (Text.decodeUtf8 (Lazy.toStrict (encode value)))) ++
-        " >>= decodeWith (recipeProposalCodec KyynFactEditCodec.rootCodec KyynRecipeStateCodec.rootCodec)"
+        " >>= decodeWith (proposalCodec KyynRecipeStateCodec.rootCodec)"

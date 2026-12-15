@@ -81,8 +81,8 @@ main = do
     persisted <- either (fail . show) pure (runPureEff (runDhallHandling (encodeValue descriptionShape (descriptionValue datatype))))
     restored <- either (fail . show) pure (runPureEff (runDhallHandling (decodeValue descriptionShape persisted)))
     unless (parseEither parseDescription restored == Right datatype) (fail "Type descriptor changed")
-  probabilityContract <- either (fail . show) pure (checkContract (described @Probability) (SchemaMetadata [] [] []))
-  integerContract <- either (fail . show) pure (checkContract (described @Integer) (SchemaMetadata [] [] []))
+  probabilityContract <- either (fail . show) pure (checkContract (described @Probability) (SchemaMetadata [] []))
+  integerContract <- either (fail . show) pure (checkContract (described @Integer) (SchemaMetadata [] []))
   unless (contractId probabilityContract /= contractId integerContract) (fail "Probability and Integer identities collided")
   let choice = described @Choice
       fact = described @(Fact Text)
@@ -96,9 +96,9 @@ main = do
       (choice, object ["tag" .= ("All" :: Text)]),
       (choice, object ["tag" .= ("Named" :: Text), "value" .= object ["name" .= ("todo" :: Text)]]),
       (D.ListDescription fact, toJSON [object ["id" .= ("todo-001" :: Text), "value" .= ("task" :: Text)]])] $ \(valueType,value) -> do
-    valueContract <- either (fail . show) pure (checkContract valueType (SchemaMetadata [] [] []))
+    valueContract <- either (fail . show) pure (checkContract valueType (SchemaMetadata [] []))
     roundTrip valueContract value
-  contract <- either (fail . show) pure (checkContract root (SchemaMetadata [] [] []))
+  contract <- either (fail . show) pure (checkContract root (SchemaMetadata [] []))
   expected <- either fail pure (eitherDecodeStrict' (Text.encodeUtf8 expectedJson) :: Either String Value)
   let result = runPureEff (runDhallHandling (decodeValue (contractShape contract) source))
   checked <- either (fail . show) pure result
@@ -110,7 +110,7 @@ main = do
   expectedEmpty <- either fail pure (eitherDecodeStrict' (Text.encodeUtf8 emptyJson) :: Either String Value)
   unless (empty == expectedEmpty) (fail (show (empty)))
   collectionContract <- either (fail . show) pure
-    (checkContract collectionRoot (SchemaMetadata [] [] [CollectionDecl "items" "items" [("parent", "items")]]))
+    (checkContract collectionRoot (SchemaMetadata [] []))
   collectionValue <- either (fail . show) pure (runPureEff (runDhallHandling (decodeValue (contractShape collectionContract) collectionSource)))
   expectedCollection <- either fail pure (eitherDecodeStrict' (Text.encodeUtf8 collectionJson) :: Either String Value)
   unless (collectionValue == expectedCollection) (fail (show (collectionValue)))

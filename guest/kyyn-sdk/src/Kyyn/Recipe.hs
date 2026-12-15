@@ -1,7 +1,7 @@
 {-# LANGUAGE NoFieldSelectors #-}
 {-# LANGUAGE DuplicateRecordFields #-}
 module Kyyn.Recipe
-  ( RecipeInput(..), RecipeProposal(..), ProposedStep(..), FactEdit(..)
+  ( RecipeInput(..), RecipeProposal(..), ProposedStep(..), AssertionEdit(..)
   , RecipeId(..), module Kyyn.Recipe.Edit
   ) where
 

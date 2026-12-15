@@ -1,5 +1,5 @@
 // Installed unit contracts: tool input/output, identified unit facts, acceptance
-// and Dhall persistence. Uses a disposable KB; no provider calls or recipe runs.
+// and assertion persistence. Uses a disposable KB; no provider calls or recipe runs.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -23,13 +23,14 @@ try {
   cli(['kb', 'init']);
   const draft = cli(['evolution', 'new', 'unit values']).result;
   const target = path.join(draft.path, 'target');
-  fs.writeFileSync(path.join(target, 'src/RootV2.hs'), `{-# LANGUAGE DeriveAnyClass, DeriveGeneric, DerivingStrategies, OverloadedStrings #-}
+  fs.writeFileSync(path.join(target, 'src/RootV2.hs'), `{-# LANGUAGE DataKinds, DeriveAnyClass, DeriveGeneric, DerivingStrategies, OverloadedStrings #-}
 module RootV2 where
 import GHC.Generics (Generic)
 import Kyyn.Schema
-data Root = Root { markers :: [Fact ()] } deriving stock Generic deriving anyclass Contract
+markers :: AttributeDecl 'One ()
+markers = attribute "markers"
 metadata :: SchemaMetadata
-metadata = SchemaMetadata [] [] [CollectionDecl "markers" "markers" []]
+metadata = SchemaMetadata [] []
 `);
   fs.writeFileSync(path.join(target, 'src/Tools.hs'), `module Tools where
 import Kyyn.Connectors (Tool)
@@ -38,9 +39,10 @@ type Unit = ()
 echo :: Unit -> Tool (Either FetchError Unit)
 echo = pure . Right
 `);
-  for (const name of ['kb.dhall', 'src/Validate.hs']) {
+  for (const name of ['kb.dhall']) {
     const file = path.join(target, name);
-    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('Schema', 'RootV2'));
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('Schema', 'RootV2')
+      .replace('attributes = [] : List Text', 'attributes = [ "RootV2.markers" ]'));
   }
   const manifest = path.join(target, 'kb.dhall');
   const empty = '[] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text }';
@@ -52,10 +54,10 @@ echo = pure . Right
 module Evolution where
 import Kyyn.Workspace.Evolution
 import Kyyn.Schema
-import qualified RootV2 as After
+import qualified Kyyn.Workspace.Target as After
 evolution :: Evolution After.Root
-evolution = prepare (pure ()) $ step (Rationale "Store a unit marker" []) [Add (Module "RootV2"), Modify (Module "Validate"), Modify SchemaBinding, Modify MetadataBinding, Add (Module "Tools"), Add (Tool "echo")]
-  (zoom facts (put (After.Root [Fact (FactId "ready") ()])))
+evolution = prepare (pure ()) $ step (Rationale "Store a unit marker" []) [Add (Module "RootV2"), Add (AttributeBinding "RootV2.markers"), Modify MetadataBinding, Add (Module "Tools"), Add (Tool "echo")]
+  (zoom facts (After.assert (either (error . show) id (entityId "ready")) After.markers ()))
 `);
   const shown = cli(['root', 'tool', 'show', 'echo', '--evolution', draft.id]).result;
   assert.equal(shown.inputType.trim(), '{}');
@@ -64,13 +66,13 @@ evolution = prepare (pure ()) $ step (Rationale "Store a unit marker" []) [Add (
   cli(['evolution', 'ready', draft.id]);
   cli(['evolution', 'accept', draft.id]);
   cli(['root', 'check']);
-  assert.deepEqual(cli(['root', 'fact', 'show', 'markers', 'ready']).result.value, {});
-  assert.match(fs.readFileSync(path.join(kb, 'root/facts/markers/ready.dhall'), 'utf8'), /\{=\}/);
+  assert.deepEqual(cli(['root', 'assertion', 'show', 'markers', 'ready']).result.assertions[0].value, {});
+  assert.match(fs.readFileSync(path.join(kb, 'root/assertions.jsonl'), 'utf8'), /"record",\[\]/);
   cli(['root', 'tool', 'execute', 'echo', '--input', '{=}']);
   for (const input of ['True', '{ extra = True }', '[] : List Bool']) {
     assert(cli(['root', 'tool', 'execute', 'echo', '--input', input], 1).diagnostics.length > 0);
   }
-  console.log('Unit contracts: discovery, tool codecs, fact acceptance, Dhall persistence and invalid-input refusal passed.');
+  console.log('Unit contracts: discovery, tool codecs, fact acceptance, assertion persistence and invalid-input refusal passed.');
 } finally {
   fs.rmSync(temporary, { recursive: true, force: true });
 }

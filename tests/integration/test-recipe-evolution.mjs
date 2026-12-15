@@ -22,9 +22,8 @@ const stored = (shape, value) => ({shape, value});
 const state = stored(record({reviewed: shape('StoredBool'), runs: integer}), {runs: '4', reviewed: false});
 const recipe = () => ({definition: {kind: 'closed', lifetime: {tag: 'Ordinary'}, flow: 'Flows.review'}, state: structuredClone(state)});
 const snapshot = {
-  fields: [['total', stored(integer, '0')]],
-  collections: [['items', []]],
-  recipes: [['weekly', recipe()], ['untouched', recipe()]],
+  assertions: [],
+  recipes: [['untouched', recipe()], ['weekly', recipe()]],
 };
 const request = snapshot => ({operation: 'invoke', entry: 'Evolution.evolution',
   argument: {snapshot, recipe: 'weekly', explanation: 'Run selected recipe'}});
@@ -34,10 +33,10 @@ assert.deepEqual(result.value.steps.map(s => s.origin), ['target-projection', 'a
 assert(result.value.steps.every(step => Array.isArray(step.declarations) && step.declarations.length === 0));
 assert.deepEqual(result.value.steps[0].before, snapshot);
 assert.deepEqual(result.value.steps[1].before, result.value.steps[0].after);
-assert.deepEqual(result.value.after.facts, {items: [{id: 'new', value: {amount: '9', note: 'new'}}], total: '0'});
-const recipes = result.value.after.recipes;
-assert.deepEqual(recipes.find(r => r.id === 'weekly').value.state, {runs: '5', reviewed: true});
-assert.deepEqual(recipes.find(r => r.id === 'untouched').value.state, state.value);
+assert.deepEqual(result.value.after.assertions, [['new','items',['record',[['amount',['scalar','integer',[],'9']],['note','new']]]]]);
+const recipes = new Map(result.value.after.recipes);
+assert.deepEqual(recipes.get('weekly').state.value, {runs: '5', reviewed: true});
+assert.deepEqual(recipes.get('untouched').state.value, state.value);
 assert.deepEqual(result.value.steps[1].after.recipes.find(([id]) => id === 'untouched')[1],
   result.value.steps[1].before.recipes.find(([id]) => id === 'untouched')[1]);
 const projected = await invoke({operation: 'invoke', entry: '$evolution.project',
@@ -47,6 +46,6 @@ assert.deepEqual(projected.value.steps[0], result.value.steps[0]);
 const missing = request(snapshot); missing.argument.recipe = 'missing';
 assert.equal((await invoke(missing)).tag, 'Rejected');
 const malformed = structuredClone(snapshot);
-malformed.recipes[0][1].state = stored(record({wrong: integer}), {wrong: '4'});
+malformed.recipes[1][1].state = stored(record({wrong: integer}), {wrong: '4'});
 assert.equal((await invoke(request(malformed))).tag, 'Rejected');
 console.log('Recipe evolution uses structural projection, edits only selected state, and rejects invalid inputs.');

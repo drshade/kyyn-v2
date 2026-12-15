@@ -1,7 +1,7 @@
 -- | Pure root-relative file adapter. Preparation needs structural loading
 -- even when the target vocabulary cannot yet interpret the input.
 module Kyyn.Porcelain.Protocol.AssertionStore
-  ( decodeSnapshot, encodeSnapshot, loadStored, loadChecked, exportChecked, checkKnowledge, CheckedKnowledge, checkedKnowledge
+  ( legacyLayout, decodeSnapshot, encodeSnapshot, loadStored, loadChecked, exportChecked, checkKnowledge, CheckedKnowledge, checkedKnowledge
   ) where
 
 import Data.Bifunctor (first)
@@ -17,7 +17,7 @@ import Data.Text.Encoding (decodeUtf8)
 import Kyyn.Domain.Diagnostic (Diagnostic(..), DiagnosticLocation(..), Severity(..))
 import Kyyn.Domain.FileTree (FileTree, fileTree, files)
 import Kyyn.Domain.Path (relativePath, relativeName)
-import Kyyn.Domain.Root (isFactPath)
+import Data.List (isPrefixOf)
 import Kyyn.Types.Assertion hiding (Value)
 import Kyyn.Types.Assertion.Snapshot
 import Kyyn.Types.Contract (ContractId)
@@ -28,6 +28,9 @@ path = "assertions.jsonl"
 problem :: Text -> Integer -> Text -> Diagnostic
 problem code line message = Diagnostic Error code message (Just (SourceLocation path line 1))
 
+legacyLayout :: String
+legacyLayout = "Found the old root/facts tree. Convert the KB by hand before removing it. See ‘Convert an existing KB’ in kyyn-v2 guide."
+
 loadStored :: FileTree -> Either [Diagnostic] Knowledge
 loadStored = loadRows (const [])
 
@@ -35,11 +38,13 @@ type Located = (Integer, Assertion)
 
 loadRows :: ([Located] -> [Diagnostic]) -> FileTree -> Either [Diagnostic] Knowledge
 loadRows validate tree
-  | any (isFactPath . fst) entries = Left [problem "assertion.layout" 1 "Remove the residual facts tree"]
+  | any (residual . relativeName . fst) entries = Left [problem "assertion.layout" 1 (T.pack legacyLayout)]
   | otherwise = case [b | (p,b) <- entries, relativeName p == T.unpack path] of
       [bytes] -> decodeFile validate bytes
       _ -> Left [problem "assertion.missing" 1 "Required assertion file is absent"]
-  where entries = files tree
+  where
+    entries = files tree
+    residual name = name == "facts" || "facts/" `isPrefixOf` name
 
 decodeFile :: ([Located] -> [Diagnostic]) -> B.ByteString -> Either [Diagnostic] Knowledge
 decodeFile validate bytes =

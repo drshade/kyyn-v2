@@ -1,11 +1,15 @@
 module Kyyn.Porcelain.Operation.Root
   ( checkRootAt, inspectRootAt, sourceCodeAt, sourceRootAt, listRootTools, selectRootTool
-  , selectSchemaType, selectCollection, prepareRootAt, initializeKnowledgeBase ) where
+  , selectSchemaType, selectAttribute, prepareRootAt, initializeKnowledgeBase ) where
 
 import Effectful (Eff, (:>))
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import Data.Coerce (coerce)
-import Kyyn.Domain.Contract (RootContract, CollectionContract(..), rootSchema, rootType, collectionContracts)
+import Kyyn.Domain.Contract (rootType)
+import Kyyn.Domain.Vocabulary
+import Kyyn.Types.Assertion (attributeKey)
+import qualified Data.Text as Text
+import Data.List (nub)
 import Kyyn.Domain.DataType (DataType(..), reachableTypes, haskellType)
 import Kyyn.Domain.Plugin (MethodName(..))
 import Kyyn.Domain.Tool (ToolDescriptor(..))
@@ -36,17 +40,17 @@ sourceRootAt kb@(KnowledgeBase repository _) revision workspace = runExceptT $ c
     WorkspaceSnapshot _ code _ _ <- ExceptT (Evolution.readWorkspace (EvolutionWorkspace kb identity))
     ExceptT (openCapturedSource code)
 
-selectSchemaType :: RootContract -> String -> Either [Diagnostic] DataType
+selectSchemaType :: CheckedVocabulary -> String -> Either [Diagnostic] DataType
 selectSchemaType contract name = case
-  [t | t@(Algebraic _ _ _) <- reachableTypes (rootType (rootSchema contract)), haskellType t == name] of
+  nub [t | CheckedAttribute _ _ _ c <- rootSchema contract, t@(Algebraic _ _ _) <- reachableTypes (rootType c), haskellType t == name] of
     [t] -> Right t
     _ -> Left [errorDiagnostic "schema.type-unknown" ("Unknown schema type: " ++ name ++ ". Use root schema list for resolved names.")]
 
-selectCollection :: RootContract -> String -> Either [Diagnostic] CollectionContract
-selectCollection contract name = case
-  [c | c@(CollectionContract actual _ _ _) <- collectionContracts (rootSchema contract), actual == name] of
+selectAttribute :: CheckedVocabulary -> String -> Either [Diagnostic] CheckedAttribute
+selectAttribute contract name = case
+  [c | c@(CheckedAttribute _ key _ _) <- rootSchema contract, attributeKey key == Text.pack name] of
     [c] -> Right c
-    _ -> Left [errorDiagnostic "fact.collection-unknown" ("Unknown collection: " ++ name)]
+    _ -> Left [errorDiagnostic "attribute.unknown" ("Unknown attribute: " ++ name)]
 
 sourceCodeAt :: (RootOpening :> es, Evolution.EvolutionStore :> es)
   => KnowledgeBase -> GitRevision -> Maybe EvolutionId -> Eff es (Either [Diagnostic] FileTree)

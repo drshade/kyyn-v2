@@ -9,7 +9,8 @@ import Data.Text (Text)
 import Kyyn.Domain.Root (Root)
 import Kyyn.Domain.Diagnostic (Diagnostic)
 import Kyyn.Domain.Value (CheckedValue)
-import Kyyn.Domain.Contract (RootContract, CheckedContract)
+import Kyyn.Domain.Contract (CheckedContract)
+import Kyyn.Domain.Vocabulary (CheckedVocabulary)
 import Kyyn.Domain.FactProposal (FactProposal)
 import Kyyn.Domain.CompiledEntry (CompiledEntry)
 import Kyyn.Domain.Model (ModelConfiguration)
@@ -20,7 +21,7 @@ import Kyyn.Domain.PreparedPlugin (PreparedPlugin)
 -- Preparation captures and validates every input before publishing a recording.
 -- Execution uses the same immutable guest executable that supplied the graph.
 data PreparedRecipe = PreparedRecipe
-  { entry :: CompiledEntry, rootContract :: RootContract, stateContract :: CheckedContract
+  { entry :: CompiledEntry, rootContract :: CheckedVocabulary, stateContract :: CheckedContract
   , plugins :: [PreparedPlugin], model :: Maybe ModelConfiguration
   , arguments :: Value, graph :: Value, mermaid :: Text }
 

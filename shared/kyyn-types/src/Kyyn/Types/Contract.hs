@@ -86,11 +86,10 @@ canonicalDescription description = toJSON $ case description of
       toJSON [String name, String doc, styleValue style, toJSON (map fieldValue fields)]
 
 canonicalMetadata :: SchemaMetadata -> Value
-canonicalMetadata (SchemaMetadata roles fields collections) = toJSON
+canonicalMetadata (SchemaMetadata roles fields) = toJSON
   [String "metadata",
    toJSON [toJSON [String name, String doc, affordanceValue affordance] | RoleDecl name doc affordance <- roles],
-   toJSON (map assignment fields),
-   toJSON [toJSON [String name,String field,toJSON references] | CollectionDecl name field references <- collections]]
+   toJSON (map assignment fields)]
   where
     assignment (FieldRole record field role) = toJSON [record,field,role]
     assignment (AttributeRole key role) = toJSON [key,role]

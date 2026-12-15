@@ -3,31 +3,28 @@ module Kyyn.Porcelain.Interpreter.EvolutionStore (runEvolutionStore) where
 
 import Control.Monad (unless, forM_, filterM)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE, withExceptT)
-import Data.Aeson (withObject, (.:))
-import Data.Aeson.Types (parseEither)
 import qualified Data.ByteString.Char8 as Bytes
 import Data.List (stripPrefix, sort)
 import qualified Data.Text as Text
 import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret)
 import Kyyn.Domain.Diagnostic (Diagnostic(Diagnostic), errorDiagnostic)
-import Kyyn.Domain.Contract (RootContract)
+import Kyyn.Domain.Vocabulary (CheckedVocabulary)
 import Kyyn.Domain.Evolution
 import Kyyn.Domain.SnapshotReport
-import Kyyn.Domain.StoredSnapshot (RecordedValue(..))
 import Kyyn.Domain.EvolutionReport (EvolutionReport(..), SourceDelta(..), deltaPath)
 import Kyyn.Domain.FileTree (FileTree, fileTree, files)
 import Kyyn.Domain.Failure (OperationalFailure(..), StorageDiagnostic(..), StorageOperation(..))
 import Kyyn.Domain.Git (Repository(..), TreePath(..))
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..), knowledgeBasePath, cacheLocation)
 import Kyyn.Domain.Path (DirectoryScope, RelativePath, relativePath, relativeName, scopedPath, directoryScope)
-import Kyyn.Domain.Root (Root(..), factsLocation, isFactPath, isRootMaterial)
+import Kyyn.Domain.Root (Root(..), assertionsLocation, isAssertionPath, isRootMaterial)
 import Kyyn.Porcelain.Protocol.RecipePersistence (encodeRecipeContracts, decodeRecipeContracts)
 import Kyyn.Domain.Recipe (recipeId)
 import Kyyn.Domain.Workspace (WorkspaceSnapshot(..), WorkspaceManifest(..), EvolutionState(Draft, Ready, Accepted))
 import qualified Kyyn.Domain.Workspace as Workspace
 import qualified Kyyn.Plumbing.Capability.FileSystem as FileSystem
-import Kyyn.Plumbing.Protocol.SnapshotArchive (encodeSnapshotArchive, decodeSnapshotArchive)
+import Kyyn.Plumbing.Protocol.SnapshotArchive (encodeAssertionArchive, decodeAssertionArchive)
 import Kyyn.Plumbing.Capability.Failure (Failure, raiseFailure)
 import qualified Kyyn.Plumbing.Capability.DhallHandling as DhallHandling
 import Kyyn.Types.Fact (Fact(..), FactId(..))
@@ -173,7 +170,7 @@ loadCandidateAt prefix (EvolutionWorkspace kb identity) = do
                 case captured of
                   Right snapshot@(WorkspaceSnapshot (WorkspaceManifest revision _ _ _ _) target _ _) -> do
                     rootFiles <- stored ReadFile "root" (subtree "root/" tree)
-                    facts <- stored ReadFile ("root/" ++ relativeName factsLocation) (fileTree [(p,b) | (p,b) <- files rootFiles, isFactPath p])
+                    facts <- stored ReadFile ("root/" ++ relativeName assertionsLocation) (fileTree [(p,b) | (p,b) <- files rootFiles, isAssertionPath p])
                     code <- stored ReadFile "root" (fileTree [(p,b) | (p,b) <- files rootFiles, not (isRootMaterial p)])
                     definitions <- RootStore.readRootRecipes rootFiles >>= stored ReadFile "root/recipes.dhall"
                     contractBytes <- maybe (storageFailure ReadFile "recipe-contracts.dhall" "Missing candidate recipe contracts") pure
@@ -241,18 +238,11 @@ checkSavedReport operation (EvolutionReport _ steps _ _) = do
   unless (length [() | SnapshotStep TargetProjection _ _ <- steps] == 1)
     (storageFailure operation "candidate.dhall" "Stored report must contain one target projection")
   forM_ steps $ \(SnapshotStep _ _ changes) -> forM_ changes $ \change -> case change of
-    SnapshotFactChange _ (FactId identity) before after -> do
-      present before after
-      forM_ [value | Just (RecordedValue _ value) <- [before,after]] $ \value -> do
-        recordedId <- stored operation "candidate.dhall" (parseEither (withObject "Fact" (.: "id")) value)
-        unless (recordedId == identity) (storageFailure operation "candidate.dhall" "Recorded fact ID disagrees with its change")
     SnapshotRecipeChange (FactId identity) before after -> do
       present before after
       _ <- stored operation "candidate.dhall" (recipeId (Text.unpack identity))
       pure ()
-    SnapshotFieldChange _ before after -> present before after
     KnowledgeChange _ -> pure ()
-    SnapshotMembershipChange _ before after -> present before after
   where
     present :: Failure :> xs => Maybe a -> Maybe a -> Eff xs ()
     present before after = unless (maybe False (const True) before || maybe False (const True) after)
@@ -290,10 +280,10 @@ readWorkspace (EvolutionWorkspace kb@(KnowledgeBase (Repository scope) _) identi
 checked :: Either String a -> ExceptT [Diagnostic] (Eff es) a
 checked = either (throwE . pure . errorDiagnostic "evolution.capture") pure
 
-encodeReport :: DhallHandling.DhallHandling :> es => EvolutionId -> Before -> RootContract -> EvolutionReport
+encodeReport :: DhallHandling.DhallHandling :> es => EvolutionId -> Before -> CheckedVocabulary -> EvolutionReport
   -> Eff es (Either [Diagnostic] Bytes.ByteString)
-encodeReport identity _ = encodeSnapshotArchive identity
+encodeReport identity _ = encodeAssertionArchive identity
 
 decodeReport :: DhallHandling.DhallHandling :> es => Bytes.ByteString
-  -> Eff es (Either [Diagnostic] (EvolutionId,RootContract,EvolutionReport))
-decodeReport = decodeSnapshotArchive
+  -> Eff es (Either [Diagnostic] (EvolutionId,CheckedVocabulary,EvolutionReport))
+decodeReport = decodeAssertionArchive

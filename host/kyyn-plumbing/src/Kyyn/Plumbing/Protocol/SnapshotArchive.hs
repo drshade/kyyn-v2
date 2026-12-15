@@ -1,12 +1,12 @@
 -- | Self-contained report encoding. The value union is local to this document and is
 -- inferred by Dhall when read; no historical executable or global registry.
-module Kyyn.Plumbing.Protocol.SnapshotArchive (encodeSnapshotArchive, decodeSnapshotArchive, encodeAssertionArchive, decodeAssertionArchive) where
+module Kyyn.Plumbing.Protocol.SnapshotArchive (encodeAssertionArchive, decodeAssertionArchive) where
 
 import Control.Monad (unless)
 import qualified Data.Aeson as J
 import qualified Data.ByteString.Lazy as Lazy
 import Kyyn.Domain.Vocabulary (CheckedVocabulary, checkElements, vocabulary)
-import Data.Aeson (Value(..), object, (.=), (.:), withObject, withArray, toJSON)
+import Data.Aeson (Value(..), object, (.=), (.:), withObject, withArray)
 import Data.Aeson.Types (Parser, parseEither, parseJSON)
 import Data.Foldable (toList)
 import Data.List (nub, sortOn)
@@ -14,7 +14,6 @@ import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text
 import Data.ByteString (ByteString)
 import Effectful (Eff, (:>))
-import Kyyn.Domain.Contract (RootContract)
 import Kyyn.Domain.DataType (Shape(..), ScalarKind(..))
 import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Domain.Evolution (EvolutionId, evolutionId, evolutionIdName)
@@ -29,26 +28,21 @@ import Kyyn.Types.Evolution (Rationale(..))
 import Kyyn.Types.Evidence (EvidenceRef(..))
 import Kyyn.Types.Fact (FactId(..))
 import Kyyn.Plumbing.Capability.DhallHandling (DhallHandling, inferValue, encodeValue)
-import Kyyn.Plumbing.Protocol.EvolutionRecord.Contract (snapshotShape, snapshotValue, restoreSnapshot)
 import Kyyn.Plumbing.Protocol.Recipes (recipeDefinitionShape, recipeDefinitionValue, parseRecipeDefinition)
 import Kyyn.Plumbing.Protocol.Plugin (originShape, originValue, parseOrigin)
 
 type Catalogue = [(String,Shape)]
 
-encodeSnapshotArchive :: DhallHandling :> es
-  => EvolutionId -> RootContract -> EvolutionReport -> Eff es (Either [Diagnostic] ByteString)
-encodeSnapshotArchive identity target = encodeArchive False identity (snapshotValue target)
-
 encodeAssertionArchive :: DhallHandling :> es
   => EvolutionId -> CheckedVocabulary -> EvolutionReport -> Eff es (Either [Diagnostic] ByteString)
-encodeAssertionArchive identity selected = encodeArchive True identity
+encodeAssertionArchive identity selected = encodeArchive identity
   (String (Text.decodeUtf8 (Lazy.toStrict (J.encode (vocabulary selected)))))
 
 encodeArchive :: DhallHandling :> es
-  => Bool -> EvolutionId -> Value -> EvolutionReport -> Eff es (Either [Diagnostic] ByteString)
-encodeArchive assertions identity target report@(EvolutionReport plugins steps scope deltas) = case checkReportStructure report >> catalogue steps of
+  => EvolutionId -> Value -> EvolutionReport -> Eff es (Either [Diagnostic] ByteString)
+encodeArchive identity target report@(EvolutionReport plugins steps scope deltas) = case checkReportStructure report >> catalogue steps of
   Left message -> pure (bad message)
-  Right types -> fmap (fmap Text.encodeUtf8) (encodeValue (archiveShape assertions types) (object
+  Right types -> fmap (fmap Text.encodeUtf8) (encodeValue (archiveShape types) (object
     ["identity" .= evolutionIdName identity,
      "target" .= target, "steps" .= map (stepValue types) steps,
      "scope" .= scopeValue scope, "sourceDiff" .= map deltaValue deltas,
@@ -56,20 +50,16 @@ encodeArchive assertions identity target report@(EvolutionReport plugins steps s
 
 -- inferValue typechecks the whole document once. The catalogue comes from the
 -- inferred value union, including alternatives not used by any current value.
-decodeSnapshotArchive :: DhallHandling :> es
-  => ByteString -> Eff es (Either [Diagnostic] (EvolutionId,RootContract,EvolutionReport))
-decodeSnapshotArchive = decodeArchive False restoreSnapshot
-
 decodeAssertionArchive :: DhallHandling :> es
   => ByteString -> Eff es (Either [Diagnostic] (EvolutionId,CheckedVocabulary,EvolutionReport))
-decodeAssertionArchive = decodeArchive True $ \value -> do
+decodeAssertionArchive = decodeArchive $ \value -> do
   bytes <- Text.encodeUtf8 <$> parseJSON value
   checkElements <$> either fail pure (J.eitherDecodeStrict' bytes)
 
 decodeArchive :: DhallHandling :> es
-  => Bool -> (Value -> Parser (Either [Diagnostic] target)) -> ByteString
+  => (Value -> Parser (Either [Diagnostic] target)) -> ByteString
   -> Eff es (Either [Diagnostic] (EvolutionId,target,EvolutionReport))
-decodeArchive assertions restore bytes = case Text.decodeUtf8' bytes of
+decodeArchive restore bytes = case Text.decodeUtf8' bytes of
   Left problem -> pure (bad (show problem))
   Right source -> do
     inferred <- inferValue source
@@ -77,7 +67,7 @@ decodeArchive assertions restore bytes = case Text.decodeUtf8' bytes of
       (shape,value) <- inferred
       types <- either bad Right (archiveCatalogue shape)
       actual <- either bad Right (storageShape shape)
-      expected <- either bad Right (storageShape (archiveShape assertions types))
+      expected <- either bad Right (storageShape (archiveShape types))
       unless (actual == expected) (bad "Archive type differs from its structural report format")
       result <- either bad Right (parseEither (parseArchive restore types) value)
       result
@@ -91,17 +81,14 @@ catalogue steps = do
 
 changeValues :: SnapshotChange -> [RecordedValue]
 changeValues change = case change of
-  SnapshotFactChange _ _ before after -> present [before,after]
-  SnapshotFieldChange _ before after -> present [before,after]
   KnowledgeChange{} -> []
-  SnapshotMembershipChange{} -> []
   SnapshotRecipeChange _ before after -> [value | RecordedRecipe _ value <- present [before,after]]
   where present = foldr (maybe id (:)) []
 
-archiveShape :: Bool -> Catalogue -> Shape
-archiveShape assertions types = Record
-  [("identity",text),("target",if assertions then text else snapshotShape),("plugins",List pluginShape),
-   ("scope",scopeShape assertions),("sourceDiff",List deltaShape),
+archiveShape :: Catalogue -> Shape
+archiveShape types = Record
+  [("identity",text),("target",text),("plugins",List pluginShape),
+   ("scope",scopeShape),("sourceDiff",List deltaShape),
    ("steps",List (Record [("origin",Union [("Authored",Nothing),("TargetProjection",Nothing)]),
      ("explanation",text),("evidence",List evidenceShape),("changes",List change)]))]
   where
@@ -109,13 +96,14 @@ archiveShape assertions types = Record
     sides shape = [("before",Optional shape),("after",Optional shape)]
     recipe = Record [("definition",recipeDefinitionShape),("state",value)]
     change = Union (dataChanges ++ [("Recipe",Just (Record (("id",text) : sides recipe)))])
-    dataChanges | assertions = [("Asserted",Just text),("Withdrawn",Just text)]
-                | otherwise = [("Fact",Just (Record ([("collection",text),("id",text)] ++ sides value))),
-      ("Field",Just (Record (("name",text) : sides value))),
-      ("Membership",Just (Record (("collection",text) : sides (List text))))]
+    dataChanges = [("Asserted",Just text),("Withdrawn",Just text)]
 
 archiveCatalogue :: Shape -> Either String Catalogue
 archiveCatalogue (Record root)
+  | Just (List (Record step)) <- lookup "steps" root
+  , Just (List (Union changes)) <- lookup "changes" step
+  , all (`elem` map fst changes) ["Field","Fact"] =
+      Left "This report predates typed assertions. Convert or truncate it by hand if you need readable history."
   | Just (List (Record step)) <- lookup "steps" root
   , Just (List (Union changes)) <- lookup "changes" step
   , Just (Just (Record recipe)) <- lookup "Recipe" changes
@@ -136,16 +124,10 @@ stepValue types (SnapshotStep origin (Rationale explanation evidence) changes) =
       Left problem -> error problem
     recipe (RecordedRecipe definition state) = object ["definition" .= recipeDefinitionValue definition,"state" .= value state]
     sides encode before after = ["before" .= optional encode before,"after" .= optional encode after]
-    ids = toJSON . map (\(FactId name) -> name)
     change item = case item of
       KnowledgeChange delta ->
         let (kind,row) = case delta of Asserted x -> ("Asserted",x); Withdrawn x -> ("Withdrawn",x)
         in tagged kind (Just (String (Text.decodeUtf8 (K.rowBytes row))))
-      SnapshotFactChange collection (FactId ident) before after -> tagged "Fact" (Just (object
-        (["collection" .= collection,"id" .= ident] ++ sides value before after)))
-      SnapshotFieldChange name before after -> tagged "Field" (Just (object (["name" .= name] ++ sides value before after)))
-      SnapshotMembershipChange collection before after -> tagged "Membership" (Just (object
-        (["collection" .= collection] ++ sides ids before after)))
       SnapshotRecipeChange (FactId ident) before after -> tagged "Recipe" (Just (object (["id" .= ident] ++ sides recipe before after)))
 
 parseArchive :: (Value -> Parser (Either [Diagnostic] target)) -> Catalogue -> Value
@@ -185,16 +167,9 @@ parseArchive restore types = withObject "Stored report" $ \fields -> do
         "Withdrawn" -> assertion Withdrawn
         _ -> structured kind payload
     structured kind payload = withObject "Change payload" (\details -> case kind of
-        "Fact" -> SnapshotFactChange <$> details .: "collection" <*> (FactId <$> details .: "id") <*>
-          (details .: "before" >>= parseOptional recorded) <*> (details .: "after" >>= parseOptional recorded)
-        "Field" -> SnapshotFieldChange <$> details .: "name" <*>
-          (details .: "before" >>= parseOptional recorded) <*> (details .: "after" >>= parseOptional recorded)
-        "Membership" -> SnapshotMembershipChange <$> details .: "collection" <*>
-          (details .: "before" >>= parseOptional ids) <*> (details .: "after" >>= parseOptional ids)
         "Recipe" -> SnapshotRecipeChange <$> (FactId <$> details .: "id") <*>
           (details .: "before" >>= parseOptional recipe) <*> (details .: "after" >>= parseOptional recipe)
         _ -> fail "Unknown change kind") payload
-    ids value = map FactId <$> parseJSON value
 
 pluginShape :: Shape
 pluginShape = Record [("name",text),("before",Optional originShape),("after",Optional originShape),("files",List text)]

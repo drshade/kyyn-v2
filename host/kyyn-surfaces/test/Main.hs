@@ -83,16 +83,18 @@ main = do
   succeeds ["root","schema","list"] (Invocation selected Human (Root (RootSchema (ListSchemas Nothing))))
   succeeds ["root","schema","show","Todos.Root","--evolution","abc123"]
     (Invocation selected Human (Root (RootSchema (ShowSchema "Todos.Root" (Just identity)))))
-  succeeds ["root","collection","list","--evolution","abc123"]
-    (Invocation selected Human (Root (RootCollection (ListCollections (Just identity)))))
-  succeeds ["root","collection","show","todos"]
-    (Invocation selected Human (Root (RootCollection (ShowCollection "todos" Nothing))))
-  succeeds ["root","fact","list","todos"] (Invocation selected Human (Root (RootFact (ListFacts "todos"))))
-  succeeds ["root","fact","show","todos","some/♥ id"]
-    (Invocation selected Human (Root (RootFact (ShowFact "todos" "some/♥ id"))))
-  forM_ [["root","schema","show"], ["root","collection","show"], ["root","fact","list"],
-    ["root","fact","show","todos"], ["root","fact","list","todos","--evolution","abc123"],
-    ["root","fact","show","todos","one","--evolution","abc123"]] refuses
+  succeeds ["root","attribute","list","--evolution","abc123"]
+    (Invocation selected Human (Root (RootAttribute (ListAttributes (Just identity)))))
+  succeeds ["root","attribute","show","todos"]
+    (Invocation selected Human (Root (RootAttribute (ShowAttribute "todos" Nothing))))
+  succeeds ["root","assertion","list","todos"] (Invocation selected Human (Root (RootAssertion (ListAssertions "todos"))))
+  succeeds ["root","assertion","show","todos","some/♥ id"]
+    (Invocation selected Human (Root (RootAssertion (ShowAssertion "todos" "some/♥ id"))))
+  succeeds ["root","entity","show","some/♥ id"]
+    (Invocation selected Human (Root (RootAssertion (ShowEntity "some/♥ id"))))
+  forM_ [["root","entity","show","a","--evolution","abc123"],["root","collection","list"],["root","fact","list","todos"],["root","schema","show"], ["root","attribute","show"], ["root","assertion","list"],
+    ["root","assertion","show","todos"], ["root","assertion","list","todos","--evolution","abc123"],
+    ["root","assertion","show","todos","one","--evolution","abc123"]] refuses
   let key = either error id (secretName "JEV_TOKEN")
   succeeds ["secret","set","JEV_TOKEN"] (Invocation selected Human (Secret (SetSecret key Nothing)))
   succeeds ["secret","set","JEV_TOKEN","fixture-secret"]

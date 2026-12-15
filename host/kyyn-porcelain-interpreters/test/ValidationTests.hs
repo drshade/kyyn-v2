@@ -1,6 +1,10 @@
 {-# LANGUAGE GADTs, LambdaCase, OverloadedStrings #-}
 module ValidationTests (validationTests) where
 
+import Kyyn.Domain.Vocabulary (CheckedVocabulary)
+import qualified Kyyn.Domain.Vocabulary as V
+import qualified Kyyn.Types.Vocabulary as TV
+import qualified Kyyn.Types.Assertion as K
 import Control.Monad (unless, forM_)
 import Data.Aeson (Value(..))
 import qualified Data.Text as Text
@@ -17,7 +21,6 @@ import Kyyn.Domain.Path
 import Kyyn.Domain.Query
 import Kyyn.Domain.Root
 import Kyyn.Types.SchemaMetadata
-import Kyyn.Types.Fact (Fact(..), FactId(..))
 import Kyyn.Plumbing.Interpreter.DhallHandling
 import Kyyn.Plumbing.Capability.Failure (Failure, raiseFailure)
 import Kyyn.Plumbing.Interpreter.Failure (runFailure)
@@ -28,11 +31,11 @@ import Kyyn.Porcelain.Operation.Validation
 import Kyyn.Porcelain.Validated (validatedValue)
 import Kyyn.Porcelain.Interpreter.RootStore
 
-validationTests :: RootContract -> FileTree -> IO ()
+validationTests :: CheckedVocabulary -> FileTree -> IO ()
 validationTests contract facts = do
   let tree = either error id . fileTree
-      input = either (error . show) id (checkContract (scalar "Text" D.TextScalar) (SchemaMetadata [] [] []))
-      result = either (error . show) id (checkContract (scalar "Bool" D.BoolScalar) (SchemaMetadata [] [] []))
+      input = either (error . show) id (checkContract (scalar "Text" D.TextScalar) (SchemaMetadata [] []))
+      result = either (error . show) id (checkContract (scalar "Bool" D.BoolScalar) (SchemaMetadata [] []))
       descriptor = QueryDescriptor "isDone" "Done?" input result
       expectation name requirement expected = Example name descriptor
         (CheckedValue (contractId input) (String "todo-001")) (CheckedValue (contractId result) (Bool expected)) requirement "A completed todo"
@@ -56,13 +59,14 @@ validationTests contract facts = do
   case valid of
     Passed checked (ValidationReport diagnostics) -> do
       unless (validatedValue checked == root && diagnostics == [semanticWarning]) (fail "Validation changed the snapshot/report")
-      case storage (readCollection checked "todos") of
-        Right members -> unless ([identity | Fact (FactId identity) _ <- members] == ["a", "A/../🌍"])
-          (fail ("Collection read changed IDs or ordering: " ++ show members))
+      let key = either (error . show) id . K.attributeIdFromText
+      case storage (readAttribute checked (key "todos")) of
+        Right members -> unless (map (K.entityKey . fst) members == ["A/../🌍","a"])
+          (fail ("Attribute read changed IDs or ordering: " ++ show members))
         Left errors -> fail (show errors)
-      case storage (readCollection checked "missing") of
-        Left [Diagnostic Error "fact.collection-unknown" _ _] -> pure ()
-        other -> fail ("Missing collection was not refused: " ++ show other)
+      case storage (readAttribute checked (key "missing")) of
+        Left [Diagnostic Error "attribute.unknown" _ _] -> pure ()
+        other -> fail ("Missing attribute was not refused: " ++ show other)
       unless (fmap (filter ((/= "recipes.dhall") . relativeName . fst) . files) (storage (exportRootFiles checked)) == Right (files (tree (files facts ++ files encoded))))
         (fail "Root export dropped saved examples or changed their bytes")
     _ -> fail (show valid)
@@ -84,14 +88,16 @@ validationTests contract facts = do
     Left [Diagnostic Error _ _ (Just (ExampleLocation "Done 🦋"))] -> pure ()
     _ -> fail "Changed query contract silently rebound the saved example"
   presentationChanged <- either (fail . show) pure
-    (checkContract (scalar "Bool" D.BoolScalar) (SchemaMetadata [RoleDecl "badge" "Changed presentation" Badge] [] []))
+    (checkContract (scalar "Bool" D.BoolScalar) (SchemaMetadata [RoleDecl "badge" "Changed presentation" Badge] []))
   case storage (readExamples root [QueryDescriptor "isDone" "" input presentationChanged]) of
     Right [Example _ (QueryDescriptor _ _ _ current) _ (CheckedValue identity (Bool True)) _ _]
       | current == presentationChanged && identity == contractId presentationChanged -> pure ()
     other -> fail ("Current query metadata prevented decoding a readable example: " ++ show other)
-  let SchemaMetadata roles assignments collections = metadataOf (rootSchema contract)
-  changedRoot <- either (fail . show) pure (checkContract (descriptionOf (rootSchema contract))
-    (SchemaMetadata (RoleDecl "root-extra" "Unrelated root change" Title : roles) assignments collections) >>= checkRootLayout)
+  let original = V.vocabulary contract
+      SchemaMetadata roles assignments = TV.metadata original
+  changedRoot <- either (fail . show) pure (TV.checkVocabulary
+    (SchemaMetadata (RoleDecl "root-extra" "Unrelated root change" Title : roles) assignments) (TV.attributes original))
+    >>= either (fail . show) pure . V.checkElements
   unless (storage (readExamples (Root changedRoot facts encoded []) [descriptor]) == Right [example])
     (fail "Unchanged query contracts were incorrectly pinned to the whole root")
   let equivalent = tree [(p,if "/expected.dhall" `isSuffixOf` relativeName p then "let answer = True in answer" else b) | (p,b) <- files encoded]

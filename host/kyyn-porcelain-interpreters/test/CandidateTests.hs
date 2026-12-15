@@ -5,13 +5,16 @@
 {-# LANGUAGE DataKinds, GADTs, LambdaCase #-}
 module CandidateTests (candidateTests) where
 
+import Kyyn.Domain.Vocabulary (CheckedVocabulary)
+import qualified Kyyn.Domain.Vocabulary as V
+import qualified Kyyn.Types.Vocabulary as TV
+import qualified Kyyn.Types.Assertion as K
 import Kyyn.Types.KnowledgeBase (Lifetime(..))
 import qualified Kyyn.Types.KnowledgeBase as KB
 import qualified Kyyn.Domain.Recipe as Value
 
 import Control.Monad (unless, forM_)
-import Data.Aeson (Value(..), object, (.=))
-import qualified Data.Aeson.KeyMap as KeyMap
+import Data.Aeson (Value(..), object, toJSON)
 import qualified Data.ByteString as Bytes
 import qualified Data.ByteString.Char8 as Char8
 import qualified Data.Text as Text
@@ -19,7 +22,7 @@ import qualified Data.Text.Encoding as Text
 import Effectful (Eff, IOE, (:>), runEff, runPureEff)
 import Effectful.Dispatch.Dynamic (interpret, send)
 import Kyyn.Domain.Contract
-import Kyyn.Types.Contract (Description(..), TypeIdentity(..), FieldDescription(..), ScalarKind(..))
+import Kyyn.Types.Contract (Description(..), TypeIdentity(..), ScalarKind(..))
 import Kyyn.Domain.Diagnostic
 import Kyyn.Domain.Evolution
 import Kyyn.Domain.EvolutionScope (ScopeReport(..), SourceEffect(..))
@@ -43,10 +46,9 @@ import Kyyn.Plumbing.Capability.FileSystem (FileSystem(..))
 import Kyyn.Plumbing.Interpreter.DhallHandling (runDhallHandling)
 import Kyyn.Plumbing.Interpreter.Failure (runFailure)
 import Kyyn.Plumbing.Interpreter.FileSystem (runFileSystemIO)
-import Kyyn.Plumbing.Protocol.SnapshotArchive (decodeSnapshotArchive)
-import Kyyn.Domain.StoredSnapshot (StoredSnapshot(..), RecordedValue(..))
-import Kyyn.Domain.SnapshotReport (SnapshotStep(..), StepOrigin(..), SnapshotChange(..))
-import qualified Kyyn.Domain.DataType as Shape
+import Kyyn.Plumbing.Protocol.SnapshotArchive (decodeAssertionArchive)
+import Kyyn.Domain.StoredSnapshot (StoredSnapshot(..))
+import Kyyn.Domain.SnapshotReport (SnapshotStep(..), StepOrigin(..), SnapshotChange(..), AssertionChange(..))
 import Kyyn.Porcelain.Operation.Evolution (applyEvolution, checkEvolution, checkSavedCandidate)
 import Kyyn.Porcelain.Capability.EvidenceStore (EvidenceStore)
 import Kyyn.Porcelain.Capability.EvolutionAuthoring (EvolutionAuthoring(..))
@@ -67,7 +69,7 @@ import System.IO.Temp (withSystemTempDirectory)
 
 type StoreEffects = '[EvidenceStore, EvolutionStore, Git.Git, WorkspaceSnapshotCodec, RootStore, DhallHandling, FileSystem, Failure, IOE]
 
-candidateTests :: RootContract -> FileTree -> IO ()
+candidateTests :: CheckedVocabulary -> FileTree -> IO ()
 candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \directory -> do
   scope <- right (directoryScope directory)
   revision <- right (gitRevision (replicate 40 'a'))
@@ -81,14 +83,15 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
       location = EvolutionWorkspace kb identity
       snapshot = WorkspaceSnapshot (WorkspaceManifest revision "Review λ" "Explain this" Draft AdHoc) code changeFiles capturedNotes
       context = EvolutionContext kb identity (Before revision) snapshot
-      captured = CapturedEvolution context (StoredSnapshot [] [] []) code
-      factValue = object ["id" .= ("a" :: String), "value" .= object ["title" .= ("one" :: String)]]
-      previousValue = object ["id" .= ("a" :: String), "value" .= object ["title" .= ("previous" :: String)]]
+      captured = CapturedEvolution context (StoredSnapshot K.empty []) code
+      row = either (error . show) id . K.parseRow
+      todo = row "[\"a\",\"todos\",\"one\"]"
+      previous = row "[\"a\",\"todos\",\"previous\"]"
       recipeValues = [Fact (FactId "syncTodos") (unitRecipe (KB.OpenAgent Ordinary "Read and explain λ"))]
       report = EvolutionReport [PluginChange (either error id (pluginName "local-file")) Nothing
         (Just (PluginOrigin (LocalRepository scope) WholeTree revision)) [either error id (relativePath "source/README.md")]]
         [SnapshotStep TargetProjection (Rationale "Keep rationale λ" [EvidenceRef "graph" "mail" "inbox" ["https://example.test/mail/1"]])
-          [SnapshotFactChange "todos" (FactId "a") (Just (recordedFact previousValue)) (Just (recordedFact factValue))],
+          [KnowledgeChange (Withdrawn previous),KnowledgeChange (Asserted todo)],
          SnapshotStep Authored (Rationale "Install the local plugin" []) []]
         (ScopeReport [[],[Add (PluginPackage "local-file")]] [PackageEffect (Add (PluginPackage "local-file"))])
         [Added (either error id (relativePath "plugins/packages/local-file/source/README.md")) "readme"]
@@ -132,7 +135,7 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
     Right (Left (_:_)) -> pure ()
     other -> fail ("Malformed captured manifest lost its decode diagnostic: " ++ show other)
   Bytes.writeFile capturedManifest currentManifest
-  case runPureEff (runDhallHandling (decodeSnapshotArchive "{ content = True }")) of
+  case runPureEff (runDhallHandling (decodeAssertionArchive "{ content = True }")) of
     Left _ -> pure ()
     other -> fail ("Malformed archive did not return its decode error: " ++ show other)
   let replace from to = Text.encodeUtf8 (Text.replace from to (Text.decodeUtf8 metadata))
@@ -141,7 +144,7 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
           | "e001 candidate.dhall" `Text.isInfixOf` reason
           , "kyyn-v2 evolution check e001" `Text.isInfixOf` reason -> pure ()
         other -> fail ("Expected a located recheck diagnostic: " ++ show other)
-  forM_ ["{",replace "\"one\"" "True","(" <> metadata <> ").{identity,target,plugins,steps}"] $ \broken -> do
+  forM_ ["{",replace "\"Install the local plugin\"" "True","(" <> metadata <> ").{identity,target,plugins,steps}"] $ \broken -> do
     Bytes.writeFile metadataPath broken
     expectRecheck (loadCandidate location)
     unchangedBytes <- Bytes.readFile metadataPath
@@ -156,21 +159,21 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
   Bytes.writeFile factPath missingBytes
   value <- runEff . runDhallHandling . runRootStore $ loadRootValueForChecking root
   checked <- right value
-  let migrationType = case descriptionOf (rootSchema schema) of
-        NamedDescription _ (RecordDescription _ style fields) -> NamedDescription (TypeIdentity "fixture" "Migrated" "Root" [])
-          (RecordDescription "Root" style (fields ++ [FieldDescription "confirmed" "" (scalar "Bool" BoolScalar)]))
-        _ -> error "Expected record root fixture"
-  migratedSchema <- right (checkContract migrationType (metadataOf (rootSchema schema)) >>= checkRootLayout)
+  key <- right (K.attributeIdFromText "confirmed")
+  let original = V.vocabulary schema
+  migratedSchema <- right (TV.checkVocabulary (TV.metadata original)
+    (("Migrated.confirmed",K.Descriptor key K.One (scalar "Bool" BoolScalar)):TV.attributes original)) >>= right . V.checkElements
   migratedId <- right (evolutionId "e002")
   migratedCode <- right (fileTree [(either error id (relativePath "src/Migrated.hs"),"new schema source")])
-  let migratedValue = case checked of
-        CheckedValue _ (Object values) -> Object (KeyMap.insert "confirmed" (Bool True) values)
-        _ -> error "Expected record root value"
+  let confirmation = row "[\"z\",\"confirmed\",true]"
+      migratedValue = case checked of
+        CheckedValue _ (Array values) -> Array (values <> pure (toJSON [String "z",String "confirmed",Bool True]))
+        _ -> error "Expected assertions"
       migratedSnapshot = WorkspaceSnapshot (WorkspaceManifest revision "Migration" "Add confirmation" Draft AdHoc) migratedCode empty empty
       migratedContext = EvolutionContext kb migratedId (Before revision) migratedSnapshot
-      migratedCapture = CapturedEvolution migratedContext (StoredSnapshot [] [] []) code
+      migratedCapture = CapturedEvolution migratedContext (StoredSnapshot K.empty []) code
       migratedReport = EvolutionReport [] [SnapshotStep TargetProjection (Rationale "New schema" [])
-        [SnapshotFieldChange "confirmed" Nothing (Just (RecordedValue (Shape.Scalar Shape.BoolScalar) (Bool True)))]] (ScopeReport [[]] []) []
+        [KnowledgeChange (Asserted confirmation)]] (ScopeReport [[]] []) []
   migratedChecked <- runEff . runDhallHandling . runRootStore $ checkRootValue migratedSchema migratedValue
   migratedInput <- right migratedChecked
   migrated <- execute (evaluationMock migratedCapture
@@ -194,7 +197,7 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
   unless (refused == Right (Left rejection)) (fail "Application lost evaluation rejection")
   afterRejection <- Char8.readFile pointer
   unless (afterRejection == second) (fail "Rejected evaluation replaced the last successful result")
-  let malformed = EvaluatedEvolution captured (After schema) (Value.KnowledgeBase (CheckedValue (contractId (rootSchema schema)) Null) []) report
+  let malformed = EvaluatedEvolution captured (After schema) (Value.KnowledgeBase (CheckedValue (V.vocabularyId schema) Null) []) report
   execute (evaluationMock captured (Right malformed) (applyEvolution captured)) >>= \case
     Right (Left (ProposedCodeRejected _)) -> pure ()
     other -> fail ("Invalid materialization returned a candidate: " ++ show other)
@@ -226,7 +229,7 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
       unless (archivePrefix == expectedPrefix) (fail "Archive export escaped its KB/workspace prefix")
       let entries = [(relativeName p,b) | (p,b) <- files exported]
       recordBytes <- maybe (fail "Missing archive record") pure (lookup "result.dhall" entries)
-      decoded <- right (runPureEff (runDhallHandling (decodeSnapshotArchive recordBytes)))
+      decoded <- right (runPureEff (runDhallHandling (decodeAssertionArchive recordBytes)))
       unless (decoded == (identity,schema,report)) (fail "Archive changed contract identities, step report or rationale")
       workspaceFiles <- right (fileTree [(p,b) | (p,b) <- files exported, relativeName p /= "result.dhall"])
       archived <- runEff . runDhallHandling . runWorkspaceSnapshotCodec $ readWorkspaceSnapshot workspaceFiles
@@ -309,7 +312,7 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
 
 unitRecipe :: KB.Recipe -> Value.StoredRecipe
 unitRecipe method = Value.StoredRecipe method "()" contract (CheckedValue (contractId contract) (object []))
-  where contract = either (error . show) id (checkContract UnitDescription (SchemaMetadata [] [] []))
+  where contract = either (error . show) id (checkContract UnitDescription (SchemaMetadata [] []))
 
 noGit :: Eff (Git.Git : es) a -> Eff es a
 noGit = interpret $ \_ _ -> error "Candidate operation read Git"
@@ -361,8 +364,6 @@ storageRejected :: Show a => Either OperationalFailure a -> IO ()
 storageRejected (Left (StorageUnavailable _)) = pure ()
 storageRejected other = fail ("Expected storage failure: " ++ show other)
 
-recordedFact :: Value -> RecordedValue
-recordedFact = RecordedValue (Shape.Record [("id",(Shape.Scalar Shape.TextScalar)),("value",Shape.Record [("title",(Shape.Scalar Shape.TextScalar))])])
 
 scalar :: Text.Text -> ScalarKind -> Description
 scalar name kind = ScalarDescription (TypeIdentity "fixture" "Fixture" name []) kind name []

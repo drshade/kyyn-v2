@@ -28,26 +28,30 @@ try {
   const target = path.join(initial.path, 'target');
   fs.unlinkSync(path.join(target, 'src/Schema.hs'));
   fs.writeFileSync(path.join(target, 'src/RootV2.hs'), `{-# LANGUAGE DeriveAnyClass, DeriveGeneric, DerivingStrategies, OverloadedStrings #-}
+{-# LANGUAGE DataKinds #-}
 module RootV2 where
 import GHC.Generics (Generic)
 import Data.Text (Text)
 import Kyyn.Schema
 data Todo = Todo { title :: Text } deriving stock Generic deriving anyclass Contract
-data Root = Root { todos :: [Fact Todo] } deriving stock Generic deriving anyclass Contract
+todos :: AttributeDecl 'One Todo
+todos = attribute "todos"
+
 metadata :: SchemaMetadata
-metadata = SchemaMetadata [] [] [CollectionDecl "todos" "todos" []]
+metadata = SchemaMetadata [] []
 `);
-  for (const name of ['kb.dhall', 'src/Validate.hs']) {
+  for (const name of ['kb.dhall']) {
     const file = path.join(target, name);
-    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('Schema', 'RootV2'));
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('Schema', 'RootV2')
+      .replace('attributes = [] : List Text', 'attributes = [ "RootV2.todos" ]'));
   }
   fs.writeFileSync(path.join(target, 'src/Tasks.hs'), `module Tasks where
 import Kyyn.Agentic (Flow)
 import Kyyn.Recipe
 import Kyyn.Workspace.FactEdits (RootEdit)
 import qualified Agentic as A
-import qualified RootV2
-sync :: Flow (RecipeInput RootV2.Root () ()) (RecipeProposal RootEdit ())
+import qualified KyynQueryBindings as QRoot
+sync :: Flow (RecipeInput QRoot.Root () ()) (RecipeProposal RootEdit ())
 sync = A.act (\\_ -> error "Manual frozen proposal must not execute the flow")
 `);
   fs.writeFileSync(path.join(initial.path, 'change/Evolution.hs'), `{-# LANGUAGE OverloadedStrings #-}
@@ -55,9 +59,9 @@ module Evolution where
 import Kyyn.Workspace.Evolution
 import Kyyn.Schema
 import qualified Kyyn.Workspace.Target.RecipeFlows.Tasks as Tasks
-import qualified RootV2 as After
+import qualified Kyyn.Workspace.Target as After
 evolution :: Evolution After.Root
-evolution = prepare (pure ()) $ step (Rationale "Teach recipe" []) [Add (Module "RootV2"), Modify (Module "Validate"), Modify SchemaBinding, Modify MetadataBinding, Remove (Module "Schema"), Add (Module "Tasks")] (createRecipe (RecipeId "sync") Tasks.sync ())
+evolution = prepare (pure ()) $ step (Rationale "Teach recipe" []) [Add (Module "RootV2"), Add (AttributeBinding "RootV2.todos"), Modify MetadataBinding, Remove (Module "Schema"), Add (Module "Tasks")] (createRecipe (RecipeId "sync") Tasks.sync ())
 `);
   cli(['evolution', 'check', initial.id]);
   accept(initial.id);
@@ -65,13 +69,12 @@ evolution = prepare (pure ()) $ step (Rationale "Teach recipe" []) [Add (Module 
   const beforeRecipes = fs.readFileSync(path.join(kb, 'root/recipes.dhall'), 'utf8');
   const draft = cli(['evolution', 'new', 'frozen-proposal', '--recipe', 'sync']).result;
   const dataPath = path.join(draft.path, 'change/proposal.dhall');
-  const proposal = `let Edit = < Append : { id : Text, value : { title : Text } }
-                 | Replace : { factId : Text, replacement : { title : Text } }
-                 | Remove : Text >
-let RootEdit = < Edit_todos : Edit >
+  const proposal = `let Change = { subject : Text, value : { title : Text } }
+let Edit = < Assert : Change | Retract : Change >
+let RootEdit = < Edit_todos : Edit | Withdraw_todos : Text >
 in { steps = [ { rationale = { explanation = "Record useful work", evidence =
        [ { producer = "notes", connector = "inbox", source = "file:///tasks", externalReferences = [ "todo-1" ] } ] }
-     , edits = [ RootEdit.Edit_todos (Edit.Append { id = "todo-1", value = { title = "Do this" } }) ] } ]
+     , edits = [ RootEdit.Edit_todos (Edit.Assert { subject = "todo-1", value = { title = "Do this" } }) ] } ]
    , state = {=} }
 `;
   fs.writeFileSync(dataPath, proposal);
@@ -79,8 +82,8 @@ in { steps = [ { rationale = { explanation = "Record useful work", evidence =
 module Evolution where
 import Kyyn.Workspace.Evolution
 import KyynFrozenProposal (frozen)
-import qualified RootV2
-evolution :: RecipeEvolution RootV2.Root ()
+import qualified KyynQueryBindings as QRoot
+evolution :: RecipeEvolution QRoot.Root ()
 evolution = frozen
 `);
   cli(['evolution', 'check', draft.id]);
@@ -100,7 +103,7 @@ evolution = frozen
   fs.writeFileSync(dataPath, proposal);
   cli(['evolution', 'check', draft.id]);
   accept(draft.id);
-  assert.deepEqual(cli(['root', 'show']).result.value, { todos: [{ id: 'todo-1', value: { title: 'Do this' } }] });
+  assert.deepEqual(cli(['root', 'show']).result.value, [['todo-1','todos',['record',[['title','Do this']]]]]);
   assert.equal(fs.readFileSync(path.join(kb, 'root/src/RootV2.hs'), 'utf8'), beforeSchema);
   assert.equal(fs.readFileSync(path.join(kb, 'root/recipes.dhall'), 'utf8'), beforeRecipes);
   assert.equal(fs.readFileSync(dataPath, 'utf8'), proposal);

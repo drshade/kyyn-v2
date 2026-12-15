@@ -66,7 +66,7 @@ writeRecipeHandles libdir generated packages sourceRoots root handles = do
       let resolved = any (\entry -> any (\symbol -> symbol.exportName == "recipeType" && symbol.exportKind == ExportValue) entry.moduleExports) exports
       if not resolved then pure ([name],[],[]) else pure ([name,Text.unpack (referenceModule selected)],
         ["describeEntry @" ++ reference ++ " " ++ show ("$import.state.Target." ++ reference) ++
-         " (SchemaMetadata [] [] []) " ++ show closure],
+         " (SchemaMetadata [] []) " ++ show closure],
         ["TargetEvolution.RecipeBinding (OpenState " ++ show reference ++ ") " ++ name ++ ".recipeType"])
     FlowHandle interactive reference name -> do
       (closure,exports) <- inspectExports libdir roots packages [reference]

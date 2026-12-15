@@ -13,7 +13,7 @@ import Kyyn.Domain.Evolution
 import Kyyn.Domain.Inspection (EvolutionInspection(..), DeclarationRequest(..), LocalInspection(..), CatalogueInspection(..), ConfigurationInspection(..))
 import Kyyn.Domain.EvolutionReport (EvolutionReport(..))
 import Kyyn.Domain.SnapshotReport (SnapshotStep(..))
-import Kyyn.Types.Fact (FactId(..))
+import qualified Kyyn.Types.Assertion as K
 import Kyyn.Types.Evolution (Rationale(..))
 import Kyyn.Domain.Evidence (EvidenceId(..))
 import Kyyn.Domain.KnowledgeBase (knowledgeBaseScope)
@@ -87,7 +87,8 @@ inspectPage host scope path parameters = case selection of
                   Just <$> ExceptT (inspectEvidenceItem connector (EvidenceId key))
                 _ -> pure Nothing
               history <- case route of
-                HistoryPage name identity -> ExceptT (Right <$> Store.recordHistory kb name (FactId identity))
+                EntityHistoryPage identity -> ExceptT (Right <$> Store.entityHistory kb identity)
+                HistoryPage name identity -> ExceptT (Right <$> Store.recordHistory kb name identity)
                 _ -> pure ([],[])
               let evidence = case details of
                     Just (EvolutionInspection _ _ (Just (EvolutionReport _ steps _ _)) _) ->
@@ -110,12 +111,16 @@ inspectPage host scope path parameters = case selection of
           Left _ -> bad "Invalid evolution selector"
           Right value -> Just <$> checkedId value
         _ -> bad "Supply exactly one nonempty evolution selector"
+      let identitySegment k | k == "~." || k == "~.." || "~~" `Text.isPrefixOf` k = Text.drop 1 k
+                | otherwise = k
       route <- case path of
         [] -> Right IndexPage
         ["evolutions",identity] -> EvolutionPage <$> checkedId identity
-        ["collections",name] -> Right (CollectionPage (Text.unpack name))
-        ["records",name,identity,"history"] -> Right (HistoryPage name identity)
-        ["records",name,identity] -> Right (RecordPage (Text.unpack name) identity)
+        ["attributes",name] -> AttributePage <$> either bad Right (K.attributeIdFromText (identitySegment name))
+        ["entities",identity] -> EntityPage <$> either bad Right (K.entityId (identitySegment identity))
+        ["entities",identity,"history"] -> EntityHistoryPage <$> either bad Right (K.entityId (identitySegment identity))
+        ["records",name,identity,"history"] -> HistoryPage <$> either bad Right (K.attributeIdFromText (identitySegment name)) <*> either bad Right (K.entityId (identitySegment identity))
+        ["records",name,identity] -> RecordPage <$> either bad Right (K.attributeIdFromText (identitySegment name)) <*> either bad Right (K.entityId (identitySegment identity))
         ["types",name] -> Right (TypePage (Text.unpack name))
         ["plugins",name] -> Right (PluginPage name)
         ["plugins",name,"types",kind,role,typ] -> Right (PluginTypePage name kind role (Text.unpack typ))

@@ -40,7 +40,7 @@ import Kyyn.Interactive (createInteractiveRecipe, withEvents, event)
 import qualified Kyyn.Workspace.Target.InteractiveFlows.Conversations as Flows
 import qualified Kyyn.Connectors as Connectors
 import qualified Kyyn.Plugins.P_event_fixture.Updates as Updates
-import qualified Schema
+import qualified KyynQueryBindings as Schema
 evolution :: Evolution Schema.Root
 evolution = prepare (pure ()) (step (Rationale "Declare the event conversation" []) [Add (PluginPackage "event-fixture"), Add (PluginConfiguration "event-fixture"), Add (Module "Conversations")]
   (createInteractiveRecipe (RecipeId "conversation") (withEvents [event (Updates.question Connectors.updates)] Flows.conversation)))
@@ -50,7 +50,7 @@ evolution = prepare (pure ()) (step (Rationale "Declare the event conversation" 
  cli(config.checkCommand.slice('kyyn-v2 '.length).split(' '));
  fs.writeFileSync(evolutionFile,declaration.replace('[event (Updates.question Connectors.updates)]','[event (Updates.question Connectors.updates), event (Updates.question Connectors.updates)]'));
  assert.match(JSON.stringify(cli(['evolution','check',draft.id],1)),/duplicate event declarations/);
- fs.writeFileSync(evolutionFile,declaration.replace('import qualified Schema','import Kyyn.Types.Plugin (ConnectorInstance)\nimport qualified Schema').replace('Updates.question Connectors.updates','Updates.question (undefined :: ConnectorInstance ())'));
+ fs.writeFileSync(evolutionFile,declaration.replace('import qualified KyynQueryBindings as Schema','import Kyyn.Types.Plugin (ConnectorInstance)\nimport qualified KyynQueryBindings as Schema').replace('Updates.question Connectors.updates','Updates.question (undefined :: ConnectorInstance ())'));
  cli(['evolution','check',draft.id],1);
  fs.writeFileSync(evolutionFile,declaration);
  cli(['evolution','check',draft.id]);

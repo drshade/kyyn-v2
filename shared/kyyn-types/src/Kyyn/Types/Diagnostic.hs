@@ -11,8 +11,7 @@ data Severity = Warning | Error deriving (Eq, Show)
 
 -- | Locate a problem in a fact (collection, ID, optional field), source (file, line, column), or named example.
 data DiagnosticLocation
-  = FactLocation Text Text (Maybe Text)
-  | AssertionLocation Text Text (Maybe Text)
+  = AssertionLocation Text Text (Maybe Text)
   | SourceLocation Text Integer Integer
   | ExampleLocation Text
   deriving (Eq, Show)

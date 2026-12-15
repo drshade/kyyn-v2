@@ -5,7 +5,7 @@
 module Main (main) where
 
 import Control.Monad (unless, forM_)
-import Data.Aeson (object, (.=), eitherDecodeStrict', Value(..))
+import Data.Aeson (eitherDecodeStrict', Value(..))
 import Data.Either (isLeft)
 import Effectful (runEff)
 import System.Environment (getArgs)
@@ -31,7 +31,7 @@ main :: IO ()
 main = do
   let path = either error id . relativePath
       code = [(path "flake.nix","{}"),(path "flake.lock","{}"),(path "src/Main.hs","module Main where")]
-      material = [(path "views/report/index.html","page"),(path "views/report/style.css","styles"),(path "facts/items/a.dhall","private fact"),(path ".kyyn/secrets/graph.dhall","private token"),
+      material = [(path "views/report/index.html","page"),(path "views/report/style.css","styles"),(path "assertions.jsonl","private fact"),(path ".kyyn/secrets/graph.dhall","private token"),
         (path ".git/config","private configuration"),(path ".env","private environment"),
         (path "dist-newstyle/cache/plan.json","cache"),(path "recipes/state.dhall","private state")]
   captured <- right (guestSources RootEntries (code ++ material))
@@ -75,7 +75,7 @@ main = do
       [entry] -> pure entry
       _ -> fail "No checked validator entry"
     unless (entryProgram validator == program) (fail "Entry selection changed the immutable program")
-    response <- run (executeEntry validator (object ["items" .= ([] :: [Value])])) >>= right
+    response <- run (executeEntry validator (Array mempty)) >>= right
     value <- right (eitherDecodeStrict' response :: Either String Value)
     unless (value == Array mempty) (fail "Native validator invocation failed")
     forM_ schemaExecutable $ \selected -> do

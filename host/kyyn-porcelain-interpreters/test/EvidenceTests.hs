@@ -61,7 +61,7 @@ right :: Show e => Either e a -> IO a
 right = either (fail . show) pure
 
 contract :: CheckedContract
-contract = either (error . show) id (checkContract (D.ScalarDescription (D.TypeIdentity "text" "Data.Text.Internal" "Text" []) D.TextScalar "Text" []) (SchemaMetadata [] [] []))
+contract = either (error . show) id (checkContract (D.ScalarDescription (D.TypeIdentity "text" "Data.Text.Internal" "Text" []) D.TextScalar "Text" []) (SchemaMetadata [] []))
 
 producer :: EvidenceProducer
 producer = EvidenceProducer (PackageIdentity "package-contents-one") (contractId contract)
@@ -254,7 +254,7 @@ main = do
     invalidPayload <- run (publishFixture instanceA producer contract (Just (key f2)) Nothing
       [UpdatedEvidence itemA (Evidence (EvidenceFingerprint "invalid-payload") [] (Available (CheckedValue (contractId contract) (Bool True))))])
     assert "forged checked-value shape accepted" (isLeft invalidPayload)
-    let boolContract = either (error . show) id (checkContract (D.ScalarDescription (D.TypeIdentity "base" "GHC.Types" "Bool" []) D.BoolScalar "Bool" []) (SchemaMetadata [] [] []))
+    let boolContract = either (error . show) id (checkContract (D.ScalarDescription (D.TypeIdentity "base" "GHC.Types" "Bool" []) D.BoolScalar "Bool" []) (SchemaMetadata [] []))
     wrongContract <- run (loadCurrentEvidence instanceA producer boolContract)
     assert "evidence decoded under wrong contract" (isLeft wrongContract)
     guestContract <- run (noGuestExecution (runPluginRead (loadCapturedInput (selectionFor instanceA producer) boolContract)))
@@ -262,7 +262,7 @@ main = do
     invalidRead <- run (readCapturedEvidence currentView itemA)
     assert "guest binding failed to decode against its current payload type" (isLeft invalidRead)
     let renamedContract = either (error . show) id (checkContract
-          (D.ScalarDescription (D.TypeIdentity "text" "Renamed" "Text" []) D.TextScalar "RenamedText" []) (SchemaMetadata [] [] []))
+          (D.ScalarDescription (D.TypeIdentity "text" "Renamed" "Text" []) D.TextScalar "RenamedText" []) (SchemaMetadata [] []))
     assert "fixture contract identity did not change" (contractId renamedContract /= contractId contract)
     renamedView <- run (noGuestExecution (runPluginRead (loadCapturedInput (selectionFor instanceA producer) renamedContract))) >>= right
     renamedRead <- run (readCapturedEvidence renamedView itemA) >>= right
@@ -432,7 +432,7 @@ recordingProof = do
 blobPublicationProof :: IO ()
 blobPublicationProof = withSystemTempDirectory "kyyn-blob-publication-" $ \directory -> do
   scope <- right (directoryScope directory)
-  payload <- right (checkContract (D.ScalarDescription (D.TypeIdentity "kyyn-types" "Kyyn.Types.Blob" "BlobRef" []) D.BlobRefScalar "BlobRef" []) (SchemaMetadata [] [] []))
+  payload <- right (checkContract (D.ScalarDescription (D.TypeIdentity "kyyn-types" "Kyyn.Types.Blob" "BlobRef" []) D.BlobRefScalar "BlobRef" []) (SchemaMetadata [] []))
   assert "BlobRef scalar accepted in public report" (isLeft (validateReportContract payload))
   let owner = EvidenceProducer (PackageIdentity "blob-fixture") (contractId payload)
       ref = BlobRef "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" 0 "application/test" Nothing

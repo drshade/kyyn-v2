@@ -9,7 +9,7 @@ module Kyyn.Domain.Evolution
 import Data.Coerce (coerce)
 import Data.Char (isAsciiLower, toLower)
 import Data.List (intercalate)
-import Kyyn.Domain.Contract (RootContract)
+import Kyyn.Domain.Vocabulary (CheckedVocabulary)
 import Kyyn.Domain.Git (GitRevision)
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase)
 import Kyyn.Domain.Workspace (WorkspaceSnapshot, EvolutionState)
@@ -79,7 +79,7 @@ data Candidate a = Candidate
   { context :: EvolutionContext, report :: EvolutionReport, value :: a }
   deriving (Eq, Show, Functor)
 
-data After = After { schema :: RootContract } deriving (Eq, Show)
+data After = After { schema :: CheckedVocabulary } deriving (Eq, Show)
 data EvaluatedEvolution = EvaluatedEvolution
   { captured :: CapturedEvolution, after :: After, value :: Value.KnowledgeBase CheckedValue Value.StoredRecipe, report :: EvolutionReport }
   deriving (Eq, Show)

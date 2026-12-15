@@ -39,7 +39,7 @@ workspaceApiTests = do
       tree = either error id . fileTree . map (\(p,b) -> (path p,b))
       described name source = G.describeContract
         (D.NamedDescription (D.TypeIdentity "fixture" name "Root" []) (D.RecordDescription "Root" D.NamedFields []))
-        (SchemaMetadata [] [] []) [source]
+        (SchemaMetadata [] []) [source]
       revision = either error id (gitRevision (replicate 40 'b'))
       repo = Repository (either error id (directoryScope "/fixture"))
       kb = KnowledgeBase repo (Subtree (path "nested"))
@@ -50,7 +50,7 @@ workspaceApiTests = do
       snapshot targetCode change = WorkspaceSnapshot
         (WorkspaceManifest revision "Test" "" Draft AdHoc) targetCode change (tree [])
       expected = [ModuleDescription name ".kyyn-generated/Fixture.hs" Nothing [] [] |
-        name <- ["Kyyn.Workspace.Evolution","Kyyn.Workspace.Target","Kyyn.Workspace.Target.Fields"]]
+        name <- ["Kyyn.Workspace.Evolution","Kyyn.Workspace.Target","Kyyn.Workspace.FactEdits"]]
       program = fixtureProgram "not executed"
       checked = either (error . show) id (checkGuest (G.GuestDescription
         [G.ContractEntry "$evolution.target" (described "Target" "src/Target.hs")]
@@ -74,7 +74,7 @@ workspaceApiTests = do
               pure (if refuseBuild then Left [errorDiagnostic "guest.build" "Rejected fixture"] else Right program))
           . interpret (\_ -> \case
               Git.ReadTreeAt selected base location exclusions
-                | (selected,base,location,exclusions) == (repo,revision,Subtree (path "nested/root"),[factsLocation,recipeStatesLocation]) ->
+                | (selected,base,location,exclusions) == (repo,revision,Subtree (path "nested/root"),[assertionsLocation,recipeStatesLocation]) ->
                     record "before" >> pure (Right beforeCode)
               _ -> error "Discovery read facts, HEAD or wrote Git state")
           . interpret (\_ -> \case
@@ -98,7 +98,7 @@ workspaceApiTests = do
   putStrLn "Workspace discovery uses one target build and checked typed description, with no accepted-lock fallback."
 
 manifest :: String -> Bytes.ByteString
-manifest name = Bytes.pack ("{ model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }, views = [] : List { name : Text, description : Text, path : Text }, schemaType = " ++ show (name ++ ".Root") ++
+manifest name = Bytes.pack ("{ model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }, views = [] : List { name : Text, description : Text, path : Text }, attributes = " ++ show [name ++ ".todos"] ++
   ", schemaMetadata = " ++ show (name ++ ".metadata") ++
   ", validator = \"Validate.validate\", queries = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, inputMetadata : Text, resultType : Text, resultMetadata : Text }, tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text } }")
 

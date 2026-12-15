@@ -3,7 +3,7 @@ module Kyyn.Domain.Query (QueryDefinition(..), QueryDescriptor(..), QueryResult(
 
 import Kyyn.Domain.Contract (CheckedContract)
 import Kyyn.Domain.Value (CheckedValue)
-import Kyyn.Types.Query (ReadAccess)
+import Kyyn.Types.Assertion.Snapshot (ReadAccess)
 
 data QueryDefinition = QueryDefinition
   { name :: String, description :: String, implementation :: String

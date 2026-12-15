@@ -67,7 +67,7 @@ main :: IO ()
 main = do
   integerResult <- compiled @Integer
   let statusCodec = Flow.statusCodec integerResult
-      diagnostics = [Diagnostic.Diagnostic Diagnostic.Warning "full" "Unicode: café" (Just (Diagnostic.FactLocation "people" "p1" (Just "name"))),
+      diagnostics = [Diagnostic.Diagnostic Diagnostic.Warning "full" "Unicode: café" (Just (Diagnostic.AssertionLocation "people" "p1" (Just "name"))),
         Diagnostic.Diagnostic Diagnostic.Error "source" "At source" (Just (Diagnostic.SourceLocation "Module.hs" 3 7)),
         Diagnostic.Diagnostic Diagnostic.Error "example" "At example" (Just (Diagnostic.ExampleLocation "demo")),
         Diagnostic.Diagnostic Diagnostic.Error "plain" "No location" Nothing]
@@ -90,28 +90,25 @@ main = do
     name <- either (fail . T.unpack) pure (D.descriptionTypeName description)
     expect "shared recipe state names match host declaration projection"
       (T.unpack name == Host.haskellType (Host.descriptionType description))
-  let rootMetadata = SchemaMetadata [] [] [CollectionDecl "items" "items" []]
+  let rootMetadata = SchemaMetadata [] []
   rootCompiled <- either (fail . show) pure (compileContract (contract @Root))
-  hostRoot <- either (fail . show) pure (Host.checkContract rootCompiled.description rootMetadata >>= Host.checkRootLayout)
-  let hostContract = Host.rootSchema hostRoot
+  hostContract <- either (fail . show) pure (Host.checkContract rootCompiled.description rootMetadata)
   expect "host and guest contract identity" (Host.contractId hostContract == D.contractIdentity rootCompiled.description rootMetadata)
   expect "host retains complete descriptor" (Host.descriptionOf hostContract == rootCompiled.description)
-  expect "host discovers fact payload" (length (Host.collectionContracts hostContract) == 1)
   expect "host exact scalar projection" $ case Host.contractShape hostContract of
     Host.Record [("items", Host.List (Host.Record [("id",_), ("value",Host.Record fields)]))] ->
       lookup "amount" fields == Just (Host.Scalar (Host.ExactScalar (D.DecimalScalar 100)))
     _ -> False
-  expect "host rejects undeclared collection" (isLeft (Host.checkContract rootCompiled.description (SchemaMetadata [] [] []) >>= Host.checkRootLayout))
   let item = Item (FactId "sample-1") (MkFixed 1234) (fromBasisPoints 8500)
   compiledItem <- either (fail . show) pure (compileContract (contract @Item))
   let description = compiledItem.description
-      metadata = SchemaMetadata [] [] []
+      metadata = SchemaMetadata [] []
       identity = D.contractIdentity description metadata
-  expect "stable identity golden" (D.fingerprint (D.contractIdentity D.UnitDescription metadata) == "0a2be7bc5ffad562c7e09df18af88cf127d22abb46d71af0cca016a77ef9c8f8")
+  expect "stable identity golden" (D.fingerprint (D.contractIdentity D.UnitDescription metadata) == "7ca22ffe8ac6d8ac75efec79f6dadff26a04db6c50a2c1f5ed4c5290a6274487")
   expect "description transport round trip" (Json.eitherDecode (Json.encode description) == Right description)
   expect "identity transport round trip" (D.parseFingerprint (D.fingerprint identity) == Right identity)
   expect "metadata participates in identity" (identity /= D.contractIdentity description
-    (SchemaMetadata [RoleDecl "title" "item name" Title] [] []))
+    (SchemaMetadata [RoleDecl "title" "item name" Title] []))
   expect "description annotations participate in identity" (identity /= D.contractIdentity
     (D.DocumentedDescription "changed" description) metadata)
   expect "host recomputation from decoded description" $ case Json.eitherDecode (Json.encode description) of

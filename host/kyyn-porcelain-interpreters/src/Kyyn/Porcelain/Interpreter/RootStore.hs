@@ -2,8 +2,8 @@
 module Kyyn.Porcelain.Interpreter.RootStore (runRootStore, readDefinition) where
 
 import Control.Monad (unless, forM)
-import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE, withExceptT)
-import Data.Aeson (Value(..), object, (.=), toJSON)
+import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
+import Data.Aeson (Value(..), object, (.=))
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as Keys
 import qualified Data.ByteString as Bytes
@@ -17,7 +17,9 @@ import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret)
 import Kyyn.Domain.Contract
 import qualified Kyyn.Domain.Recipe as Value
-import Kyyn.Types.Fact (Fact(..), FactId(..))
+import qualified Kyyn.Porcelain.Protocol.AssertionStore as Store
+import qualified Kyyn.Types.Assertion as K
+import Kyyn.Domain.Vocabulary (CheckedVocabulary, vocabularyId, lookupAttribute)
 import Kyyn.Porcelain.Protocol.RecipePersistence (encodeStoredRecipes, decodeRecipes, decodeStoredRecipes)
 import Kyyn.Domain.DataType (Shape(..), ScalarKind(..))
 import Kyyn.Domain.Diagnostic (Diagnostic(..), DiagnosticLocation(..), errorDiagnostic)
@@ -55,25 +57,22 @@ runRootStore = interpret $ \_ -> \case
   ReadRootDefinition code -> runExceptT $ do
     (definition,_,_) <- readDefinition code
     pure definition
-  CheckRootValue selected value -> runExceptT $ do
-    let contract = rootSchema selected
-    _ <- ExceptT (Dhall.encodeValue (contractShape contract) value)
-    pure (CheckedValue (contractId contract) value)
+  CheckRootValue selected value -> pure $ do
+    _ <- Store.decodeSnapshot selected value
+    pure (CheckedValue (vocabularyId selected) value)
   MaterializeRoot contract code checked -> runExceptT (materialize contract code checked)
-  LoadRootValueForChecking root -> runExceptT (loadValue root)
-  ReadCollection checked name -> runExceptT $ do
-    let root@(Root selected _ _ _) = validatedValue checked
-    collection <- case [c | c@(CollectionContract actual _ _ _) <- collectionContracts (rootSchema selected), actual == name] of
-      [c] -> pure c
-      _ -> throwE [errorDiagnostic "fact.collection-unknown" ("Unknown collection: " ++ name)]
-    CheckedValue _ value <- loadValue root
-    let CollectionContract _ rootField _ _ = collection
-    members <- record value >>= field rootField >>= list
-    forM members $ \member -> do
-      fields <- record member
-      identity <- field "id" fields >>= text
-      payload <- field "value" fields
-      pure (Fact (FactId identity) payload)
+  LoadRootValueForChecking (Root selected snapshot _ _) -> pure $ do
+    checked <- Store.loadChecked selected snapshot
+    CheckedValue (vocabularyId selected) <$> Store.encodeSnapshot selected checked
+  ReadAttribute checked key -> pure $ do
+    let Root selected snapshot _ _ = validatedValue checked
+    _ <- maybe (Left [errorDiagnostic "attribute.unknown" (Text.unpack (K.attributeKey key))]) Right (lookupAttribute key selected)
+    k <- Store.checkedKnowledge <$> Store.loadChecked selected snapshot
+    pure [(e,v) | K.Assertion e a v <- K.assertions k, a == key]
+  ReadEntity checked key -> pure $ do
+    let Root selected snapshot _ _ = validatedValue checked
+    k <- Store.checkedKnowledge <$> Store.loadChecked selected snapshot
+    pure [(a,v) | K.Assertion e a v <- K.assertions k, e == key]
   ReadExamples (Root _ _ code _) descriptors -> runExceptT (loadExamples code descriptors)
   EncodeExample example -> runExceptT (saveExample example)
   ExportRootFiles checked -> runExceptT $ do
@@ -85,23 +84,29 @@ runRootStore = interpret $ \_ -> \case
 readDefinition :: Dhall.DhallHandling :> es
   => FileTree -> Result es (RootDefinition, [ViewDefinition], Maybe ModelConfiguration)
 readDefinition code = do
-    model <- ExceptT (readModelConfiguration code)
-    views <- ExceptT (readViews code)
-    (manifest,manifestSource) <- withExceptT (map manifestDiagnostic) $ do
+    (manifest,manifestSource) <- do
       path <- liftChecked (relativePath "kb.dhall")
       bytes <- maybe (problem "Missing kb.dhall") pure (lookup path (files code))
       source <- liftChecked (either (Left . show) Right (Text.decodeUtf8' bytes))
       (_,value) <- ExceptT (Dhall.inferValue source)
       fields <- record value
-      ensure (all (`elem` ["schemaType","schemaMetadata","validator","queries","tools","outputs","views","model"]) (Keys.keys fields)) "Unexpected kb.dhall field"
-      _ <- ExceptT (Dhall.decodeValue (Record ([(name, Scalar TextScalar) | name <- ["schemaType", "schemaMetadata", "validator"]] ++
+      ensure (not (Keys.member "schemaType" fields))
+        "kb.dhall contains schemaType from before typed assertions. Convert this KB by hand. See ‘Convert an existing KB’ in kyyn-v2 guide."
+      let unexpected = [Key.toString key | key <- Keys.keys fields, key `notElem`
+            ["attributes","schemaMetadata","validator","queries","tools","outputs","views","model"]]
+      ensure (null unexpected) ("Unexpected kb.dhall fields: " ++ unwords unexpected)
+      ensure (Keys.member "tools" fields)
+        "Missing kb.dhall field tools. If this KB has no tools, include tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text }"
+      _ <- ExceptT (Dhall.decodeValue (Record ([("attributes",List (Scalar TextScalar))] ++ [(name, Scalar TextScalar) | name <- ["schemaMetadata", "validator"]] ++
         [("queries", List (Record [(name, Scalar TextScalar) | name <-
           ["name", "description", "implementation", "inputType", "inputMetadata", "resultType", "resultMetadata"]])),
          ("tools", List (Record [(name, Scalar TextScalar) | name <-
           ["name", "description", "implementation", "inputType", "resultType"]]))]))
-          ("(" <> source <> ").{schemaType,schemaMetadata,validator,queries,tools}"))
+          ("(" <> source <> ").{attributes,schemaMetadata,validator,queries,tools}"))
       pure (fields,source)
-    typeName <- field "schemaType" manifest >>= text
+    model <- ExceptT (readModelConfiguration code)
+    views <- ExceptT (readViews code)
+    attrs <- field "attributes" manifest >>= list >>= traverse (fmap Text.unpack . text)
     metadataName <- field "schemaMetadata" manifest >>= text
     validatorName <- field "validator" manifest >>= text
     ensure (not (Text.null validatorName)) "No semantic validator declared in kb.dhall"
@@ -141,13 +146,9 @@ readDefinition code = do
       path <- liftChecked (relativePath name)
       pure (path,bytes)) [(name,bytes) | (path,bytes) <- files code, Just name <- [stripPrefix "src/" (relativeName path)]]
     sources <- liftChecked (fileTree authored)
-    pure (RootDefinition (Text.unpack typeName) (Text.unpack metadataName) (Text.unpack validatorName) declarations tools sources outputs,views,model)
+    pure (RootDefinition attrs (Text.unpack metadataName) (Text.unpack validatorName) declarations tools sources outputs,views,model)
 
 type Result es = ExceptT [Diagnostic] (Eff es)
-
-manifestDiagnostic :: Diagnostic -> Diagnostic
-manifestDiagnostic (Diagnostic severity code message location) = Diagnostic severity code
-  (message <> "\nCheck kb.dhall. If this KB has no tools, include: tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text }") location
 
 problem :: String -> Result es a
 problem = throwE . pure . errorDiagnostic "root.storage"
@@ -157,11 +158,6 @@ ensure condition message = unless condition (problem message)
 
 liftChecked :: Either String a -> Result es a
 liftChecked = either problem pure
-
-rootFields :: CheckedContract -> Result es [(String, Shape)]
-rootFields contract = case contractShape contract of
-  Record fields -> pure fields
-  _ -> problem "Root contract is not a record"
 
 record :: Value -> Result es (Keys.KeyMap Value)
 record (Object values) = pure values
@@ -178,18 +174,6 @@ text :: Value -> Result es Text
 text (String value) = pure value
 text _ = problem "Expected text"
 
-factShape :: Shape -> Shape
-factShape payload = Record [("id", Scalar TextScalar), ("value", payload)]
-
-collectionDirectory :: String -> String
-collectionDirectory name = relativeName factsLocation ++ "/" ++ encoded (Text.pack name)
-
-factName :: String -> Text -> String
-factName collection identity = collectionDirectory collection ++ "/" ++ encoded identity ++ ".dhall"
-
-indexName :: String -> String
-indexName collection = collectionDirectory collection ++ "/index.dhall"
-
 encoded :: Text -> String
 encoded = encodeComponent
 
@@ -199,29 +183,12 @@ encodeFile name shape value = do
   contents <- ExceptT (Dhall.encodeValue shape value)
   pure (path, Text.encodeUtf8 contents)
 
-materialize :: Dhall.DhallHandling :> es => RootContract -> FileTree -> Value.KnowledgeBase CheckedValue Value.StoredRecipe -> Result es Root
+materialize :: Dhall.DhallHandling :> es => CheckedVocabulary -> FileTree -> Value.KnowledgeBase CheckedValue Value.StoredRecipe -> Result es Root
 materialize selected code (Value.KnowledgeBase (CheckedValue identity value) recipes) = do
   _ <- ExceptT (encodeStoredRecipes recipes)
-  let contract = rootSchema selected
-  ensure (identity == contractId contract) "Checked value belongs to a different contract"
-  ensure (all (not . isRootMaterial . fst) (files code))
-    "Code snapshot overlaps root data"
-  fields <- rootFields contract
-  values <- record value
-  ensure (sort (map fst fields) == sort (map (Key.toString) (Keys.keys values))) "Root fields do not match contract"
-  let collections = collectionContracts contract
-      collectionFields = [f | CollectionContract _ f _ _ <- collections]
-      residualFields = [(n,s) | (n,s) <- fields, n `notElem` collectionFields]
-      residual = object [Key.fromString n .= v | (n,_) <- residualFields, Just v <- [Keys.lookup (Key.fromString n) values]]
-  rootFile <- encodeFile (relativeName factsLocation ++ "/root.dhall") (Record residualFields) residual
-  entries <- fmap concat $ forM collections $ \(CollectionContract name rootField _ payload) -> do
-    members <- field rootField values >>= list
-    identities <- forM members $ \member -> record member >>= field "id" >>= text
-    ensure (length identities == length (nub identities)) (name ++ ": duplicate fact IDs")
-    index <- encodeFile (indexName name) (List (Scalar TextScalar)) (toJSON identities)
-    facts <- forM (zip identities members) $ \(factId,member) -> encodeFile (factName name factId) (factShape payload) member
-    pure (index : facts)
-  snapshot <- liftChecked (fileTree (rootFile : entries))
+  ensure (identity == vocabularyId selected) "Checked value belongs to a different vocabulary"
+  ensure (all (not . isRootMaterial . fst) (files code)) "Code snapshot overlaps root data"
+  snapshot <- ExceptT (pure (Store.decodeSnapshot selected value >>= Store.exportChecked selected))
   pure (Root selected snapshot code recipes)
 
 decodeFile :: Dhall.DhallHandling :> es => FileTree -> String -> Shape -> Result es Value
@@ -230,28 +197,6 @@ decodeFile tree name shape = do
   contents <- maybe (problem ("Missing file: " ++ name)) pure (lookup path (files tree))
   source <- liftChecked (either (Left . show) Right (Text.decodeUtf8' contents))
   ExceptT (Dhall.decodeValue shape source)
-
-loadValue :: Dhall.DhallHandling :> es => Root -> Result es CheckedValue
-loadValue (Root selected snapshot _ _) = do
-  let contract = rootSchema selected
-  fields <- rootFields contract
-  let collections = collectionContracts contract
-      collectionFields = [f | CollectionContract _ f _ _ <- collections]
-      residualFields = [(n,s) | (n,s) <- fields, n `notElem` collectionFields]
-  residual <- decodeFile snapshot (relativeName factsLocation ++ "/root.dhall") (Record residualFields) >>= record
-  loaded <- forM collections $ \(CollectionContract name rootField _ payload) -> do
-    identities <- decodeFile snapshot (indexName name) (List (Scalar TextScalar)) >>= list >>= traverse text
-    ensure (length identities == length (nub identities)) (name ++ ": duplicate membership IDs")
-    members <- forM identities $ \identity -> do
-      member <- decodeFile snapshot (factName name identity) (factShape payload)
-      storedId <- record member >>= field "id" >>= text
-      ensure (storedId == identity) (name ++ ": fact path/envelope identity mismatch")
-      pure member
-    pure (rootField, toJSON members, indexName name : map (factName name) identities)
-  let expected = (relativeName factsLocation ++ "/root.dhall") : concat [paths | (_,_,paths) <- loaded]
-  ensure (sort expected == sort [relativeName path | (path,_) <- files snapshot]) "Unlisted fact files in snapshot"
-  let values = foldr (\(name,value,_) -> Keys.insert (Key.fromString name) value) residual loaded
-  pure (CheckedValue (contractId contract) (Object values))
 
 exampleShape :: Shape
 exampleShape = Record ([(name, Scalar TextScalar) | name <-

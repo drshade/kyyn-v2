@@ -13,6 +13,8 @@ import Effectful.Dispatch.Dynamic (interpret)
 import Effectful.State.Static.Local (State, modify, runState)
 import qualified Kyyn.Domain.SnapshotReport as Report
 import qualified Kyyn.Types.Assertion as K
+import qualified Kyyn.Domain.Vocabulary as V
+import qualified Kyyn.Types.Vocabulary as V (checkVocabulary)
 import Kyyn.Domain.Contract
 import qualified Kyyn.Types.Contract as D
 import Kyyn.Domain.Diagnostic
@@ -70,7 +72,7 @@ main = do
         && messages == [expected ++ "local-file/sales"])
       (fail "Clear output did not distinguish existing and absent evidence"))
     [(True,"Cleared evidence for "),(False,"No cached evidence for ")]
-  let evidenceContract = either (error . show) id (checkContract textDescription (SchemaMetadata [] [] []))
+  let evidenceContract = either (error . show) id (checkContract textDescription (SchemaMetadata [] []))
       snapshot = EvidenceSnapshotRef (ConnectorInstanceRef plugin "sales")
         (EvidenceProducer (PackageIdentity "fixture") (contractId evidenceContract)) (FetchId "latest")
       latest = FetchSummary (FetchId "latest") "2026-10-07T00:00:00Z" 1 0 0 Nothing
@@ -96,7 +98,7 @@ main = do
         "id" .= ("notes.txt" :: String),"fingerprint" .= ("abc" :: String),"externalReferences" .= ["file:///notes.txt" :: String],"blobs" .= ([] :: [Value]),"payload" .= object ["tag" .= ("Available" :: String),"value" .= ("hello" :: String)]]
         && messages == [latestLine,"No connector report was supplied.","notes.txt  abc  Available","  Source: file:///notes.txt","\"hello\""])
       (fail "Current evidence inspection lost payload or source metadata")
-  let reportContract = either (error . show) id (checkContract (D.ListDescription textDescription) (SchemaMetadata [] [] []))
+  let reportContract = either (error . show) id (checkContract (D.ListDescription textDescription) (SchemaMetadata [] []))
       reportValue = toJSON (["account-" ++ show n | n <- [1..13 :: Int]])
       publicReport = FetchReport reportContract (CheckedValue (contractId reportContract) reportValue)
   case evidenceListResult (EvidenceCapture snapshot latest [] (Just publicReport)) of
@@ -108,12 +110,12 @@ main = do
       unless (any (isInfixOf "3 omitted; use --json") messages && not (any (isInfixOf "account-13") messages))
         (fail "Human report failed to bound a long list")
     _ -> fail "Missing public report response"
-  let absentContract = either (error . show) id (checkContract (D.OptionalDescription textDescription) (SchemaMetadata [] [] []))
+  let absentContract = either (error . show) id (checkContract (D.OptionalDescription textDescription) (SchemaMetadata [] []))
       absentReport = FetchReport absentContract (CheckedValue (contractId absentContract) (object ["tag" .= ("None" :: String)]))
   case evidenceListResult (EvidenceCapture snapshot latest [] (Just absentReport)) of
     Response _ _ messages _ _ -> unless (any (isInfixOf "None") messages)
       (fail "Human report hid an absent optional reference")
-  let unitContract = either (error . show) id (checkContract D.UnitDescription (SchemaMetadata [] [] []))
+  let unitContract = either (error . show) id (checkContract D.UnitDescription (SchemaMetadata [] []))
   case evidenceListResult (EvidenceCapture snapshot latest [] (Just (FetchReport unitContract (CheckedValue (contractId unitContract) (object []))))) of
     Response _ (Object fields) _ _ _ -> unless
       ((do Object header <- KeyMap.lookup "latest" fields; KeyMap.lookup "report" header) == Just (object []))
@@ -143,12 +145,11 @@ main = do
   let right :: Show e => Either e a -> a
       right = either (error . show) id
       empty = right (fileTree [])
-      schema = right (checkContract
-        (D.NamedDescription (D.TypeIdentity "fixture" "Example" "Root" [])
-          (D.RecordDescription "Root" D.NamedFields [D.FieldDescription "title" "" textDescription]))
-        (SchemaMetadata [] [] []) >>= checkRootLayout)
+      titleKey = right (K.attributeIdFromText "title")
+      schema = right (V.checkElements (right (V.checkVocabulary (SchemaMetadata [] [])
+        [("Example.title",K.Descriptor titleKey K.One textDescription)])))
       root = Root schema empty empty []
-      value = CheckedValue (contractId (rootSchema schema)) (object ["title" .= ("Unicode λ" :: String)])
+      value = CheckedValue (V.vocabularyId schema) (toJSON [["one","title","Unicode λ" :: String]])
       scope = right (directoryScope "/test/repository")
       kb = KnowledgeBase (Repository scope) (Subtree (right (relativePath "nested/kb")))
       revision = right (gitRevision (replicate 40 'a'))
@@ -169,8 +170,8 @@ main = do
           RootOutput _ -> error "Output commands have their own dispatcher"
           RootRecipe _ -> error "Recipe commands have their own dispatcher"
           RootSchema _ -> error "Schema commands have their own dispatcher"
-          RootCollection _ -> error "Collection commands have their own dispatcher"
-          RootFact _ -> error "Fact commands have their own dispatcher"
+          RootAttribute _ -> error "Collection commands have their own dispatcher"
+          RootAssertion _ -> error "Fact commands have their own dispatcher"
       runCandidate :: Maybe (Candidate Root) -> (Response, [String])
       runCandidate selected = runPureEff . runState ([] :: [String]) . storeRoot value . execution
         . candidates selected $ checkResult "Candidate" <$> checkSavedCandidate workspace
@@ -228,7 +229,7 @@ main = do
         (payload == object ["id" .= evolutionIdName identity, "path" .= ("/workspace" :: String),
           "beforeRevision" .= revisionName revision, "state" .= ("Draft" :: String)])
   assert "Human fact location leaked constructors"
-    (diagnosticText (Diagnostic Error "bad" "Invalid" (Just (FactLocation "todos" "001" (Just "title")))) ==
+    (diagnosticText (Diagnostic Error "bad" "Invalid" (Just (AssertionLocation "todos" "001" (Just "title")))) ==
       "Error [bad] Invalid (todos/001.title)")
   assert "Human source location" (diagnosticText (Diagnostic Error "bad" "Invalid" (Just (SourceLocation "Schema.hs" 2 3))) ==
     "Error [bad] Invalid (Schema.hs:2:3)")

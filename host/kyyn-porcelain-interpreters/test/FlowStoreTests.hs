@@ -458,7 +458,7 @@ collisionDocuments = interpret $ \env request -> case request of
 preparedFixture :: PreparedFlow
 preparedFixture = PreparedFlow (RecipeId "fixture") (object []) bundle
   where
-    metadata = SchemaMetadata [] [] []
+    metadata = SchemaMetadata [] []
     contract = either (error . show) id (checkContract UnitDescription metadata)
     described = G.describeContract UnitDescription metadata []
     guest = either (error . show) id (checkGuest (G.GuestDescription

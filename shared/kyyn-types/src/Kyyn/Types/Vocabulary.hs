@@ -28,7 +28,7 @@ metadata :: Vocabulary -> SchemaMetadata
 metadata (Vocabulary m _ _) = m
 
 entityTitle :: Vocabulary -> Maybe AttributeId
-entityTitle (Vocabulary (SchemaMetadata _ roles _) entries _) = case
+entityTitle (Vocabulary (SchemaMetadata _ roles) entries _) = case
   [a | AttributeRole key _ <- roles, (_,Descriptor a _ _) <- entries, attributeKey a == key] of
     [a] -> Just a
     _ -> Nothing
@@ -61,8 +61,7 @@ checkBindings names = do
       (Left ("invalid or reserved attribute binding: " <> binding))
 
 checkVocabulary :: SchemaMetadata -> [(Text,Descriptor)] -> Either Text Vocabulary
-checkVocabulary m@(SchemaMetadata roles fields collections) selected = do
-  unless (null collections) (Left "collection declarations are not valid in an attribute vocabulary")
+checkVocabulary m@(SchemaMetadata roles fields) selected = do
   uniqueBindings "attribute ID" [(attributeKey a,n) | (n,Descriptor a _ _) <- selected]
   checkBindings (map fst selected)
   unless (all (\(RoleDecl r _ _) -> not (T.null r)) roles) (Left "empty role name")
@@ -108,8 +107,8 @@ checkFieldRoles descriptions roles fields = do
   unique "singular affordance" [x | x@(_,a) <- singular, a /= Badge]
 
 elementMetadata :: SchemaMetadata -> Description -> SchemaMetadata
-elementMetadata (SchemaMetadata roles fields _) d = SchemaMetadata
-  [r | r@(RoleDecl role _ _) <- roles, role `elem` [x | FieldRole _ _ x <- relevant]] relevant []
+elementMetadata (SchemaMetadata roles fields) d = SchemaMetadata
+  [r | r@(RoleDecl role _ _) <- roles, role `elem` [x | FieldRole _ _ x <- relevant]] relevant
   where
     relevant = [f | f@(FieldRole t _ _) <- fields, t `elem` [n | (n,_,_) <- named d]]
 

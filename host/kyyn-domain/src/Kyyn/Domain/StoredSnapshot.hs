@@ -3,7 +3,7 @@ module Kyyn.Domain.StoredSnapshot
   ( StoredSnapshot(..), RecordedValue(..), RecordedRecipe(..), storageShape, inferredShape ) where
 
 import Data.Aeson (Value)
-import Data.Text (Text)
+import Kyyn.Types.Assertion (Knowledge)
 import qualified Data.Text as Text
 import Kyyn.Domain.DataType (Shape(..), ScalarKind(..))
 import Kyyn.Types.StoredShape (StoredShape(..), canonicalShape)
@@ -13,12 +13,7 @@ import Kyyn.Types.Fact (Fact)
 -- Values carry their inferred storage shape, including empty-list/None types.
 data RecordedValue = RecordedValue Shape Value deriving (Eq, Show)
 data RecordedRecipe = RecordedRecipe RecipeDefinition RecordedValue deriving (Eq, Show)
--- Collections retain membership order. Facts include their complete envelopes.
-data StoredSnapshot = StoredSnapshot
-  { fields :: [(Text, RecordedValue)]
-  , collections :: [(Text, [Fact RecordedValue])]
-  , recipes :: [Fact RecordedRecipe]
-  } deriving (Eq, Show)
+data StoredSnapshot = StoredSnapshot Knowledge [Fact RecordedRecipe] deriving (Eq, Show)
 
 -- Captured storage has only inferred structural scalars, never semantic tags.
 storageShape :: Shape -> Either String StoredShape

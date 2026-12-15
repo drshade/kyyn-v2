@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings, ScopedTypeVariables, TypeApplications, OverloadedRecordDot #-}
 -- Constructors used by compiler-generated modules, separate from the author SDK.
-module Kyyn.Runtime.Bindings (module Kyyn.Attribute, liveQueryRef, eventRef, collection, contractCodec, recipeType, inferredRecipeType, closedRecipe, interactiveFlow, rejectEvolution) where
+module Kyyn.Runtime.Bindings (module Kyyn.Attribute, liveQueryRef, eventRef, contractCodec, recipeType, inferredRecipeType, closedRecipe, interactiveFlow, rejectEvolution) where
 
 import Kyyn.Attribute (Attribute, bind, descriptor, attributeId)
 import Kyyn.Types.StoredShape (storedShape)
@@ -9,9 +9,6 @@ import Kyyn.Interactive.Query (liveQueryRef)
 import Kyyn.Interactive.Event (eventRef)
 import Kyyn.Interactive.Internal (FlowDefinition(..))
 import Kyyn.Contract
-import Kyyn.Types.Fact (Fact)
-import Kyyn.Optics (Lens')
-import Kyyn.Edit.Internal (Collection(..))
 import Kyyn.Evolution (RecipeType, RecipeDefinition)
 import qualified Kyyn.Recipe.Internal as Recipe
 import Kyyn.Types.KnowledgeBase (Lifetime(..), InteractionBindings(..), Recipe(ClosedAgent), FlowEntryRef(..))
@@ -21,9 +18,6 @@ import Kyyn.Edit (refuse)
 import Kyyn.Types.Evolution (EvolutionFailure(..), Rationale(..))
 import Kyyn.Runtime.Contract (runtimeCodec)
 import qualified Kyyn.Runtime.Json as Wire
-
-collection :: Text -> Lens' root [Fact value] -> Collection root value
-collection = Collection
 
 contractCodec :: forall value. Contract value => Either ProjectionError (Wire.Codec value)
 contractCodec = runtimeCodec . (.codec) <$> compileContract (contract @value)

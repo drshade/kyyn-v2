@@ -1,9 +1,9 @@
 {-# LANGUAGE DeriveFunctor, DeriveFoldable, DeriveTraversable, OverloadedStrings #-}
 module Kyyn.Types.Guest
-  ( LiveQueryEntry(..), LiveQueryContracts(..), EventEntry(..), EventContracts(..), DispatchContracts(..), InteractiveInvocation(..), InteractiveContracts(..), EvolutionContracts(..), RecipeInvocation(..), DescriptionFormat(..), RecipeContracts(..), QueryInvocation(..), Invocation(..), ConnectorEntries(..), CapturedEntry(..), entryNames, SinkDefaultsInvocation(..)
+  ( LiveQueryEntry(..), LiveQueryContracts(..), EventEntry(..), EventContracts(..), DispatchContracts(..), InteractiveInvocation(..), InteractiveContracts(..), EvolutionContracts(..), RecipeInvocation(..), DescriptionFormat(..), RecipeContracts(..), QueryInvocation(..), Invocation(..), ConnectorEntries(..), CapturedEntry(..), entryNames, mapRoot, SinkDefaultsInvocation(..)
   , LoginInvocation(..), SinkInvocation(..), SinkContracts(..)
   , AcquisitionInvocation(..), AcquisitionContext(..), ConnectorIdentity(..), AcquisitionContracts(..)
-  , GuestRequest(..), CapturedInvocation(..), GuestDescription(..), DescribedContract(..), EntryDescription, GuestEntry(..)
+  , GuestRequest(..), CapturedInvocation(..), GuestDescription(..), DescribedContract(..), DescribedRoot(..), EntryDescription, GuestEntry(..)
   , QueryContracts(..), ToolContracts(..), CapturedContracts(..), CapturedMethodIdentity(..), ModuleDescription(..), ExportDescription(..), ExportKind(..)
   , describeContract
   ) where
@@ -13,6 +13,7 @@ import Data.Text (Text)
 import Kyyn.Types.Plugin (RepeatSafety, Seconds)
 import Kyyn.Types.Contract
 import Kyyn.Types.Json (exactObject, optionalValue, parseOptionalValue)
+import Kyyn.Types.Vocabulary (Vocabulary)
 import Kyyn.Types.SchemaMetadata
 
 -- One request codec is used by the host and the executable it describes.
@@ -182,13 +183,14 @@ data DescribedContract = DescribedContract
 
 -- The same closed entry shape carries descriptions on the wire and checked
 -- contracts in the host. No optional or string-indexed bag of contracts exists.
-data GuestEntry contract
-  = ValidatorEntry { entryName :: Text, validatorContract :: contract }
-  | EvolutionEntry { entryName :: Text, evolutionContracts :: EvolutionContracts contract }
+data GuestEntry root contract
+  = RootEntry { entryName :: Text, describedRoot :: root }
+  | ValidatorEntry { entryName :: Text, validatorContract :: root }
+  | EvolutionEntry { entryName :: Text, evolutionContracts :: EvolutionContracts root }
   | InteractiveEntry { entryName :: Text, interactiveName :: Text, interactiveContracts :: InteractiveContracts contract }
-  | RecipeEntry { entryName :: Text, recipeName :: Text, recipeContracts :: RecipeContracts contract }
+  | RecipeEntry { entryName :: Text, recipeName :: Text, recipeContracts :: RecipeContracts root contract }
   | ToolEntry { entryName :: Text, toolName :: Text, toolDescription :: Text, toolContracts :: ToolContracts contract }
-  | QueryEntry { entryName :: Text, queryContracts :: QueryContracts contract }
+  | QueryEntry { entryName :: Text, queryContracts :: QueryContracts root contract }
   | ConnectorEntry { connectorIdentity :: ConnectorIdentity, connectorEntries :: ConnectorEntries contract }
   | ContractEntry { entryName :: Text, describedContract :: contract }
   deriving (Eq, Show, Functor, Foldable, Traversable)
@@ -265,7 +267,20 @@ data ConnectorEntries contract
       { configure :: Invocation contract, login :: Maybe (Invocation contract), eventMethods :: [EventEntry contract] }
   deriving (Eq, Show, Functor, Foldable, Traversable)
 
-entryNames :: GuestEntry contract -> [Text]
+mapRoot :: (r -> s) -> GuestEntry r c -> GuestEntry s c
+mapRoot f entry = case entry of
+  RootEntry n r -> RootEntry n (f r)
+  ValidatorEntry n r -> ValidatorEntry n (f r)
+  EvolutionEntry n c -> EvolutionEntry n (fmap f c)
+  RecipeEntry n ref (RecipeContracts r i s) -> RecipeEntry n ref (RecipeContracts (f r) i s)
+  QueryEntry n (QueryContracts r i o) -> QueryEntry n (QueryContracts (f r) i o)
+  InteractiveEntry n ref c -> InteractiveEntry n ref c
+  ToolEntry n ref doc c -> ToolEntry n ref doc c
+  ConnectorEntry ident c -> ConnectorEntry ident c
+  ContractEntry n c -> ContractEntry n c
+
+entryNames :: GuestEntry root contract -> [Text]
+entryNames (RootEntry name _) = [name]
 entryNames (ConnectorEntry _ (SourceEntries config acquisition authentication captured)) =
   [invocationName config,invocationName acquisition] ++ maybe [] (pure . invocationName) authentication ++
   map (invocationName . capturedInvocation) captured
@@ -329,8 +344,8 @@ instance ToJSON SinkDefaultsInvocation where
 instance FromJSON SinkDefaultsInvocation where
   parseJSON = exactObject "sink defaults invocation" [] (const (pure SinkDefaultsInvocation))
 
-data QueryContracts contract = QueryContracts
-  { rootContract :: contract, argumentContract :: contract, resultContract :: contract }
+data QueryContracts root contract = QueryContracts
+  { rootContract :: root, argumentContract :: contract, resultContract :: contract }
   deriving (Eq, Show, Functor, Foldable, Traversable)
 
 newtype EvolutionContracts contract = TargetEvolutionContracts contract
@@ -353,11 +368,11 @@ instance FromJSON contract => FromJSON (InteractiveContracts contract) where
   parseJSON = exactObject "interactive contracts" ["input","output"] $ \fields ->
     InteractiveContracts <$> fields .: "input" <*> fields .: "output"
 
-data RecipeContracts contract = RecipeContracts contract contract contract
+data RecipeContracts root contract = RecipeContracts root contract contract
   deriving (Eq, Show, Functor, Foldable, Traversable)
-instance ToJSON contract => ToJSON (RecipeContracts contract) where
+instance (ToJSON root, ToJSON contract) => ToJSON (RecipeContracts root contract) where
   toJSON (RecipeContracts root input state) = object ["root" .= root,"input" .= input,"state" .= state]
-instance FromJSON contract => FromJSON (RecipeContracts contract) where
+instance (FromJSON root, FromJSON contract) => FromJSON (RecipeContracts root contract) where
   parseJSON = exactObject "recipe contracts" ["root","input","state"] $ \fields ->
     RecipeContracts <$> fields .: "root" <*> fields .: "input" <*> fields .: "state"
 
@@ -386,7 +401,15 @@ instance FromJSON CapturedMethodIdentity where
   parseJSON = exactObject "captured method" ["plugin","connector","method","description"] $ \fields ->
     CapturedMethodIdentity <$> fields .: "plugin" <*> fields .: "connector" <*> fields .: "method" <*> fields .: "description"
 
-type EntryDescription = GuestEntry DescribedContract
+data DescribedRoot = DescribedRoot Vocabulary [Text] deriving (Eq, Show)
+
+instance ToJSON DescribedRoot where
+  toJSON (DescribedRoot v sources) = object ["vocabulary" .= v,"loadedSources" .= sources]
+instance FromJSON DescribedRoot where
+  parseJSON = exactObject "described root" ["vocabulary","loadedSources"] $ \fields ->
+    DescribedRoot <$> fields .: "vocabulary" <*> fields .: "loadedSources"
+
+type EntryDescription = GuestEntry DescribedRoot DescribedContract
 
 data ExportKind = ExportType | ExportConstructor | ExportValue | ExportCoercion deriving (Eq, Ord, Show)
 data ExportDescription = ExportDescription
@@ -410,7 +433,8 @@ instance FromJSON DescribedContract where
   parseJSON = exactObject "described contract" ["structure","metadata","loadedSources"] $ \fields ->
     DescribedContract <$> fields .: "structure" <*> fields .: "metadata" <*> fields .: "loadedSources"
 
-instance ToJSON contract => ToJSON (GuestEntry contract) where
+instance (ToJSON root, ToJSON contract) => ToJSON (GuestEntry root contract) where
+  toJSON (RootEntry name root) = object ["entryName" .= name,"kind" .= String "root","root" .= root]
   toJSON (ValidatorEntry name root) = object ["entryName" .= name,"kind" .= String "validator","root" .= root]
   toJSON (EvolutionEntry name contracts) = object ["kind" .= String "evolution","entryName" .= name,"contracts" .= contracts]
   toJSON (InteractiveEntry entry name contracts) = object
@@ -425,10 +449,12 @@ instance ToJSON contract => ToJSON (GuestEntry contract) where
   toJSON (ConnectorEntry ident selected) = object
     ["kind" .= String "connector","identity" .= ident,"entries" .= selected]
   toJSON (ContractEntry name value) = object ["entryName" .= name,"kind" .= String "contract","value" .= value]
-instance FromJSON contract => FromJSON (GuestEntry contract) where
+instance (FromJSON root, FromJSON contract) => FromJSON (GuestEntry root contract) where
   parseJSON value = withObject "guest entry" (\fields -> do
     kind <- fields .: "kind"
     case kind :: Text of
+      "root" -> exactObject "root entry" ["entryName","kind","root"]
+        (\entry -> RootEntry <$> entry .: "entryName" <*> entry .: "root") value
       "validator" -> exactObject "validator entry" ["entryName","kind","root"]
         (\entry -> ValidatorEntry <$> entry .: "entryName" <*> entry .: "root") value
       "evolution" -> exactObject "evolution entry" ["entryName","kind","contracts"]

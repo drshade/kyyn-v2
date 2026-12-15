@@ -1,20 +1,21 @@
-module Kyyn.Plumbing.Protocol.FactEdits (factEditType) where
+module Kyyn.Plumbing.Protocol.FactEdits (factEditShape) where
 
-import Kyyn.Domain.Contract
+import qualified Data.Text as Text
+import Kyyn.Domain.Contract (contractShape)
 import Kyyn.Domain.DataType
+import Kyyn.Domain.Vocabulary
+import Kyyn.Types.Assertion (Cardinality(..))
+import qualified Kyyn.Types.Contract as D
+import Kyyn.Types.Vocabulary (bindingName)
 
--- | A root-specific sum whose alternatives contain the collection payload types.
-factEditType :: RootContract -> DataType
-factEditType contract = Algebraic "Kyyn.Workspace.FactEdits.RootEdit" []
-  [Constructor ("Kyyn.Workspace.FactEdits." ++ constructor field) [(Nothing, edits payload)] |
-    CollectionContract _ field payload _ <- collectionContracts (rootSchema contract)]
+-- Mirror the generated RootEdit alternatives. Only One permits withdrawal
+-- without a value. Retract always identifies the complete triple.
+factEditShape :: CheckedVocabulary -> Shape
+factEditShape = Union . concatMap alternatives . rootSchema
   where
-    edits payload = Algebraic "Kyyn.Evolution.Proposal.FactEdit" [payload]
-      [Constructor "Kyyn.Evolution.Proposal.Append" [(Nothing, fact payload)],
-       Constructor "Kyyn.Evolution.Proposal.Replace" [(Just "factId",sdkFactIdType),(Just "replacement",payload)],
-       Constructor "Kyyn.Evolution.Proposal.Remove" [(Nothing,sdkFactIdType)]]
-    fact payload = Algebraic "Kyyn.Types.Fact.Fact" [payload]
-      [Constructor "Kyyn.Types.Fact.Fact" [(Nothing,sdkFactIdType),(Nothing,payload)]]
-
-constructor :: String -> String
-constructor field = "Edit_" ++ field
+    subject = Scalar (ExactScalar D.EntityIdScalar)
+    alternatives (CheckedAttribute name _ card payload) =
+      let field = Text.unpack (bindingName name)
+          row = Record [("subject",subject),("value",contractShape payload)]
+      in ("Edit_" ++ field,Just (Union [("Assert",Just row),("Retract",Just row)])) :
+         [("Withdraw_" ++ field,Just subject) | card == One]
