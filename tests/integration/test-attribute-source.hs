@@ -237,3 +237,37 @@ exercise v = do
   check "failed retraction has no output" (case rejected of
     J.Object o -> Keys.lookup "tag" o == Just (J.String "Rejected") && not (Keys.member "after" o)
     _ -> False)
+  -- Construct continuous replies so only the intended boundary rejects each one.
+  let material = either error id . evolutionValue
+      observe origin before after = J.object
+        ["origin" J..= J.String origin,"declarations" J..= ([] :: [J.Value]),
+         "rationale" J..= J.object ["explanation" J..= J.String "Workspace","evidence" J..= ([] :: [J.Value])],
+         "before" J..= material before,"after" J..= material after]
+      projectOnly x = observe "target-projection" x x
+      authored = observe "authored"
+      response after observations = J.object ["tag" J..= J.String "Succeeded",
+        "value" J..= J.object ["after" J..= material after,"steps" J..= observations]]
+      refuse reason source before after observations = do
+        let payload = response after observations
+        check ("expected rejection: " ++ T.unpack reason) (case verify source before before after payload of
+          Left issues -> any (\(Diagnostic _ _ msg _) -> reason `T.isInfixOf` msg) issues
+          Right _ -> False)
+      selected = SelectedRecipe "review"
+      projection = projectOnly initial
+  refuse "undeclared attribute" Workspace initial initial
+    [projection,authored initial input,authored input initial]
+  refuse "Projection reply included edits" ProjectionOnly initial initial
+    [projection,authored initial initial]
+  refuse "Only workspace evolutions may prepare" selected initial initial
+    [authored initial initial,projection]
+  let entry ident instructions value = (ident,RecipeWire (OpenWire Ordinary instructions "Data.Text.Text")
+        (ValueWire StoredText (J.String value)))
+      pair instructions value = build [name,approved]
+        [entry "other" "Unrelated" value,entry "review" instructions "new"]
+  baseline <- pair "Approve" "unchanged"
+  changedOther <- pair "Approve" "overwritten"
+  changedDefinition <- pair "Replacement" "unchanged"
+  forM_ [changedOther,changedDefinition] $ \changed -> do
+    let chain = [projectOnly baseline,authored baseline changed]
+    _ <- right (verify Workspace baseline baseline changed (response changed chain))
+    refuse "Recipe changed definitions or another recipe" selected baseline changed chain
