@@ -1,6 +1,6 @@
 {-# LANGUAGE AllowAmbiguousTypes, GADTs, ScopedTypeVariables, TypeApplications, OverloadedStrings, OverloadedRecordDot #-}
 -- | Target codecs compiled only after preparation selects the retained recipes.
-module Kyyn.Runtime.TargetEvolution (RecipeBinding(..), definitionBinding, targetBinding, targetEvolutionEntry, targetRecipeEvolutionEntry, targetProjectionEntry, module Kyyn.Evolution.Target, module Kyyn.Evolution.Preparation) where
+module Kyyn.Runtime.TargetEvolution (recipeCodecs, recipeSteps, RecipeBinding(..), definitionBinding, targetBinding, targetEvolutionEntry, targetRecipeEvolutionEntry, targetProjectionEntry, module Kyyn.Evolution.Target, module Kyyn.Evolution.Preparation) where
 
 import Data.Aeson (Value(..), object, (.=), (.:), withObject, toJSON)
 import Data.Aeson.Types (parseEither, parseJSON)
@@ -8,7 +8,7 @@ import qualified Data.Aeson.KeyMap as Keys
 import Data.List (sort)
 import Kyyn.Runtime.Entry (Entry, pureEntry)
 import Kyyn.Types.Guest (GuestEntry(..), EvolutionContracts(..), describeContract)
-import Kyyn.Types.Evolution (Rationale(..), declarationValue)
+import Kyyn.Types.Evolution (EvolutionFailure, Rationale(..), declarationValue)
 import Kyyn.Types.Evidence (EvidenceRef(..))
 import Kyyn.Runtime.Snapshot (snapshotWire, fromSnapshotWire)
 import Kyyn.Runtime.Evolution (knowledgeBaseCodec, rejectionValue)
@@ -26,7 +26,7 @@ import Kyyn.Recipe.Internal (RecipeType(..), RecipeDefinition(..))
 import qualified Kyyn.Recipe.Internal as Typed
 import Kyyn.Evolution.Stored
 import Kyyn.Evolution.Target
-import Kyyn.Evolution.Preparation
+import Kyyn.Evolution.Preparation hiding (mutate, readSnapshot, runPlan, Plan)
 import Kyyn.Runtime.Contract (runtimeCodec)
 import qualified Kyyn.Runtime.Json as Wire
 
@@ -49,7 +49,12 @@ targetBinding (SchemaMetadata _ _ collections) bindings = do
         unless (canonicalShape actual == shape) (failure "Root shape differs from target")
         either (failure . Text.pack) Right (Wire.decodeWith codec value)
       encode value = Right (RecordedValue shape (Wire.encodeWith codec value))
+  let (decodeRecipe,encodeRecipe) = recipeCodecs bindings
   pure (TargetBinding [(name,field) | CollectionDecl name field _ <- collections] shape decode encode decodeRecipe encodeRecipe)
+
+recipeCodecs :: [RecipeBinding] -> (StoredRecipe -> Either EvolutionFailure Typed.StoredRecipe,
+  Typed.StoredRecipe -> Either EvolutionFailure StoredRecipe)
+recipeCodecs bindings = (decodeRecipe,encodeRecipe)
   where
     key (OpenAgent _ _) (Just name) = Right (OpenState name)
     key (ClosedAgent Ordinary (FlowEntryRef name)) Nothing = Right (ClosedFlow name)
@@ -83,12 +88,16 @@ targetEvolutionEntry metadata recipes evolution = targetEntry "Evolution.evoluti
 targetRecipeEvolutionEntry :: forall root state. Contract root
   => (SchemaMetadata,[Text.Text]) -> [RecipeBinding] -> RecipeType state
   -> RecipeEvolution root state -> Either ProjectionError Entry
-targetRecipeEvolutionEntry metadata recipes stateType (RecipeEvolution steps) =
+targetRecipeEvolutionEntry metadata recipes stateType steps =
   targetEntry @root "Evolution.evolution" metadata recipes True $ \argument -> do
     identity <- parseEither (withObject "Recipe evolution input" (.: "recipe")) argument
-    pure (prepare (pure ()) (foldMap (\(reason,action) -> edit reason (selected identity action)) steps))
+    pure (prepare (pure ()) (recipeSteps identity stateType steps))
+
+recipeSteps :: Text.Text -> RecipeType state -> RecipeEvolution root state -> TargetEdits root
+recipeSteps identity stateType (RecipeEvolution steps) =
+  foldMap (\(reason,action) -> edit reason (selected action)) steps
   where
-    selected identity action = StateT $ \(Typed.KnowledgeBase root states) -> do
+    selected action = StateT $ \(Typed.KnowledgeBase root states) -> do
       original <- case [state | Fact (FactId name) state <- states, name == identity] of
         [state] -> Right state
         _ -> failure ("Recipe " <> identity <> " is missing or ambiguous")

@@ -422,7 +422,7 @@ prepareVocabulary compiler libdir generated packages roots = do
       output = generated </> "vocabulary.json"
       modules = nub (map (Text.unpack . referenceModule) (annotations:refs))
   forM_ [root </> name ++ ext | root <- roots,
-         name <- ["KyynQueryBindings","KyynGuestSchemaEntry"], ext <- [".hs",".lhs"]] $ \file -> do
+         name <- ["KyynQueryBindings","KyynGuestSchemaEntry","Kyyn/Workspace/Target","Kyyn/Workspace/FactEdits"], ext <- [".hs",".lhs"]] $ \file -> do
     present <- doesFileExist file
     when present (fail ("Authored source collides with generated module: " ++ file))
   sources <- sourceDependencies libdir roots packages modules
@@ -433,6 +433,10 @@ prepareVocabulary compiler libdir generated packages roots = do
   callProcess command []
   checked <- Bytes.readFile output >>= either fail pure . eitherDecodeStrict'
   writeFile (generated </> "KyynQueryBindings.hs") (Attributes.queryBindings refs)
+  let workspace = generated </> "Kyyn" </> "Workspace"
+  createDirectoryIfMissing True workspace
+  writeFile (workspace </> "Target.hs") Attributes.targetBindings
+  writeFile (workspace </> "FactEdits.hs") (Attributes.proposalBindings checked)
   pure (sources,checked)
 
 prepareRoot :: FilePath -> FilePath -> FilePath -> [String] -> [FilePath] -> Manifest -> IO [FilePath]

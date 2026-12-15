@@ -3,7 +3,7 @@
 -- again, including its identity. No declaration order or source paths in the key.
 module Kyyn.Types.Vocabulary
   ( Vocabulary, checkVocabulary, attributes, vocabularyId, metadata, entityTitle
-  , elementMetadata, bindingName, checkBindings, queryExports, checkFieldRoles
+  , elementMetadata, bindingName, checkBindings, queryExports, editExports, checkFieldRoles
   ) where
 
 import Control.Monad (unless, forM_)
@@ -49,12 +49,15 @@ queryExports :: [Text]
 queryExports = ["project","require","include","subjectExists","lookupOne","values","subjects","having",
                 "referencing","runQueryOn","attributeId"]
 
+editExports :: [Text]
+editExports = ["queryEdit","assert","retract","withdrawOne","migrateAttribute","removeAttribute","readAttributeValues"]
+
 checkBindings :: [Text] -> Either Text ()
 checkBindings names = do
   uniqueBindings "binding name" [(bindingName n,n) | n <- names]
   forM_ names $ \binding ->
     unless (not (T.null (bindingName binding)) && not (T.null (fst (T.breakOnEnd "." binding))) && bindingName binding `notElem`
-      (queryExports ++ ["queryEdit","assert","retract","withdrawOne"]))
+      (queryExports ++ editExports))
       (Left ("invalid or reserved attribute binding: " <> binding))
 
 checkVocabulary :: SchemaMetadata -> [(Text,Descriptor)] -> Either Text Vocabulary

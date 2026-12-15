@@ -1,13 +1,14 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- | Generate only from qualified references accepted by the manifest parser.
-module Kyyn.Build.Attributes (schemaEntry, queryBindings, monomorphic) where
+module Kyyn.Build.Attributes (schemaEntry, queryBindings, targetBindings, proposalBindings, monomorphic) where
 
 import Control.Monad (forM_)
 import Data.List (nub, intercalate)
 import qualified Data.Text as T
 import Kyyn.Build.Manifest
 import Kyyn.Build.Reification (expandSynonyms)
-import Kyyn.Types.Vocabulary (bindingName, queryExports)
+import Kyyn.Types.Vocabulary (bindingName, queryExports, editExports, Vocabulary, attributes)
+import Kyyn.Types.Assertion (Descriptor(..), Cardinality(..))
 import Language.Haskell.TH
 
 -- Refuse polymorphic exports before a use site can instantiate or default them.
@@ -59,3 +60,33 @@ queryBindings refs = unlines $
            T.unpack (bindingName ref) ++ " = P.either (P.error P.. P.show) P.id (Runtime.bind " ++ name ++ ")"]
           | ref <- map referenceName refs, let name = T.unpack ref]
   where api = ["Root","Query","Projection","Missing(..)"] ++ map T.unpack queryExports
+
+targetBindings :: String
+targetBindings = unlines
+  ["module Kyyn.Workspace.Target (module KyynQueryBindings, " ++ api ++ ") where",
+   "import KyynQueryBindings",
+   "import Kyyn.Runtime.AssertionEvolution (" ++ api ++ ")"]
+  where api = intercalate ", " (map T.unpack editExports)
+
+proposalBindings :: Vocabulary -> String
+proposalBindings v = unlines $
+  ["{-# LANGUAGE TemplateHaskell #-}",
+   "module Kyyn.Workspace.FactEdits (RootEdit(..), applyRootEdit, proposalCodec, AssertionEdit(..)) where",
+   "import qualified KyynQueryBindings as Fields",
+   "import Kyyn.Build.Edits (attributeEdits)",
+   "import qualified Kyyn.Edit as Edit",
+   "import qualified Kyyn.Schema as Schema",
+   "import qualified Kyyn.Runtime.AssertionEvolution as Proposal",
+   "import Kyyn.Runtime.AssertionEvolution (AssertionEdit(..))",
+   "import qualified Kyyn.Runtime.Bindings as Runtime",
+   "import qualified Kyyn.Runtime.Proposal as Codec",
+   "import Kyyn.Runtime.Json (Codec(..))",
+   "import Kyyn.Recipe (RecipeProposal)",
+   "withdrawSelected h e = Proposal.withdrawOne e h",
+   "$(attributeEdits ''Fields.Root [" ++ intercalate "," handles ++ "])",
+   "proposalCodec :: Codec state -> Codec (RecipeProposal RootEdit state)"] ++
+  if null handles then ["proposalCodec = Codec.stateOnlyProposalCodec"]
+  else ["proposalCodec = Codec.recipeProposalCodec (either (error . show) id (Runtime.contractCodec @RootEdit))"]
+  where
+    handles = ["('Fields." ++ T.unpack (bindingName name) ++ "," ++ show (card == One) ++ ")"
+              | (name,Descriptor _ card _) <- attributes v]

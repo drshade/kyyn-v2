@@ -1,9 +1,9 @@
 {-# LANGUAGE DeriveFunctor, DataKinds, GADTs, GeneralizedNewtypeDeriving, OverloadedStrings #-}
 -- | Snapshot capabilities for generated attribute bindings.
 module Kyyn.AssertionQuery
-  ( Root, Query, Projection, Missing(..), project, require, include, subjectExists
+  ( Query, Projection, Missing(..), project, require, include, subjectExists
   , lookupOne, values, subjects, having, referencing, runQueryOn, attributeId
-  , openRoot, runLocally, CheckedHandle(..)
+  , Root(..), openRoot, runLocally, CheckedHandle(..)
   ) where
 
 import Control.Monad (unless)

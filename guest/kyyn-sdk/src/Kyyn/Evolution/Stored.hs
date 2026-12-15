@@ -1,7 +1,7 @@
-{-# LANGUAGE OverloadedStrings, ScopedTypeVariables, TypeApplications, OverloadedRecordDot #-}
+{-# LANGUAGE PatternSynonyms, OverloadedStrings, ScopedTypeVariables, TypeApplications, OverloadedRecordDot #-}
 -- Internal stored-data representation. Never exposed as an author mutation API.
 module Kyyn.Evolution.Stored
-  ( StoredSnapshot(..), RecordedValue(..), StoredRecipe(..), Observation(..)
+  ( StoredSnapshot, pattern StoredSnapshot, Snapshot(..), Collections, RecordedValue(..), StoredRecipe(..), Observation, Boundary(..)
   , StepOrigin(..), declarationError, checkDeclarationPaths, decodeStored, encodeStored, decodeFact, encodeFact, failure
   ) where
 
@@ -21,11 +21,15 @@ import Kyyn.Types.StoredShape
 -- Each recorded fact value includes the full id/value envelope.
 data RecordedValue = RecordedValue StoredShape Value deriving (Eq, Show)
 data StoredRecipe = StoredRecipe Recipe (Maybe Text) RecordedValue deriving (Eq, Show)
-data StoredSnapshot = StoredSnapshot
-  [(Text,RecordedValue)] [(Text,[Fact RecordedValue])] [Fact StoredRecipe]
-  deriving (Eq, Show)
+data Snapshot payload = Snapshot payload [Fact StoredRecipe] deriving (Eq, Show)
+type Collections = ([(Text,RecordedValue)], [(Text,[Fact RecordedValue])])
+type StoredSnapshot = Snapshot Collections
+pattern StoredSnapshot :: [(Text,RecordedValue)] -> [(Text,[Fact RecordedValue])] -> [Fact StoredRecipe] -> StoredSnapshot
+pattern StoredSnapshot fields collections recipes = Snapshot (fields,collections) recipes
+{-# COMPLETE StoredSnapshot #-}
 data StepOrigin = Authored | TargetProjection deriving (Eq, Show)
-data Observation = Observation StepOrigin Rationale [Declaration Text] StoredSnapshot StoredSnapshot
+type Observation = Boundary Collections
+data Boundary payload = Observation StepOrigin Rationale [Declaration Text] (Snapshot payload) (Snapshot payload)
   deriving (Eq, Show)
 
 -- Freeze the caller's stack at the authoring operation, before evaluation.
