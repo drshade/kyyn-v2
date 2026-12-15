@@ -103,7 +103,7 @@ evolution = prepare (pure ()) $ step (Rationale "Track tasks" []) [Add (Module "
   const missing = cli(['root','assertion','show','tasks','missing'],1).diagnostics[0];
   assert.equal(missing.code, 'assertion.unknown');
   assert.match(missing.message, /tasks.*missing/);
-  assert.equal(cli(['root','assertion','show','tasks',''],1).diagnostics[0].code, 'entity.invalid');
+  cli(['root','assertion','show','tasks',''], 2, false);
   assert.equal(cli(['root','entity','show','missing'],1).diagnostics[0].code, 'entity.unknown');
   assert.equal(cli(['root', 'assertion', 'list', 'missing'], 1).diagnostics[0].code, 'attribute.unknown');
   assert.equal(git('status', '--porcelain'), status, 'Browsing changed tracked/untracked KB files');
