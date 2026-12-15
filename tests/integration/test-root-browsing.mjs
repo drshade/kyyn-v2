@@ -100,7 +100,11 @@ evolution = prepare (pure ()) $ step (Rationale "Track tasks" []) [Add (Module "
   assert.deepEqual(cli(['root', 'assertion', 'show', 'tasks', 'some/♥ id']).result.assertions[0].value,
     { title: { tag: 'Some', value: 'Review λ' }, parent: { tag: 'None' } });
   assert.equal(cli(['root', 'assertion', 'show', 'tasks', 'untitled']).result.assertions[0].entity, 'untitled');
-  assert.equal(cli(['root', 'assertion', 'show', 'tasks', 'missing'], 1).diagnostics[0].code, 'assertion.unknown');
+  const missing = cli(['root','assertion','show','tasks','missing'],1).diagnostics[0];
+  assert.equal(missing.code, 'assertion.unknown');
+  assert.match(missing.message, /tasks.*missing/);
+  assert.equal(cli(['root','assertion','show','tasks',''],1).diagnostics[0].code, 'entity.invalid');
+  assert.equal(cli(['root','entity','show','missing'],1).diagnostics[0].code, 'entity.unknown');
   assert.equal(cli(['root', 'assertion', 'list', 'missing'], 1).diagnostics[0].code, 'attribute.unknown');
   assert.equal(git('status', '--porcelain'), status, 'Browsing changed tracked/untracked KB files');
   fs.writeFileSync(path.join(kb, 'root/src/Tasks.hs'), 'bad working tree');

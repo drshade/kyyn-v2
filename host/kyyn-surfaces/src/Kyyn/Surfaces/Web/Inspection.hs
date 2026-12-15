@@ -198,9 +198,16 @@ originLabel Authored = "Authored change"
 originLabel TargetProjection = "Target schema projection"
 
 inspectionLink :: Maybe EvolutionId -> [Text] -> Text
-inspectionLink selected segments = "/" <> Text.intercalate "/" (map escaped segments) <>
+inspectionLink selected segments = "/" <> Text.intercalate "/" (map escaped (keys segments)) <>
   maybe "" (\identity -> "?evolution=" <> escaped (Text.pack (evolutionIdName identity))) selected
-  where escaped = Text.decodeUtf8 . urlEncode True . Text.encodeUtf8
+  where
+    escaped = Text.decodeUtf8 . urlEncode True . Text.encodeUtf8
+    -- Browsers normalise even percent-encoded dot segments before dispatch.
+    keys ("records":a:e:rest) = "records":key a:key e:rest
+    keys (page:k:rest) | page `elem` ["attributes","entities"] = page:key k:rest
+    keys other = other
+    key k | k == "." || k == ".." || "~" `Text.isPrefixOf` k = "~" <> k
+          | otherwise = k
 
 document :: Maybe EvolutionId -> Either [Diagnostic] SnapshotInspection -> Text -> Html () -> Html ()
 document selected snapshot title content = pageDocument selected (Just banner) title mempty content

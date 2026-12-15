@@ -182,7 +182,7 @@ commitJson paths = object ["paths" .= [object ["path" .= relativeName path, "cha
 
 commitText :: [CommitPath] -> [String]
 commitText paths = ("Acceptance would commit " ++ count (length paths) ++ ":") : concat
-  [ group "Facts and recipe state" KnowledgeChange Nothing
+  [ group "Assertions and recipe state" KnowledgeChange Nothing
   , group "Source and configuration" SourceChange Nothing
   , group "File mode only (contents unchanged; recorded as non-executable)" ModeOnly Nothing
   , group "Formatting only (values unchanged; rewritten in Kyyn's Dhall encoding)" FormattingOnly (Just 5)

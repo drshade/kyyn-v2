@@ -47,11 +47,11 @@ data ScalarKind
 
 data CheckedContract  -- supported shape + checked metadata/codec descriptors + identity
 
-data RootContract -- private, one checked vocabulary identity
+data CheckedVocabulary -- private, one checked vocabulary identity
 data CheckedKnowledge -- private, vocabulary identity and checked assertion set
 data CheckedAttribute -- stable ID, binding, cardinality, checked value contract
-checkRootLayout :: SchemaMetadata -> [CheckedAttribute] -> Either [Diagnostic] RootContract
-rootSchema :: RootContract -> [CheckedAttribute]
+checkElements :: Vocabulary -> Either [Diagnostic] CheckedVocabulary
+rootSchema :: CheckedVocabulary -> [CheckedAttribute]
 
 contractShape :: CheckedContract -> Shape
 metadataOf :: CheckedContract -> SchemaMetadata
@@ -64,7 +64,7 @@ lowering. Its storage record and surface projection are owned by
 it is not inferred from an authored record's field names.
 
 `CheckedContract` carries the checked roles/affordances as well as
-codec descriptors. `InspectedSchema.contract` is the common source for bindings,
+codec descriptors. `InspectedVocabulary.checkedVocabulary` is the common source for bindings,
 discovery and presentation; clients do not inspect authored metadata separately.
 Use one `ContractId` for the complete checked contract, including presentation
 roles and scalar codec parameters. A role-only change invalidates dependent
@@ -281,19 +281,19 @@ codecs and method adapters share one checked lowering and selected dependencies.
 ```haskell
 data SchemaSource -- source/export selection within one captured guest build
 
-data InspectedSchema = InspectedSchema
-  { contract :: RootContract
-  , loadedSources :: [RelativePath]
+data InspectedVocabulary = InspectedVocabulary
+  { checkedVocabulary :: CheckedVocabulary
+  , rootSources :: [RelativePath]
   }
 
 data SchemaInspection :: Effect where
   InspectSchema
     :: SchemaSource
-    -> SchemaInspection m (Either [Diagnostic] InspectedSchema)
+    -> SchemaInspection m (Either [Diagnostic] InspectedVocabulary)
 
 inspectSchema
   :: SchemaInspection :> es
-  => SchemaSource -> Eff es (Either [Diagnostic] InspectedSchema)
+  => SchemaSource -> Eff es (Either [Diagnostic] InspectedVocabulary)
 
 data CheckedValue -- private constructor: checked contract identity and structural value
 ```
@@ -301,7 +301,7 @@ data CheckedValue -- private constructor: checked contract identity and structur
 The interpreter builds the selected source through GuestCompilation, describes
 that exact CompiledProgram through GuestInspection (ADR 0002), and checks the
 returned attribute descriptors with `checkContract` on each value, then
-`checkRootLayout` on the vocabulary. The host recomputes identities. A
+`checkElements` on the vocabulary. The host recomputes identities. A
 guest-supplied hash alone is insufficient. Protocol/schema mismatch is a diagnostic before
 invocation, not a request to negotiate an older contract.
 

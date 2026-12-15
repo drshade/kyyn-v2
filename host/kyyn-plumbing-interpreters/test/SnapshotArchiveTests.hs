@@ -10,6 +10,8 @@ import Control.Monad (unless)
 import Data.Aeson.Types (parseEither)
 import Data.Aeson (object, (.=), Value(..))
 import qualified Data.ByteString as Bytes
+import Data.List (isInfixOf)
+import Kyyn.Domain.Diagnostic (Diagnostic(..))
 import Data.Either (isLeft)
 import Effectful (runPureEff)
 import Kyyn.Domain.Evolution (evolutionId)
@@ -92,6 +94,9 @@ main = do
   reject "mismatched paths" (ScopeReport [[],[]] [SourceEffect claim (file :| [])]) [Added file "x"]
   assert "imported report accepted" (isLeft (decode "./external.dhall"))
   assert "truncated report accepted" (isLeft (decode (Bytes.take (Bytes.length bytes `div` 2) bytes)))
+  case decode "{ steps = [] : List { changes : List < Fact : Text | Field : Text | Recipe : Text > } }" of
+    Left (Diagnostic _ _ message _ : _) | "predates typed assertions" `isInfixOf` show message -> pure ()
+    _ -> fail "Old report omitted the typed assertion diagnostic"
   assert "wrong report format accepted" (isLeft (decode "{ format = \"other\" }"))
   putStrLn "Structural report archives roundtrip deterministically without historical contracts"
 assert :: String -> Bool -> IO ()

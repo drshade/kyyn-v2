@@ -56,7 +56,7 @@ try {
   m=m.replace('tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text }',
     'tools = [{ name = "summarise", description = "Summarise with a model", implementation = "DemoTools.summary", inputType = "DemoTools.Input", resultType = "DemoTools.Output" }]');
   m='('+m+') // { model = Some { provider = < OpenAI | Anthropic >.OpenAI, model = "test-model", credential = "UNCONFIGURED_WEB_TEST" } }';
-  m=m.replace('attributes = [] : List Text','attributes = [ "Schema.todos" ]');
+  m=m.replace('attributes = [] : List Text','attributes = [ "Schema.todos", "Schema.label" ]');
   write(manifest,m);write(path.join(target,'views/training/index.html'),html);
   write(path.join(target,'src/Schema.hs'),`{-# LANGUAGE DeriveGeneric, DeriveAnyClass, OverloadedStrings #-}
 {-# LANGUAGE DataKinds #-}
@@ -67,9 +67,11 @@ import Kyyn.Schema
 data Todo = Todo { title :: Text, related :: [EntityId] } deriving (Eq, Show, Generic, Contract)
 todos :: AttributeDecl 'One Todo
 todos = attribute "todos"
+label :: AttributeDecl 'One Text
+label = attribute "label"
 
 metadata :: SchemaMetadata
-metadata = SchemaMetadata [RoleDecl "title" "Display title" Title] [FieldRole "Schema.Todo" "title" "title"]
+metadata = SchemaMetadata [RoleDecl "title" "Display title" Title] [FieldRole "Schema.Todo" "title" "title", AttributeRole "label" "title"]
 `);
   write(path.join(target,'src/Report.hs'),`module Report where
 import Data.Text (Text)
@@ -131,7 +133,7 @@ action _ = error "RECIPE_ACTION_MUST_NOT_RUN"
 
   const change=path.join(d.path,'change/Evolution.hs');
   write(path.join(target,'src/Notes.txt'),'<script>alert(1)</script> & source');
-  const firstStep='step (Rationale "First task" []) [Add (View "training"), Add (Page "views/training/index.html"), Add (Query "titles"), Add (Query "echo"), Add (Query "never"), Add (Tool "summarise"), Add ModelConfiguration, Modify (Module "Schema"), Add (AttributeBinding "Schema.todos"), Add (Module "DemoTools"), Add (Module "DemoRecipe"), Add (Module "Checkpoint"), Add (Module "Report"), Add (SupportingFile "src/Notes.txt")]';
+  const firstStep='step (Rationale "First task" []) [Add (View "training"), Add (Page "views/training/index.html"), Add (Query "titles"), Add (Query "echo"), Add (Query "never"), Add (Tool "summarise"), Add ModelConfiguration, Modify (Module "Schema"), Add (AttributeBinding "Schema.todos"), Add (AttributeBinding "Schema.label"), Add (Module "DemoTools"), Add (Module "DemoRecipe"), Add (Module "Checkpoint"), Add (Module "Report"), Add (SupportingFile "src/Notes.txt")]';
   const evolution=`{-# LANGUAGE OverloadedStrings #-}
 module Evolution where
 import Kyyn.Workspace.Evolution
@@ -142,7 +144,9 @@ import qualified Kyyn.Workspace.Target.RecipeFlows.DemoRecipe as DemoRecipe
 import qualified Checkpoint
 evolution :: Evolution Target.Root
 evolution = prepare (pure ()) $ ${firstStep} $ do
-  zoom facts (Target.assert (either (error . show) id (entityId "one")) Target.todos (Schema.Todo "First lesson" []))
+  let key = either (error . show) id . entityId
+  zoom facts (Target.assert (key "one") Target.todos (Schema.Todo "First lesson" []))
+  zoom facts (Target.assert (key "one") Target.label "Training task")
 ${recipeEdits}
 `;
   write(change,'broken evolution');
@@ -342,7 +346,7 @@ ${recipeEdits}
     .replace('import qualified Checkpoint', 'import qualified Checkpoint\nimport qualified Kyyn.Workspace.Target.RecipeTypes.Checkpoint.State as State')
     .replace(recipeEdits, '  updateRecipe State.recipeType (RecipeId "closed") DemoRecipe.flow (const (Right (Checkpoint.State [Checkpoint.Seen "New checkpoint"] (Just Checkpoint.Pending))))')
     .replace('"one"','"two"').replace('First lesson','Second lesson')
-    .replace('Schema.Todo "Second lesson" []','Schema.Todo "Second lesson" [either (error . show) id (entityId "one")]');
+    .replace('Schema.Todo "Second lesson" []','Schema.Todo "Second lesson" [key "one",key "missing",key ".",key "..",key "~."]');
   write(path.join(e.path,'change/Evolution.hs'),nextEvolution);
   cli(['evolution','check',e.id]);
   assert((await page('/recipes/closed?evolution='+e.id)).includes('New checkpoint'));
@@ -360,7 +364,14 @@ ${recipeEdits}
   const second=await (await request(accepted,'/records/todos/two')).text();
   assert(second.includes('href="/entities/one"'));
   const subject=await (await request(accepted,'/entities/one')).text();
+  assert(subject.includes('one — Training task'));
   assert(subject.includes('First lesson') && subject.includes('/entities/one/history'));
+  assert(second.includes('href="/entities/missing"'));
+  for(const [key,segment] of [['.','~.'],['..','~..'],['~.','~~.']]){
+    assert(second.includes('href="/entities/'+segment+'"'));
+    const absent=await (await request(accepted,'/entities/'+segment)).text();
+    assert(absent.includes('<h1>'+key+'</h1>') && absent.includes('/entities/'+segment+'/history'));
+  }
   const missing=await (await request(accepted,'/entities/missing')).text();
   assert(missing.includes('no current assertions') && missing.includes('/entities/missing/history'));
   const changes=await (await request(accepted,'/entities/two/history')).text();

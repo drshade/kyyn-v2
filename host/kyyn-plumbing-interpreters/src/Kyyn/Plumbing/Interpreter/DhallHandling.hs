@@ -177,8 +177,8 @@ project (Union arms) = D.Union (Map.fromList
 
 decodeValueSource :: Shape -> Text -> Either [Diagnostic] Value
 decodeValueSource contract source = do
-  parsed <- first (problem "dhall.parse" . show) (Parser.exprFromText "fact contents" source)
-  closed <- traverse (const (Left (problem "dhall.import" "Fact contents must be self-contained; imports are not supported"))) parsed
+  parsed <- first (problem "dhall.parse" . show) (Parser.exprFromText "Dhall input" source)
+  closed <- traverse (const (Left (problem "dhall.import" "Dhall inputs must be self-contained; imports are not supported"))) parsed
   checkedValue contract closed
   where
     problem code message = [errorDiagnostic code message]

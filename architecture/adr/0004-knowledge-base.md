@@ -32,16 +32,16 @@ data KnowledgeBase = KnowledgeBase
   }
 
 data Root = Root
-  { schema :: RootContract
-  , facts  :: FactSnapshot
-  , code   :: CodeSnapshot
-  , recipes :: [StoredRecipe]
+  { schema :: CheckedVocabulary
+  , facts  :: FileTree
+  , code   :: FileTree
+  , recipes :: [Fact StoredRecipe]
   }
 ```
 
-`RootContract` is the checked attribute vocabulary
-owned by [contracts](0005-contracts.md). `FactSnapshot` and
-`CodeSnapshot` contain immutable file-tree values as defined in
+`CheckedVocabulary` is the checked attribute vocabulary
+owned by [contracts](0005-contracts.md). The assertions and source code
+are separate immutable file trees as defined in
 [storage](0006-storage.md), including vendored dependency source, executable
 examples, `flake.nix`, `flake.lock` and supporting non-secret config files
 alongside code. Loading reads

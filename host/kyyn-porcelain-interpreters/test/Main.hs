@@ -19,6 +19,7 @@ import Control.Monad (unless, forM_)
 import Data.Aeson (Value, toJSON)
 import qualified Data.ByteString as Bytes
 import Data.List (sort)
+import qualified Data.Text as T
 import Data.Text (Text)
 import Effectful (Eff, runPureEff)
 import Effectful.Dispatch.Dynamic (interpret)
@@ -31,7 +32,7 @@ import EvolutionCaptureTests (evolutionCaptureTests)
 import CandidateTests (candidateTests)
 import EvolutionMetadataTests (evolutionMetadataTests)
 import EvolutionScopeTests (evolutionScopeTests)
-import Kyyn.Domain.Diagnostic (errorDiagnostic)
+import Kyyn.Domain.Diagnostic (Diagnostic(..), errorDiagnostic)
 import Kyyn.Domain.Git (Repository(..), TreePath(..), gitRevision)
 import Kyyn.Domain.Path
 import Kyyn.Domain.Root
@@ -133,6 +134,15 @@ openingTests contract factFiles = do
   definition <- right (runPureEff (runDhallHandling (runRootStore (readRootDefinition authored))))
   source <- right (execute (openCapturedSource captured))
   unless (source == SourceRoot contract authored definition []) (fail "Source opening changed schema/code/definition")
+  let expectFailure term result = case result of
+        Left (Diagnostic _ _ message _ : _) | term `T.isInfixOf` message && "by hand" `T.isInfixOf` message
+          && not ("tools =" `T.isInfixOf` message) -> pure ()
+        _ -> fail ("Missing conversion guidance for " ++ T.unpack term)
+  legacy <- tree [("kb.dhall","{ schemaType = \"Schema.Root\" }")]
+  expectFailure "schemaType" (execute (openCapturedSource legacy))
+  oldFiles <- tree [("facts/root.dhall","{=}")]
+  mixed <- right (fileTree (files authored ++ files oldFiles))
+  expectFailure "root/facts" (execute (openCapturedSource mixed))
   sourceWithoutFacts <- right (execute (openCapturedSource authored))
   unless (sourceWithoutFacts == source) (fail "Source opening depends on facts")
   corrupt <- tree [("assertions.jsonl", Bytes.pack [255,0])]
@@ -152,6 +162,9 @@ openingTests contract factFiles = do
   let undecoded = runPureEff . runDhallHandling . schemaMock contract
         . gitMock withCorruptFacts . runRootStore . noGuest . runRootOpening $
           loadRootMaterialAt repo revision (Subtree prefix) sourceFromGit
+  rejected (runPureEff . runDhallHandling . schemaMock contract
+    . gitMock authored . runRootStore . noGuest . runRootOpening $
+      loadRootMaterialAt repo revision (Subtree prefix) sourceFromGit)
   corruptInput <- right undecoded
   unless (corruptInput == Root contract corrupt authored []) (fail "Input capture decoded or changed malformed facts")
   otherRevision <- right (gitRevision (replicate 40 'b'))

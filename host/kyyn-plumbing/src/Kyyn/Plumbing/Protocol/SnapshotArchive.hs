@@ -102,6 +102,10 @@ archiveCatalogue :: Shape -> Either String Catalogue
 archiveCatalogue (Record root)
   | Just (List (Record step)) <- lookup "steps" root
   , Just (List (Union changes)) <- lookup "changes" step
+  , all (`elem` map fst changes) ["Field","Fact"] =
+      Left "This report predates typed assertions. Convert or truncate it by hand if you need readable history."
+  | Just (List (Record step)) <- lookup "steps" root
+  , Just (List (Union changes)) <- lookup "changes" step
   , Just (Just (Record recipe)) <- lookup "Recipe" changes
   , Just (Optional (Record member)) <- lookup "before" recipe
   , Just (Union values) <- lookup "state" member = traverse

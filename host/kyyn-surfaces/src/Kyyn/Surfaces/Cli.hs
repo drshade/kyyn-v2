@@ -339,7 +339,7 @@ evolutionParser = hsubparser
         <*> optional (option (eitherReader gitRevision)
           (long "before" <> metavar "REVISION" <> help "Full Before commit ID (default: selected head)"))
         <*> optional (option (eitherReader recipeId)
-          (long "recipe" <> metavar "RECIPE" <> help "Evolve facts and the selected recipe's state"))
+          (long "recipe" <> metavar "RECIPE" <> help "Evolve assertions and the selected recipe's state"))
         <*> switch (long "input-types" <> help "Generate editable decoding types from stored data"))
   <> group "list" "List evolution workspaces"
       (ListEvolutions <$> flag AllEvolutions ExcludeDrafts

@@ -73,9 +73,10 @@ dispatchAssertions host command (SelectedKb kb revision _) = withRuntime host $ 
                     Cli.ListAssertions a -> (a,Nothing)
                     Cli.ShowAssertion a e -> (a,Just (Text.pack e))
               attr@(CheckedAttribute _ key _ _) <- ExceptT (pure (Root.selectAttribute contract name))
+              entity <- either (throwE . pure . errorDiagnostic "entity.invalid" . Text.unpack) pure (traverse K.entityId subject)
               pairs <- ExceptT (readAttribute root key)
-              let rows = [K.Assertion e key v | (e,v) <- pairs, maybe True (== K.entityKey e) subject]
-              if null rows && subject /= Nothing then throwE [errorDiagnostic "assertion.unknown" ("No assertion for " ++ name)]
+              let rows = [K.Assertion e key v | (e,v) <- pairs, maybe True (== e) entity]
+              if null rows && subject /= Nothing then throwE [errorDiagnostic "assertion.unknown" ("No assertion for " ++ name ++ " on entity " ++ maybe "" Text.unpack subject)]
                 else pure (assertionResult contract attr rows)
         let Response outcome value messages diagnostics context = either refusal (browsingContext revision Nothing) result
         pure (Response outcome value messages (warnings ++ diagnostics) context)

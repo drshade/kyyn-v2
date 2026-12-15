@@ -31,8 +31,8 @@ data WorkspaceSnapshot = WorkspaceSnapshot
 projectWorkspace :: WorkspaceManifest -> FileTree -> Either String WorkspaceSnapshot
 projectWorkspace manifest tree
   | any (not . allowed . relativeName . fst) (files tree) = Left "Unexpected file outside workspace layout"
-  | any (\(p,_) -> relativeName p == targetFacts || (targetFacts ++ "/") `isPrefixOf` relativeName p) (files tree) =
-      Left "Target facts must be produced by the evolution"
+  | any (\(p,_) -> relativeName p == targetAssertions || (targetAssertions ++ "/") `isPrefixOf` relativeName p) (files tree) =
+      Left "Target assertions must be produced by the evolution"
   | any (\(p,_) -> relativeName p == "target/" ++ relativeName recipesLocation) (files tree) =
       Left "Target recipes must be produced by the evolution"
   | any (\(p,_) -> "target/recipes/" `isPrefixOf` relativeName p) (files tree) =
@@ -40,7 +40,7 @@ projectWorkspace manifest tree
   | otherwise = WorkspaceSnapshot manifest <$> subtree "target/" <*>
       subtree "change/" <*> subtree "notes/"
   where
-    targetFacts = "target/" ++ relativeName assertionsLocation
+    targetAssertions = "target/" ++ relativeName assertionsLocation
     allowed p = p `elem` ["manifest.dhall", "result.dhall"] || any (`isPrefixOf` p) ["target/", "change/", "notes/"]
     subtree prefix = traverse (\(p,b) -> (,b) <$> relativePath p)
       [(p,b) | (path,b) <- files tree, Just p <- [stripPrefix prefix (relativeName path)]] >>= fileTree

@@ -2,7 +2,7 @@
 module Kyyn.Porcelain.Interpreter.RootStore (runRootStore, readDefinition) where
 
 import Control.Monad (unless, forM)
-import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE, withExceptT)
+import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import Data.Aeson (Value(..), object, (.=))
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as Keys
@@ -84,15 +84,19 @@ runRootStore = interpret $ \_ -> \case
 readDefinition :: Dhall.DhallHandling :> es
   => FileTree -> Result es (RootDefinition, [ViewDefinition], Maybe ModelConfiguration)
 readDefinition code = do
-    model <- ExceptT (readModelConfiguration code)
-    views <- ExceptT (readViews code)
-    (manifest,manifestSource) <- withExceptT (map manifestDiagnostic) $ do
+    (manifest,manifestSource) <- do
       path <- liftChecked (relativePath "kb.dhall")
       bytes <- maybe (problem "Missing kb.dhall") pure (lookup path (files code))
       source <- liftChecked (either (Left . show) Right (Text.decodeUtf8' bytes))
       (_,value) <- ExceptT (Dhall.inferValue source)
       fields <- record value
-      ensure (all (`elem` ["attributes","schemaMetadata","validator","queries","tools","outputs","views","model"]) (Keys.keys fields)) "Unexpected kb.dhall field"
+      ensure (not (Keys.member "schemaType" fields))
+        "kb.dhall contains schemaType from before typed assertions. Convert this KB by hand. See ‘Convert an existing KB’ in kyyn-v2 guide."
+      let unexpected = [Key.toString key | key <- Keys.keys fields, key `notElem`
+            ["attributes","schemaMetadata","validator","queries","tools","outputs","views","model"]]
+      ensure (null unexpected) ("Unexpected kb.dhall fields: " ++ unwords unexpected)
+      ensure (Keys.member "tools" fields)
+        "Missing kb.dhall field tools. If this KB has no tools, include tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text }"
       _ <- ExceptT (Dhall.decodeValue (Record ([("attributes",List (Scalar TextScalar))] ++ [(name, Scalar TextScalar) | name <- ["schemaMetadata", "validator"]] ++
         [("queries", List (Record [(name, Scalar TextScalar) | name <-
           ["name", "description", "implementation", "inputType", "inputMetadata", "resultType", "resultMetadata"]])),
@@ -100,6 +104,8 @@ readDefinition code = do
           ["name", "description", "implementation", "inputType", "resultType"]]))]))
           ("(" <> source <> ").{attributes,schemaMetadata,validator,queries,tools}"))
       pure (fields,source)
+    model <- ExceptT (readModelConfiguration code)
+    views <- ExceptT (readViews code)
     attrs <- field "attributes" manifest >>= list >>= traverse (fmap Text.unpack . text)
     metadataName <- field "schemaMetadata" manifest >>= text
     validatorName <- field "validator" manifest >>= text
@@ -143,10 +149,6 @@ readDefinition code = do
     pure (RootDefinition attrs (Text.unpack metadataName) (Text.unpack validatorName) declarations tools sources outputs,views,model)
 
 type Result es = ExceptT [Diagnostic] (Eff es)
-
-manifestDiagnostic :: Diagnostic -> Diagnostic
-manifestDiagnostic (Diagnostic severity code message location) = Diagnostic severity code
-  (message <> "\nCheck kb.dhall. If this KB has no tools, include: tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text }") location
 
 problem :: String -> Result es a
 problem = throwE . pure . errorDiagnostic "root.storage"

@@ -20,6 +20,7 @@ import Kyyn.Porcelain.Capability.RootOpening (RootOpening(..))
 import Kyyn.Porcelain.Capability.RootStore (RootStore, readRootDefinition, loadRootValueForChecking, readRootRecipes, readRecipeStates)
 import Kyyn.Plumbing.Capability.GuestCompilation (GuestCompilation)
 import Kyyn.Plumbing.Capability.GuestInspection (GuestInspection)
+import Kyyn.Porcelain.Protocol.AssertionStore (legacyLayout)
 import Kyyn.Porcelain.Protocol.RecipeContracts (inspectRecipeContracts)
 
 runRootOpening
@@ -45,7 +46,8 @@ loadMaterial repository revision prefix source@(SourceRoot contract code _ _) kn
     WholeTree -> relativeName assertionsLocation
     Subtree path -> relativeName path ++ "/" ++ relativeName assertionsLocation))
   bytesAtRoot <- ExceptT (Git.readFileAt repository revision location)
-  facts <- checked (fileTree (maybe [] (\bytes -> [(assertionsLocation,bytes)]) bytesAtRoot))
+  assertionBytes <- maybe (throwE [errorDiagnostic "assertion.missing" "Missing root/assertions.jsonl. An empty KB requires an empty file."]) pure bytesAtRoot
+  facts <- checked (fileTree [(assertionsLocation,assertionBytes)])
   recipePath <- checked (relativePath (case prefix of
     WholeTree -> relativeName recipesLocation
     Subtree path -> relativeName path ++ "/" ++ relativeName recipesLocation))
@@ -99,10 +101,10 @@ openSource
   => FileTree -> Eff es (Either [Diagnostic] SourceRoot)
 openSource tree = runExceptT $ do
   definition <- ExceptT (readRootDefinition tree)
+  unless (all (\(p,_) -> relativeName p /= "facts" && not ("facts/" `isPrefixOf` relativeName p)) (files tree))
+    (throwE [errorDiagnostic "assertion.layout" legacyLayout])
   source <- checked (Schema.schemaSource (files tree))
   Schema.InspectedVocabulary contract closure <- ExceptT (Schema.inspectSchema source)
-  unless (all (\(p,_) -> relativeName p /= "facts" && not ("facts/" `isPrefixOf` relativeName p)) (files tree))
-    (throwE [errorDiagnostic "assertion.layout" "Remove the residual facts tree"])
   let (_, codeEntries) = partition (isRootMaterial . fst) (files tree)
   code <- checked (fileTree codeEntries)
   pure (SourceRoot contract code definition closure)
