@@ -111,16 +111,16 @@ inspectPage host scope path parameters = case selection of
           Left _ -> bad "Invalid evolution selector"
           Right value -> Just <$> checkedId value
         _ -> bad "Supply exactly one nonempty evolution selector"
-      let key k | k == "~." || k == "~.." || "~~" `Text.isPrefixOf` k = Text.drop 1 k
+      let identitySegment k | k == "~." || k == "~.." || "~~" `Text.isPrefixOf` k = Text.drop 1 k
                 | otherwise = k
       route <- case path of
         [] -> Right IndexPage
         ["evolutions",identity] -> EvolutionPage <$> checkedId identity
-        ["attributes",name] -> AttributePage <$> either bad Right (K.attributeIdFromText (key name))
-        ["entities",identity] -> EntityPage <$> either bad Right (K.entityId (key identity))
-        ["entities",identity,"history"] -> EntityHistoryPage <$> either bad Right (K.entityId (key identity))
-        ["records",name,identity,"history"] -> HistoryPage <$> either bad Right (K.attributeIdFromText (key name)) <*> either bad Right (K.entityId (key identity))
-        ["records",name,identity] -> RecordPage <$> either bad Right (K.attributeIdFromText (key name)) <*> either bad Right (K.entityId (key identity))
+        ["attributes",name] -> AttributePage <$> either bad Right (K.attributeIdFromText (identitySegment name))
+        ["entities",identity] -> EntityPage <$> either bad Right (K.entityId (identitySegment identity))
+        ["entities",identity,"history"] -> EntityHistoryPage <$> either bad Right (K.entityId (identitySegment identity))
+        ["records",name,identity,"history"] -> HistoryPage <$> either bad Right (K.attributeIdFromText (identitySegment name)) <*> either bad Right (K.entityId (identitySegment identity))
+        ["records",name,identity] -> RecordPage <$> either bad Right (K.attributeIdFromText (identitySegment name)) <*> either bad Right (K.entityId (identitySegment identity))
         ["types",name] -> Right (TypePage (Text.unpack name))
         ["plugins",name] -> Right (PluginPage name)
         ["plugins",name,"types",kind,role,typ] -> Right (PluginTypePage name kind role (Text.unpack typ))
