@@ -9,9 +9,10 @@ import qualified Data.ByteString as Bytes
 import Data.Foldable (toList)
 import Data.List (sort, intercalate)
 import qualified Data.Text as T
-import Kyyn.Types.Assertion (Descriptor(..), attributeIdFromText, entityId)
+import Kyyn.Types.Assertion (attributeIdFromText, entityId)
 import qualified Kyyn.Types.Assertion.Snapshot as S
-import Kyyn.Types.Vocabulary (Vocabulary, attributes)
+import Kyyn.Domain.Vocabulary (CheckedVocabulary, lookupAttribute)
+import Data.Maybe (isJust)
 import Kyyn.Types.Fact (FactId(..))
 import Kyyn.Types.Query (ReadAccess(..))
 
@@ -26,14 +27,13 @@ decodeQueryReply = decodeReply access
           FactRead <$> o .: "collection" <*> (FactId <$> o .: "factId")
         _ -> fail ("Invalid read access: " ++ intercalate ", " (map show (Keys.keys o)))
 
-decodeAssertionReply :: Vocabulary -> Bytes.ByteString -> Either String (Value,[S.ReadAccess])
+decodeAssertionReply :: CheckedVocabulary -> Bytes.ByteString -> Either String (Value,[S.ReadAccess])
 decodeAssertionReply vocabulary = decodeReply access
   where
-    declared = [a | (_,Descriptor a _ _) <- attributes vocabulary]
     access = withObject "Assertion read" $ \o -> do
       kind <- o .: "tag"
       a <- o .: "attribute" >>= either (fail . T.unpack) pure . attributeIdFromText
-      unless (a `elem` declared) (fail "Undeclared attribute in read trace")
+      unless (isJust (lookupAttribute a vocabulary)) (fail "Undeclared attribute in read trace")
       case kind :: String of
         "Attribute" | sort (Keys.keys o) == ["attribute","tag"] -> pure (S.AttributeRead a)
         "Subject" | sort (Keys.keys o) == ["attribute","entity","tag"] -> do

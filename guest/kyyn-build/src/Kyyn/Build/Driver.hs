@@ -13,7 +13,7 @@ import Data.Char (isAlphaNum, isLower)
 import Data.List (nub, intercalate, isPrefixOf, sortOn)
 import qualified Data.Text as Text
 import qualified Data.Text.IO as Text
-import System.Directory (createDirectoryIfMissing, doesFileExist, doesPathExist, makeAbsolute, withCurrentDirectory)
+import System.Directory (removeFile, createDirectoryIfMissing, doesFileExist, doesPathExist, makeAbsolute, withCurrentDirectory)
 import System.FilePath ((</>), takeDirectory, takeBaseName)
 import System.Process (callProcess, readProcess)
 import qualified Kyyn.Build.Sources as Sources
@@ -416,25 +416,33 @@ writeGuest generated exports modules entries =
 prepareVocabulary :: FilePath -> FilePath -> FilePath -> [String] -> [FilePath]
   -> IO ([FilePath], Vocabulary)
 prepareVocabulary compiler libdir generated packages roots = do
+  let reserved = ["KyynQueryBindings","KyynGuestSchemaEntry","KyynGuestVocabulary",
+                  "Kyyn/Workspace/Target","Kyyn/Workspace/FactEdits"]
+  forM_ ("vocabulary.json" : map (++ ".hs") reserved) $ \file -> do
+    let path = generated </> file
+    exists <- doesFileExist path
+    when exists (removeFile path)
   (refs,annotations) <- Text.readFile "kb.dhall" >>= either fail pure . parseAttributeManifest
   let entry = generated </> "KyynGuestSchemaEntry.hs"
       executable = generated </> "inspect-attributes"
       output = generated </> "vocabulary.json"
       modules = nub (map (Text.unpack . referenceModule) (annotations:refs))
   forM_ [root </> name ++ ext | root <- roots,
-         name <- ["KyynQueryBindings","KyynGuestSchemaEntry","Kyyn/Workspace/Target","Kyyn/Workspace/FactEdits"], ext <- [".hs",".lhs"]] $ \file -> do
+         name <- reserved, ext <- [".hs",".lhs"]] $ \file -> do
     present <- doesFileExist file
     when present (fail ("Authored source collides with generated module: " ++ file))
   sources <- sourceDependencies libdir roots packages modules
   createDirectoryIfMissing True generated
   writeFile entry (Attributes.schemaEntry output refs annotations)
-  compile compiler generated "attribute-objects" (packages ++ map ("-i" ++) roots) entry executable
+  runtime <- if "-hide-all-packages" `elem` packages then runtimeOptions compiler else pure []
+  compile compiler generated "attribute-objects" (packages ++ runtime ++ map ("-i" ++) roots) entry executable
   command <- makeAbsolute executable
   callProcess command []
   checked <- Bytes.readFile output >>= either fail pure . eitherDecodeStrict'
   writeFile (generated </> "KyynQueryBindings.hs") (Attributes.queryBindings refs)
   let workspace = generated </> "Kyyn" </> "Workspace"
   createDirectoryIfMissing True workspace
+  writeFile (generated </> "KyynGuestVocabulary.hs") (Attributes.runtimeVocabulary annotations checked)
   writeFile (workspace </> "Target.hs") Attributes.targetBindings
   writeFile (workspace </> "FactEdits.hs") (Attributes.proposalBindings checked)
   pure (sources,checked)

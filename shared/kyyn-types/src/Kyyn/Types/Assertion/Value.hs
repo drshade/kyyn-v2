@@ -2,9 +2,10 @@
 -- | ADR 0006. Structural values can be inspected without an old application.
 module Kyyn.Types.Assertion.Value
   ( EntityId, entityId, entityKey, entityCodec
-  , Value, valueBytes, quoted, parseValue, storeValue, loadValue
+  , Value, valueJSON, valueBytes, quoted, parseValue, storeValue, loadValue
   ) where
 
+import Agentic.Aeson (toAeson)
 import Agentic.Contract (Contract(..), ScalarInfo(..), Codec(..), scalar)
 import qualified Agentic.Value as A
 import Control.Monad (unless)
@@ -55,6 +56,10 @@ render (Arr xs) = B.char8 '[' <> mconcat (intersperse (B.char8 ',') (map render 
 -- Cache the comparison key. In particular, ordinary wire text alone
 -- cannot distinguish a reference from a literal or an exact scalar.
 data Value = Value ByteString A.Value deriving Show
+
+-- Structural decoding already excludes non-wire nodes and duplicate fields.
+valueJSON :: Value -> J.Value
+valueJSON (Value _ wire) = toAeson wire
 
 valueBytes :: Value -> ByteString
 valueBytes (Value bytes _) = bytes

@@ -11,6 +11,8 @@ import Data.List (isInfixOf, elemIndex)
 import Effectful (Eff, (:>), runPureEff)
 import Effectful.Dispatch.Dynamic (interpret)
 import Effectful.State.Static.Local (State, modify, runState)
+import qualified Kyyn.Domain.SnapshotReport as Report
+import qualified Kyyn.Types.Assertion as K
 import Kyyn.Domain.Contract
 import qualified Kyyn.Types.Contract as D
 import Kyyn.Domain.Diagnostic
@@ -47,6 +49,19 @@ import qualified Kyyn.Surfaces.GuestApi as GuestApi
 
 main :: IO ()
 main = do
+  let withdrawal bytes = case K.parseRow bytes of
+        Left err -> error (show err)
+        Right row -> changeJson (Report.KnowledgeChange (Report.Withdrawn row))
+      reference = withdrawal "[\"bob\",\"manager\",[\"ref\",\"alice\"]]"
+      literal = withdrawal "[\"bob\",\"manager\",\"alice\"]"
+  case (reference,literal) of
+    (Object ref,Object txt) -> do
+      unless (all ((== Just (String "alice")) . KeyMap.lookup "value") [ref,txt]) $
+        error "expected decoded values"
+      unless (KeyMap.lookup "assertion" ref == Just (String "[\"bob\",\"manager\",[\"ref\",\"alice\"]]") &&
+              KeyMap.lookup "assertion" txt == Just (String "[\"bob\",\"manager\",\"alice\"]")) $
+        error "withdrawals must preserve distinct canonical rows"
+    _ -> error "expected withdrawal objects"
   let plugin = either error id (pluginName "local-file")
       instanceName = either error id (connectorName "sales")
   mapM_ (\(existed,expected) -> case clearResult plugin instanceName existed of

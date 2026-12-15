@@ -22,7 +22,7 @@ import Kyyn.Types.Evolution (Declaration(..), Subject(..), Rationale)
 import Kyyn.Types.Fact (Fact(..), FactId(..))
 import Kyyn.Types.KnowledgeBase (FlowEntryRef(..))
 import Kyyn.Types.SnapshotWire
-import Kyyn.Types.Vocabulary (Vocabulary)
+import Kyyn.Domain.Vocabulary (CheckedVocabulary)
 
 data EvolutionSource = Workspace | SelectedRecipe Text | ProjectionOnly deriving Eq
 
@@ -33,7 +33,7 @@ attributeChanges before after =
   where removed a b = Set.toAscList (Set.difference (Set.fromList a) (Set.fromList b))
 
 -- Independent input, projection and candidate supplied by the caller.
-checkEvolution :: EvolutionSource -> Vocabulary -> Rationale -> EvolutionSnapshot
+checkEvolution :: EvolutionSource -> CheckedVocabulary -> Rationale -> EvolutionSnapshot
   -> EvolutionSnapshot -> EvolutionSnapshot -> Value -> Either [Diagnostic] ([SnapshotStep],[[Claim]])
 checkEvolution source vocabulary explanation input projected candidate raw = do
   reply <- first problem (parseEither parseReply raw)

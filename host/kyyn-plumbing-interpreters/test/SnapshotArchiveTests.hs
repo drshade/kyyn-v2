@@ -3,6 +3,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Main (main) where
 import qualified Kyyn.Types.Assertion as K
+import Kyyn.Domain.Vocabulary (checkElements)
 import Kyyn.Types.Vocabulary (checkVocabulary)
 import Kyyn.Types.KnowledgeBase (Lifetime(..))
 import Control.Monad (unless)
@@ -66,7 +67,7 @@ main = do
   assert "guest singleton lost" (throughWire (Modify ValidatorBinding) == Right (Modify ValidatorBinding))
   assert "guest name lost" (throughWire (Remove (Query "obsolete")) == Right (Remove (Query "obsolete")))
   assert "unsafe claim path accepted" (isLeft (throughWire (Add (SupportingFile "../outside"))))
-  vocabulary <- right (checkVocabulary (SchemaMetadata [] [] []) [])
+  vocabulary <- right (checkVocabulary (SchemaMetadata [] [] []) []) >>= right . checkElements
   let retired = EvolutionReport []
         [SnapshotStep Authored reason [KnowledgeChange (Withdrawn row)],SnapshotStep TargetProjection reason []]
         (ScopeReport [[Remove (AttributeBinding "Schema.retired")],[]] []) []

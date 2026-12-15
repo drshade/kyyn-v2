@@ -407,8 +407,9 @@ evolutionBody selected snapshot (EvolutionInspection (WorkspaceManifest base _ e
             SnapshotFieldChange name before after -> h4_ (toHtml name) >> comparison (recorded before) (recorded after)
             KnowledgeChange delta -> do
               let (label,row) = case delta of Asserted x -> ("Asserted",x); Withdrawn x -> ("Withdrawn",x)
-              h4_ (toHtml (label :: Text.Text))
-              pre_ (toHtml (Text.decodeUtf8 (K.rowBytes row)))
+                  K.Assertion e a value = row
+              h4_ (toHtml (label <> " " <> K.entityKey e <> " / " <> K.attributeKey a))
+              pre_ (toHtml (scalarText (K.valueJSON value)))
             SnapshotMembershipChange name before after -> h4_ (toHtml (name <> " membership")) >> comparison (members name <$> before) (members name <$> after)
             SnapshotRecipeChange (FactId name) before after -> h4_ (toHtml ("Recipe " <> name)) >> comparison (recipeBody selected <$> before) (recipeBody selected <$> after)
       unless (null unclaimed) $ do

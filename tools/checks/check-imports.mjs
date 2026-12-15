@@ -51,7 +51,7 @@ const hostPackages = {
       ...['Blob', 'CompiledEntry', 'CompiledProgram', 'Contract', 'DataType', 'Diagnostic', 'Evidence', 'Evolution',
         'EvolutionReport', 'EvolutionScope', 'FactProposal', 'Failure', 'FileTree', 'FlowInstance', 'Git', 'Guest', 'GuestApi', 'Model',
         'Path', 'Plugin', 'Recipe', 'RecipeRun', 'Root', 'Secret', 'SnapshotReport', 'StoredSnapshot', 'Tap', 'Value',
-        'View'].map(name => `Kyyn.Domain.${name}`)] },
+        'View', 'Vocabulary'].map(name => `Kyyn.Domain.${name}`)] },
   // The native layer: this is where IO libraries enter.
   'kyyn-plumbing-interpreters': {
     layers: ['Kyyn.Domain.', 'Kyyn.Types.', 'Kyyn.Plumbing.Capability.', 'Kyyn.Plumbing.Protocol.',
@@ -138,7 +138,7 @@ function plumbingPermitted(moduleName) {
 // Guest packages: explicit lists, unchanged by the host layer rules.
 const guestPackages = {
   'kyyn-guest-build': [
-    'Kyyn.Build.Attributes', 'Kyyn.Types.Assertion', 'Kyyn.Types.Vocabulary',
+    'Kyyn.Build.Attributes', 'Kyyn.Types.Contract', 'Kyyn.Types.Assertion', 'Kyyn.Types.Vocabulary',
     'Agentic', 'Agentic.Contract', 'Agentic.Questions', 'Agentic.Runtime', 'Control.Monad', 'Control.Monad.IO.Class',
     'Data.Aeson', 'Data.Bifunctor', 'Data.ByteString', 'Data.ByteString.Lazy', 'Data.Char', 'Data.Foldable',
     'Data.List', 'Data.Maybe', 'Data.Text', 'Data.Text.Encoding', 'Data.Text.IO', 'Data.Void', 'Dhall.Core',
@@ -154,7 +154,7 @@ const guestPackages = {
     'Kyyn.Types.LiveQuery', 'Kyyn.Types.Plugin', 'Kyyn.Types.Program', 'Kyyn.Types.SchemaMetadata',
     'Language.Haskell.TH', 'System.Directory', 'System.FilePath', 'System.Process'],
   'kyyn-types': [
-    'Control.Applicative', 'Kyyn.Types.Assertion.Snapshot', 'Data.Map.Strict', 'Kyyn.Types.Vocabulary', 'Kyyn.Types.Assertion',
+    'Control.Applicative', 'Agentic.Aeson', 'Kyyn.Types.Assertion.Snapshot', 'Data.Map.Strict', 'Kyyn.Types.Vocabulary', 'Kyyn.Types.Assertion',
     'Data.ByteString.Builder', 'Data.Set', 'Kyyn.Types.Assertion.Value', 'Kyyn.Types.Blob', 'Kyyn.Types.Wire',
     'Agentic.Codec', 'Agentic.Contract', 'Agentic.Journal', 'Agentic.Questions', 'Agentic.Schema', 'Agentic.Value',
     'Control.DeepSeq', 'Control.Monad', 'Crypto.Hash.SHA256', 'Data.Aeson', 'Data.Aeson.Key', 'Data.Aeson.KeyMap',
