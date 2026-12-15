@@ -10,8 +10,7 @@ import qualified Data.Text as Text
 import Data.Aeson (Value(..))
 import Kyyn.Contract
 import Kyyn.Contract.Wire (toWire, fromWire)
-import Kyyn.Types.Fact (Fact)
-import Kyyn.Types.KnowledgeBase (Recipe)
+import Kyyn.Types.KnowledgeBase (NamedRecipe, Recipe)
 import Kyyn.Types.Evolution (EvolutionFailure(..), Rationale, Declaration)
 import Kyyn.Types.Diagnostic (Diagnostic(location), DiagnosticLocation(SourceLocation), errorDiagnostic)
 import GHC.Stack (HasCallStack, withFrozenCallStack, callStack, getCallStack, SrcLoc(..))
@@ -19,7 +18,7 @@ import Kyyn.Types.StoredShape
 
 data RecordedValue = RecordedValue StoredShape Value deriving (Eq, Show)
 data StoredRecipe = StoredRecipe Recipe (Maybe Text) RecordedValue deriving (Eq, Show)
-data Snapshot payload = Snapshot payload [Fact StoredRecipe] deriving (Eq, Show)
+data Snapshot payload = Snapshot payload [NamedRecipe StoredRecipe] deriving (Eq, Show)
 data StepOrigin = Authored | TargetProjection deriving (Eq, Show)
 data Boundary payload = Observation StepOrigin Rationale [Declaration Text] (Snapshot payload) (Snapshot payload)
   deriving (Eq, Show)

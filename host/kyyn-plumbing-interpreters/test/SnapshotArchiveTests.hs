@@ -5,7 +5,7 @@ module Main (main) where
 import qualified Kyyn.Types.Assertion as K
 import Kyyn.Domain.Vocabulary (checkElements)
 import Kyyn.Types.Vocabulary (checkVocabulary)
-import Kyyn.Types.KnowledgeBase (Lifetime(..))
+import Kyyn.Types.KnowledgeBase (Lifetime(..), RecipeId(..))
 import Control.Monad (unless)
 import Data.Aeson.Types (parseEither)
 import Data.Aeson (object, (.=), Value(..))
@@ -27,7 +27,6 @@ import Kyyn.Types.SchemaMetadata (SchemaMetadata(..))
 import Kyyn.Types.Evolution (Rationale(..), Declaration(..), Subject(..), declarationValue)
 import Kyyn.Types.Wire (encodeWire, parseWire)
 import Kyyn.Plumbing.Protocol.ScopeArchive (parseDeclaration)
-import Kyyn.Types.Fact (FactId(..))
 import Kyyn.Plumbing.Interpreter.DhallHandling (runDhallHandling)
 import Kyyn.Plumbing.Protocol.SnapshotArchive
 
@@ -47,9 +46,9 @@ main = do
       saved = RecordedRecipe (OpenRecipe Ordinary "Review" "State")
       steps = [SnapshotStep Authored reason
         [KnowledgeChange (Withdrawn row),
-         SnapshotRecipeChange (FactId "optional") (Just (saved (none text))) (Just (saved (none (Scalar BoolScalar)))),
-         SnapshotRecipeChange (FactId "migrate") (Just (saved old)) (Just (saved new)),
-         SnapshotRecipeChange (FactId "review") Nothing (Just (RecordedRecipe (OpenRecipe Ordinary "Review" "State") state))],
+         SnapshotRecipeChange (RecipeId "optional") (Just (saved (none text))) (Just (saved (none (Scalar BoolScalar)))),
+         SnapshotRecipeChange (RecipeId "migrate") (Just (saved old)) (Just (saved new)),
+         SnapshotRecipeChange (RecipeId "review") Nothing (Just (RecordedRecipe (OpenRecipe Ordinary "Review" "State") state))],
         SnapshotStep TargetProjection reason []]
       encode = runPureEff . runDhallHandling . encodeAssertionArchive identity target
       decode = runPureEff . runDhallHandling . decodeAssertionArchive

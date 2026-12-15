@@ -301,7 +301,10 @@ Keep a copy of the original data. If `kb.dhall` selects `schemaType`, replace
 it with `attributes` and declare the handles as above. Choose stable entity keys
 and attribute IDs. Convert the old `root/facts/` entries and any residual
 fields by hand. Preserve references when choosing keys and distinguish IDs
-from different collections if they meant different entities.
+from different collections if they meant different entities. Replace
+references to business records with `EntityId`. Use `RecipeId` when selecting
+a recipe. A recipe name and an entity key may contain the same text without
+identifying the same thing.
 
 Update retained Haskell sources that you plan to compile. Import
 `Kyyn.Workspace.AssertionEdits` for closed recipe proposals. In an ad hoc

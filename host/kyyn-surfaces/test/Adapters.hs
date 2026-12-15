@@ -171,7 +171,7 @@ main = do
           RootRecipe _ -> error "Recipe commands have their own dispatcher"
           RootSchema _ -> error "Schema commands have their own dispatcher"
           RootAttribute _ -> error "Collection commands have their own dispatcher"
-          RootAssertion _ -> error "Fact commands have their own dispatcher"
+          RootAssertion _ -> error "Assertion commands have their own dispatcher"
       runCandidate :: Maybe (Candidate Root) -> (Response, [String])
       runCandidate selected = runPureEff . runState ([] :: [String]) . storeRoot value . execution
         . candidates selected $ checkResult "Candidate" <$> checkSavedCandidate workspace

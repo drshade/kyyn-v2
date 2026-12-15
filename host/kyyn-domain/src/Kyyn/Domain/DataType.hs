@@ -1,7 +1,7 @@
 {-# LANGUAGE DeriveAnyClass #-}
 module Kyyn.Domain.DataType
   ( DataType(..), Constructor(..), Shape(..), ScalarKind(..), shapeOf, isRecord
-  , haskellType, reachableTypes, typeModules, definingModule, sdkFactIdType, sdkFactPayload, descriptionType ) where
+  , haskellType, reachableTypes, typeModules, definingModule, descriptionType ) where
 
 import Data.List (nub)
 import qualified Data.Text as Text
@@ -40,12 +40,6 @@ shapeOf (ScalarType _ kind) = Right (Scalar (ExactScalar kind))
 shapeOf UnitType = Right (Record [])
 shapeOf (ListType t) = List <$> shapeOf t
 shapeOf (OptionalType t) = Optional <$> shapeOf t
-shapeOf t@(Algebraic "Kyyn.Types.Fact.FactId" _ _)
-  | t == sdkFactIdType = Right (Scalar (ExactScalar D.FactIdScalar))
-  | otherwise = Left "unsupported SDK FactId representation"
-shapeOf t@(Algebraic "Kyyn.Types.Fact.Fact" _ _) = case sdkFactPayload t of
-  Just p -> Record <$> sequence [(,) "id" <$> shapeOf sdkFactIdType, (,) "value" <$> shapeOf p]
-  Nothing -> Left "unsupported SDK Fact representation"
 shapeOf (Algebraic _ _ cs@[Constructor _ fs])
   | isRecord cs = Record <$> recordFields fs
 shapeOf (Algebraic _ _ cs) = Union <$> mapM arm cs
@@ -62,19 +56,6 @@ named (name, _) = name /= Nothing
 isRecord :: [Constructor] -> Bool
 isRecord [Constructor _ fs] = all named fs
 isRecord _ = False
-
-sdkFactIdType :: DataType
-sdkFactIdType = Algebraic "Kyyn.Types.Fact.FactId" []
-  [Constructor "Kyyn.Types.Fact.FactId" [(Nothing, TextType)]]
-
-sdkFactPayload :: DataType -> Maybe DataType
-sdkFactPayload (Algebraic "Kyyn.Types.Fact.Fact" [p]
-  [Constructor "Kyyn.Types.Fact.Fact" [(Nothing, i), (Nothing, v)]])
-  | i == sdkFactIdType && p == v = Just p
-sdkFactPayload (Algebraic "Kyyn.Types.Fact.Fact" [_]
-  [Constructor _ [(Just "id", i), (Just "value", v)]])
-  | i == sdkFactIdType = Just v
-sdkFactPayload _ = Nothing
 
 recordFields :: [(Maybe String, DataType)] -> Either String [(String, Shape)]
 recordFields fs = mapM (\(name,t) -> (,) name <$> shapeOf t) [(name,t) | (Just name,t) <- fs]
@@ -121,7 +102,6 @@ descriptionType description = case description of
     D.BoolScalar -> BoolType
     D.IntegerScalar -> IntegerType
     D.ProbabilityScalar -> ProbabilityType
-    D.FactIdScalar -> sdkFactIdType
     _ -> ScalarType identity kind
   D.NamedDescription identity inner -> case descriptionType inner of
     Algebraic _ _ constructors -> Algebraic (Text.unpack (D.qualifiedTypeName identity))

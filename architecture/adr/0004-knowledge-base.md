@@ -35,12 +35,14 @@ data Root = Root
   { schema :: CheckedVocabulary
   , assertionFiles :: FileTree
   , code   :: FileTree
-  , recipes :: [Fact StoredRecipe]
+  , recipes :: [NamedRecipe StoredRecipe]
   }
 ```
 
 `CheckedVocabulary` is the checked attribute vocabulary
-owned by [contracts](0005-contracts.md). The assertions and source code
+owned by [contracts](0005-contracts.md). A `NamedRecipe a` pairs a `RecipeId` with its payload.
+Recipe names select definitions and state independently of the entities
+described by assertions. The assertions and source code
 are separate immutable file trees as defined in
 [storage](0006-storage.md), including vendored dependency source, executable
 examples, `flake.nix`, `flake.lock` and supporting non-secret config files
@@ -58,12 +60,12 @@ KB without guessing its location. `WholeTree` denotes the repository root;
 independently selected root or workspace path.
 Under the [storage layout](0006-storage.md), the host root's selected
 source/config files include `root/plugins/config/*.dhall` and `root/examples/`.
-They belong to the accepted snapshot, not to the guest's domain facts type;
+They belong to the accepted snapshot, not to the guest's assertion set;
 ADR 0016 defines their typed runtime loading. The code snapshot here includes
 supporting files, not just compiler input modules; config values remain runtime data.
 The authored functions and query/output registrations in ADR 0017 belong to that code snapshot,
 not function-valued fields serialized in the guest Root. The host Root therefore
-selects both the current facts and the definitions that interpret or render them.
+selects both the current assertions and the definitions that interpret or render them.
 
 `EvolutionWorkspace` is an editable proposal whose `Before` contains a Git
 revision and the schema from that commit. Its `After` specifies the target
@@ -117,14 +119,14 @@ The report describes the evaluated transformation, not arbitrary subsequent
 applications of `fmap`. Mapping a payload for inspection does not establish new
 provenance. Changing the proposed root requires a new evolution evaluation and
 report; the publication path checks the evaluated root, rather than replacing
-its facts by an unrecorded mapping. The report is output attached after evaluation,
+its assertions by an unrecorded mapping. The report is output attached after evaluation,
 not a claim that pre-evaluation captured inputs already contained the result.
 `CheckedEvolution` is only the [acceptance](0012-acceptance.md) name for the final
 composition, not another object duplicating its base or captured material.
 
 ## Boundaries and consequences
 
-Ordinary fact reads require an explicit `Validated Root`; they remain effects
+Ordinary assertion reads require an explicit `Validated Root`; they remain effects
 even if an interpreter currently answers from memory. Invalid raw data may be
 inspected through diagnostic operations, not cast into a validated root.
 Evolution evaluation also admits a structurally readable `Root` so it can repair

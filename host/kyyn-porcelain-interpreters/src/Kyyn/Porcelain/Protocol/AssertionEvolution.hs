@@ -24,8 +24,7 @@ import Data.List (sort)
 import Data.Foldable (toList)
 import Kyyn.Types.Evidence (EvidenceRef(..))
 import Kyyn.Types.Evolution (Declaration(..), Subject(..), Rationale(..))
-import Kyyn.Types.Fact (Fact(..), FactId(..))
-import Kyyn.Types.KnowledgeBase (FlowEntryRef(..))
+import Kyyn.Types.KnowledgeBase (NamedRecipe(..), RecipeId(..), FlowEntryRef(..))
 import Kyyn.Types.SnapshotWire
 import Kyyn.Domain.Vocabulary (CheckedVocabulary)
 
@@ -55,7 +54,7 @@ checkEvolution source vocabulary explanation input projected candidate raw = do
   unless (source == Workspace || null preparation) (bad "Only workspace evolutions may prepare data")
   unless (source /= ProjectionOnly || length typed == 1) (bad "Projection reply included edits")
   forM_ prior $ \snapshot -> do
-    _ <- checkRecipeDefinitions [Fact key definition | Fact key (RecordedRecipe definition _) <- states snapshot]
+    _ <- checkRecipeDefinitions [NamedRecipe key definition | NamedRecipe key (RecordedRecipe definition _) <- states snapshot]
     pure ()
   forM_ typed $ \(_,_,_,_,EvolutionSnapshot k _) -> do
     _ <- checkKnowledge vocabulary k
@@ -94,9 +93,9 @@ readReply source raw = first (pure . errorDiagnostic "evolution.observation") (p
           pure (Right (result,steps))) payload
         _ -> fail "Unknown evolution reply"
 
-states :: EvolutionSnapshot -> [Fact RecordedRecipe]
+states :: EvolutionSnapshot -> [NamedRecipe RecordedRecipe]
 states (EvolutionSnapshot _ recipes) =
-  [Fact (FactId name) (RecordedRecipe (method definition) (RecordedValue (inferredShape shape) value))
+  [NamedRecipe (RecipeId name) (RecordedRecipe (method definition) (RecordedValue (inferredShape shape) value))
   | (name,RecipeWire definition (ValueWire shape value)) <- recipes]
   where
     method (OpenWire lifetime instructions name) = OpenRecipe lifetime instructions (T.unpack name)

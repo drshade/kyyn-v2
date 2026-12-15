@@ -2,13 +2,11 @@
 {-# LANGUAGE ScopedTypeVariables, DeriveGeneric, DeriveAnyClass, DerivingStrategies, OverloadedStrings #-}
 module Main (main) where
 
-import Kyyn.Types.KnowledgeBase (Lifetime(..))
+import Kyyn.Types.KnowledgeBase (Lifetime(..), NamedRecipe(..), RecipeId(..), Recipe(..))
 import Control.Monad (unless)
 import Data.Either (isLeft)
 import Data.Aeson (Value(..))
 import Kyyn.Types.Evolution (Rationale(..))
-import Kyyn.Types.Fact (Fact(..), FactId(..))
-import Kyyn.Types.KnowledgeBase (Recipe(..), RecipeId(..))
 import qualified Kyyn.Types.Assertion as K
 import Kyyn.Types.SchemaMetadata (SchemaMetadata(..))
 import Kyyn.Types.Vocabulary (checkVocabulary)
@@ -23,7 +21,7 @@ main = do
   vocabulary <- right (checkVocabulary (SchemaMetadata [] []) [])
   let working = Working vocabulary K.empty
       initial = Snapshot working
-        [Fact (FactId "weekly") (StoredRecipe (OpenAgent Ordinary "old") (Just "Old.State") state)]
+        [NamedRecipe (RecipeId "weekly") (StoredRecipe (OpenAgent Ordinary "old") (Just "Old.State") state)]
       reason = Rationale "Migrate weekly" []
       recipe = RecipeDefinition (OpenAgent Ordinary "new")
         (RecipeType "New.State" StoredBool Bool

@@ -25,8 +25,7 @@ import Kyyn.Domain.SnapshotReport
 import Kyyn.Domain.Root (Root(..))
 import Kyyn.Domain.FileTree (FileTree, fileTree, files)
 import Kyyn.Types.Evolution (Rationale(..))
-import Kyyn.Types.Fact (Fact(..))
-import Kyyn.Types.KnowledgeBase (RecipeId(..), Lifetime(..), FlowEntryRef(..))
+import Kyyn.Types.KnowledgeBase (NamedRecipe(..), RecipeId(..), Lifetime(..), FlowEntryRef(..))
 import Kyyn.Domain.DataType (haskellType)
 import qualified Kyyn.Types.Guest as G
 import Kyyn.Types.SnapshotWire (EvolutionSnapshot(..), evolutionValue)
@@ -73,7 +72,7 @@ executeStoredEvolution program guest targetCode reason selectedRecipe input = ru
       raw <- either bad pure (decodeWire bytes)
       (result,observed) <- checked (readReply mode raw)
       forM_ observed $ \(_,_,_,_,after) ->
-        forM_ (states after) $ \(Fact _ (RecordedRecipe _ (RecordedValue shape value))) -> do
+        forM_ (states after) $ \(NamedRecipe _ (RecordedRecipe _ (RecordedValue shape value))) -> do
           _ <- ExceptT (encodeValue shape value)
           pure ()
       pure (raw,result,observed)
@@ -82,14 +81,14 @@ executeStoredEvolution program guest targetCode reason selectedRecipe input = ru
       root <- ExceptT (checkRootValue target value)
       recipes <- traverse checkState (states snapshot)
       ExceptT (materializeRoot target targetCode (KnowledgeBase root recipes))
-    checkState (Fact identity (RecordedRecipe definition (RecordedValue _ value))) = do
+    checkState (NamedRecipe identity (RecordedRecipe definition (RecordedValue _ value))) = do
       let method = recipeMethod definition
       contract <- stateContract definition
       let name = case definition of
             OpenRecipe _ _ authored -> authored
             ClosedRecipe _ _ -> haskellType (rootType contract)
       state <- ExceptT (checkRecipeValue contract value)
-      pure (Fact identity (StoredRecipe method name contract state))
+      pure (NamedRecipe identity (StoredRecipe method name contract state))
     stateContract definition = case [schema.contract | G.ContractEntry selected schema <- checkedEntries guest,
         selected == reference definition] of
       [contract] -> pure contract

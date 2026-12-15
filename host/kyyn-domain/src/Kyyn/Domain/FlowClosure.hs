@@ -6,9 +6,8 @@ import Data.Text (Text)
 import qualified Data.Text as Text
 import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Domain.Recipe (RecipeDefinition(..), checkRecipeDefinitions)
-import Kyyn.Types.Fact (Fact(..), FactId(..))
 import Kyyn.Types.KnowledgeBase
-  (RecipeId(..), FlowEntryRef, Lifetime(..), InteractionBindings(..), ChildReference(..))
+  (NamedRecipe(..), RecipeId(..), FlowEntryRef, Lifetime(..), InteractionBindings(..), ChildReference(..))
 
 data FlowDeclaration = FlowDeclaration
   { recipe :: RecipeId, entry :: FlowEntryRef, bindings :: InteractionBindings }
@@ -16,16 +15,16 @@ data FlowDeclaration = FlowDeclaration
 
 -- | Root first, then declared children in order. IDs, not source symbols,
 -- distinguish declarations. Recursive and diamond references are visited once.
-flowClosure :: [Fact RecipeDefinition] -> RecipeId -> Either [Diagnostic] [FlowDeclaration]
+flowClosure :: [NamedRecipe RecipeDefinition] -> RecipeId -> Either [Diagnostic] [FlowDeclaration]
 flowClosure definitions selected = do
   _ <- checkRecipeDefinitions definitions
   snd <$> visit [] selected
   where
     visit seen ident@(RecipeId name)
-      | name `elem` seen = Right (seen,[])
-      | otherwise = case [definition | Fact (FactId actual) definition <- definitions, actual == name] of
+      | ident `elem` seen = Right (seen,[])
+      | otherwise = case [definition | NamedRecipe actual definition <- definitions, actual == ident] of
           [ClosedRecipe (Interactive configured@(InteractionBindings children _)) source] -> do
-            (visited,descendants) <- visitChildren (name:seen) children
+            (visited,descendants) <- visitChildren (ident:seen) children
             pure (visited,FlowDeclaration ident source configured : descendants)
           [_] -> bad name "is not a closed interactive recipe"
           _ -> bad name "does not exist"

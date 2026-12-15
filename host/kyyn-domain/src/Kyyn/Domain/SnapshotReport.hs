@@ -8,13 +8,13 @@ import Data.List (nub, sort)
 import Kyyn.Domain.StoredSnapshot
 import qualified Kyyn.Types.Assertion as K
 import Kyyn.Types.Evolution (Rationale)
-import Kyyn.Types.Fact (Fact(..), FactId(..))
+import Kyyn.Types.KnowledgeBase (NamedRecipe(..), RecipeId(..))
 
 data StepOrigin = Authored | TargetProjection deriving (Eq, Show)
 data SnapshotStep = SnapshotStep StepOrigin Rationale [SnapshotChange] deriving (Eq, Show)
 data SnapshotChange
   = KnowledgeChange AssertionChange
-  | SnapshotRecipeChange FactId (Maybe RecordedRecipe) (Maybe RecordedRecipe)
+  | SnapshotRecipeChange RecipeId (Maybe RecordedRecipe) (Maybe RecordedRecipe)
   deriving (Eq, Show)
 
 data AssertionChange = Withdrawn K.Assertion | Asserted K.Assertion deriving (Eq,Show)
@@ -37,13 +37,13 @@ snapshotChanges :: StoredSnapshot -> StoredSnapshot -> [SnapshotChange]
 snapshotChanges (StoredSnapshot old before) (StoredSnapshot new after) =
   assertionChanges old new ++ recipeChanges before after
 
-recipeChanges :: [Fact RecordedRecipe] -> [Fact RecordedRecipe] -> [SnapshotChange]
+recipeChanges :: [NamedRecipe RecordedRecipe] -> [NamedRecipe RecordedRecipe] -> [SnapshotChange]
 recipeChanges oldRecipes newRecipes =
-  [SnapshotRecipeChange (FactId name) old new | name <- keys earlierRecipes laterRecipes,
+  [SnapshotRecipeChange name old new | name <- keys earlierRecipes laterRecipes,
     let old = lookup name earlierRecipes, let new = lookup name laterRecipes, not (sameRecipe old new)]
   where
-    earlierRecipes = [(name,value) | Fact (FactId name) value <- oldRecipes]
-    laterRecipes = [(name,value) | Fact (FactId name) value <- newRecipes]
+    earlierRecipes = [(name,value) | NamedRecipe name value <- oldRecipes]
+    laterRecipes = [(name,value) | NamedRecipe name value <- newRecipes]
 
 keys :: Ord key => [(key,a)] -> [(key,b)] -> [key]
 keys before after = sort (nub (map fst before ++ map fst after))

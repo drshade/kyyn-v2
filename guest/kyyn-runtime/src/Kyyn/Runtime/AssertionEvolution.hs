@@ -33,12 +33,12 @@ import Kyyn.Runtime.Proposal (rationaleCodec)
 import Kyyn.Runtime.Snapshot (encodeRecipes, decodeRecipes)
 import Kyyn.Runtime.TargetEvolution (RecipeBinding, recipeCodecs, recipeSteps)
 import Kyyn.Types.Evolution (EvolutionFailure, Rationale(..), declarationValue)
-import Kyyn.Types.Fact (Fact(..))
+import Kyyn.Types.KnowledgeBase (NamedRecipe(..), RecipeId(..))
 import Kyyn.Types.SnapshotWire (EvolutionSnapshot(..), evolutionValue, parseEvolutionSnapshot)
 import Kyyn.Types.Vocabulary (Vocabulary)
 
 recipeEvolution :: Text -> Typed.RecipeType state -> RecipeEvolution Root state -> Evolution Root
-recipeEvolution name binding = prepare (pure ()) . recipeSteps name binding
+recipeEvolution name binding = prepare (pure ()) . recipeSteps (RecipeId name) binding
 
 evaluateEvolution :: [CheckedHandle] -> [RecipeBinding] -> Rationale -> Evolution Root
   -> Snapshot Working -> Either EvolutionFailure (Snapshot Working,[Boundary Working])
@@ -46,7 +46,7 @@ evaluateEvolution handles bindings why (Evolution preparation finish) input = do
   (a,prepared@(Snapshot (Working vocabulary k) recipes),earlier) <- runPlan preparation input
   root <- either failure Right (openRoot vocabulary handles k)
   let (decode,encode) = recipeCodecs bindings
-      convert codec (Fact key state) = Fact key <$> recipeContext key (codec state)
+      convert codec (NamedRecipe key state) = NamedRecipe key <$> recipeContext key (codec state)
       record (Typed.KnowledgeBase (Root _ knowledge) states) = do
         checkIds states
         Snapshot (Working vocabulary knowledge) <$> traverse (convert encode) states

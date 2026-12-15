@@ -11,9 +11,7 @@ import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Effectful (Eff, (:>))
-import Kyyn.Domain.Recipe (RecipeId(..))
-import Kyyn.Types.Fact (Fact(..), FactId(..))
-import Kyyn.Types.KnowledgeBase (Lifetime(..), Recipe(..), FlowEntryRef)
+import Kyyn.Types.KnowledgeBase (NamedRecipe(..), RecipeId(..), Lifetime(..), Recipe(..), FlowEntryRef)
 import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Domain.Git (GitRevision, TreePath(..))
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..))
@@ -28,10 +26,10 @@ import Kyyn.Porcelain.Capability.RecipeInspection (RecipeInspection, describeRec
 import Kyyn.Porcelain.Capability.RootOpening (RootOpening, loadRootAt, loadSourceAt)
 
 findRecipeAt :: RecipeCatalogue :> es => KnowledgeBase -> GitRevision -> RecipeId
-  -> Eff es (Either [Diagnostic] (Fact RecipeDefinition))
-findRecipeAt kb revision (RecipeId name) = runExceptT $ do
+  -> Eff es (Either [Diagnostic] (NamedRecipe RecipeDefinition))
+findRecipeAt kb revision selected@(RecipeId name) = runExceptT $ do
   recipes <- ExceptT (loadRecipesAt kb revision)
-  case [recipe | recipe@(Fact (FactId identity) _) <- recipes, identity == name] of
+  case [recipe | recipe@(NamedRecipe identity _) <- recipes, identity == selected] of
     [recipe] -> pure recipe
     _ -> throwE [errorDiagnostic "recipe.unknown" ("No recipe named " ++ Text.unpack name ++ " is declared in the selected root")]
 
@@ -42,7 +40,7 @@ proposeFromRecipe :: (RootOpening :> es,
 proposeFromRecipe kb@(KnowledgeBase repository _) revision recipe@(RecipeId name) request = runExceptT $ do
   location <- either (failure "kb.path") pure (rootLocation kb)
   root@(Root _ _ _ recipes) <- ExceptT (loadRootAt repository revision (Subtree location))
-  (entry,state) <- case [value | Fact (FactId actual) value <- recipes, actual == name] of
+  (entry,state) <- case [value | NamedRecipe actual value <- recipes, actual == recipe] of
     [StoredRecipe (ClosedAgent Ordinary value) _ _ state] -> pure (value,state)
     [StoredRecipe (ClosedAgent (Interactive _) _) _ _ _] -> failure "recipe.interactive" ("Recipe " ++ Text.unpack name ++ " is interactive; root recipe run executes ordinary recipes")
     [StoredRecipe (OpenAgent _ _) _ _ _] -> failure "recipe.open-agent" "This recipe has instructions for an external agent, not an executable flow"
@@ -64,7 +62,7 @@ describeRecipeAt :: (RecipeInspection :> es, RecipeCatalogue :> es, RootOpening 
   => KnowledgeBase -> GitRevision -> RecipeId -> DescriptionFormat
   -> Eff es (Either [Diagnostic] (Lifetime, FlowEntryRef, Text))
 describeRecipeAt kb@(KnowledgeBase repository _) revision recipe format = runExceptT $ do
-  Fact _ definition <- ExceptT (findRecipeAt kb revision recipe)
+  NamedRecipe _ definition <- ExceptT (findRecipeAt kb revision recipe)
   (lifetime,entry) <- case definition of
     ClosedRecipe lifetime value -> pure (lifetime,value)
     OpenRecipe _ _ _ -> throwE [errorDiagnostic "recipe.open-agent"

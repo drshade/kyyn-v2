@@ -5,7 +5,7 @@ import Kyyn.Evolution
 import Kyyn.Types.StoredShape (StoredShape(..))
 import qualified Kyyn.Edit.Internal as Internal
 import Kyyn.Recipe.Internal (KnowledgeBase(..), RecipeType(..), StoredRecipe(..), storeRecipe)
-import Kyyn.Types.Fact (Fact(..), FactId(..))
+import Kyyn.Types.KnowledgeBase (NamedRecipe(..))
 import Kyyn.Types.Diagnostic (errorDiagnostic)
 import Data.Aeson (Value(..))
 import qualified Agentic.Value as Agentic
@@ -24,13 +24,12 @@ main = do
       Right (Agentic.Integer (10 ^ (100 :: Int) + 1)))
 
   let ident = RecipeId "syncTodos"
-      key = FactId "syncTodos"
       definition = openRecipe unitRecipeType "Review relevant evidence"
       changedDefinition = openRecipe unitRecipeType "Explain each change"
-      task = Fact key (storeRecipe definition ())
+      task = NamedRecipe ident (storeRecipe definition ())
       initial = KnowledgeBase (7 :: Integer) []
       withTask = KnowledgeBase 7 [task]
-      edited = KnowledgeBase 8 [Fact key (storeRecipe changedDefinition ())]
+      edited = KnowledgeBase 8 [NamedRecipe ident (storeRecipe changedDefinition ())]
       appendTask = createRecipe ident definition ()
       updateTask = do
         updateRecipe unitRecipeType ident changedDefinition Right
@@ -56,18 +55,18 @@ main = do
   let second = RecipeId "otherTask"
       boolDefinition = openRecipe boolType "Remember a flag"
       stringDefinition = openRecipe stringType "Remember a note"
-      firstValue = Fact key (storeRecipe boolDefinition False)
-      secondValue = Fact (FactId "otherTask") (storeRecipe boolDefinition True)
+      firstValue = NamedRecipe ident (storeRecipe boolDefinition False)
+      secondValue = NamedRecipe second (storeRecipe boolDefinition True)
       both = KnowledgeBase (7 :: Integer) [firstValue, secondValue]
   assert "different recipes sharing one type have separate values" (execute
     (updateRecipe boolType ident boolDefinition (Right . not)) both ==
-    Right (KnowledgeBase 7 [Fact key (storeRecipe boolDefinition True),secondValue]))
+    Right (KnowledgeBase 7 [NamedRecipe ident (storeRecipe boolDefinition True),secondValue]))
   assert "state type migration preserves other recipes" (execute
     (updateRecipe boolType ident stringDefinition (Right . show)) both ==
-    Right (KnowledgeBase 7 [Fact key (storeRecipe stringDefinition "False"),secondValue]))
+    Right (KnowledgeBase 7 [NamedRecipe ident (storeRecipe stringDefinition "False"),secondValue]))
   assert "unit state can migrate to an authored state" (execute
     (updateRecipe unitRecipeType ident boolDefinition (\() -> Right True)) withTask ==
-    Right (KnowledgeBase 7 [Fact key (storeRecipe boolDefinition True)]))
+    Right (KnowledgeBase 7 [NamedRecipe ident (storeRecipe boolDefinition True)]))
   assert "an alias name with the same contract can decode selected state" (execute
     (updateRecipe (renamedType boolType) ident boolDefinition Right) both == Right both)
   assert "current decoder rejects invalid state" (isFailure (execute
@@ -76,10 +75,10 @@ main = do
     (do modifying assertions (+ 1); updateRecipe boolType ident stringDefinition (const (Left failure))) both == Left failure)
   assert "remove and recreate require the new initial value" (execute
     (do removeRecipe ident; createRecipe ident stringDefinition "Fresh") both ==
-    Right (KnowledgeBase 7 [secondValue,Fact key (storeRecipe stringDefinition "Fresh")]))
+    Right (KnowledgeBase 7 [secondValue,NamedRecipe ident (storeRecipe stringDefinition "Fresh")]))
   let malformed = case secondValue of
-        Fact name (StoredRecipe selectedDefinition _) ->
-          Fact name (StoredRecipe selectedDefinition (Array mempty))
+        NamedRecipe name (StoredRecipe selectedDefinition _) ->
+          NamedRecipe name (StoredRecipe selectedDefinition (Array mempty))
       withMalformed = KnowledgeBase (7 :: Integer) [firstValue, malformed]
   assert "editing a recipe does not decode another recipe's state" (execute
     (updateRecipe boolType ident boolDefinition Right) withMalformed == Right withMalformed)

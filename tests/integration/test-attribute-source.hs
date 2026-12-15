@@ -65,7 +65,7 @@ compileFixture guest = do
     ["module Types where", "import Kyyn.Schema", "import Data.Text (Text)", "import GHC.Generics (Generic)",
      "data Address = Address { street :: Text } deriving stock Generic deriving anyclass Contract"])
   writeFile "src/Schema.hs" (unlines
-    ["module Schema where", "import Kyyn.Schema", "import Kyyn.Types.Fact (FactId)", "import Data.Text (Text)", "import Types",
+    ["module Schema where", "import Kyyn.Schema", "import Data.Text (Text)", "import Types",
      "type Label = AttributeDecl 'One Text",
      "manager :: AttributeDecl 'One EntityId", "manager = attribute \"manager\"",
      "rolesOf :: AttributeDecl 'Many Text", "rolesOf = attribute \"roles\"",
@@ -74,7 +74,6 @@ compileFixture guest = do
      "duplicate :: Label", "duplicate = attribute \"org-name\"",
      "values :: Label", "values = attribute \"reserved\"",
      "badId :: Label", "badId = attribute \"\"",
-     "legacy :: AttributeDecl 'One (Maybe FactId)", "legacy = attribute \"legacy\"",
      "poly :: AttributeDecl 'One a", "poly = attribute \"poly\"",
      "emptyMeta = SchemaMetadata [] []",
      "roles = SchemaMetadata [RoleDecl \"label\" \"Name\" Title] [AttributeRole \"org-name\" \"label\",FieldRole \"Types.Address\" \"street\" \"label\"]"])
@@ -135,7 +134,6 @@ compileFixture guest = do
   callProcess "./state-only" []
   reject "duplicate" "[\"Schema.name\",\"Schema.duplicate\"]"
   reject "badId" "[\"Schema.badId\"]"
-  reject "legacy" "[\"Schema.legacy\"]"
   reject "poly" "[\"Schema.poly\"]"
   reject "reserved" "[\"Schema.values\"]"
   (_,runtime) <- build "runtime" "[\"Schema.name\",\"Schema.rolesOf\",\"Schema.manager\",\"Schema.addresses\"]" "roles"

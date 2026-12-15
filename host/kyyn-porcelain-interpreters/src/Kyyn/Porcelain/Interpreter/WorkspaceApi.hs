@@ -13,8 +13,7 @@ import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..))
 import Kyyn.Domain.Workspace (WorkspaceSnapshot(..), WorkspaceManifest(..), EvolutionKind(..))
 import Kyyn.Domain.Root (assertionsLocation, recipeStatesLocation)
 import Kyyn.Domain.Recipe (RecipeDefinition(..))
-import Kyyn.Types.Fact (Fact(..), FactId(..))
-import Kyyn.Types.KnowledgeBase (Lifetime(..), FlowEntryRef(..), RecipeId(..))
+import Kyyn.Types.KnowledgeBase (NamedRecipe(..), RecipeId(..), Lifetime(..), FlowEntryRef(..))
 import Kyyn.Plumbing.Protocol.EvolutionSources (captureEvolutionSources)
 import qualified Kyyn.Plumbing.Capability.Git as Git
 import Kyyn.Domain.Guest (checkedModules)
@@ -52,10 +51,10 @@ runWorkspaceApi = interpret $ \_ operation -> case operation of
         reference (ClosedRecipe lifetime (FlowEntryRef name)) = case lifetime of Ordinary -> ClosedFlow name; Interactive _ -> InteractiveFlow name
     selected <- case kind of
       AdHoc -> pure Nothing
-      RecipeBased (RecipeId name) -> case [reference recipe | Fact (FactId identity) recipe <- definitions, name == identity] of
+      RecipeBased (RecipeId name) -> case [reference recipe | NamedRecipe (RecipeId identity) recipe <- definitions, name == identity] of
         [value] -> pure (Just value)
         _ -> throwE [errorDiagnostic "recipe.unknown" "The selected recipe must exist in the stored snapshot"]
-    source <- checked (captureEvolutionSources (EvolutionSelection [reference recipe | Fact _ recipe <- definitions] selected (Just names)) target change)
+    source <- checked (captureEvolutionSources (EvolutionSelection [reference recipe | NamedRecipe _ recipe <- definitions] selected (Just names)) target change)
     program <- ExceptT (compileGuest source)
     described <- ExceptT (describeGuest program)
     pure (WorkspaceCatalogue workspace revision (case selection of

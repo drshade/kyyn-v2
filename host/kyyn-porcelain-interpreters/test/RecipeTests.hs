@@ -1,15 +1,14 @@
 {-# LANGUAGE DataKinds, GADTs #-}
 module RecipeTests (recipeTests) where
 
-import Kyyn.Types.KnowledgeBase (Lifetime(..), InteractionBindings(..), ChildReference(..), EventReference(EventReference), FlowEntryRef(..))
+import Kyyn.Types.KnowledgeBase (Lifetime(..), InteractionBindings(..), ChildReference(..), EventReference(EventReference), FlowEntryRef(..), NamedRecipe(..), RecipeId(..))
 import Kyyn.Domain.FlowClosure (FlowDeclaration(..), flowClosure)
 import Control.Monad (unless)
 import qualified Data.Text as Text
 import Data.ByteString (ByteString)
 import Effectful (Eff, runPureEff)
 import Effectful.Dispatch.Dynamic (interpret)
-import Kyyn.Domain.Recipe (RecipeDefinition(..), RecipeId(..), checkRecipeDefinitions)
-import Kyyn.Types.Fact (Fact(..), FactId(..))
+import Kyyn.Domain.Recipe (RecipeDefinition(..), checkRecipeDefinitions)
 import Kyyn.Domain.Diagnostic (Diagnostic(..))
 import Kyyn.Domain.Git (Repository(..), GitRevision, TreePath(..), gitRevision)
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..))
@@ -26,7 +25,7 @@ import Kyyn.Porcelain.Interpreter.RootStore (runRootStore)
 
 recipeTests :: IO ()
 recipeTests = do
-  let recipe = Fact (FactId "syncTodos") (OpenRecipe Ordinary "Read current documents, then explain the proposed changes." "()")
+  let recipe = NamedRecipe (RecipeId "syncTodos") (OpenRecipe Ordinary "Read current documents, then explain the proposed changes." "()")
       check label condition = unless condition (fail label)
       kb = KnowledgeBase repository (Subtree (either error id (relativePath "nested/kb")))
       at = either error id (gitRevision (replicate 40 'a'))
@@ -44,29 +43,29 @@ recipeTests = do
     Left diagnostics -> let rendered = Text.pack (show diagnostics)
                         in "recipes.dhall" `Text.isInfixOf` rendered && "lifetime" `Text.isInfixOf` rendered
     Right _ -> False)
-  let child = Fact (FactId "child") (ClosedRecipe (Interactive (InteractionBindings [] [])) (FlowEntryRef "Flows.child"))
-      parent = Fact (FactId "parent") (ClosedRecipe
+  let child = NamedRecipe (RecipeId "child") (ClosedRecipe (Interactive (InteractionBindings [] [])) (FlowEntryRef "Flows.child"))
+      parent = NamedRecipe (RecipeId "parent") (ClosedRecipe
         (Interactive (InteractionBindings [ChildReference (RecipeId "child") (FlowEntryRef "Flows.child")] [])) (FlowEntryRef "Flows.parent"))
       refused definitions = case checkRecipeDefinitions definitions of
         Left diagnostics -> let rendered = Text.pack (show diagnostics)
                             in "parent" `Text.isInfixOf` rendered && "child" `Text.isInfixOf` rendered
         Right _ -> False
   check "Parent and child added together refused" (checkRecipeDefinitions [parent,child] == Right [parent,child])
-  let duplicateParent = Fact (FactId "parent") (ClosedRecipe
+  let duplicateParent = NamedRecipe (RecipeId "parent") (ClosedRecipe
         (Interactive (InteractionBindings (replicate 2 (ChildReference (RecipeId "child") (FlowEntryRef "Flows.child"))) [])) (FlowEntryRef "Flows.parent"))
-      self = Fact (FactId "self") (ClosedRecipe
+      self = NamedRecipe (RecipeId "self") (ClosedRecipe
         (Interactive (InteractionBindings [ChildReference (RecipeId "self") (FlowEntryRef "Flows.self")] [])) (FlowEntryRef "Flows.self"))
   check "Duplicate child accepted" (case checkRecipeDefinitions [duplicateParent,child] of Left _ -> True; Right _ -> False)
   let eventRef = EventReference "fixture" "Updates" "updates" "question"
-      duplicateEvents = Fact (FactId "events") (ClosedRecipe (Interactive (InteractionBindings [] [eventRef,eventRef])) (FlowEntryRef "Flows.events"))
+      duplicateEvents = NamedRecipe (RecipeId "events") (ClosedRecipe (Interactive (InteractionBindings [] [eventRef,eventRef])) (FlowEntryRef "Flows.events"))
   check "Duplicate event declarations accepted" (case checkRecipeDefinitions [duplicateEvents] of
     Left diagnostics -> "duplicate event declarations" `Text.isInfixOf` Text.pack (show diagnostics)
     Right _ -> False)
   check "Self reference refused" (checkRecipeDefinitions [self] == Right [self])
   check "Missing child accepted" (refused [parent])
-  check "Noninteractive child accepted" (refused [parent,Fact (FactId "child") (ClosedRecipe Ordinary (FlowEntryRef "Flows.child"))])
-  check "Retargeted child accepted" (refused [parent,Fact (FactId "child") (ClosedRecipe (Interactive (InteractionBindings [] [])) (FlowEntryRef "Flows.other"))])
-  let flow name refs = Fact (FactId name) (ClosedRecipe (Interactive (InteractionBindings
+  check "Noninteractive child accepted" (refused [parent,NamedRecipe (RecipeId "child") (ClosedRecipe Ordinary (FlowEntryRef "Flows.child"))])
+  check "Retargeted child accepted" (refused [parent,NamedRecipe (RecipeId "child") (ClosedRecipe (Interactive (InteractionBindings [] [])) (FlowEntryRef "Flows.other"))])
+  let flow name refs = NamedRecipe (RecipeId name) (ClosedRecipe (Interactive (InteractionBindings
         [ChildReference (RecipeId childName) (FlowEntryRef "Flows.shared") | childName <- refs] [])) (FlowEntryRef "Flows.shared"))
       graph = [flow "root" ["left","right"], flow "left" ["leaf"], flow "right" ["leaf"], flow "leaf" ["root"], flow "unused" []]
   check "Closure must handle diamond/cycle and preserve IDs sharing source" (case flowClosure graph (RecipeId "root") of

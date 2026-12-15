@@ -9,7 +9,7 @@ import Kyyn.Domain.Vocabulary (CheckedVocabulary)
 import qualified Kyyn.Domain.Vocabulary as V
 import qualified Kyyn.Types.Vocabulary as TV
 import qualified Kyyn.Types.Assertion as K
-import Kyyn.Types.KnowledgeBase (Lifetime(..))
+import Kyyn.Types.KnowledgeBase (Lifetime(..), NamedRecipe(..), RecipeId(..))
 import qualified Kyyn.Types.KnowledgeBase as KB
 import qualified Kyyn.Domain.Recipe as Value
 
@@ -37,7 +37,6 @@ import Kyyn.Domain.Root
 import Kyyn.Domain.Workspace
 import Kyyn.Types.Evolution (Rationale(..), Declaration(Add), Subject(PluginPackage))
 import Kyyn.Types.Evidence (EvidenceRef(..))
-import Kyyn.Types.Fact (Fact(..), FactId(..))
 import Kyyn.Types.SchemaMetadata
 import Kyyn.Plumbing.Capability.DhallHandling (DhallHandling)
 import Kyyn.Plumbing.Capability.Failure (Failure, raiseFailure)
@@ -87,7 +86,7 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
       row = either (error . show) id . K.parseRow
       todo = row "[\"a\",\"todos\",\"one\"]"
       previous = row "[\"a\",\"todos\",\"previous\"]"
-      recipeValues = [Fact (FactId "syncTodos") (unitRecipe (KB.OpenAgent Ordinary "Read and explain λ"))]
+      recipeValues = [NamedRecipe (RecipeId "syncTodos") (unitRecipe (KB.OpenAgent Ordinary "Read and explain λ"))]
       report = EvolutionReport [PluginChange (either error id (pluginName "local-file")) Nothing
         (Just (PluginOrigin (LocalRepository scope) WholeTree revision)) [either error id (relativePath "source/README.md")]]
         [SnapshotStep TargetProjection (Rationale "Keep rationale λ" [EvidenceRef "graph" "mail" "inbox" ["https://example.test/mail/1"]])

@@ -4,7 +4,7 @@ module Kyyn.Domain.Root (Root(..), SourceRoot(..), RootDefinition(..), CheckedVa
 
 import Kyyn.Domain.Vocabulary (CheckedVocabulary)
 import Kyyn.Domain.Recipe (StoredRecipe)
-import Kyyn.Types.Fact (Fact)
+import Kyyn.Types.KnowledgeBase (NamedRecipe)
 import Kyyn.Domain.FileTree (FileTree)
 import Kyyn.Domain.Query (QueryDefinition)
 import Kyyn.Domain.Output (OutputDefinition)
@@ -39,7 +39,7 @@ pluginPackageExclusions = map (either error id . relativePath) [".git", ".kyyn",
 isAssertionPath :: RelativePath -> Bool
 isAssertionPath path = path == assertionsLocation
 
-data Root = Root { schema :: CheckedVocabulary, assertionFiles :: FileTree, code :: FileTree, recipes :: [Fact StoredRecipe] } deriving (Eq, Show)
+data Root = Root { schema :: CheckedVocabulary, assertionFiles :: FileTree, code :: FileTree, recipes :: [NamedRecipe StoredRecipe] } deriving (Eq, Show)
 data SourceRoot = SourceRoot
   { schema :: CheckedVocabulary, code :: FileTree, definition :: RootDefinition
   , loadedSources :: [RelativePath] } deriving (Eq, Show)

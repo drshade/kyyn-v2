@@ -13,7 +13,7 @@ import Data.List (nub, sort, isPrefixOf)
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text
 import Effectful (Eff, (:>))
-import Kyyn.Domain.Recipe (recipeId, RecipeId(..))
+import Kyyn.Domain.Recipe (recipeId)
 import Kyyn.Domain.Recipe (RecipeDefinition(..), StoredRecipe(..), recipeDefinition, recipeMethod, checkRecipeDefinitions)
 import Kyyn.Domain.Contract (CheckedContract, contractId, contractShape, rootType)
 import Kyyn.Domain.Value (CheckedValue(..))
@@ -21,17 +21,17 @@ import Kyyn.Domain.FileTree (FileTree, fileTree, files)
 import Kyyn.Domain.Path (RelativePath, relativePath, relativeName)
 import Kyyn.Domain.Diagnostic (Diagnostic(..), errorDiagnostic)
 import Kyyn.Domain.DataType (Shape(..), ScalarKind(..), haskellType)
-import Kyyn.Types.Fact (Fact(..), FactId(..))
+import Kyyn.Types.KnowledgeBase (NamedRecipe(..), RecipeId(..))
 import Kyyn.Plumbing.Capability.DhallHandling (DhallHandling, encodeValue, decodeValue)
 import Kyyn.Plumbing.Protocol.Recipes (recipesShape, recipesValue, parseRecipes)
 import Kyyn.Plumbing.Protocol.EvolutionRecord.Contract (snapshotShape, checkedSnapshotValue, restoreCheckedSnapshot)
 
-encodeRecipes :: DhallHandling :> es => [Fact RecipeDefinition] -> Eff es (Either [Diagnostic] ByteString)
+encodeRecipes :: DhallHandling :> es => [NamedRecipe RecipeDefinition] -> Eff es (Either [Diagnostic] ByteString)
 encodeRecipes values = case checkRecipeDefinitions values of
   Left diagnostics -> pure (Left diagnostics)
   Right recipes -> fmap (fmap Text.encodeUtf8) (encodeValue recipesShape (recipesValue recipes))
 
-decodeRecipes :: DhallHandling :> es => Maybe ByteString -> Eff es (Either [Diagnostic] [Fact RecipeDefinition])
+decodeRecipes :: DhallHandling :> es => Maybe ByteString -> Eff es (Either [Diagnostic] [NamedRecipe RecipeDefinition])
 decodeRecipes Nothing = pure (Right [])
 decodeRecipes (Just bytes) = case Text.decodeUtf8' bytes of
   Left problem -> pure (first contextual (failure (show problem)))
@@ -44,42 +44,42 @@ decodeRecipes (Just bytes) = case Text.decodeUtf8' bytes of
       Diagnostic severity code ("recipes.dhall: " <> message) location)
 
 encodeStoredRecipes :: DhallHandling :> es
-  => [Fact StoredRecipe] -> Eff es (Either [Diagnostic] FileTree)
+  => [NamedRecipe StoredRecipe] -> Eff es (Either [Diagnostic] FileTree)
 encodeStoredRecipes recipes = runExceptT $ do
-  definitions <- ExceptT (encodeRecipes [Fact identity (recipeDefinition recipe) | Fact identity recipe <- recipes])
-  states <- ExceptT (encodeRecipeStates [(RecipeId name,contract,value) |
-    Fact (FactId name) (StoredRecipe _ _ contract value) <- recipes])
+  definitions <- ExceptT (encodeRecipes [NamedRecipe identity (recipeDefinition recipe) | NamedRecipe identity recipe <- recipes])
+  states <- ExceptT (encodeRecipeStates [(identity,contract,value) |
+    NamedRecipe identity (StoredRecipe _ _ contract value) <- recipes])
   location <- checked (relativePath "recipes.dhall")
   checked (fileTree ((location,definitions) : files states))
 
 decodeStoredRecipes :: DhallHandling :> es
-  => [(Fact RecipeDefinition, String, CheckedContract)] -> FileTree
-  -> Eff es (Either [Diagnostic] [Fact StoredRecipe])
+  => [(NamedRecipe RecipeDefinition, String, CheckedContract)] -> FileTree
+  -> Eff es (Either [Diagnostic] [NamedRecipe StoredRecipe])
 decodeStoredRecipes definitions tree = runExceptT $ do
   _ <- ExceptT (pure (checkRecipeDefinitions [definition | (definition,_,_) <- definitions]))
-  states <- ExceptT (decodeRecipeStates [(RecipeId name,contract) |
-    (Fact (FactId name) _,_,contract) <- definitions] tree)
-  traverse (\(Fact identity@(FactId name) definition,stateType,contract) -> do
-    value <- maybe (bad ("Missing state for " ++ Text.unpack name)) pure (lookup (RecipeId name) states)
-    pure (Fact identity (StoredRecipe (recipeMethod definition) (case definition of OpenRecipe _ _ authored -> authored; ClosedRecipe _ _ -> stateType) contract value))) definitions
+  states <- ExceptT (decodeRecipeStates [(identity,contract) |
+    (NamedRecipe identity _,_,contract) <- definitions] tree)
+  traverse (\(NamedRecipe identity@(RecipeId name) definition,stateType,contract) -> do
+    value <- maybe (bad ("Missing state for " ++ Text.unpack name)) pure (lookup identity states)
+    pure (NamedRecipe identity (StoredRecipe (recipeMethod definition) (case definition of OpenRecipe _ _ authored -> authored; ClosedRecipe _ _ -> stateType) contract value))) definitions
 
 encodeRecipeContracts :: DhallHandling :> es
-  => [Fact StoredRecipe] -> Eff es (Either [Diagnostic] ByteString)
+  => [NamedRecipe StoredRecipe] -> Eff es (Either [Diagnostic] ByteString)
 encodeRecipeContracts recipes = fmap (fmap Text.encodeUtf8) $ encodeValue recipeContractsShape
   (toValue recipes)
   where
     toValue entries = toJSON [object ["id" .= name,
       "contract" .= checkedSnapshotValue contract] |
-      Fact (FactId name) (StoredRecipe _ _ contract _) <- entries]
+      NamedRecipe (RecipeId name) (StoredRecipe _ _ contract _) <- entries]
 
 decodeRecipeContracts :: DhallHandling :> es
-  => ByteString -> Eff es (Either [Diagnostic] [(FactId,String,CheckedContract)])
+  => ByteString -> Eff es (Either [Diagnostic] [(RecipeId,String,CheckedContract)])
 decodeRecipeContracts bytes = runExceptT $ do
   source <- checked (either (Left . show) Right (Text.decodeUtf8' bytes))
   value <- ExceptT (decodeValue recipeContractsShape source)
   restored <- checked (parseEither (\v -> parseJSON v >>= traverse
     (withObject "Recipe contract" $ \fields -> do
-      name <- FactId <$> fields .: "id"
+      name <- RecipeId <$> fields .: "id"
       contract <- fields .: "contract" >>= restoreCheckedSnapshot
       pure ((\checkedContract -> (name,haskellType (rootType checkedContract),checkedContract)) <$> contract))) value)
   ExceptT (pure (sequence restored))

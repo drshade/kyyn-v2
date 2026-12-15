@@ -42,8 +42,7 @@ import Kyyn.Domain.Plugin (MethodName(..))
 import Kyyn.Domain.Model (ModelConfiguration(..), ModelProvider(..))
 import Kyyn.Domain.Value (CheckedValue(..))
 import Kyyn.Domain.Secret (secretNameText)
-import Kyyn.Types.Fact (Fact(..))
-import Kyyn.Types.KnowledgeBase (Lifetime(..), FlowEntryRef(..))
+import Kyyn.Types.KnowledgeBase (NamedRecipe(..), Lifetime(..), FlowEntryRef(..), RecipeId(..))
 import Kyyn.Types.Evidence (EvidenceRef(..))
 import Kyyn.Domain.Path (relativeName, scopePath)
 import qualified Kyyn.Types.Assertion as K
@@ -52,7 +51,6 @@ import Kyyn.Domain.StoredSnapshot (RecordedValue(..), RecordedRecipe(..))
 import Kyyn.Domain.Workspace (WorkspaceManifest(..), EvolutionState(..))
 import qualified Kyyn.Types.Contract as Contract
 import Kyyn.Types.Evolution (Rationale(..))
-import Kyyn.Types.Fact (FactId(..))
 import Kyyn.Types.SchemaMetadata
 
 data InspectionRoute = IndexPage | EvolutionPage EvolutionId | AttributePage K.AttributeId | EntityPage K.EntityId | EntityHistoryPage K.EntityId
@@ -111,7 +109,7 @@ renderInspection selected snapshot route history summaries evolution declaration
       pure (Text.pack name,typeBody (inspectionLink selected . ("types":) . pure . Text.pack) c target)
     RecipeTypePage recipeName name -> do
       SnapshotInspection _ _ (Root _ _ _ recipes) _ _ <- snapshot
-      contract <- case [contract | Fact (FactId actual) (StoredRecipe _ _ contract _) <- recipes, actual == recipeName] of
+      contract <- case [contract | NamedRecipe (RecipeId actual) (StoredRecipe _ _ contract _) <- recipes, actual == recipeName] of
         [contract] -> Right contract
         _ -> missing "recipe" (Text.unpack recipeName)
       target <- case [typ | typ <- reachableTypes (rootType contract), haskellType typ == name] of
@@ -264,7 +262,7 @@ indexBody selected snapshot summaries = do
         a_ [href_ (inspectionLink selected ["tools",Text.pack name])] (toHtml name)
         toHtml (" · " ++ description)
       h2_ "Recipes"
-      ul_ $ forM_ recipes $ \(Fact (FactId name) recipe@(StoredRecipe _ _ contract _)) -> li_ $ do
+      ul_ $ forM_ recipes $ \(NamedRecipe (RecipeId name) recipe@(StoredRecipe _ _ contract _)) -> li_ $ do
         a_ [href_ (inspectionLink selected ["recipes",name])] (toHtml name)
         toHtml (case recipeDefinition recipe of OpenRecipe lifetime _ _ -> Text.pack (" · " ++ lifetimePrefix lifetime ++ "instructions"); ClosedRecipe lifetime _ -> Text.pack (" · " ++ lifetimePrefix lifetime ++ "flow"))
         let ordinary = case recipeDefinition recipe of OpenRecipe lifetime _ _ -> lifetime == Ordinary; ClosedRecipe lifetime _ -> lifetime == Ordinary
@@ -464,7 +462,7 @@ evolutionBody selected snapshot (EvolutionInspection (WorkspaceManifest base _ e
           when (null changed && null effects && null unmatched) (p_ "No changes.")
           forM_ changed $ \change -> case change of
             KnowledgeChange delta -> changeBody selected (snd <$> either (const Nothing) Just (snapshot >>= assertionRows)) delta
-            SnapshotRecipeChange (FactId name) before after -> h4_ (toHtml ("Recipe " <> name)) >> comparison (recipeBody selected <$> before) (recipeBody selected <$> after)
+            SnapshotRecipeChange (RecipeId name) before after -> h4_ (toHtml ("Recipe " <> name)) >> comparison (recipeBody selected <$> before) (recipeBody selected <$> after)
       unless (null unclaimed) $ do
         h3_ "Unclaimed changes"
         forM_ unclaimed renderEffect

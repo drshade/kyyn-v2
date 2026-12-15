@@ -10,11 +10,9 @@ import Kyyn.Types.StoredShape (StoredShape(..))
 import Data.Text (Text)
 import Data.Aeson (Value(..))
 import Kyyn.Recipe.Internal
-import Kyyn.Types.KnowledgeBase (Lifetime(..), Recipe(OpenAgent))
-import Kyyn.Types.KnowledgeBase (RecipeId(..))
+import Kyyn.Types.KnowledgeBase (Lifetime(..), Recipe(OpenAgent), RecipeId(..), NamedRecipe(..))
 import Kyyn.Types.Diagnostic (errorDiagnostic)
 import Kyyn.Types.Evolution (EvolutionFailure(..))
-import Kyyn.Types.Fact (Fact(..), FactId(..))
 import Kyyn.Edit (Edit)
 import Kyyn.Optics (Lens, lens)
 
@@ -44,30 +42,30 @@ unitRecipeType = RecipeType "()"
 -- | Create a recipe with its initial state. Refuses an existing recipe ID.
 createRecipe :: RecipeId -> RecipeDefinition state -> state
   -> Edit (KnowledgeBase root) ()
-createRecipe (RecipeId ident) definition state = StateT $ \(KnowledgeBase root recipes) ->
-  if any (\(Fact (FactId name) _) -> name == ident) recipes
+createRecipe selected@(RecipeId ident) definition state = StateT $ \(KnowledgeBase root recipes) ->
+  if any (\(NamedRecipe key _) -> key == selected) recipes
     then failure "recipe.duplicate" ident "Recipe already exists"
-    else Right ((), KnowledgeBase root (recipes ++ [Fact (FactId ident) (storeRecipe definition state)]))
+    else Right ((), KnowledgeBase root (recipes ++ [NamedRecipe selected (storeRecipe definition state)]))
 
 -- | Update a recipe's definition and state together, optionally migrating its
 -- state type. An instruction-only change uses the same type and Right.
 updateRecipe :: RecipeType before -> RecipeId -> RecipeDefinition after
   -> (before -> Either EvolutionFailure after) -> Edit (KnowledgeBase root) ()
-updateRecipe before selected@(RecipeId ident) after transform = StateT $ \(KnowledgeBase root recipes) -> do
+updateRecipe before selected after transform = StateT $ \(KnowledgeBase root recipes) -> do
   old <- selectedRecipe selected recipes
   value <- readRecipeState selected before old >>= transform
   let changed = storeRecipe after value
-  pure ((), KnowledgeBase root [if name == ident then Fact key changed else task |
-    task@(Fact key@(FactId name) _) <- recipes])
+  pure ((), KnowledgeBase root [if key == selected then NamedRecipe key changed else task |
+    task@(NamedRecipe key _) <- recipes])
 
 -- | Remove a recipe and its state. Refuses a missing or ambiguous recipe ID.
 removeRecipe :: RecipeId -> Edit (KnowledgeBase root) ()
-removeRecipe selected@(RecipeId ident) = StateT $ \(KnowledgeBase root recipes) -> do
+removeRecipe selected = StateT $ \(KnowledgeBase root recipes) -> do
   _ <- selectedRecipe selected recipes
-  pure ((), KnowledgeBase root [task | task@(Fact (FactId name) _) <- recipes, name /= ident])
+  pure ((), KnowledgeBase root [task | task@(NamedRecipe key _) <- recipes, key /= selected])
 
-selectedRecipe :: RecipeId -> [Fact StoredRecipe] -> Either EvolutionFailure StoredRecipe
-selectedRecipe (RecipeId ident) recipes = case [value | Fact (FactId name) value <- recipes, name == ident] of
+selectedRecipe :: RecipeId -> [NamedRecipe StoredRecipe] -> Either EvolutionFailure StoredRecipe
+selectedRecipe selected@(RecipeId ident) recipes = case [value | NamedRecipe key value <- recipes, key == selected] of
   [value] -> Right value
   [] -> failure "recipe.missing" ident "Recipe does not exist"
   _ -> failure "recipe.ambiguous" ident "More than one recipe has this ID"

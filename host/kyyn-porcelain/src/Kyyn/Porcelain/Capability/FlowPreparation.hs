@@ -16,8 +16,7 @@ import Kyyn.Domain.FileTree (FileTree)
 import Kyyn.Domain.FlowClosure (FlowDeclaration)
 import Kyyn.Domain.Model (ModelConfiguration)
 import Kyyn.Domain.Recipe (RecipeDefinition)
-import Kyyn.Types.Fact (Fact)
-import Kyyn.Types.KnowledgeBase (RecipeId)
+import Kyyn.Types.KnowledgeBase (NamedRecipe, RecipeId)
 import Kyyn.Domain.PreparedPlugin (PreparedPlugin)
 
 -- All entries come from the same retained executable and selected source tree.
@@ -33,11 +32,11 @@ data FlowBundle = FlowBundle
   , closure :: [PreparedFlowEntry], plugins :: [PreparedPlugin], model :: Maybe ModelConfiguration }
 
 data FlowPreparation :: Effect where
-  PrepareInteractiveFlow :: GitRevision -> FileTree -> [Fact RecipeDefinition] -> RecipeId -> Maybe Text
+  PrepareInteractiveFlow :: GitRevision -> FileTree -> [NamedRecipe RecipeDefinition] -> RecipeId -> Maybe Text
     -> FlowPreparation m (Either [Diagnostic] PreparedFlow)
 type instance DispatchOf FlowPreparation = Dynamic
 
 prepareInteractiveFlow :: FlowPreparation :> es
-  => GitRevision -> FileTree -> [Fact RecipeDefinition] -> RecipeId -> Maybe Text
+  => GitRevision -> FileTree -> [NamedRecipe RecipeDefinition] -> RecipeId -> Maybe Text
   -> Eff es (Either [Diagnostic] PreparedFlow)
 prepareInteractiveFlow revision code definitions ident = send . PrepareInteractiveFlow revision code definitions ident

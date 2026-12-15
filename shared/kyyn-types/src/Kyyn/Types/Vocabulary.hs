@@ -67,7 +67,7 @@ checkVocabulary m@(SchemaMetadata roles fields) selected = do
   unless (all (\(RoleDecl r _ _) -> not (T.null r)) roles) (Left "empty role name")
   unique "role" [r | RoleDecl r _ _ <- roles]
   forM_ selected $ \(binding,Descriptor _ _ desc) -> do
-    either (Left . ((binding <> ": ") <>)) Right (validateAttributeDescription desc)
+    either (Left . ((binding <> ": ") <>)) Right (validateDescription desc)
   let titles = [(key,r) | AttributeRole key r <- fields]
   unless (length titles <= 1) (Left ("multiple entity titles: " <> T.intercalate ", " [k <> " (" <> r <> ")" | (k,r) <- titles]))
   forM_ titles $ \(key,r) -> do

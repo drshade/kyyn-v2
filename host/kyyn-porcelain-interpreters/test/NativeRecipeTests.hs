@@ -8,7 +8,7 @@
 {-# LANGUAGE LambdaCase, DuplicateRecordFields, GHC2021, GADTs, OverloadedStrings, OverloadedRecordDot, DataKinds, TypeFamilies #-}
 module Main (main) where
 
-import Kyyn.Types.KnowledgeBase (Lifetime(..), InteractionBindings(..), ChildReference(..), EventReference(EventReference))
+import Kyyn.Types.KnowledgeBase (Lifetime(..), InteractionBindings(..), ChildReference(..), EventReference(EventReference), NamedRecipe(..), RecipeId(..), FlowEntryRef(..))
 import Kyyn.Porcelain.Capability.FlowEvents (serviceEvents, EventVisit(..))
 import Kyyn.Plumbing.Capability.Clock (Clock(..))
 import Data.Time (UTCTime, addUTCTime)
@@ -94,9 +94,7 @@ import Kyyn.Domain.Plugin (packageIdentity, ConnectorTypeName(..))
 import Kyyn.Domain.Root (SourceRoot(..), CheckedValue(..))
 import qualified Kyyn.Domain.Recipe as R
 import Kyyn.Domain.AssertionProposal (AssertionProposal(..), AssertionProposalStep(..))
-import Kyyn.Types.Fact (Fact(..), FactId(..))
 import Kyyn.Porcelain.Protocol.RecipeContracts (inspectRecipeContracts)
-import Kyyn.Types.KnowledgeBase (FlowEntryRef(..))
 import qualified Kyyn.Types.Guest as G
 import Kyyn.Plumbing.Capability.BlobStorage (BlobStorage)
 import Kyyn.Plumbing.Capability.Judgement (Judgement)
@@ -170,7 +168,7 @@ main = do
       . capturedEvidence index . runPluginRead . runPluginPreparation . runRootStore
       . runAppendJournalIO . runRecipeRunStore (const (pure ())) . runRecipeInspection . runRecipeExecution $ do
         contracts <- inspectRecipeContracts (SourceRoot rootContract code definition [])
-          [Fact (FactId "review") (R.ClosedRecipe Ordinary (FlowEntryRef "Flows.review"))]
+          [NamedRecipe (RecipeId "review") (R.ClosedRecipe Ordinary (FlowEntryRef "Flows.review"))]
         rendered <- describeRecipe (SourceRoot rootContract code definition []) Ordinary (FlowEntryRef "Flows.review") G.Tree
         stored <- materializeRoot rootContract code (R.KnowledgeBase (CheckedValue (vocabularyId schema) (Array mempty)) [])
         proposal <- case stored of
@@ -193,7 +191,7 @@ main = do
       Right (AssertionProposal [AssertionProposalStep _ [_]] (CheckedValue identity value))
         | identity == contractId state && value == object ["runs" .= String "5"] -> pure ()
       other -> fail ("Wrong native recipe result: " ++ show other)
-    let declaration ident children = Fact (FactId ident) (R.ClosedRecipe
+    let declaration ident children = NamedRecipe (RecipeId ident) (R.ClosedRecipe
           (Interactive (InteractionBindings children [])) (FlowEntryRef "Flows.waiting"))
         declarations = [declaration "parent" [ChildReference (R.RecipeId "child") (FlowEntryRef "Flows.waiting")],
           declaration "child" [ChildReference (R.RecipeId "child") (FlowEntryRef "Flows.waiting")]]
@@ -208,7 +206,7 @@ main = do
     unless (all (\selected -> entryProgram selected.entry == program && not (Text.null selected.mermaid)) interactive.bundle.closure)
       (fail "Closure does not retain the checked executable and graph")
     let eventReference = EventReference "local-file" "Updates" "updates" "question"
-        withEvent ref = [Fact (FactId "event") (R.ClosedRecipe
+        withEvent ref = [NamedRecipe (RecipeId "event") (R.ClosedRecipe
           (Interactive (InteractionBindings [] [ref])) (FlowEntryRef "Flows.waiting"))]
         captureEvent ref = runEff . runFailure . runProcessExecutionIO . runFileSystemIO scope . runDhallHandling
           . runGuestExecution [("LC_ALL","C.UTF-8")] . runGuestInspection . fixedCompilation program
@@ -396,7 +394,7 @@ main = do
       . runGuestExecution [("LC_ALL","C.UTF-8")] . runGuestInspection . fixedCompilation program
       . runPluginPreparation . runFlowPreparation $
         prepareInteractiveFlow (either error id (gitRevision (replicate 40 'a'))) code
-          [Fact (FactId "event") (R.ClosedRecipe (Interactive (InteractionBindings [] [eventReference])) (FlowEntryRef "Flows.eventWaiting"))]
+          [NamedRecipe (RecipeId "event") (R.ClosedRecipe (Interactive (InteractionBindings [] [eventReference])) (FlowEntryRef "Flows.eventWaiting"))]
           (R.RecipeId "event") (Just "\"Question\"")
     eventReady <- right eventPrepared >>= right
     let adapterPass safety fault selectedIdentity = fmap (fmap (.activity)) (eventPassAt 0 safety fault selectedIdentity)
@@ -689,7 +687,7 @@ main = do
     createDirectoryLink baseProgram.identity.outputPath retention
     -- Crash precisely after child publication and before the durable completion
     -- is saved. A new guest process must recover the same child, then replay it.
-    let parentDeclarations = [Fact (FactId "coordinator") (R.ClosedRecipe
+    let parentDeclarations = [NamedRecipe (RecipeId "coordinator") (R.ClosedRecipe
           (Interactive (InteractionBindings [ChildReference (R.RecipeId "child") (FlowEntryRef "Flows.waiting")] []))
           (FlowEntryRef "Flows.parentWaiting")), declaration "child" []]
     preparedParent <- runEff . runFailure . runProcessExecutionIO . runFileSystemIO scope . runDhallHandling

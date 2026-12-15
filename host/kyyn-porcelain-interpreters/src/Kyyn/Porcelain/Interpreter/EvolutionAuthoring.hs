@@ -17,8 +17,7 @@ import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..), knowledgeBasePath)
 import Kyyn.Domain.Path (relativePath, relativeName, scopedPath, directoryScope)
 import Kyyn.Domain.Root (Root(..), SourceRoot(..), isRootMaterial)
 import Kyyn.Domain.Workspace (WorkspaceSnapshot(..), WorkspaceManifest(..), EvolutionState(Draft), EvolutionKind(..))
-import Kyyn.Types.KnowledgeBase (RecipeId(..))
-import Kyyn.Types.Fact (Fact(..), FactId(..))
+import Kyyn.Types.KnowledgeBase (RecipeId(..), NamedRecipe(..))
 import qualified Kyyn.Plumbing.Capability.FileSystem as FileSystem
 import Kyyn.Plumbing.Capability.DhallHandling (DhallHandling)
 import Kyyn.Plumbing.Protocol.AssertionProposal (proposalChange)
@@ -77,7 +76,7 @@ create kb@(KnowledgeBase repository@(Repository scope) _) (EvolutionName name) r
         source@(SourceRoot contract code _ _) <-
           ExceptT (RootOpening.loadSourceAt repository revision (Subtree rootPath))
         Root _ _ _ recipes <- ExceptT (RootOpening.loadRootMaterialAt repository revision (Subtree rootPath) source)
-        state <- case [state | Fact (FactId actual) (StoredRecipe _ _ state _) <- recipes, actual == ident] of
+        state <- case [state | NamedRecipe (RecipeId actual) (StoredRecipe _ _ state _) <- recipes, actual == ident] of
           [state] -> pure state
           _ -> throwE [errorDiagnostic "recipe.unknown" "The selected recipe must exist in Before"]
         change <- case proposal of

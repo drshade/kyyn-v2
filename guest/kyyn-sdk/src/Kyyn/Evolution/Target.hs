@@ -9,7 +9,7 @@ import Data.List (nub)
 import Data.Text (Text)
 import GHC.Stack (HasCallStack, withFrozenCallStack)
 import Kyyn.Edit (Edit, refuse)
-import Kyyn.Types.Fact (Fact(..), FactId(..), parseFactId)
+import Kyyn.Types.KnowledgeBase (NamedRecipe(..), RecipeId(..), parseRecipeId)
 import Kyyn.Types.Evolution (EvolutionFailure(..), Rationale, Declaration)
 import Kyyn.Types.Diagnostic (Diagnostic(..))
 import qualified Kyyn.Recipe.Internal as Typed
@@ -39,14 +39,14 @@ edit why = step why []
 unique :: Eq a => [a] -> Bool
 unique values = length values == length (nub values)
 
-checkIds :: [Fact a] -> Either EvolutionFailure ()
+checkIds :: [NamedRecipe a] -> Either EvolutionFailure ()
 checkIds values = do
-  let ids = [identity | Fact identity _ <- values]
+  let ids = [identity | NamedRecipe identity _ <- values]
   unless (unique ids) (failure "Duplicate identities")
-  mapM_ (\(FactId name) -> either failure (const (Right ())) (parseFactId name)) ids
+  mapM_ (\(RecipeId name) -> either failure (const (Right ())) (parseRecipeId name)) ids
 
-recipeContext :: FactId -> Either EvolutionFailure a -> Either EvolutionFailure a
-recipeContext (FactId name) = either (\(EvolutionFailure diagnostics) -> Left (EvolutionFailure
+recipeContext :: RecipeId -> Either EvolutionFailure a -> Either EvolutionFailure a
+recipeContext (RecipeId name) = either (\(EvolutionFailure diagnostics) -> Left (EvolutionFailure
   [Diagnostic level diagnosticCode ("Recipe " <> name <> ": " <> diagnosticMessage <>
     ". If the stored state cannot decode under the current type, use migrateRecipe or retireRecipe.") diagnosticLocation
   | Diagnostic level diagnosticCode diagnosticMessage diagnosticLocation <- diagnostics])) Right

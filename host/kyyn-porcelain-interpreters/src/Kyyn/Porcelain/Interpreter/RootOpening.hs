@@ -10,7 +10,7 @@ import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Domain.Contract (CheckedContract)
 import Kyyn.Domain.Root (Root(..), SourceRoot(..), assertionsLocation, isAssertionPath, isRootMaterial, recipesLocation, recipeStatesLocation)
 import Kyyn.Domain.Recipe (StoredRecipe, RecipeDefinition)
-import Kyyn.Types.Fact (Fact)
+import Kyyn.Types.KnowledgeBase (NamedRecipe)
 import Kyyn.Domain.FileTree (FileTree, fileTree, files)
 import Kyyn.Domain.Path (RelativePath, relativePath, relativeName)
 import Kyyn.Domain.Git (TreePath(..), Repository, GitRevision)
@@ -39,7 +39,7 @@ runRootOpening = interpret $ \_ -> \case
   LoadRootMaterialWithContracts repository revision prefix source contracts -> loadMaterial repository revision prefix source (Just contracts)
 
 loadMaterial :: (Git.Git :> es, RootStore :> es, GuestCompilation :> es, GuestInspection :> es)
-  => Repository -> GitRevision -> TreePath -> SourceRoot -> Maybe [(Fact RecipeDefinition,String,CheckedContract)]
+  => Repository -> GitRevision -> TreePath -> SourceRoot -> Maybe [(NamedRecipe RecipeDefinition,String,CheckedContract)]
   -> Eff es (Either [Diagnostic] Root)
 loadMaterial repository revision prefix source@(SourceRoot contract code _ _) knownContracts = runExceptT $ do
   location <- checked (relativePath (case prefix of
@@ -90,7 +90,7 @@ openInput tree = runExceptT $ do
   pure (Root contract assertionFiles code recipes, closure)
 
 loadRecipes :: (RootStore :> es, GuestCompilation :> es, GuestInspection :> es)
-  => SourceRoot -> FileTree -> Eff es (Either [Diagnostic] [Fact StoredRecipe])
+  => SourceRoot -> FileTree -> Eff es (Either [Diagnostic] [NamedRecipe StoredRecipe])
 loadRecipes source tree = runExceptT $ do
   definitions <- ExceptT (readRootRecipes tree)
   contracts <- ExceptT (inspectRecipeContracts source definitions)

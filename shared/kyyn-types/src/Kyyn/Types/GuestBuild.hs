@@ -11,7 +11,7 @@ data GuestSelection = RootEntries | PluginEntries | RecipeEntries [RecipeReferen
 data DiscoverySelection = RootSchema | RootApi (Maybe Text) | ModuleExports [Text] deriving (Eq, Show)
 
 -- Target and .kyyn-change/ are the only source namespaces.
--- No fact or recipe state values are build inputs.
+-- No assertion or recipe state values are build inputs.
 -- Nothing selects execution; Just modules selects discovery without the body.
 data EvolutionSelection = EvolutionSelection [RecipeReference] (Maybe RecipeReference) (Maybe [Text]) deriving (Eq, Show)
 instance ToJSON EvolutionSelection where

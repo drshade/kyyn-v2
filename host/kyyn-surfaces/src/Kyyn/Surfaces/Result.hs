@@ -32,8 +32,7 @@ import Kyyn.Domain.Workspace (EvolutionState(..))
 import Kyyn.Porcelain.Validated (Validated, validatedValue)
 import Kyyn.Types.Evolution (Rationale(..), EvolutionFailure(..), declarationValue)
 import Kyyn.Types.Evidence (EvidenceRef(..))
-import Kyyn.Types.Fact (FactId(..))
-import Kyyn.Types.KnowledgeBase (FlowEntryRef(..))
+import Kyyn.Types.KnowledgeBase (RecipeId(..), FlowEntryRef(..))
 
 data Outcome = Succeeded | Refused | Failed | Incomplete | Interrupted deriving (Eq, Show)
 -- The last field names what was read (revision, evolution); Null when a command has no such context.
@@ -323,7 +322,7 @@ changeJson = change
       in object ["kind" .= String kind, "entity" .= K.entityKey e,
                  "attribute" .= K.attributeKey a, "value" .= K.valueJSON value,
                  "assertion" .= Text.decodeUtf8 (K.rowBytes row)]
-    change (SnapshotRecipeChange (FactId identity) before after) = object
+    change (SnapshotRecipeChange (RecipeId identity) before after) = object
       ["kind" .= String "Recipe","id" .= identity,"before" .= fmap recipe before,"after" .= fmap recipe after]
     recorded (Stored.RecordedValue shape value) = object
       ["shape" .= either (String . Text.pack) toJSON (Stored.storageShape shape),"value" .= value]

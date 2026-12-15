@@ -6,9 +6,7 @@ import qualified Data.Aeson.KeyMap as Keys
 import Data.Aeson (Value(..), object, (.=))
 import qualified Data.Text as Text
 import Kyyn.Domain.Recipe (DescriptionFormat(..), RecipeDefinition(..))
-import Kyyn.Domain.Recipe (RecipeId(..))
-import Kyyn.Types.Fact (Fact(..), FactId(..))
-import Kyyn.Types.KnowledgeBase (Lifetime(..), FlowEntryRef(..))
+import Kyyn.Types.KnowledgeBase (NamedRecipe(..), RecipeId(..), Lifetime(..), FlowEntryRef(..))
 import Kyyn.Surfaces.Result (Response(..), success, workspaceResult)
 import Kyyn.Domain.Evolution (EvolutionWorkspace(..), evolutionIdName)
 import Kyyn.Domain.Git (GitRevision, revisionName)
@@ -31,18 +29,18 @@ recipeRunResult run workspace@(EvolutionWorkspace _ identity) revision path =
       (Keys.insert "runUrl" (String (Text.pack ("/runs/" ++ runIdText run))) fields))
     addRun value = value
 
-recipesResult :: [Fact RecipeDefinition] -> Response
+recipesResult :: [NamedRecipe RecipeDefinition] -> Response
 recipesResult recipes = success (object ["recipes" .= map recipeJson recipes])
-  (if null recipes then ["No recipes declared."] else [Text.unpack name ++ " — " ++ summary method | Fact (FactId name) method <- recipes])
+  (if null recipes then ["No recipes declared."] else [Text.unpack name ++ " — " ++ summary method | NamedRecipe (RecipeId name) method <- recipes])
   where
     summary (OpenRecipe lifetime _ _) = lifetimePrefix lifetime ++ "open agent"
     summary (ClosedRecipe lifetime _) = lifetimePrefix lifetime ++ "closed flow"
 
-recipeResult :: Fact RecipeDefinition -> Response
-recipeResult recipe@(Fact (FactId name) payload) = success (recipeJson recipe) [Text.unpack name,recipeText payload]
+recipeResult :: NamedRecipe RecipeDefinition -> Response
+recipeResult recipe@(NamedRecipe (RecipeId name) payload) = success (recipeJson recipe) [Text.unpack name,recipeText payload]
 
-recipeJson :: Fact RecipeDefinition -> Value
-recipeJson (Fact (FactId name) payload) = object ["name" .= name,"recipe" .= recipePayloadJson payload]
+recipeJson :: NamedRecipe RecipeDefinition -> Value
+recipeJson (NamedRecipe (RecipeId name) payload) = object ["name" .= name,"recipe" .= recipePayloadJson payload]
 
 recipePayloadJson :: RecipeDefinition -> Value
 recipePayloadJson (OpenRecipe lifetime instructions stateType) = object ["kind" .= ("OpenAgent" :: String),"lifetime" .= lifetime,"instructions" .= instructions,"stateType" .= stateType]

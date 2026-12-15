@@ -21,7 +21,7 @@ main = do
     (D.DecimalScalar 100,"0"), (D.NaturalScalar,"10001"),
     (D.IntScalar (-128) 127,"-128"), (D.IntScalar (-128) 127,"127"),
     (D.DateScalar,"2026-11-06"), (D.InstantScalar,"2026-11-06T12:34:56.123456Z"),
-    (D.FactIdScalar,"fact-雪")] $ \(kind,text) -> do
+    (D.EntityIdScalar,"entity-雪")] $ \(kind,text) -> do
       let shape = Scalar (ExactScalar kind)
           value = String text
       source <- right (runPureEff (runDhallHandling (encodeValue shape value)))
@@ -34,12 +34,12 @@ main = do
     (D.DecimalScalar 100,"-0"),(D.NaturalScalar,"-1"),
     (D.IntScalar (-128) 127,"128"),(D.IntScalar (-128) 127,"-129"),
     (D.DateScalar,"2026-02-30"),(D.InstantScalar,"2026-11-06T12:34:56+01:00"),
-    (D.FactIdScalar,"")] $ \(kind,text) -> do
+    (D.EntityIdScalar,"")] $ \(kind,text) -> do
       let shape = Scalar (ExactScalar kind)
       unless (isLeft (runPureEff (runDhallHandling (encodeValue shape (String text)))))
         (fail ("Invalid scalar accepted: " ++ show (kind,text)))
   forM_ [(D.DecimalScalar 100,"\"12.345\""), (D.DateScalar,"\"2026-02-30\""),
-    (D.InstantScalar,"\"not an instant\""),(D.FactIdScalar,"\"\""),
+    (D.InstantScalar,"\"not an instant\""),(D.EntityIdScalar,"\"\""),
     (D.IntScalar (-128) 127,"+128")] $ \(kind,source) ->
       unless (isLeft (runPureEff (runDhallHandling (decodeValue (Scalar (ExactScalar kind)) source))))
         (fail ("Invalid stored scalar accepted: " ++ show kind))

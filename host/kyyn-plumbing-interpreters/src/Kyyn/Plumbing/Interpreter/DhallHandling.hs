@@ -7,7 +7,6 @@ import Agentic.Contract (Codec(..))
 import Data.Aeson.Types (parseEither)
 import qualified Kyyn.Types.Contract as Contract
 import Kyyn.Types.Assertion.Value (entityId)
-import Kyyn.Types.Fact (parseFactId)
 import Kyyn.Types.Scalar (dayText, instantText, validateDecimalText)
 import Kyyn.Domain.Blob (parseBlob)
 import Control.Monad (unless)
@@ -101,7 +100,7 @@ checkedExpression contract value = do
 
 fromWire :: Shape -> Value -> Either String (D.Expr Src Void)
 fromWire (Scalar TextScalar) (String text) = Right (D.TextLit (D.Chunks [] text))
-fromWire (Reference _) value = fromWire (Scalar (ExactScalar Contract.FactIdScalar)) value
+fromWire (Reference _) value = fromWire (Scalar (ExactScalar Contract.EntityIdScalar)) value
 fromWire (Scalar (ExactScalar kind)) value = do
   validateScalar kind value
   fromWire (scalarShape kind) value
@@ -194,7 +193,7 @@ checkedValue contract closed = do
 
 toWire :: Shape -> D.Expr Src Void -> Either String Value
 toWire (Scalar TextScalar) (D.TextLit (D.Chunks [] text)) = Right (toJSON text)
-toWire (Reference _) value = toWire (Scalar (ExactScalar Contract.FactIdScalar)) value
+toWire (Reference _) value = toWire (Scalar (ExactScalar Contract.EntityIdScalar)) value
 toWire (Scalar NaturalScalar) (D.NaturalLit n) = Right (toJSON (show n))
 toWire (Scalar (ExactScalar kind)) expression = do
   value <- toWire (scalarShape kind) expression
@@ -250,7 +249,6 @@ validateScalar kind value = case (kind,value) of
   (Contract.DateScalar, String text) -> first Text.unpack (() <$ dayText.decode (Agentic.String text))
   (Contract.InstantScalar, String text) -> first Text.unpack (() <$ instantText.decode (Agentic.String text))
   (Contract.EntityIdScalar, String text) -> first Text.unpack (() <$ entityId text)
-  (Contract.FactIdScalar, String text) -> first Text.unpack (() <$ parseFactId text)
   (Contract.BlobRefScalar, _) -> () <$ parseEither parseBlob value
   -- The base shape validates the remaining scalar representations.
   (Contract.TextScalar, _) -> Right ()

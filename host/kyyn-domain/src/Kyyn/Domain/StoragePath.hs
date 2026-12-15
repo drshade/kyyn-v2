@@ -1,4 +1,4 @@
--- | Canonical path components for logical collection names and fact identities.
+-- | Canonical path components for names in the stored KB.
 module Kyyn.Domain.StoragePath (encodeComponent, decodeComponent) where
 
 import Control.Monad (unless)

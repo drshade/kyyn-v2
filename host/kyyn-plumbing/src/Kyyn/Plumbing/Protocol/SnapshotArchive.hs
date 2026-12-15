@@ -26,7 +26,7 @@ import Kyyn.Domain.Path (relativePath, relativeName)
 import qualified Kyyn.Types.Assertion as K
 import Kyyn.Types.Evolution (Rationale(..))
 import Kyyn.Types.Evidence (EvidenceRef(..))
-import Kyyn.Types.Fact (FactId(..))
+import Kyyn.Types.KnowledgeBase (RecipeId(..))
 import Kyyn.Plumbing.Capability.DhallHandling (DhallHandling, inferValue, encodeValue)
 import Kyyn.Plumbing.Protocol.Recipes (recipeDefinitionShape, recipeDefinitionValue, parseRecipeDefinition)
 import Kyyn.Plumbing.Protocol.Plugin (originShape, originValue, parseOrigin)
@@ -128,7 +128,7 @@ stepValue types (SnapshotStep origin (Rationale explanation evidence) changes) =
       KnowledgeChange delta ->
         let (kind,row) = case delta of Asserted x -> ("Asserted",x); Withdrawn x -> ("Withdrawn",x)
         in tagged kind (Just (String (Text.decodeUtf8 (K.rowBytes row))))
-      SnapshotRecipeChange (FactId ident) before after -> tagged "Recipe" (Just (object (["id" .= ident] ++ sides recipe before after)))
+      SnapshotRecipeChange (RecipeId ident) before after -> tagged "Recipe" (Just (object (["id" .= ident] ++ sides recipe before after)))
 
 parseArchive :: (Value -> Parser (Either [Diagnostic] target)) -> Catalogue -> Value
   -> Parser (Either [Diagnostic] (EvolutionId,target,EvolutionReport))
@@ -167,7 +167,7 @@ parseArchive restore types = withObject "Stored report" $ \fields -> do
         "Withdrawn" -> assertion Withdrawn
         _ -> structured kind payload
     structured kind payload = withObject "Change payload" (\details -> case kind of
-        "Recipe" -> SnapshotRecipeChange <$> (FactId <$> details .: "id") <*>
+        "Recipe" -> SnapshotRecipeChange <$> (RecipeId <$> details .: "id") <*>
           (details .: "before" >>= parseOptional recipe) <*> (details .: "after" >>= parseOptional recipe)
         _ -> fail "Unknown change kind") payload
 

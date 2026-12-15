@@ -97,7 +97,7 @@ check but changes no data.
 
 The general checker keeps resolved types, verifies metadata references
 and marks entity references in the checked shape. It does
-not establish that referenced IDs exist in particular facts. Title accepts text, Badge accepts nullary enums, and Timeline requires a recognized
+not establish that referenced entities have current assertions. Title accepts text, Badge accepts nullary enums, and Timeline requires a recognized
 date/instant scalar codec (each optionally wrapped). A role never makes an otherwise
 unsupported scalar representable; reject unsupported mappings explicitly.
 The checker reports the first incoherence. A role may name a single
@@ -136,7 +136,7 @@ remain disposable. Do not duplicate or silently replace authored declarations.
 
 Types describe structure; roles describe how the host should use selected fields.
 Carry forward kyyn-v1's distinction between KB-authored roles and a small
-host-understood affordance vocabulary. A title role names a fact, a timeline role
+host-understood affordance vocabulary. A title role names an entity, a timeline role
 selects its relevant date/instant, and a badge role selects a closed enum for
 presentation. Do not infer any of these from a field's spelling. These are field
 interpretation roles. They grant no program capability and have no
@@ -315,12 +315,12 @@ Compiler implementation objects do not cross the protocol.
 Description is build-derived and may be cached by immutable build identity. Do
 not commit a parallel description file requiring authors to synchronize it with
 source. Reading stored values checks their shape against the selected description;
-fact files do not persist an independent authoritative contract identity.
+the assertion file does not persist an independent authoritative contract identity.
 Evolution preparation reads a structurally checked stored snapshot without an old
 Haskell contract. Authored migration-local types are strict decoding views of
 selected documents; they are not assertions about historical nominal identity.
 The complete prepared data then decodes under the target contracts and undergoes
-normal validation (ADR 0010), including untouched facts and recipe state. Ordinary
+normal validation (ADR 0010), including untouched assertions and recipe state. Ordinary
 decode, type and validation errors apply to lock changes too. No historical
 application build, stored-description registry or extra roundtrip gate is required.
 A CheckedValue proves structural conformity, not semantic validation of the KB.
@@ -329,7 +329,7 @@ Its constructor remains private to checking code.
 Schema-only/API discovery builds select the requested source closures without
 compiling an unfinished evolution body. Failure to build the selected schema
 returns diagnostics, never an older catalogue. Description parsing cannot invoke
-RootExecution or depend on runtime facts, avoiding a build/inspection cycle.
+RootExecution or depend on runtime assertions, avoiding a build/inspection cycle.
 
 The SDK build owns Haskell binding/codec generation. The host owns projections
 for storage, validation and surfaces. These remain separate implementations of
@@ -421,7 +421,7 @@ not separately authored truth. No Dhall parser is required in the guest.
 ## Verification
 
 Exercise checked extraction across imported, aliased and applied types, payload
-unions, nested collections and optionals, runtime-loaded facts and generated
+unions, nested collections and optionals, runtime-loaded assertions and generated
 bindings against the original declarations. Reject unsupported shapes with
 diagnostics. Test guest compilation, host inspection and guest invocation without
 a development toolchain on PATH after installation.

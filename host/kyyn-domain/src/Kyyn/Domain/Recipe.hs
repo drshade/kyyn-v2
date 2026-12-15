@@ -16,8 +16,7 @@ import Kyyn.Domain.Contract (CheckedContract)
 import Kyyn.Domain.DataType (DataType)
 import Kyyn.Domain.Value (CheckedValue(..))
 import Kyyn.Types.Guest (DescriptionFormat(..))
-import Kyyn.Types.Fact (Fact(..), FactId(..))
-import Kyyn.Types.KnowledgeBase (Lifetime(..), InteractionBindings(..), ChildReference(..), EventReference(EventReference), Recipe(..), RecipeId(..), FlowEntryRef(..))
+import Kyyn.Types.KnowledgeBase (NamedRecipe(..), RecipeId(..), Lifetime(..), InteractionBindings(..), ChildReference(..), EventReference(EventReference), Recipe(..), FlowEntryRef(..))
 
 recipeId :: String -> Either String RecipeId
 recipeId value = either (Left . ("Invalid recipe name: " ++)) (const (Right (RecipeId (Text.pack value)))) (bindingName value)
@@ -27,7 +26,7 @@ data RecipeSignature = RecipeSignature
   { rootType :: DataType, inputType :: DataType, stateType :: DataType }
   deriving (Eq, Show)
 
-data KnowledgeBase root recipe = KnowledgeBase root [Fact recipe] deriving (Eq, Show)
+data KnowledgeBase root recipe = KnowledgeBase root [NamedRecipe recipe] deriving (Eq, Show)
 
 data RecipeDefinition
   = OpenRecipe Lifetime Text String
@@ -54,11 +53,11 @@ recipeDefinition (StoredRecipe method name _ _) = case method of
 proposedDefinition :: ProposedRecipe -> RecipeDefinition
 proposedDefinition (ProposedRecipe definition _) = definition
 
-checkRecipeDefinitions :: [Fact RecipeDefinition] -> Either [Diagnostic] [Fact RecipeDefinition]
+checkRecipeDefinitions :: [NamedRecipe RecipeDefinition] -> Either [Diagnostic] [NamedRecipe RecipeDefinition]
 checkRecipeDefinitions definitions = do
-  let names = [name | Fact (FactId name) _ <- definitions]
+  let names = [name | NamedRecipe (RecipeId name) _ <- definitions]
   unless (length names == length (nub names)) (bad "Duplicate recipe IDs")
-  mapM_ (\(Fact (FactId name) definition) -> do
+  mapM_ (\(NamedRecipe (RecipeId name) definition) -> do
     _ <- checked (recipeId (Text.unpack name))
     case definition of
       OpenRecipe (Interactive _) _ _ -> bad "Interactive open recipes are not supported"
@@ -68,14 +67,14 @@ checkRecipeDefinitions definitions = do
   mapM_ checkChildren definitions
   pure definitions
   where
-    checkChildren (Fact (FactId parent) (ClosedRecipe (Interactive (InteractionBindings refs selectedEvents)) _)) = do
+    checkChildren (NamedRecipe (RecipeId parent) (ClosedRecipe (Interactive (InteractionBindings refs selectedEvents)) _)) = do
       unless (length refs == length (nub refs)) (bad ("Recipe " <> Text.unpack parent <> ": duplicate child declarations"))
       mapM_ (checkChild parent) refs
       let identities = [(p,i,m) | EventReference p _ i m <- selectedEvents]
       unless (length identities == length (nub identities)) (bad ("Recipe " <> Text.unpack parent <> ": duplicate event declarations"))
     checkChildren _ = pure ()
-    checkChild parent (ChildReference (RecipeId child) expected) =
-      case [definition | Fact (FactId name) definition <- definitions, name == child] of
+    checkChild parent (ChildReference selected@(RecipeId child) expected) =
+      case [definition | NamedRecipe name definition <- definitions, name == selected] of
         [ClosedRecipe (Interactive _) actual] | actual == expected -> pure ()
         [ClosedRecipe (Interactive _) _] -> childBad "uses a different flow definition"
         [_] -> childBad "is not a closed interactive recipe"

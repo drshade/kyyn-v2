@@ -27,7 +27,7 @@ import qualified Kyyn.Plumbing.Capability.FileSystem as FileSystem
 import Kyyn.Plumbing.Protocol.SnapshotArchive (encodeAssertionArchive, decodeAssertionArchive)
 import Kyyn.Plumbing.Capability.Failure (Failure, raiseFailure)
 import qualified Kyyn.Plumbing.Capability.DhallHandling as DhallHandling
-import Kyyn.Types.Fact (Fact(..), FactId(..))
+import Kyyn.Types.KnowledgeBase (NamedRecipe(..), RecipeId(..))
 import Kyyn.Porcelain.Capability.EvolutionStore (EvolutionStore(..), StoredCandidate(..), workspaceLocation)
 import qualified Kyyn.Porcelain.Capability.WorkspaceSnapshotCodec as WorkspaceSnapshotCodec
 import qualified Kyyn.Porcelain.Capability.RootStore as RootStore
@@ -176,9 +176,9 @@ loadCandidateAt prefix (EvolutionWorkspace kb identity) = do
                     contractBytes <- maybe (storageFailure ReadFile "recipe-contracts.dhall" "Missing candidate recipe contracts") pure
                       (lookup "recipe-contracts.dhall" [(relativeName p,b) | (p,b) <- files tree])
                     contracts <- decodeRecipeContracts contractBytes >>= stored ReadFile "recipe-contracts.dhall"
-                    unless (sort [name | Fact (FactId name) _ <- definitions] == sort [name | (FactId name,_,_) <- contracts])
+                    unless (sort [recipeKey | NamedRecipe recipeKey _ <- definitions] == sort [recipeKey | (recipeKey,_,_) <- contracts])
                       (storageFailure ReadFile "recipe-contracts.dhall" "Candidate recipe membership differs from its contracts")
-                    resolved <- traverse (\definition@(Fact ident _) -> case [(name,contract) | (actual,name,contract) <- contracts, actual == ident] of
+                    resolved <- traverse (\definition@(NamedRecipe ident _) -> case [(name,contract) | (actual,name,contract) <- contracts, actual == ident] of
                       [(name,contract)] -> pure (definition,name,contract)
                       _ -> storageFailure ReadFile "recipe-contracts.dhall" "Missing or ambiguous recipe contract") definitions
                     recipes <- RootStore.readRecipeStates resolved rootFiles >>= stored ReadFile "root/recipes"
@@ -238,7 +238,7 @@ checkSavedReport operation (EvolutionReport _ steps _ _) = do
   unless (length [() | SnapshotStep TargetProjection _ _ <- steps] == 1)
     (storageFailure operation "candidate.dhall" "Stored report must contain one target projection")
   forM_ steps $ \(SnapshotStep _ _ changes) -> forM_ changes $ \change -> case change of
-    SnapshotRecipeChange (FactId identity) before after -> do
+    SnapshotRecipeChange (RecipeId identity) before after -> do
       present before after
       _ <- stored operation "candidate.dhall" (recipeId (Text.unpack identity))
       pure ()
