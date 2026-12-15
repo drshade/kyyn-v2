@@ -71,7 +71,7 @@ targetBindings = unlines
 proposalBindings :: Vocabulary -> String
 proposalBindings v = unlines $
   ["{-# LANGUAGE TemplateHaskell #-}",
-   "module Kyyn.Workspace.FactEdits (RootEdit(..), applyRootEdit, proposalCodec, AssertionEdit(..)) where",
+   "module Kyyn.Workspace.FactEdits (RootEdit(..), applyRootEdit, proposalCodec, applyProposal, AssertionEdit(..)) where",
    "import qualified KyynQueryBindings as Fields",
    "import Kyyn.Build.Edits (attributeEdits)",
    "import qualified Kyyn.Edit as Edit",
@@ -81,9 +81,13 @@ proposalBindings v = unlines $
    "import qualified Kyyn.Runtime.Bindings as Runtime",
    "import qualified Kyyn.Runtime.Proposal as Codec",
    "import Kyyn.Runtime.Json (Codec(..))",
-   "import Kyyn.Recipe (RecipeProposal)",
+   "import Kyyn.Recipe (RecipeProposal(..), ProposedStep(..), RecipeEvolution, recipeEdit, editFacts, putRecipeState)",
+   "import Kyyn.Evolution (Rationale)",
    "withdrawSelected h e = Proposal.withdrawOne e h",
    "$(attributeEdits ''Fields.Root [" ++ intercalate "," handles ++ "])",
+   "applyProposal :: Rationale -> RecipeProposal RootEdit state -> RecipeEvolution Fields.Root state",
+   "applyProposal reason (RecipeProposal steps state) = foldMap apply steps <> recipeEdit reason (putRecipeState state)",
+   "  where apply (ProposedStep why edits) = recipeEdit why (editFacts (mapM_ applyRootEdit edits))",
    "proposalCodec :: Codec state -> Codec (RecipeProposal RootEdit state)"] ++
   if null handles then ["proposalCodec = Codec.stateOnlyProposalCodec"]
   else ["proposalCodec = Codec.recipeProposalCodec (either (error . show) id (Runtime.contractCodec @RootEdit))"]

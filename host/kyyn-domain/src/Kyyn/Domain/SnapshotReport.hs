@@ -1,7 +1,7 @@
 -- | Reports retain inferred stored types and values, without an old Root contract.
 module Kyyn.Domain.SnapshotReport
   ( StepOrigin(..), SnapshotObservation(..), SnapshotStep(..), SnapshotChange(..)
-  , checkSnapshotContinuity, snapshotChanges, equivalentSnapshots
+  , AssertionChange(..), assertionChanges, changesFor, checkSnapshotContinuity, snapshotChanges, equivalentSnapshots
   ) where
 
 import Control.Monad (unless)
@@ -9,6 +9,7 @@ import Data.List (nub, sort)
 import Data.Text (Text)
 import Kyyn.Domain.StoredSnapshot
 import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
+import qualified Kyyn.Types.Assertion as K
 import Kyyn.Types.Evolution (Rationale)
 import Kyyn.Types.Fact (Fact(..), FactId(..))
 
@@ -17,11 +18,28 @@ data SnapshotObservation = SnapshotObservation StepOrigin Rationale StoredSnapsh
   deriving (Eq, Show)
 data SnapshotStep = SnapshotStep StepOrigin Rationale [SnapshotChange] deriving (Eq, Show)
 data SnapshotChange
-  = SnapshotFactChange Text FactId (Maybe RecordedValue) (Maybe RecordedValue)
+  = KnowledgeChange AssertionChange
+  | SnapshotFactChange Text FactId (Maybe RecordedValue) (Maybe RecordedValue)
   | SnapshotFieldChange Text (Maybe RecordedValue) (Maybe RecordedValue)
   | SnapshotMembershipChange Text (Maybe [FactId]) (Maybe [FactId])
   | SnapshotRecipeChange FactId (Maybe RecordedRecipe) (Maybe RecordedRecipe)
   deriving (Eq, Show)
+
+data AssertionChange = Withdrawn K.Assertion | Asserted K.Assertion deriving (Eq,Show)
+
+assertionChanges :: K.Knowledge -> K.Knowledge -> [SnapshotChange]
+assertionChanges before after = map (KnowledgeChange . Withdrawn) removed ++ map (KnowledgeChange . Asserted) added
+  where K.Changes removed added = K.difference before after
+
+-- Preserve every step position. An absent observation never supplies a reason.
+changesFor :: K.EntityId -> K.AttributeId -> [SnapshotStep] -> [(Int,Rationale,[AssertionChange])]
+changesFor e a steps =
+  [(position,why,selected) | (position,SnapshotStep _ why changes) <- zip [1..] steps,
+    let selected = [c | KnowledgeChange c <- changes, matches c], not (null selected)]
+  where
+    matches (Withdrawn row) = same row
+    matches (Asserted row) = same row
+    same (K.Assertion s p _) = (s,p) == (e,a)
 
 -- The caller independently checks every snapshot and supplies the checked target
 -- projection and encoded candidate. This function never trusts guest change IDs.

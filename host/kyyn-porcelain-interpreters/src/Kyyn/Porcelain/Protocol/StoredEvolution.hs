@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedRecordDot #-}
 -- | Execute a captured target guest against immutable stored data. No old code
 -- or historical contract participates in evaluation or projection verification.
-module Kyyn.Porcelain.Protocol.StoredEvolution (executeStoredEvolution, ObservationSource(..), parseObservation) where
+module Kyyn.Porcelain.Protocol.StoredEvolution (executeStoredEvolution, ObservationSource(..), parseObservation, parseObservationWith, exact) where
 
 import Kyyn.Domain.EvolutionScope (Claim)
 import Kyyn.Plumbing.Protocol.ScopeArchive (parseDeclaration)
@@ -135,14 +135,18 @@ reply source = exact "Evolution reply" ["tag","value"] $ \fields -> do
     _ -> fail "Unknown evolution outcome"
 
 parseObservation :: ObservationSource -> Value -> Parser WireObservation
-parseObservation source = exact "Observation" ["origin","rationale","declarations","before","after"] $ \fields -> do
+parseObservation = parseObservationWith parseJSON
+
+parseObservationWith :: (Value -> Parser snapshot) -> ObservationSource -> Value
+  -> Parser (StepOrigin,Rationale,[Claim],snapshot,snapshot)
+parseObservationWith parseSnapshot source = exact "Observation" ["origin","rationale","declarations","before","after"] $ \fields -> do
   label <- fields .: "origin" :: Parser Text.Text
   origin <- case label of "authored" -> pure Authored; "target-projection" -> pure TargetProjection; _ -> fail "Unknown observation origin"
   claims <- fields .: "declarations" >>= list parseDeclaration
   unless (null claims || (origin == Authored && source == AdHocSource))
     (fail "Only authored ad hoc steps can carry source declarations")
   (origin,,claims,,) <$> (fields .: "rationale" >>= rationale) <*>
-    (fields .: "before" >>= parseJSON) <*> (fields .: "after" >>= parseJSON)
+    (fields .: "before" >>= parseSnapshot) <*> (fields .: "after" >>= parseSnapshot)
   where
     rationale = exact "Rationale" ["explanation","evidence"] $ \fields ->
       Rationale <$> fields .: "explanation" <*> (fields .: "evidence" >>= list evidence)

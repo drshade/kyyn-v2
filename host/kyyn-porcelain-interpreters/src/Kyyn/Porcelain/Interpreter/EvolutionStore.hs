@@ -251,6 +251,7 @@ checkSavedReport operation (EvolutionReport _ steps _ _) = do
       _ <- stored operation "candidate.dhall" (recipeId (Text.unpack identity))
       pure ()
     SnapshotFieldChange _ before after -> present before after
+    KnowledgeChange _ -> pure ()
     SnapshotMembershipChange _ before after -> present before after
   where
     present :: Failure :> xs => Maybe a -> Maybe a -> Eff xs ()

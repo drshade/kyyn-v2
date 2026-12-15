@@ -16,7 +16,9 @@ import Kyyn.Domain.Diagnostic
 import Kyyn.Domain.Evolution
 import Kyyn.Domain.EvolutionScope (Claim, SourceEffect, effectClaim, reviewScope)
 import Kyyn.Domain.EvolutionReport
-import Kyyn.Domain.SnapshotReport
+import qualified Kyyn.Types.Assertion as K
+import Kyyn.Domain.SnapshotReport hiding (KnowledgeChange)
+import qualified Kyyn.Domain.SnapshotReport as Report
 import qualified Kyyn.Domain.StoredSnapshot as Stored
 import qualified Kyyn.Domain.Recipe as Recipe
 import Kyyn.Domain.Failure
@@ -320,6 +322,9 @@ changeJson = change
        "before" .= fmap recorded before,"after" .= fmap recorded after]
     change (SnapshotFieldChange name before after) = object
       ["kind" .= String "Field","name" .= name,"before" .= fmap recorded before,"after" .= fmap recorded after]
+    change (Report.KnowledgeChange delta) =
+      let (kind,row) = case delta of Asserted x -> ("Asserted",x); Withdrawn x -> ("Withdrawn",x)
+      in object ["kind" .= String kind,"assertion" .= Text.decodeUtf8 (K.rowBytes row)]
     change (SnapshotMembershipChange collection before after) = object
       ["kind" .= String "Membership","collection" .= collection,
        "before" .= fmap (map (\(FactId identity) -> identity)) before,

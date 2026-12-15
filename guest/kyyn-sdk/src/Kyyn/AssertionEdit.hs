@@ -1,4 +1,4 @@
-{-# LANGUAGE DataKinds, DeriveAnyClass, DerivingStrategies, DeriveGeneric, GADTs, OverloadedStrings, OverloadedRecordDot, ScopedTypeVariables, TypeApplications #-}
+{-# LANGUAGE NoFieldSelectors, DataKinds, DeriveAnyClass, DerivingStrategies, DeriveGeneric, GADTs, OverloadedStrings, OverloadedRecordDot, ScopedTypeVariables, TypeApplications #-}
 module Kyyn.AssertionEdit
   ( assert, retract, withdrawOne, queryEdit, AssertionEdit(..), applyAssertionEdit
   , Preparation, Working(..), readAttributeValues, removeAttribute, migrateAttribute
@@ -17,7 +17,7 @@ import Kyyn.Attribute (Attribute, attributeId, descriptor, encodeValue)
 import qualified Kyyn.Attribute as H
 import Kyyn.Contract (Contract(..), CompiledContract(..), Codec(..), compileContract)
 import Kyyn.Edit (Edit)
-import Kyyn.Evolution.Preparation (Plan, readSnapshot, mutate)
+import Kyyn.Evolution.Preparation (Plan, readSnapshot, mutateSnapshot)
 import Kyyn.Evolution.Stored (Snapshot(..), failure)
 import Kyyn.Evolution.Target (TargetEdits)
 import Kyyn.Types.Assertion (EntityId, AttributeId, Assertion(..), Knowledge, Cardinality(..), Descriptor(..))
@@ -53,7 +53,7 @@ queryEdit q = StateT $ \root -> do
   (answer,_) <- either failure Right (runLocally root q)
   pure (answer,root)
 
-data AssertionEdit a = Assert EntityId a | Retract EntityId a
+data AssertionEdit a = Assert { subject :: EntityId, value :: a } | Retract { subject :: EntityId, value :: a }
   deriving stock (Generic,Eq,Show)
   deriving anyclass Contract
 
@@ -96,7 +96,7 @@ replace key added k = either failure Right (K.knowledge
   ([row | row@(Assertion _ a _) <- K.assertions k, key /= a] ++ added))
 
 removeAttribute :: Rationale -> Text -> Preparation root ()
-removeAttribute why name = mutate why $ \(Snapshot (Working v k) recipes) -> do
+removeAttribute why name = mutateSnapshot why $ \(Snapshot (Working v k) recipes) -> do
   key <- sourceKey name
   result <- replace key [] k
   when (k == result) (failure ("No assertions for " <> name))
@@ -104,7 +104,7 @@ removeAttribute why name = mutate why $ \(Snapshot (Working v k) recipes) -> do
 
 migrateAttribute :: Contract a => Rationale -> Text -> Attribute c b
   -> (EntityId -> [a] -> Either EvolutionFailure [b]) -> Preparation root ()
-migrateAttribute why name h convert = mutate why $ \before@(Snapshot (Working v k) recipes) -> do
+migrateAttribute why name h convert = mutateSnapshot why $ \before@(Snapshot (Working v k) recipes) -> do
   key <- sourceKey name
   let target@(Descriptor dest card _) = descriptor h
   unless (target `elem` map snd (attributes v)) (failure ("Inactive destination " <> K.attributeKey dest))

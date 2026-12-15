@@ -26,7 +26,7 @@ import Kyyn.Recipe.Internal (RecipeType(..), RecipeDefinition(..))
 import qualified Kyyn.Recipe.Internal as Typed
 import Kyyn.Evolution.Stored
 import Kyyn.Evolution.Target
-import Kyyn.Evolution.Preparation hiding (mutate, readSnapshot, runPlan, Plan)
+import Kyyn.Evolution.Preparation hiding (mutateSnapshot, readSnapshot, runPlan, Plan)
 import Kyyn.Runtime.Contract (runtimeCodec)
 import qualified Kyyn.Runtime.Json as Wire
 

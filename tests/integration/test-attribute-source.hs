@@ -16,6 +16,15 @@ import Kyyn.Plumbing.Protocol.Query (decodeAssertionReply)
 import Kyyn.Types.Assertion.Snapshot (ReadAccess(..))
 import Kyyn.Plumbing.Protocol.Validation (decodeReport)
 import qualified Kyyn.Porcelain.Protocol.AssertionStore as Host
+import Kyyn.Porcelain.Protocol.AssertionEvolution
+import Kyyn.Types.Evolution (Rationale(..),Declaration(..),Subject(AttributeBinding))
+import Kyyn.Types.SnapshotWire
+import Kyyn.Types.StoredShape (StoredShape(..))
+import Kyyn.Types.KnowledgeBase (Lifetime(..))
+import Kyyn.Domain.SnapshotReport
+import Kyyn.Domain.EvolutionScope (ScopeReport(..),SourceEffect(..),scopeProblems)
+import Kyyn.Domain.Path (relativePath)
+import Data.List.NonEmpty (NonEmpty(..))
 import Kyyn.Types.Diagnostic
 import Kyyn.Types.Wire (parseWire)
 import qualified System.Process.Typed as Process
@@ -117,6 +126,12 @@ compileFixture guest = do
   callProcess "ghc" (guestLanguageFlags ++ ["-v0","-fno-code","-isrc","-igenerated","Consumer.hs"])
   (_,blank) <- build "empty" "[] : List Text" "emptyMeta"
   check "empty vocabulary" (null (attributes blank))
+  writeFile "StateOnly.hs" (unlines
+    ["module Main where","import Kyyn.Workspace.FactEdits","import Kyyn.Recipe","import Kyyn.Runtime.Json",
+     "main = case decodeWith (proposalCodec textCodec) (record [(\"state\",encodeWith textCodec \"done\")]) of",
+     "  Right (RecipeProposal [] \"done\") -> pure ()","  _ -> fail \"state-only proposal\""])
+  callProcess "ghc" (guestLanguageFlags ++ ["-v0","-iempty","-outputdir","empty-build","StateOnly.hs","-o","state-only"])
+  callProcess "./state-only" []
   reject "duplicate" "[\"Schema.name\",\"Schema.duplicate\"]"
   reject "badId" "[\"Schema.badId\"]"
   reject "legacy" "[\"Schema.legacy\"]"
@@ -141,8 +156,9 @@ exercise v = do
       right x = either (fail . show) pure x
       invoke args raw = Process.setStdin (Process.byteStringInput input) (Process.proc "./guest" args)
         where input = L.fromChunks (Frame.encodeFrame (Frame.jsonFrame (L.toStrict (J.encode raw))))
-      ask raw = do
-        output <- Process.readProcessStdout_ (invoke [] raw)
+      ask = request []
+      request args raw = do
+        output <- Process.readProcessStdout_ (invoke args raw)
         (Frame.Frame bytes "", "") <- Frame.readFrame (pure Nothing) (L.toStrict output) >>= either fail pure
         either fail pure (parseWire bytes)
   checked <- right (Host.decodeSnapshot v (J.toJSON valid))
@@ -176,3 +192,48 @@ exercise v = do
     check "host accepted malformed snapshot" (isLeft (Host.decodeSnapshot v raw))
     J.String problem <- ask raw
     check "missing guest rejection" (not (T.null problem))
+  let why x = Rationale x []
+      build rows recipes = do
+        values <- traverse (right . parseRow . L.toStrict . J.encode) rows
+        EvolutionSnapshot <$> right (knowledge values) <*> pure recipes
+      run args snapshot = right (evolutionValue snapshot) >>= request args
+      verify source = checkEvolution source v (why "Workspace")
+  input <- build [row "acme" "old" (J.String "Acme")] []
+  projected <- build [name] []
+  final <- build [name,role "New"] []
+  result <- run ["evolve"] input
+  (steps,claims) <- right (verify Workspace input projected final result)
+  check "step changes" ([length cs | SnapshotStep _ _ cs <- steps] == [2,0,3,2,0])
+  check "old ID retained" (case steps of
+    SnapshotStep Authored _ [KnowledgeChange (Withdrawn (Assertion _ old _)),KnowledgeChange (Asserted _)]:_ ->
+      attributeKey old == "old"
+    _ -> False)
+  check "cancelled across steps" (
+    [i | (i,_,_) <- changesFor acme names steps] == [1,3,4])
+  check "no-op retained" (last steps == SnapshotStep Authored (why "No net change") [])
+  check "wrong baseline" (isLeft (verify Workspace projected projected final result))
+  check "wrong projection" (isLeft (verify Workspace input final final result))
+  check "wrong candidate" (isLeft (verify Workspace input projected projected result))
+  check "recipe cannot claim sources" (isLeft (verify (SelectedRecipe "review") input projected final result))
+  let adjust f key obj = Keys.insert key (f (maybe (error "missing fixture field") id (Keys.lookup key obj))) obj
+      alter f (J.Object root) = J.Object (adjust (\(J.Object body) ->
+        J.Object (adjust (\(J.Array xs) -> J.toJSON (f (foldr (:) [] xs))) "steps" body)) "value" root)
+      alter _ x = x
+  check "middle gap" (isLeft (verify Workspace input projected final (alter (\xs -> take 2 xs ++ drop 3 xs) result)))
+  path <- right (relativePath "kb.dhall")
+  let scope = ScopeReport claims [SourceEffect c (path :| []) | c <- attributeChanges ["Schema.old"] ["Schema.name"]]
+  check "rename scope" (null (scopeProblems scope) && not (null (scopeProblems (ScopeReport claims []))))
+  check "registration order" (null (attributeChanges ["A.x","B.y"] ["B.y","A.x"]))
+  let state s = [("review",RecipeWire (OpenWire Ordinary "Approve" "Data.Text.Text") (ValueWire StoredText (J.String s)))]
+  initial <- build [name,approved] (state "new")
+  candidate <- build [role "supplier"] (state "done")
+  recipe <- run ["recipe"] initial
+  (recipeSteps,recipeClaims) <- right (verify (SelectedRecipe "review") initial initial candidate recipe)
+  check "proposal step and selected state" (all null recipeClaims && case recipeSteps of
+    [SnapshotStep TargetProjection _ [],SnapshotStep Authored _ [KnowledgeChange (Withdrawn _),
+      KnowledgeChange (Withdrawn _),KnowledgeChange (Asserted _)],SnapshotStep Authored _ [SnapshotRecipeChange{}]] -> True
+    _ -> False)
+  rejected <- run ["recipe"] candidate
+  check "failed retraction has no output" (case rejected of
+    J.Object o -> Keys.lookup "tag" o == Just (J.String "Rejected") && not (Keys.member "after" o)
+    _ -> False)

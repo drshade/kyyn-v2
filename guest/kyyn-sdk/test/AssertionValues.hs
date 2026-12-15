@@ -1,5 +1,5 @@
 -- Native SDK assertions and structural row round trips, without a guest build.
-{-# LANGUAGE DataKinds, DeriveAnyClass, DerivingStrategies, OverloadedStrings #-}
+{-# LANGUAGE TypeApplications, DataKinds, DeriveAnyClass, DerivingStrategies, OverloadedStrings #-}
 module Main (main) where
 
 import Control.Monad (unless, forM_)
@@ -10,6 +10,12 @@ import qualified Data.Text as T
 import Data.Time (fromGregorian)
 import GHC.Generics (Generic)
 import qualified Kyyn.Attribute as H
+import qualified Kyyn.AssertionEdit as E
+import Kyyn.Evolution.Preparation (runPlan, withSources)
+import Kyyn.Evolution.Stored (Snapshot(..), Boundary(..), StepOrigin(..))
+import Kyyn.Types.Evolution (Rationale(..), EvolutionFailure(..), Declaration(..), Subject(..))
+import Kyyn.Types.Diagnostic (Diagnostic(..), DiagnosticLocation(..))
+import Kyyn.Edit.Internal (execStateT)
 import qualified Kyyn.AssertionQuery as Q
 import Kyyn.Types.Vocabulary (checkVocabulary)
 import Kyyn.Types.Assertion.Snapshot (ReadAccess(..))
@@ -110,3 +116,44 @@ main = do
     && Q.runQueryOn root' (Q.lookupOne e manager) == Just other)
   check "snapshot isolation" (Q.runQueryOn root (Q.lookupOne e names) == Just "Acme"
     && Q.runQueryOn root' (Q.lookupOne e names) == Just "Renamed")
+  let why = Rationale "Choose the current name" []
+      run action = execStateT action root
+  changedRoot <- right $ run $ do
+    E.assert e names "Current"
+    x <- E.queryEdit (Q.lookupOne e names)
+    E.assert other names (maybe "missing" id x)
+    E.withdrawOne e names
+    E.retract e roles Customer
+  check "working reads and targeted removal" (Q.runQueryOn changedRoot (Q.lookupOne other names) == Just "Current"
+    && Q.runQueryOn changedRoot (Q.lookupOne e names) == Nothing
+    && Q.runQueryOn changedRoot (Q.having roles Supplier) == [e])
+  check "stale write" (isLeft (run (E.assert e stale 2)))
+  check "withdraw absent" (isLeft (run (E.withdrawOne other names)))
+  check "strict retraction location" (case run (E.assert e names "New" >> E.retract e names "Acme") of
+    Left (EvolutionFailure [Diagnostic _ _ _ (Just (AssertionLocation "acme" "name" Nothing))]) -> True
+    _ -> False)
+  old <- right (H.bind (attribute "old" :: AttributeDecl 'Many Text))
+  initial <- right (H.assert other old "C" K.empty >>= H.assert e old "B" >>= H.assert e old "A")
+  let plan action input = runPlan action (Snapshot (E.Working vocabulary input) [])
+      migrate = E.migrateAttribute @Text why "old" names
+      unchanged _ xs = Right xs
+      claims = [Remove (AttributeBinding "Schema.old")]
+  (pairs,_,observations) <- right $ plan (do
+    withSources claims (migrate (\_ xs -> Right [T.concat xs]))
+    E.readAttributeValues @Text "name") initial
+  check "grouped migration and working read" (pairs == [(e,"AB"),(other,"C")] &&
+    case observations of [Observation Authored r c _ _] -> r == why && c == claims; _ -> False)
+  check "refuse competing One" (isLeft (plan (migrate unchanged) initial))
+  check "refuse duplicate Many" (isLeft (plan (E.migrateAttribute @Text why "old" roles
+    (\_ _ -> Right [Supplier,Supplier])) initial))
+  collision <- right (H.assert other names "C" initial)
+  check "destination collision" (isLeft (plan (migrate (\_ _ -> Right [])) collision))
+  check "remove absent" (isLeft (plan (E.removeAttribute why "absent") initial))
+  check "wrong input contract" (isLeft (plan (E.readAttributeValues @Integer "old") initial))
+  (_,Snapshot (E.Working _ removedAll) _,_) <- right (plan (migrate (\_ _ -> Right [])) initial)
+  check "empty conversion withdraws groups" (removedAll == K.empty)
+  (_,Snapshot (E.Working _ same) _,_) <- right (plan (migrate unchanged) k)
+  check "empty source with populated target" (same == k)
+  (_,Snapshot (E.Working _ replaced) _,_) <- right (plan
+    (E.migrateAttribute @Text why "name" names (\_ -> Right . map T.toUpper)) k)
+  check "in-place migration" (H.values e names replaced == Right ["ACME"])

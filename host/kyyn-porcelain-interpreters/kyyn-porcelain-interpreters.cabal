@@ -25,6 +25,7 @@ library
     Kyyn.Porcelain.Protocol.RecipePersistence
 
     Kyyn.Porcelain.Protocol.AssertionStore
+    Kyyn.Porcelain.Protocol.AssertionEvolution
     Kyyn.Porcelain.Protocol.StoredSnapshot
     Kyyn.Porcelain.Protocol.SnapshotWire
     Kyyn.Porcelain.Protocol.InputTypes

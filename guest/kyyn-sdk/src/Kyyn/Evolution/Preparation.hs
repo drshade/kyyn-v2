@@ -1,7 +1,7 @@
 {-# LANGUAGE GeneralizedNewtypeDeriving, OverloadedStrings, ScopedTypeVariables, TypeApplications #-}
 -- Internal module; the facade exports abstract Preparation and TargetField types.
 module Kyyn.Evolution.Preparation
-  ( Plan, runPlan, readSnapshot, mutate, Preparation, TargetField(..), runPreparation, withSources
+  ( Plan, runPlan, readSnapshot, mutateSnapshot, Preparation, TargetField(..), runPreparation, withSources
   , readCollection, migrateCollection, renameCollection, removeCollection, removeFact
   , readField, migrateField, putField, renameField, removeField
   , readRecipeState, migrateRecipe, retireRecipe
@@ -54,8 +54,8 @@ readSnapshot action = Preparation $ do
   (snapshot,_) <- get
   lift (action snapshot)
 
-mutate :: Rationale -> (Snapshot p -> Either EvolutionFailure (Snapshot p)) -> Plan p root ()
-mutate rationale action = Preparation $ StateT $ \(before,observations) -> do
+mutateSnapshot :: Rationale -> (Snapshot p -> Either EvolutionFailure (Snapshot p)) -> Plan p root ()
+mutateSnapshot rationale action = Preparation $ StateT $ \(before,observations) -> do
   after <- action before
   pure ((),(after, observations ++ [Observation Authored rationale [] before after]))
 
@@ -79,7 +79,7 @@ readCollection name = readSnapshot $ \(StoredSnapshot _ collections _) ->
 migrateCollection :: (Contract input, Contract output)
   => Rationale -> Text -> Collection (KnowledgeBase root) output
   -> ([Fact input] -> Either EvolutionFailure [Fact output]) -> Preparation root ()
-migrateCollection rationale source (Collection target _) convert = mutate rationale $ \(StoredSnapshot fields collections recipes) -> do
+migrateCollection rationale source (Collection target _) convert = mutateSnapshot rationale $ \(StoredSnapshot fields collections recipes) -> do
   old <- required ("collection " <> source) source collections
   input <- traverse (\(Fact _ value) -> decodeFact value) old
   output <- convert input
@@ -91,18 +91,18 @@ migrateCollection rationale source (Collection target _) convert = mutate ration
   pure (StoredSnapshot fields changed recipes)
 
 renameCollection :: Rationale -> Text -> Collection (KnowledgeBase root) output -> Preparation root ()
-renameCollection rationale source (Collection target _) = mutate rationale $ \(StoredSnapshot fields collections recipes) -> do
+renameCollection rationale source (Collection target _) = mutateSnapshot rationale $ \(StoredSnapshot fields collections recipes) -> do
   value <- required ("collection " <> source) source collections
   changed <- rename source target value collections
   pure (StoredSnapshot fields changed recipes)
 
 removeCollection :: Rationale -> Text -> Preparation root ()
-removeCollection rationale name = mutate rationale $ \(StoredSnapshot fields collections recipes) -> do
+removeCollection rationale name = mutateSnapshot rationale $ \(StoredSnapshot fields collections recipes) -> do
   _ <- required ("collection " <> name) name collections
   pure (StoredSnapshot fields (filter ((/= name) . fst) collections) recipes)
 
 removeFact :: Rationale -> Text -> FactId -> Preparation root ()
-removeFact rationale name identity = mutate rationale $ \(StoredSnapshot fields collections recipes) -> do
+removeFact rationale name identity = mutateSnapshot rationale $ \(StoredSnapshot fields collections recipes) -> do
   values <- required ("collection " <> name) name collections
   _ <- required "fact" identity [(ident,value) | Fact ident value <- values]
   pure (StoredSnapshot fields (replace name [fact | fact@(Fact ident _) <- values, ident /= identity] collections) recipes)
@@ -113,24 +113,24 @@ readField name = readSnapshot $ \(StoredSnapshot fields _ _) -> required ("field
 migrateField :: (Contract input, Contract output)
   => Rationale -> Text -> TargetField root output
   -> (input -> Either EvolutionFailure output) -> Preparation root ()
-migrateField rationale source (TargetField target) convert = mutate rationale $ \(StoredSnapshot fields collections recipes) -> do
+migrateField rationale source (TargetField target) convert = mutateSnapshot rationale $ \(StoredSnapshot fields collections recipes) -> do
   value <- required ("field " <> source) source fields >>= decodeStored >>= convert >>= encodeStored
   changed <- rename source target value fields
   pure (StoredSnapshot changed collections recipes)
 
 putField :: Contract output => Rationale -> TargetField root output -> output -> Preparation root ()
-putField rationale (TargetField target) output = mutate rationale $ \(StoredSnapshot fields collections recipes) -> do
+putField rationale (TargetField target) output = mutateSnapshot rationale $ \(StoredSnapshot fields collections recipes) -> do
   value <- encodeStored output
   pure (StoredSnapshot (replace target value fields) collections recipes)
 
 renameField :: Rationale -> Text -> TargetField root output -> Preparation root ()
-renameField rationale source (TargetField target) = mutate rationale $ \(StoredSnapshot fields collections recipes) -> do
+renameField rationale source (TargetField target) = mutateSnapshot rationale $ \(StoredSnapshot fields collections recipes) -> do
   value <- required ("field " <> source) source fields
   changed <- rename source target value fields
   pure (StoredSnapshot changed collections recipes)
 
 removeField :: Rationale -> Text -> Preparation root ()
-removeField rationale name = mutate rationale $ \(StoredSnapshot fields collections recipes) -> do
+removeField rationale name = mutateSnapshot rationale $ \(StoredSnapshot fields collections recipes) -> do
   _ <- required ("field " <> name) name fields
   pure (StoredSnapshot (filter ((/= name) . fst) fields) collections recipes)
 
@@ -142,7 +142,7 @@ readRecipeState (RecipeId name) = readSnapshot $ \(Snapshot _ recipes) -> do
 migrateRecipe :: Contract input => Rationale -> RecipeId -> RecipeDefinition output
   -> (input -> Either EvolutionFailure output) -> Plan p root ()
 migrateRecipe rationale (RecipeId name) (RecipeDefinition method (RecipeType typeName shape encode _)) convert =
-  mutate rationale $ \(Snapshot payload recipes) -> do
+  mutateSnapshot rationale $ \(Snapshot payload recipes) -> do
     StoredRecipe _ _ state <- required ("recipe " <> name) (FactId name) [(ident,value) | Fact ident value <- recipes]
     output <- decodeStored state >>= convert
     let selected = StoredRecipe method
@@ -152,6 +152,6 @@ migrateRecipe rationale (RecipeId name) (RecipeDefinition method (RecipeType typ
       [Fact ident (if ident == FactId name then selected else value) | Fact ident value <- recipes])
 
 retireRecipe :: Rationale -> RecipeId -> Plan p root ()
-retireRecipe rationale (RecipeId name) = mutate rationale $ \(Snapshot payload recipes) -> do
+retireRecipe rationale (RecipeId name) = mutateSnapshot rationale $ \(Snapshot payload recipes) -> do
   _ <- required ("recipe " <> name) (FactId name) [(ident,value) | Fact ident value <- recipes]
   pure (Snapshot payload [value | value@(Fact ident _) <- recipes, ident /= FactId name])

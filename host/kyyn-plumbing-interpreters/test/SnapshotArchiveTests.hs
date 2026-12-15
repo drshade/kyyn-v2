@@ -2,6 +2,8 @@
 -- types, including unused empty/None annotations, without an old Root contract.
 {-# LANGUAGE OverloadedStrings #-}
 module Main (main) where
+import qualified Kyyn.Types.Assertion as K
+import Kyyn.Types.Vocabulary (checkVocabulary)
 import Kyyn.Types.KnowledgeBase (Lifetime(..))
 import Control.Monad (unless)
 import Data.Aeson.Types (parseEither)
@@ -30,6 +32,7 @@ import Kyyn.Plumbing.Protocol.SnapshotArchive
 
 main :: IO ()
 main = do
+  row <- right (K.parseRow "[\"acme\",\"retired\",\"Ours\"]")
   target <- right (checkContract (D.NamedDescription (D.TypeIdentity "fixture" "Schema" "Root" [])
     (D.RecordDescription "Root" D.NamedFields [])) (SchemaMetadata [] [] []) >>= checkRootLayout)
   identity <- right (evolutionId "000001-archive")
@@ -63,6 +66,13 @@ main = do
   assert "guest singleton lost" (throughWire (Modify ValidatorBinding) == Right (Modify ValidatorBinding))
   assert "guest name lost" (throughWire (Remove (Query "obsolete")) == Right (Remove (Query "obsolete")))
   assert "unsafe claim path accepted" (isLeft (throughWire (Add (SupportingFile "../outside"))))
+  vocabulary <- right (checkVocabulary (SchemaMetadata [] [] []) [])
+  let retired = EvolutionReport []
+        [SnapshotStep Authored reason [KnowledgeChange (Withdrawn row)],SnapshotStep TargetProjection reason []]
+        (ScopeReport [[Remove (AttributeBinding "Schema.retired")],[]] []) []
+      restore = runPureEff . runDhallHandling . decodeAssertionArchive
+  archived <- right (runPureEff (runDhallHandling (encodeAssertionArchive identity vocabulary retired)))
+  assert "retired assertion lost" (restore archived == Right (identity,vocabulary,retired))
   bytes <- right (encode report)
   (owner,contract,restored) <- right (decode bytes)
   assert "archive identity/target changed" (owner == identity && contract == target)
