@@ -23,6 +23,18 @@ function element(tag, text, className) {
   return node;
 }
 
+async function loadDiagramRenderer() {
+  await new Promise((resolve, reject) => {
+    const script = element('script');
+    script.src = '/_inspection/vendor/mermaid.js';
+    script.onload = resolve;
+    script.onerror = reject;
+    document.head.append(script);
+  });
+  mermaid.initialize({startOnLoad: false, securityLevel: 'strict',
+    suppressErrorRendering: true, flowchart: {htmlLabels: true, useMaxWidth: false}});
+}
+
 async function showFlow(source, container) {
   const {diagram, steps} = compactFlow(source.textContent);
   const viewport = element('div', undefined, 'flow-viewport');
@@ -41,15 +53,7 @@ async function showFlow(source, container) {
   const status = element('p', 'Loading diagram…');
   viewport.append(status);
   try {
-    await new Promise((resolve, reject) => {
-      const script = element('script');
-      script.src = '/_inspection/vendor/mermaid.js';
-      script.onload = resolve;
-      script.onerror = reject;
-      document.head.append(script);
-    });
-    mermaid.initialize({startOnLoad: false, securityLevel: 'strict',
-      suppressErrorRendering: true, flowchart: {htmlLabels: true, useMaxWidth: false}});
+    await loadDiagramRenderer();
     const {svg} = await mermaid.render('recipe-diagram', diagram);
     viewport.innerHTML = svg;
     const drawing = viewport.querySelector('svg');
@@ -97,7 +101,82 @@ async function showFlow(source, container) {
   }
 }
 
+export function neighbourhood(edges, expanded) {
+  const links = edges.filter(([from,, ,to]) => expanded.has(from) || expanded.has(to));
+  const nodes = new Map();
+  for (const [from, source, ,to, target, present] of links) {
+    nodes.set(from, {url: source, present: true});
+    nodes.set(to, {url: target, present});
+  }
+  return {links, nodes};
+}
+
+async function showGraph(container, edges) {
+  const focus = container.dataset.focus;
+  const expanded = new Set([focus]);
+  if (!neighbourhood(edges, expanded).links.length) return;
+  const drawing = element('div');
+  const controls = element('div');
+  container.append(element('p', 'Expand a connected entity to see its other links.'), controls, drawing);
+  // Only generated IDs and encoded text enter Mermaid syntax.
+  const label = text => [...text].map(c => '#' + c.codePointAt(0) + ';').join('');
+  async function draw() {
+    const {links, nodes} = neighbourhood(edges, expanded);
+    const ids = new Map([...nodes.keys()].map((key,i) => [key, 'v' + i]));
+    const lines = ['flowchart LR'];
+    controls.replaceChildren();
+    for (const [key, {url, present}] of nodes) {
+      const id = ids.get(key);
+      lines.push(id + '["' + label(key + (present ? '' : ' (absent)')) + '"]');
+      const entry = element('span');
+      const link = element('a', key);
+      link.href = url;
+      entry.append(link);
+      if (!expanded.has(key) && edges.some(([a,,,b]) =>
+        (a === key || b === key) && !expanded.has(a) && !expanded.has(b))) {
+        const button = element('button', 'Expand');
+        button.setAttribute('aria-label', 'Expand ' + key);
+        button.onclick = () => { expanded.add(key); draw(); };
+        entry.append(' ', button);
+      }
+      controls.append(entry);
+    }
+    for (const [a,,path,b] of links) lines.push(ids.get(a) + ' -->|"' + label(path) + '"| ' + ids.get(b));
+    lines.push('style ' + ids.get(focus) + ' fill:#d6efeb,stroke:#167166,stroke-width:2px');
+    try {
+      const {svg} = await mermaid.render('entity-diagram', lines.join('\n'));
+      drawing.innerHTML = svg;
+    } catch {
+      drawing.textContent = 'Diagram unavailable. Follow the links below.';
+    }
+  }
+  controls.style.cssText = 'display:flex;flex-wrap:wrap;gap:1rem;margin-bottom:1rem';
+  try {
+    await loadDiagramRenderer();
+    await draw();
+  } catch {
+    drawing.textContent = 'Diagram unavailable. Follow the links below.';
+  }
+}
+
 if (typeof document !== 'undefined') {
+  const search = document.querySelector('#entity-search');
+  if (search) {
+    search.hidden = false;
+    const subjects = [...document.querySelectorAll('#subjects tr')].map(row =>
+      [row, [...row.cells].map(cell => cell.textContent).join(' ').toLowerCase()]);
+    search.oninput = () => {
+      const term = search.value.trim().toLowerCase();
+      let count = 0;
+      for (const [row, text] of subjects) {
+        row.hidden = !text.includes(term);
+        if (!row.hidden) count++;
+      }
+      document.querySelector('#entity-count').textContent = count + ' of ' + subjects.length + ' entities';
+    };
+  }
+  const graph = document.querySelector('#graph');
+  if (graph) showGraph(graph, JSON.parse(document.querySelector('#graph-data').textContent));
   const source = document.querySelector('#flow-mermaid');
   const container = document.querySelector('#recipe-flow');
   if (source && container) showFlow(source, container);
