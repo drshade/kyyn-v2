@@ -111,6 +111,10 @@ compileFixture guest = do
     [(n,Descriptor a Many d) | (n,Descriptor a _ d) <- entries])
   check "duplicate titles" (checkBad (titles [title "org-name",title "org-name"]) entries)
   check "wrong list type" (either (const True) (const False) (parseManifest (manifest "[] : List Bool" "emptyMeta")))
+  check "reserved projection binding identifies the export" (case parseManifest
+      (manifest "[\"Schema.subject\"]" "emptyMeta") of
+    Left problem -> "Schema.subject" `T.isInfixOf` T.pack problem
+    Right _ -> False)
   check "binding collision identifies both exports" (case parseManifest
       (manifest "[\"A.name\",\"B.name\"]" "emptyMeta") of
     Left problem -> all (\n -> n `T.isInfixOf` T.pack problem) ["A.name","B.name"]

@@ -238,6 +238,20 @@ contact = (,) <$> require name <*> optionalOne email
 supplierContact = select (both (whereValue roles Supplier) (with name)) contact
 ```
 
+**Migrating projections.** Replace `project (person key)` with
+`project key person` and `require key name` with `require name`. Pass
+`include` a function of the subject. The generated `Kyyn.Root` facade
+now also reserves the following attribute binding names.
+
+```text
+subject  optionalOne  collectMany  through  allEntities  with
+whereValue  both  select  selectedEntities  atEntity
+```
+
+If your schema exports `subject`, rename the Haskell binding (for example
+to `mailSubject`), update its registration and callers, and retain
+`attribute "subject"` to keep its stored values.
+
 Use `project key contact` for one key. Use `selectedEntities supplierContact`
 to enumerate the population and `atEntity supplierContact key` to distinguish
 an unselected key (`Nothing`) from a selected key with missing inputs
