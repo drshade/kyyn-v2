@@ -1,11 +1,8 @@
 module Kyyn.Porcelain.Operation.Root
-  ( freshDraft, inspectProjections, checkRootAt, inspectRootAt, sourceCodeAt, sourceRootAt, listRootTools, selectRootTool
+  ( freshDraft, checkRootAt, inspectRootAt, sourceCodeAt, sourceRootAt, listRootTools, selectRootTool
   , selectSchemaType, selectAttribute, prepareRootAt, initializeKnowledgeBase ) where
 
 import Control.Monad (unless, when)
-import Kyyn.Domain.Guest (InspectedVocabulary(..))
-import Kyyn.Plumbing.Capability.SchemaInspection (SchemaInspection, inspectSchema, projectionSource)
-import qualified Kyyn.Types.Projection as P
 import Effectful (Eff, (:>))
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import Data.Coerce (coerce)
@@ -19,13 +16,13 @@ import Kyyn.Domain.Plugin (MethodName(..))
 import Kyyn.Domain.Tool (ToolDescriptor(..))
 import Kyyn.Porcelain.Capability.Tool (ToolPreparation, PreparedTool(..), prepareTools)
 import Kyyn.Domain.Evolution (EvolutionId, EvolutionWorkspace(..), Candidate(..), EvolutionContext(..), beforeRevision, evolutionIdName)
-import Kyyn.Domain.FileTree (FileTree, files)
+import Kyyn.Domain.FileTree (FileTree)
 import Kyyn.Domain.Workspace (WorkspaceSnapshot(..), EvolutionState(..), matchesQueryInputs)
 import Kyyn.Domain.Diagnostic
 import Kyyn.Domain.Git (GitRevision, TreePath(..), CommitMetadata)
 import Kyyn.Domain.Publication (InitializationTarget, InitializationResult)
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..))
-import Kyyn.Domain.Root (Root, RootDefinition(RootDefinition), CheckedValue, SourceRoot(..))
+import Kyyn.Domain.Root (Root, CheckedValue, SourceRoot(..))
 import Kyyn.Porcelain.Capability.KnowledgeBaseInitialization (KnowledgeBaseInitialization, publishInitialRoot)
 import Kyyn.Porcelain.Capability.RootOpening (RootOpening, loadRootAt, loadSourceAt, openCapturedSource, openCapturedRoot)
 import qualified Kyyn.Porcelain.Capability.EvolutionStore as Evolution
@@ -52,18 +49,6 @@ freshDraft kb identity = runExceptT $ do
         ("The workspace changed after its last successful check. Run kyyn-v2 evolution check " ++ name ++
           " before reading the draft")])
       pure (beforeRevision before,root)
-
-inspectProjections :: SchemaInspection :> es => CheckedVocabulary -> FileTree -> RootDefinition
-  -> Eff es (Either [Diagnostic] [(Text.Text,Text.Text,P.CheckedProjection)])
-inspectProjections contract code (RootDefinition _ _ _ _ _ _ _ registrations)
-  | null registrations = pure (Right [])
-  | otherwise = runExceptT $ do
-      source <- either (throwE . pure . errorDiagnostic "projection.source") pure (projectionSource (files code))
-      InspectedVocabulary actual _ entries <- ExceptT (inspectSchema source)
-      unless (vocabularyId actual == vocabularyId contract &&
-              [(Text.unpack n,Text.unpack b) | (n,b,_) <- entries] == registrations)
-        (throwE [errorDiagnostic "projection.description" "Projection catalogue disagrees with the selected source"])
-      pure entries
 
 sourceRootAt :: (RootOpening :> es, Evolution.EvolutionStore :> es)
   => KnowledgeBase -> GitRevision -> Maybe EvolutionId -> Eff es (Either [Diagnostic] SourceRoot)
@@ -128,7 +113,7 @@ checkRootAt kb@(KnowledgeBase repository _) revision = case rootLocation kb of
     either (pure . Rejected . ValidationReport) checkRoot loaded
 
 inspectRootAt :: (RootOpening :> es, RootExecution :> es, RootStore :> es)
-  => KnowledgeBase -> GitRevision -> Eff es (CheckResult (Validated Root, RootDefinition(RootDefinition), CheckedValue))
+  => KnowledgeBase -> GitRevision -> Eff es (CheckResult (Validated Root, CheckedValue))
 inspectRootAt kb revision = do
   checked <- checkRootAt kb revision
   case checked of

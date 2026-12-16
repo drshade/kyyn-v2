@@ -50,6 +50,15 @@ metadata = SchemaMetadata [RoleDecl "label" "Task title" Title]
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('Schema', 'Tasks')
       .replace('attributes = [] : List Text', 'attributes = [ "Tasks.tasks", "Tasks.label" ]'));
   }
+  const manifest = path.join(target, 'kb.dhall');
+  fs.writeFileSync(manifest, '(' + fs.readFileSync(manifest, 'utf8') +
+    ') // { projections = [{ name = "named", implementation = "Reports.named" }] }');
+  fs.writeFileSync(path.join(target, 'src/Reports.hs'), `module Reports where
+import Data.Text (Text)
+import Kyyn.Root
+named :: EntityProjection Text
+named = select (with tasks) (require label)
+`);
   const validatePath = path.join(target, 'src/Validate.hs');
   const validator = fs.readFileSync(validatePath, 'utf8');
   fs.writeFileSync(validatePath, 'this is not valid Haskell');
@@ -68,8 +77,13 @@ metadata = SchemaMetadata [RoleDecl "label" "Task title" Title]
   assert.equal(attribute.binding, 'Tasks.tasks');
   assert.equal(attribute.type, 'Tasks.Todo');
   assert.equal(attribute.cardinality, 'One');
-  cli(['root', 'assertion', 'list', 'tasks', ...selection], 2, false);
-  cli(['root', 'assertion', 'show', 'tasks', 'id', ...selection], 2, false);
+  assert.equal(cli(['root','projection','list',...selection]).result.projections[0].implementation, 'Reports.named');
+  assert.deepEqual(cli(['root','projection','show','named',...selection]).result.projections[0].description,
+    {selection: ['present','tasks'], inputs: [['require','label']]});
+  assert.equal(cli(['root','projection','show','missing',...selection],1).diagnostics[0].code,'projection.unknown');
+  assert.equal(cli(['root','attribute','show','tasks',...selection]).result.projections[0].name, 'named');
+  assert.equal(cli(['root','assertion','list','tasks',...selection],1).diagnostics[0].code,'evolution.no-candidate');
+  cli(['root', 'assertion', 'show', 'tasks', 'id', ...selection], 1);
   fs.writeFileSync(validatePath, validator);
   fs.writeFileSync(path.join(initial.path, 'change/Evolution.hs'), `{-# LANGUAGE OverloadedStrings #-}
 module Evolution where
@@ -78,13 +92,22 @@ import Kyyn.Schema
 import qualified Tasks
 import qualified Kyyn.Workspace.Target as After
 evolution :: Evolution After.Root
-evolution = prepare (pure ()) $ step (Rationale "Track tasks" []) [Add (Module "Tasks"), Add (AttributeBinding "Tasks.tasks"), Add (AttributeBinding "Tasks.label"), Modify MetadataBinding, Remove (Module "Schema")] (zoom assertions (do
+evolution = prepare (pure ()) $ step (Rationale "Track tasks" []) [Add (Module "Tasks"), Add (Module "Reports"), Add (ProjectionBinding "named"), Add (AttributeBinding "Tasks.tasks"), Add (AttributeBinding "Tasks.label"), Modify MetadataBinding, Remove (Module "Schema")] (zoom assertions (do
     let key = entityLiteral
     After.assert (key "some/♥ id") After.tasks (Tasks.Todo (Just "Review λ") Nothing)
     After.assert (key "some/♥ id") After.label "Review λ"
     After.assert (key "untitled") After.tasks (Tasks.Todo Nothing (Just (key "some/♥ id")))))
 `);
   cli(['evolution', 'check', initial.id]);
+  const coverage = cli(['root','projection','coverage','named',...selection]).result;
+  assert.equal(coverage.opaqueInputs,0);
+  assert.deepEqual(coverage.entities.map(e => e.status), ['complete','incomplete']);
+  assert.deepEqual(coverage.entities[1].missing,[{entity:'untitled',attribute:'label'}]);
+  assert.equal(cli(['root','entity','list',...selection]).result.entities.length,2);
+  assert.equal(cli(['root','assertion','list','tasks',...selection]).result.assertions.length,2);
+  fs.appendFileSync(validatePath,'\n-- changed');
+  assert.equal(cli(['root','projection','coverage','named',...selection],1).diagnostics[0].code,'evolution.stale-candidate');
+  fs.writeFileSync(validatePath,validator);
   cli(['evolution', 'ready', initial.id]);
   cli(['evolution', 'accept', initial.id]);
   const status = git('status', '--porcelain');
@@ -100,6 +123,11 @@ evolution = prepare (pure ()) $ step (Rationale "Track tasks" []) [Add (Module "
   assert.deepEqual(cli(['root', 'assertion', 'show', 'tasks', 'some/♥ id']).result.assertions[0].value,
     { title: { tag: 'Some', value: 'Review λ' }, parent: { tag: 'None' } });
   assert.equal(cli(['root', 'assertion', 'show', 'tasks', 'untitled']).result.assertions[0].entity, 'untitled');
+  const entity = cli(['root','entity','show','untitled']).result;
+  assert.equal(entity.projections[0].coverage.status,'incomplete');
+  assert.equal(entity.outgoing[0].target,'some/♥ id');
+  assert.deepEqual(entity.outgoing[0].path,[{field:'parent'},'Some']);
+  assert.deepEqual(cli(['root','entity','show','some/♥ id']).result.incoming,entity.outgoing);
   const missing = cli(['root','assertion','show','tasks','missing'],1).diagnostics[0];
   assert.equal(missing.code, 'assertion.unknown');
   assert.match(missing.message, /tasks.*missing/);
