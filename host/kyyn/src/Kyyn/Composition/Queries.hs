@@ -1,7 +1,6 @@
 {-# LANGUAGE TupleSections, TypeApplications #-}
 module Kyyn.Composition.Queries (dispatchQueries) where
 
-import Control.Monad (unless, when)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import Data.List (intercalate)
 import qualified Data.Text as Text
@@ -17,7 +16,7 @@ import Kyyn.Domain.Failure (OperationalFailure)
 import Kyyn.Domain.Git (GitRevision, Repository, TreePath(..), revisionName)
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..))
 import Kyyn.Domain.Path (relativeName)
-import Kyyn.Domain.Workspace (EvolutionState(..), matchesQueryInputs)
+import Kyyn.Domain.Workspace (EvolutionState(..))
 import Kyyn.Plumbing.Capability.Failure (Failure)
 import qualified Kyyn.Plumbing.Capability.Git as Git
 import qualified Kyyn.Porcelain.Capability.EvolutionStore as Store
@@ -49,21 +48,8 @@ dispatchQueries host command (SelectedKb kb@(KnowledgeBase repository _) revisio
         notices <- ExceptT (Right <$> unreadWork kb repository revision)
         pure (revision,prepared,notices)
       Just identity -> do
-        let workspace = EvolutionWorkspace kb identity
-            name = evolutionIdName identity
-        state <- ExceptT (Store.readEvolutionState workspace)
-        when (state == Accepted) (throwE [errorDiagnostic "query.accepted-evolution"
-          ("Evolution " ++ name ++ " is accepted; omit --evolution to read the accepted root")])
-        saved <- ExceptT (Store.loadCheckedCandidate workspace)
-        case saved of
-          Nothing -> throwE [errorDiagnostic "evolution.no-candidate"
-            ("Run kyyn-v2 evolution check " ++ name ++ "; no successfully checked candidate is available")]
-          Just (Candidate (EvolutionContext _ _ before captured) _ root) -> do
-            current <- ExceptT (Store.readWorkspace workspace)
-            unless (matchesQueryInputs captured current) (throwE [errorDiagnostic "evolution.stale-candidate"
-              ("The workspace changed after its last successful check. Run kyyn-v2 evolution check " ++ name ++
-                " before reading the draft")])
-            (beforeRevision before,,[]) <$> ExceptT (prepareRoot root)
+        (base,root) <- ExceptT (Root.freshDraft kb identity)
+        (base,,[]) <$> ExceptT (prepareRoot root)
     -- Once a root is selected, a refusal says what was read and what was not, as a success does.
     answered <- ExceptT (Right <$> runExceptT (answer prepared))
     let Response outcome value messages diagnostics context = browsingContext base draft (either refusal id answered)
