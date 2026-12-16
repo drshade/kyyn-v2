@@ -111,6 +111,10 @@ compileFixture guest = do
     [(n,Descriptor a Many d) | (n,Descriptor a _ d) <- entries])
   check "duplicate titles" (checkBad (titles [title "org-name",title "org-name"]) entries)
   check "wrong list type" (either (const True) (const False) (parseManifest (manifest "[] : List Bool" "emptyMeta")))
+  check "reserved projection binding identifies the export" (case parseManifest
+      (manifest "[\"Schema.subject\"]" "emptyMeta") of
+    Left problem -> "Schema.subject" `T.isInfixOf` T.pack problem
+    Right _ -> False)
   check "binding collision identifies both exports" (case parseManifest
       (manifest "[\"A.name\",\"B.name\"]" "emptyMeta") of
     Left problem -> all (\n -> n `T.isInfixOf` T.pack problem) ["A.name","B.name"]
@@ -122,7 +126,10 @@ compileFixture guest = do
   writeFile "Consumer.hs" (unlines
     ["module Consumer where", "import Kyyn.Root",
      "import Kyyn.Schema", "import Types", "import Data.Text (Text)",
-     "a :: Attribute 'One Text", "a = name", "b :: Attribute 'Many Address", "b = addresses"])
+     "a :: Attribute 'One Text", "a = name", "b :: Attribute 'Many Address", "b = addresses",
+     "people :: EntityProjection (EntityId, Text, [Address])",
+     "people = select (with name) ((,,) <$> subject <*> require name <*> collectMany addresses)",
+     "keys :: Query [EntityId]", "keys = selectedEntities people"])
   callProcess "ghc" (guestLanguageFlags ++ ["-v0","-fno-code","-isrc","-igenerated","Consumer.hs"])
   (_,blank) <- build "empty" "[] : List Text" "emptyMeta"
   check "empty vocabulary" (null (attributes blank))

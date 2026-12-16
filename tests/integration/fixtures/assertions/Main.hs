@@ -23,15 +23,15 @@ import Kyyn.Runtime.Transport
 
 data Payee = Payee Text EntityId
 
-payee :: EntityId -> Projection Payee
-payee e = Payee <$> require e name <*> require e manager
+payee :: Projection Payee
+payee = Payee <$> require name <*> require manager
 
 validate :: Root -> ValidationReport
 validate root = ValidationReport (runQueryOn root checks)
   where
     checks = having rolesOf "approved" >>= fmap concat . traverse inspect
     inspect e = do
-      answer <- project (payee e)
+      answer <- project e payee
       pure [Diagnostic Error "payee.missing" "Missing payee input"
               (Just (AssertionLocation (entityKey s) (attributeKey a) Nothing))
            | Left missing <- [answer], Missing s a <- NE.toList missing]

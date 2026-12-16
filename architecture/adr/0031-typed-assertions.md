@@ -255,7 +255,7 @@ both        :: Population -> Population -> Population
 data EntityProjection a
 select      :: Population -> Projection a -> EntityProjection a
 atEntity    :: EntityProjection a -> EntityId -> Query (Maybe (Either (NonEmpty Missing) a))
-candidates  :: EntityProjection a -> Query [EntityId]
+selectedEntities :: EntityProjection a -> Query [EntityId]
 
 supplierPayment :: EntityProjection Payee
 supplierPayment = select (whereValue roles Supplier) payee
@@ -271,14 +271,15 @@ Use `through` for a related subject and `include` for arbitrary queries
 such as fetching a fixed external key in the same snapshot. No second
 explicit-key projection API survives.
 
-`candidates` lists distinct selected subjects in canonical order.
+`selectedEntities` lists distinct selected subjects in canonical order.
 `allEntities` selects current subjects, `with` uses `entities`,
 `whereValue` uses `having` (membership for `Many`) and `both` intersects
 two populations. Express membership here. Further filtering by a caller
 defines a separate query. `atEntity` returns `Nothing` outside the population
 and `Just` of the ordinary `project` result inside.
 
-`through link inputs` requires the link on the current subject. If absent,
+`through` accepts only a required single reference. Use `include` for
+optional or many-valued traversal. `through link inputs` requires the link on the current subject. If absent,
 report only that missing pair for this branch. Otherwise interpret the
 nested inputs at the referenced key, then resume siblings at the original
 key. A reference does not assert target existence. A dangling portfolio

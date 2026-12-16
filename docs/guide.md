@@ -209,7 +209,7 @@ An assertion is a triple of entity, attribute and value. Asserting a new
 `One` value replaces the previous value. `Target.withdrawOne` removes it.
 `Target.withdraw` removes an exact value. A `Todo` here is a single, strongly
 typed value. Independent attributes can also be combined on read. For example,
-`project (Person <$> require key name <*> require key email)` asks for both
+`project key (Person <$> require name <*> require email)` asks for both
 attributes and reports missing ones. Two projections requiring the same
 attributes select the same entities unless the query adds another condition.
 
@@ -229,9 +229,44 @@ current assertions.
 
 Use `entities` to enumerate keys, `values` for a `Many` attribute, `having`
 to select an exact value, `referencing` for incoming links, and `entityExists`
-to check for any assertion about a key. Within a projection, `require`
-reports a missing `One` value. Use `include` to lift an ordinary query
-such as `include (values key roles)` into that projection. In an edit, `Target.queryEdit` sees
+to check for any assertion about a key. Within a projection, `subject` reads the current key.
+`require` reports a missing `One` value, `optionalOne` returns a `Maybe`
+and `collectMany` returns all values (possibly none).
+
+```haskell
+contact = (,) <$> require name <*> optionalOne email
+supplierContact = select (both (whereValue roles Supplier) (with name)) contact
+```
+
+**Migrating projections.** Replace `project (person key)` with
+`project key person` and `require key name` with `require name`. Pass
+`include` a function of the subject. The generated `Kyyn.Root` facade
+now also reserves the following attribute binding names.
+
+```text
+subject  optionalOne  collectMany  through  allEntities  with
+whereValue  both  select  selectedEntities  atEntity
+```
+
+If your schema exports `subject`, rename the Haskell binding (for example
+to `mailSubject`), update its registration and callers, and retain
+`attribute "subject"` to keep its stored values.
+
+Use `project key contact` for one key. Use `selectedEntities supplierContact`
+to enumerate the population and `atEntity supplierContact key` to distinguish
+an unselected key (`Nothing`) from a selected key with missing inputs
+(`Just (Left missing)`) or a complete result (`Just (Right value)`).
+`allEntities` selects all current subjects. A reference alone does not
+introduce a subject.
+
+`through manager (require name)` follows a required `One EntityId` link.
+An absent manager is reported against the employee. A missing name is
+reported against the manager. For optional or many-valued traversal and
+other computations, `include` accepts a function from the current key to a
+query, such as `include (\e -> referencing manager e)`. Its result contributes
+data without imposing a completeness requirement.
+
+In an edit, `Target.queryEdit` sees
 earlier changes in that edit. During preparation, `readAttributeValues`
 reads the stored values and `prepareWith` passes a result to the typed edits.
 
