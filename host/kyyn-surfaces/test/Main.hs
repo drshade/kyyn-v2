@@ -95,8 +95,8 @@ main = do
   succeeds ["root","entity","show","some/♥ id"]
     (Invocation selected Human (Root (RootAssertion (ShowEntity "some/♥ id" Nothing))))
   forM_ [["root","projection","coverage"],["root","collection","list"],["root","fact","list","todos"],["root","schema","show"], ["root","attribute","show"], ["root","assertion","list"],
-    ["root","assertion","show","todos"], ["root","assertion","list","todos","--evolution","abc123"],
-    ["root","assertion","show","todos","one","--evolution","abc123"]] refuses
+    ["root","assertion","show","todos"], ["root","assertion","list","todos","--evolution"],
+    ["root","assertion","show","todos","one","--evolution"]] refuses
   let key = either error id (secretName "JEV_TOKEN")
   succeeds ["secret","set","JEV_TOKEN"] (Invocation selected Human (Secret (SetSecret key Nothing)))
   succeeds ["secret","set","JEV_TOKEN","fixture-secret"]
