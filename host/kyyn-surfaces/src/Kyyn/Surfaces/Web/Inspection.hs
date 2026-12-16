@@ -250,7 +250,7 @@ inspectionLink selected segments = "/" <> Text.intercalate "/" (map escaped (key
     escaped = Text.decodeUtf8 . urlEncode True . Text.encodeUtf8
     -- Browsers normalise even percent-encoded dot segments before dispatch.
     keys ("records":a:e:rest) = "records":key a:key e:rest
-    keys (page:k:rest) | page `elem` ["attributes","entities"] = page:key k:rest
+    keys (page:k:rest) | page `elem` ["attributes","entities","projections"] = page:key k:rest
     keys other = other
     key k | k == "." || k == ".." || "~" `Text.isPrefixOf` k = "~" <> k
           | otherwise = k
@@ -290,6 +290,16 @@ pageDocument selected banner title extraHead content = doctypehtml_ $ do
 
 indexBody :: Maybe EvolutionId -> Either [Diagnostic] SnapshotInspection -> [EvolutionSummary] -> Html ()
 indexBody selected snapshot summaries = do
+  h2_ "Business model"
+  p_ $ do
+    a_ [href_ (inspectionLink selected ["entities"])] "Entities"
+    " · identities and relationships"
+  p_ $ do
+    a_ [href_ (inspectionLink selected ["attributes"])] "Attributes"
+    " · what is recorded about each entity"
+  p_ $ do
+    a_ [href_ (inspectionLink selected ["projections"])] "Projections"
+    " · how those attributes are read together"
   h2_ "Evolutions"
   ul_ $ forM_ summaries $ \(EvolutionSummary (EvolutionWorkspace _ identity) (EvolutionName name) state) -> li_ $ do
     a_ [href_ (inspectionLink selected ["evolutions",Text.pack (evolutionIdName identity)])] (toHtml name)

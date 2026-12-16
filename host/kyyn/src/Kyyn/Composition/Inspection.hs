@@ -64,7 +64,6 @@ inspectPage host scope path parameters = case selection of
                       | state /= Accepted -> Just identity
                     _ -> selected
               let modelPage = case route of
-                    IndexPage -> True
                     AttributesPage -> True
                     AttributePage _ -> True
                     ProjectionsPage -> True
@@ -72,7 +71,6 @@ inspectPage host scope path parameters = case selection of
                     EntityPage _ -> True
                     EntitiesPage -> True
                     EntityGraphPage _ -> True
-                    RecordPage _ _ -> True
                     _ -> False
               snapshot <- ExceptT $ fmap Right $ case shown of
                 Just ident | modelPage -> runExceptT $ do

@@ -331,6 +331,8 @@ ${recipeEdits}
   assert.deepEqual((await query(preview,'titles',{})).result,['First lesson']);
   assert((await page('/records/todos/one'+selected)).includes('First lesson'));
   assert(!(await page('/evolutions/'+d.id+selected)).includes('Rejected lesson'));
+  const staleProjection=await page('/projections/tasks'+selected);
+  assert(staleProjection.includes('Live target source only') && !staleProjection.includes('/entities/one'+selected));
   const schemaFile=path.join(target,'src/Schema.hs'),savedSchema=fs.readFileSync(schemaFile,'utf8');
   write(schemaFile,'broken schema');
   assert((await page('/types/Schema.Todo'+selected)).includes('related'));
