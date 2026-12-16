@@ -38,9 +38,9 @@ recipeInspectionTests contract = do
   let tree entries = either error id (fileTree [(either error id (relativePath name),bytes) | (name,bytes) <- entries])
       empty = tree []
       code = tree [("flake.nix","recorded fixture"),("flake.lock","recorded fixture")]
-      source = SourceRoot contract code (RootDefinition ["Example.todos"] "Example.metadata" "Example.validate" [] [] empty []) []
+      source = SourceRoot contract code (RootDefinition ["Example.todos"] "Example.metadata" "Example.validate" [] [] empty [] []) []
       program = fixtureProgram "not executed"
-      root = G.DescribedRoot (V.vocabulary contract) []
+      root = G.DescribedRoot (V.vocabulary contract) [] []
       unit = G.describeContract UnitDescription (SchemaMetadata [] []) []
       description = either (error . show) id (checkGuest (G.GuestDescription
         [G.RecipeEntry "recipe" "Tasks.flow" (G.RecipeContracts root unit unit)] []))

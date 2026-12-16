@@ -36,6 +36,18 @@ evolutionScopeTests manifest = do
       target = code (override (queries "one" "two" <> ", model = Some { provider = < OpenAI | Anthropic >.OpenAI, model = \"fixture\", credential = \"TEST\" }")) []
       declarations = [[],[Add (Query "one"),Add (Query "two")],[Add ModelConfiguration]]
       kb = path "kb.dhall" :| []
+      registration ref = "{ name = \"person\", implementation = \"" <> ref <> "\" }"
+      registered refs = code (override ("projections = [" <> refs <> "]")) []
+      initial = registered (registration "People.person")
+      revised = registered (registration "People.contact")
+  forM_ [(base,initial,Add),(initial,revised,Modify),(revised,base,Remove)] $ \(before,after,change) -> do
+    let claim = change (ProjectionBinding "person")
+    (observed,_,_) <- compareTrees before after [[claim]]
+    assert "projection binding lost" (observed == ScopeReport [[claim]] [SourceEffect claim kb])
+  assert "duplicate projection accepted" (case check base
+    (registered (registration "People.person" <> "," <> registration "People.contact")) [] of
+      Left _ -> True
+      Right _ -> False)
   (report@(ScopeReport retained effects),_,_) <- compareTrees base target declarations
   assert "registration or model lost" (retained == declarations && null (scopeProblems report) &&
     length effects == 3 && all (\claim -> SourceEffect claim kb `elem` effects) (concat declarations))

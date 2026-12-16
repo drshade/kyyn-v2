@@ -13,6 +13,7 @@ import Data.Text (Text)
 import Kyyn.Types.Plugin (RepeatSafety, Seconds)
 import Kyyn.Types.Contract
 import Kyyn.Types.Json (exactObject, optionalValue, parseOptionalValue)
+import Kyyn.Types.Projection (ProjectionDescription)
 import Kyyn.Types.Vocabulary (Vocabulary)
 import Kyyn.Types.SchemaMetadata
 
@@ -401,13 +402,13 @@ instance FromJSON CapturedMethodIdentity where
   parseJSON = exactObject "captured method" ["plugin","connector","method","description"] $ \fields ->
     CapturedMethodIdentity <$> fields .: "plugin" <*> fields .: "connector" <*> fields .: "method" <*> fields .: "description"
 
-data DescribedRoot = DescribedRoot Vocabulary [Text] deriving (Eq, Show)
+data DescribedRoot = DescribedRoot Vocabulary [Text] [(Text,Text,ProjectionDescription)] deriving (Eq, Show)
 
 instance ToJSON DescribedRoot where
-  toJSON (DescribedRoot v sources) = object ["vocabulary" .= v,"loadedSources" .= sources]
+  toJSON (DescribedRoot v sources ps) = object ["vocabulary" .= v,"loadedSources" .= sources,"projections" .= ps]
 instance FromJSON DescribedRoot where
-  parseJSON = exactObject "described root" ["vocabulary","loadedSources"] $ \fields ->
-    DescribedRoot <$> fields .: "vocabulary" <*> fields .: "loadedSources"
+  parseJSON = exactObject "described root" ["vocabulary","loadedSources","projections"] $ \fields ->
+    DescribedRoot <$> fields .: "vocabulary" <*> fields .: "loadedSources" <*> fields .: "projections"
 
 type EntryDescription = GuestEntry DescribedRoot DescribedContract
 

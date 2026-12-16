@@ -22,7 +22,7 @@ text = Scalar TextScalar
 declarationShape :: Shape
 declarationShape = Record [("operation",text),("subject",Union
   ([(name,Just text) | name <- ["Query","Tool","View","Output","PluginPackage","PluginConfiguration",
-    "Module","Page","Example","SupportingFile","AttributeBinding"]] ++ [(name,Nothing) | name <-
+    "Module","Page","Example","SupportingFile","ProjectionBinding","AttributeBinding"]] ++ [(name,Nothing) | name <-
     ["MetadataBinding","ValidatorBinding","ModelConfiguration","BuildDefinition",
      "DependencyLock","DefinitionSource"]]))]
 
@@ -56,6 +56,7 @@ parseDeclaration = withObject "Declaration" $ \fields -> do
       "Page" -> path Page
       "Example" -> named (pure . Example)
       "SupportingFile" -> path SupportingFile
+      "ProjectionBinding" -> named (pure . ProjectionBinding)
       "AttributeBinding" -> named (pure . AttributeBinding)
       "MetadataBinding" -> single MetadataBinding
       "ValidatorBinding" -> single ValidatorBinding

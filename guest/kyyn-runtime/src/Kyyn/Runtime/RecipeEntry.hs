@@ -31,7 +31,7 @@ recipeEntry :: forall input state edits calls. (Contract input, Contract state)
   -> A.Agentic (ExceptT FetchError (Program calls)) (RecipeInput Root input state) (RecipeProposal edits state)
   -> Either FlowError Flow.Description -> Either ProjectionError Entry
 recipeEntry reference compiledRoot flowSources proposal dispatch runtime selected description = do
-  (root@(DescribedRoot v _),handles) <- compiledRoot
+  (root@(DescribedRoot v _ _),handles) <- compiledRoot
   input <- compileContract (contract @input)
   state <- compileContract (contract @state)
   let contracts = RecipeContracts root

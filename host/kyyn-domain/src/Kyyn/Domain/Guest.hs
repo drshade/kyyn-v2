@@ -14,13 +14,15 @@ import qualified Kyyn.Domain.Plugin as Plugin
 import Kyyn.Domain.Path (RelativePath, relativePath)
 import Kyyn.Types.Plugin (Seconds(..))
 import qualified Kyyn.Types.Guest as G
+import qualified Kyyn.Types.Projection as P
 
 -- Descriptions cross a process boundary. The host checks structure, annotations
 -- and identity itself before exposing typed contracts to its workflows.
 data CheckedGuest = CheckedGuest [CheckedEntry] [G.ModuleDescription] deriving (Eq, Show)
 data InspectedSchema = InspectedSchema
   { contract :: CheckedContract, loadedSources :: [RelativePath] } deriving (Eq, Show)
-data InspectedVocabulary = InspectedVocabulary { checkedVocabulary :: CheckedVocabulary, rootSources :: [RelativePath] } deriving (Eq, Show)
+data InspectedVocabulary = InspectedVocabulary { checkedVocabulary :: CheckedVocabulary, rootSources :: [RelativePath]
+  , projectionCatalogue :: [(Text,Text,P.CheckedProjection)] } deriving (Eq, Show)
 type CheckedEntry = G.GuestEntry InspectedVocabulary InspectedSchema
 
 checkedEntries :: CheckedGuest -> [CheckedEntry]
@@ -76,7 +78,14 @@ checkEntry entry = case entry of
     pure (G.ConnectorEntry identity checked)
   G.ContractEntry name selected -> G.ContractEntry name <$> check selected
   where
-    root (G.DescribedRoot v sources) = InspectedVocabulary <$> checkElements v <*> traverse source sources
+    root (G.DescribedRoot v sources ps) = do
+      let names = [name | (name,_,_) <- ps]
+          inspect (name,binding,raw) = case P.checkProjection v raw of
+            Left problem -> Left [errorDiagnostic "guest.projection" (Text.unpack (name <> " (" <> binding <> "): " <> problem))]
+            Right checked -> Right (name,binding,checked)
+      unless (all (not . Text.null) names && length names == length (nub names))
+        (Left [errorDiagnostic "guest.projection" "Invalid or duplicate projection name"])
+      InspectedVocabulary <$> checkElements v <*> traverse source sources <*> traverse inspect ps
     check selected = do
       sources <- traverse source selected.loadedSources
       contract <- checkContract selected.structure selected.metadata

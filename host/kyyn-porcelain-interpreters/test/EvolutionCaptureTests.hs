@@ -76,14 +76,14 @@ evolutionCaptureTests contract = withSystemTempDirectory "kyyn-evolution-capture
     ("plugins/config/provider.dhall", "selected config"),("flake.nix","recorded fixture"),("flake.lock","recorded lock")]
   expectedClosure <- traverse (right . relativePath) ["Schema.hs", "Helpers.hs"]
   let initialManifest = maybe (error "Missing fixture manifest") id (lookup (either error id (relativePath "kb.dhall")) (files sourceCode))
-      described = G.DescribedRoot (V.vocabulary contract) ["src/Schema.hs","src/Helpers.hs"]
+      described = G.DescribedRoot (V.vocabulary contract) ["src/Schema.hs","src/Helpers.hs"] []
       guest = either (error . show) id (checkGuest (G.GuestDescription
         [G.RootEntry "$evolution.target" described] []))
       compiled :: Eff (GuestCompilation : es) a -> Eff es a
       compiled operation = interpret (\_ (CompileGuest _) -> pure (Right (fixtureProgram "not executed"))) operation
       inspected :: Eff (GuestInspection : es) a -> Eff es a
       inspected operation = interpret (\_ (DescribeGuest _) -> pure (Right guest)) operation
-      source = SourceRoot contract sourceCode (RootDefinition ["Schema.todos"] "Schema.metadata" "Validate.validate" [] [] sourceTree []) expectedClosure
+      source = SourceRoot contract sourceCode (RootDefinition ["Schema.todos"] "Schema.metadata" "Validate.validate" [] [] sourceTree [] []) expectedClosure
   forM_ [Nothing, Just "examples/sales"] $ \prefixName -> do
     prefix <- maybe (pure WholeTree) (fmap Subtree . right . relativePath) prefixName
     rootPath <- Subtree <$> right (relativePath (maybe "root" (++ "/root") prefixName))

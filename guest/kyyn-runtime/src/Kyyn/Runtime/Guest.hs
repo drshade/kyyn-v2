@@ -1,5 +1,5 @@
 {-# LANGUAGE AllowAmbiguousTypes, ScopedTypeVariables, TypeApplications, OverloadedStrings, OverloadedRecordDot #-}
-module Kyyn.Runtime.Guest (Entry, liveConnectorEntry, liveQueryEntry, eventConnectorEntry, eventPollEntry, eventDispatchEntry, targetEvolutionEntry, recipeStateEntry, recipeEntry, interactiveEntry, sourceConnectorEntry, sinkConnectorEntry, toolEntry, configurationEntry, loginEntry, sinkEntry, sinkDefaultsEntry, acquisitionEntry, capturedReadEntry, rootEntry, compiledRoot, validationEntry, queryEntry, describeEntry, checkEntries, runGuest) where
+module Kyyn.Runtime.Guest (Entry, liveConnectorEntry, liveQueryEntry, eventConnectorEntry, eventPollEntry, eventDispatchEntry, targetEvolutionEntry, recipeStateEntry, recipeEntry, interactiveEntry, sourceConnectorEntry, sinkConnectorEntry, toolEntry, configurationEntry, loginEntry, sinkEntry, sinkDefaultsEntry, acquisitionEntry, capturedReadEntry, rootEntry, compiledRoot, withProjections, projectionEntry, validationEntry, queryEntry, describeEntry, checkEntries, runGuest) where
 
 import Control.Monad (unless)
 import Kyyn.Types.Wire (decodeWire)
@@ -15,6 +15,8 @@ import Kyyn.Contract
 import Kyyn.Types.Guest
 import Kyyn.Types.SchemaMetadata
 import Kyyn.Types.Diagnostic (ValidationReport)
+import qualified Kyyn.Runtime.AssertionQuery as Q
+import qualified Kyyn.Types.Projection as P
 import Kyyn.Runtime.AssertionQuery (Root, Query, CompiledRoot, compiledRoot, validateRoot, executeQuery)
 import Kyyn.Runtime.Contract (runtimeCodec)
 import Kyyn.Plugin (CapturedRead)
@@ -31,6 +33,17 @@ import Kyyn.Runtime.AcquisitionEntry (acquisitionEntry)
 import Kyyn.Runtime.Entry (Entry(..), Adapter(..), CapturedAdapter(..), entryActions, entryDescriptor, pureEntry, writeReply)
 import Kyyn.Runtime.Transport
 
+projectionEntry :: Text -> Text -> Q.EntityProjection a -> Either ProjectionError (Text,Text,P.ProjectionDescription)
+projectionEntry name binding value = case Q.describe value of
+  Left message -> Left (ProjectionError [] (name <> " (" <> binding <> "): " <> message))
+  Right result -> Right (name,binding,result)
+
+withProjections :: [Either ProjectionError (Text,Text,P.ProjectionDescription)] -> CompiledRoot -> CompiledRoot
+withProjections entries selected = do
+  (DescribedRoot v sources _,handles) <- selected
+  ps <- sequence entries
+  pure (DescribedRoot v sources ps,handles)
+
 rootEntry :: Text -> CompiledRoot -> Either ProjectionError Entry
 rootEntry name selected = do
   (description,_) <- selected
@@ -38,14 +51,14 @@ rootEntry name selected = do
 
 validationEntry :: CompiledRoot -> (Root -> ValidationReport) -> Either ProjectionError Entry
 validationEntry selected validate = do
-  (description@(DescribedRoot v _),handles) <- selected
+  (description@(DescribedRoot v _ _),handles) <- selected
   pure (pureEntry (ValidatorEntry "validate" description) (validateRoot v handles validate))
 
 queryEntry :: forall args result. (Contract args, Contract result)
   => Text -> CompiledRoot -> (SchemaMetadata,[Text]) -> (SchemaMetadata,[Text])
   -> (args -> Query result) -> Either ProjectionError Entry
 queryEntry name compiled (argumentMetadata,argumentSources) (resultMetadata,resultSources) selected = do
-  (root@(DescribedRoot v _),handles) <- compiled
+  (root@(DescribedRoot v _ _),handles) <- compiled
   arguments <- compileContract (contract @args)
   result <- compileContract (contract @result)
   let description = QueryEntry name (QueryContracts root

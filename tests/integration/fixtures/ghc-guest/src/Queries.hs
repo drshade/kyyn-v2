@@ -1,4 +1,4 @@
-module Queries (Args, Total, total) where
+module Queries (Args, Total, total, inventory) where
 
 import Data.Fixed (Fixed, E2)
 import Kyyn.Root
@@ -13,3 +13,6 @@ total () = do
   keys <- entities items
   rows <- concat <$> traverse (\key -> values key items) keys
   pure (sum [item.amount | item <- rows])
+
+inventory :: EntityProjection [Item]
+inventory = select (with items) (collectMany items)

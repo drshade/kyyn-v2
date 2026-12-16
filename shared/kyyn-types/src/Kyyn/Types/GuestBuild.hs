@@ -8,7 +8,7 @@ import Kyyn.Types.Json (exactObject, optionalValue, parseOptionalValue)
 
 -- Private build input captured with the KB, rather than an environment override.
 data GuestSelection = RootEntries | PluginEntries | RecipeEntries [RecipeReference] | EvolutionEntries EvolutionSelection | DiscoveryEntries DiscoverySelection deriving (Eq, Show)
-data DiscoverySelection = RootSchema | RootApi (Maybe Text) | ModuleExports [Text] deriving (Eq, Show)
+data DiscoverySelection = RootSchema | RootProjections | RootApi (Maybe Text) | ModuleExports [Text] deriving (Eq, Show)
 
 -- Target and .kyyn-change/ are the only source namespaces.
 -- No assertion or recipe state values are build inputs.
@@ -49,6 +49,7 @@ instance ToJSON GuestSelection where
   toJSON (RecipeEntries references) = object ["selection" .= String "recipes","references" .= sort (nub references)]
   toJSON (EvolutionEntries details) = object ["selection" .= String "evolution","details" .= details]
   toJSON (DiscoveryEntries (RootApi selected)) = object ["selection" .= String "rootApi","selected" .= optionalValue selected]
+  toJSON (DiscoveryEntries RootProjections) = object ["selection" .= String "projections"]
   toJSON (DiscoveryEntries RootSchema) = object ["selection" .= String "schema"]
   toJSON (DiscoveryEntries (ModuleExports modules)) = object ["selection" .= String "modules","modules" .= modules]
 instance FromJSON GuestSelection where
@@ -63,6 +64,7 @@ instance FromJSON GuestSelection where
         (\selected -> canonicalSelection . EvolutionEntries <$> selected .: "details") value
       "rootApi" -> exactObject "root API selection" ["selection","selected"]
         (\selected -> DiscoveryEntries . RootApi <$> (selected .: "selected" >>= parseOptionalValue)) value
+      "projections" -> exactObject "projection selection" ["selection"] (const (pure (DiscoveryEntries RootProjections))) value
       "schema" -> exactObject "schema selection" ["selection"] (const (pure (DiscoveryEntries RootSchema))) value
       "modules" -> exactObject "module selection" ["selection","modules"]
         (\selected -> DiscoveryEntries . ModuleExports <$> selected .: "modules") value

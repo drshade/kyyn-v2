@@ -7,13 +7,21 @@ module Kyyn.Types.Projection
   ) where
 
 import Control.Monad (unless)
+import Data.Aeson (ToJSON(..), FromJSON(..), object, (.=), (.:))
+import Data.Aeson.Types (Parser)
+import qualified Data.Aeson as J
+import Data.Foldable (toList)
+import Data.Text (unpack)
+import Data.Text.Encoding (decodeUtf8,encodeUtf8)
+import Kyyn.Types.Json (exactObject)
+import Kyyn.Types.Wire (parseWire)
 import Data.List (group)
 import Data.List.NonEmpty (NonEmpty(..))
 import qualified Data.Map.Strict as Map
 import Data.Text (Text)
 import Numeric.Natural (Natural)
 import Kyyn.Types.Assertion
-import Kyyn.Types.Assertion.Value (loadValue)
+import Kyyn.Types.Assertion.Value (loadValue,parseValue)
 import Kyyn.Types.Contract (Description(..), ScalarKind(..))
 import Kyyn.Types.Vocabulary (Vocabulary, attributes)
 
@@ -96,3 +104,54 @@ subjectCoverage k p@(CheckedProjection (ProjectionDescription selection inputs))
       [v] | [([],target)] <- referencePaths v -> concatMap (missing target) nested
       _ -> [Missing key a]
     missing _ _ = []
+
+-- Tagged arrays keep the wire shape exact, including the canonical
+-- assertion literal used by Equals (wire text alone loses references).
+instance ToJSON ProjectionDescription where
+  toJSON (ProjectionDescription selector inputs) =
+    object ["selection" .= selector, "inputs" .= inputs]
+
+instance FromJSON ProjectionDescription where
+  parseJSON = exactObject "projection" ["selection","inputs"] $ \o ->
+    ProjectionDescription <$> o .: "selection" <*> o .: "inputs"
+
+instance ToJSON Selection where
+  toJSON s = toJSON $ case s of
+    AllSubjects -> [J.String "all"]
+    Present a -> [J.String "present",J.String (attributeKey a)]
+    Equals a v -> [J.String "equals",J.String (attributeKey a),toJSON (decodeUtf8 (valueBytes v))]
+    Both l r -> [J.String "both",toJSON l,toJSON r]
+
+instance FromJSON Selection where
+  parseJSON = J.withArray "population" $ \xs -> case toList xs of
+    [J.String "all"] -> pure AllSubjects
+    [J.String "present",a] -> Present <$> keyParser a
+    [J.String "equals",a,J.String t] -> do
+      raw <- either fail pure (parseWire (encodeUtf8 t))
+      v <- either (fail . unpack) pure (parseValue raw)
+      unless (valueBytes v == encodeUtf8 t) (fail "Noncanonical selection value")
+      Equals <$> keyParser a <*> pure v
+    [J.String "both",l,r] -> Both <$> parseJSON l <*> parseJSON r
+    _ -> fail "Invalid population"
+
+keyParser :: J.Value -> Parser AttributeId
+keyParser = J.withText "attribute" (either (fail . unpack) pure . attributeIdFromText)
+
+instance ToJSON Input where
+  toJSON item = toJSON $ case item of
+    Subject -> [J.String "subject"]
+    Required a -> [J.String "require",J.String (attributeKey a)]
+    Optional a -> [J.String "optionalOne",J.String (attributeKey a)]
+    ManyValues a -> [J.String "collectMany",J.String (attributeKey a)]
+    Through a nested -> [J.String "through",J.String (attributeKey a),toJSON nested]
+    Computed -> [J.String "include"]
+
+instance FromJSON Input where
+  parseJSON = J.withArray "projection input" $ \xs -> case toList xs of
+    [J.String "subject"] -> pure Subject
+    [J.String "require",a] -> Required <$> keyParser a
+    [J.String "optionalOne",a] -> Optional <$> keyParser a
+    [J.String "collectMany",a] -> ManyValues <$> keyParser a
+    [J.String "through",a,nested] -> Through <$> keyParser a <*> parseJSON nested
+    [J.String "include"] -> pure Computed
+    _ -> fail "Invalid projection input"

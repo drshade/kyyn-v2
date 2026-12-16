@@ -53,8 +53,8 @@ queryExecutionTests rootContract facts = withSystemTempDirectory "kyyn-query-exe
       args = CheckedValue (contractId input) (String "hello")
       describe c = G.describeContract (descriptionOf c) (metadataOf c) []
       description = either (error . show) id (checkGuest (G.GuestDescription
-        [G.ValidatorEntry "validate" (G.DescribedRoot (V.vocabulary rootContract) []),
-         G.QueryEntry "summary" (G.QueryContracts (G.DescribedRoot (V.vocabulary rootContract) []) (describe input) (describe output))] []))
+        [G.ValidatorEntry "validate" (G.DescribedRoot (V.vocabulary rootContract) [] []),
+         G.QueryEntry "summary" (G.QueryContracts (G.DescribedRoot (V.vocabulary rootContract) [] []) (describe input) (describe output))] []))
       entry = fixtureProgram
       execute compilation queryDescriptor arguments = runEff . runFailure . runProcessExecutionIO . runFileSystemIO scope
         . runFixtureExecution shell . gateCompiler compilation . descriptionMock description . runDhallHandling . runRootStore . runPluginPreparation . runRootExecution $ do

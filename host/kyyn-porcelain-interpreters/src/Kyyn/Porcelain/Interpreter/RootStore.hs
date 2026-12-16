@@ -93,7 +93,7 @@ readDefinition code = do
       ensure (not (Keys.member "schemaType" fields))
         "kb.dhall contains schemaType from before typed assertions. Convert this KB by hand. See ‘Convert an existing KB’ in kyyn-v2 guide."
       let unexpected = [Key.toString key | key <- Keys.keys fields, key `notElem`
-            ["attributes","schemaMetadata","validator","queries","tools","outputs","views","model"]]
+            ["attributes","projections","schemaMetadata","validator","queries","tools","outputs","views","model"]]
       ensure (null unexpected) ("Unexpected kb.dhall fields: " ++ unwords unexpected)
       ensure (Keys.member "tools" fields)
         "Missing kb.dhall field tools. If this KB has no tools, include tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text }"
@@ -110,6 +110,18 @@ readDefinition code = do
     metadataName <- field "schemaMetadata" manifest >>= text
     validatorName <- field "validator" manifest >>= text
     ensure (not (Text.null validatorName)) "No semantic validator declared in kb.dhall"
+    registrations <- case Keys.lookup "projections" manifest of
+      Nothing -> pure []
+      Just value -> do
+        _ <- ExceptT (Dhall.decodeValue (List (Record [("name",Scalar TextScalar),("implementation",Scalar TextScalar)]))
+          ("(" <> manifestSource <> ").projections"))
+        list value >>= traverse (\entry -> do
+          fields <- record entry
+          let get name = Text.unpack <$> (field name fields >>= text)
+          (,) <$> get "name" <*> get "implementation")
+    let projectionNames = map fst registrations
+    ensure (all (not . null) projectionNames && length projectionNames == length (nub projectionNames))
+      "Projection names must be nonempty and unique"
     declarations <- field "queries" manifest >>= list >>= traverse (\value -> do
       fields <- record value
       let get name = Text.unpack <$> (field name fields >>= text)
@@ -146,7 +158,7 @@ readDefinition code = do
       path <- liftChecked (relativePath name)
       pure (path,bytes)) [(name,bytes) | (path,bytes) <- files code, Just name <- [stripPrefix "src/" (relativeName path)]]
     sources <- liftChecked (fileTree authored)
-    pure (RootDefinition attrs (Text.unpack metadataName) (Text.unpack validatorName) declarations tools sources outputs,views,model)
+    pure (RootDefinition attrs (Text.unpack metadataName) (Text.unpack validatorName) declarations tools sources outputs registrations,views,model)
 
 type Result es = ExceptT [Diagnostic] (Eff es)
 

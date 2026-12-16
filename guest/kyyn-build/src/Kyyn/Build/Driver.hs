@@ -59,6 +59,7 @@ buildGuest compiler source output = do
         finishGuest compiler generated pluginPackages destination
       RootEntries -> buildRoot compiler libdir generated basePackages destination selection
       DiscoveryEntries (RootApi selected) -> buildRootApi compiler libdir generated basePackages destination selected
+      DiscoveryEntries RootProjections -> buildRoot compiler libdir generated basePackages destination selection
       DiscoveryEntries RootSchema -> buildRoot compiler libdir generated basePackages destination selection
       RecipeEntries references -> buildRecipes compiler libdir generated basePackages destination references
       EvolutionEntries details -> buildEvolution compiler libdir generated basePackages destination details
@@ -176,10 +177,11 @@ buildRoot compiler libdir generated basePackages destination selection = do
   let name = Text.unpack . referenceName
       moduleName = Text.unpack . referenceModule
       rootModules = nub (map moduleName (manifest.schemaMetadata : manifest.attributes))
+      projections = if selection == DiscoveryEntries RootSchema then [] else manifest.projections
       selectedQueries = if selection == RootEntries then manifest.queries else []
       selectedTools = if selection == RootEntries then manifest.tools else []
   (rootSources,_) <- prepareVocabulary compiler libdir generated packages roots
-  let selectedModules = nub (outputModules ++ rootModules ++ [moduleName manifest.validator | selection == RootEntries] ++ concat
+  let selectedModules = nub (outputModules ++ rootModules ++ map (moduleName . snd) projections ++ [moduleName manifest.validator | selection == RootEntries] ++ concat
         [[moduleName q.queryImplementation,moduleName q.inputType,moduleName q.inputMetadata,
           moduleName q.resultType,moduleName q.resultMetadata] | q <- selectedQueries] ++
         concat [[moduleName implementation,moduleName input,moduleName result] | Tool _ _ implementation input result <- selectedTools] ++
@@ -196,9 +198,12 @@ buildRoot compiler libdir generated basePackages destination selection = do
     resultSources <- sourceDependencies libdir (roots ++ [generated]) packages [moduleName result]
     pure ("toolEntry @" ++ name input ++ " @" ++ name result ++ " " ++ show selectedName ++ " " ++ show description ++
       " " ++ show inputSources ++ " " ++ show resultSources ++ " KyynGuestDispatch.dispatch " ++ name implementation)
-  let rootEntry = if selection == RootEntries
-        then "validationEntry " ++ compiledRoot rootSources ++ " " ++ name manifest.validator
-        else "rootEntry \"root\" " ++ compiledRoot rootSources
+  let described = "(withProjections [" ++ intercalate ","
+        ["projectionEntry " ++ show n ++ " " ++ show (referenceName ref) ++ " " ++ name ref | (n,ref) <- projections] ++
+        "] " ++ compiledRoot rootSources ++ ")"
+      rootEntry = if selection == RootEntries
+        then "validationEntry " ++ described ++ " " ++ name manifest.validator
+        else "rootEntry \"root\" " ++ described
   writeGuest generated exports ("KyynGuestVocabulary" : selectedModules ++ ["KyynGuestDispatch" | not (null selectedTools)]) (rootEntry : map snd pluginEntries ++ toolEntries ++
          ["queryEntry @" ++ name q.inputType ++ " @" ++ name q.resultType ++
           " " ++ show (Text.unpack q.queryName) ++ " " ++ compiledRoot rootSources ++
@@ -406,7 +411,7 @@ prepareVocabulary compiler libdir generated packages roots = do
     let path = generated </> file
     exists <- doesFileExist path
     when exists (removeFile path)
-  Manifest refs annotations _ _ _ _ <- Text.readFile "kb.dhall" >>= either fail pure . parseManifest
+  Manifest refs annotations _ _ _ _ _ <- Text.readFile "kb.dhall" >>= either fail pure . parseManifest
   let entry = generated </> "KyynGuestSchemaEntry.hs"
       executable = generated </> "inspect-attributes"
       output = generated </> "vocabulary.json"

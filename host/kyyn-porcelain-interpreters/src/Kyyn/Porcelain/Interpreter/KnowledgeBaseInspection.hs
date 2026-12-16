@@ -107,7 +107,7 @@ runKnowledgeBaseInspection = interpret $ \_ -> \case
     definition <- ExceptT (readRootDefinition code)
     pure (SnapshotInspection base selected root value definition)
   InspectDeclaration (SnapshotInspection _ _ root@(Root contract _ code recipes) _
-      definition@(RootDefinition _ _ _ queries tools _ _)) request -> runExceptT $ do
+      definition@(RootDefinition _ _ _ queries tools _ _ _)) request -> runExceptT $ do
     let source implementation = do
           let name = definingModule implementation
               suffixes = ["src/" ++ map (\c -> if c == '.' then '/' else c) name ++ extension | extension <- [".hs",".lhs"]]

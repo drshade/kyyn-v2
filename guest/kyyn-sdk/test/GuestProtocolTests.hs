@@ -192,7 +192,7 @@ checkSchema executable = do
   description <- right (eitherDecodeStrict' (Lazy.toStrict (encode value)) :: Either String G.GuestDescription)
   _ <- right (Host.checkGuest description)
   case description.entries of
-    [G.RootEntry "root" (G.DescribedRoot _ closure)] ->
+    [G.RootEntry "root" (G.DescribedRoot _ closure _)] ->
       unless ("src/Main.hs" `elem` closure && "src/LanguageDefaults.hs" `elem` closure) (fail "Wrong schema-only source closure")
     _ -> fail "Schema discovery produced runnable entries"
   unless (all ((/= "Queries") . G.moduleName) description.modules) (fail "Unfinished query included in schema discovery")
@@ -224,6 +224,10 @@ check executable = do
   selectedRoot <- case [root | G.ValidatorEntry _ root <- description.entries] of
     [root] -> pure root
     _ -> fail "Missing validator contract"
+  case (snd executable,selectedRoot) of
+    ([],G.DescribedRoot _ _ [("inventory","Queries.inventory",_)]) -> pure ()
+    (["--guest"],G.DescribedRoot _ _ []) -> pure ()
+    _ -> fail "Missing registered projection"
   let malformed entry = object ["entries" .= [entry],"modules" .= ([] :: [Value])]
       rejects value = unless (isLeft (eitherDecodeStrict' (Lazy.toStrict (encode value)) :: Either String G.GuestDescription))
         (fail "Malformed guest description passed the strict reader")
