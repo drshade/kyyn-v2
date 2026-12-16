@@ -1,17 +1,22 @@
 {-# LANGUAGE DataKinds, TypeFamilies #-}
-module Kyyn.Porcelain.Capability.RootOpening (RootOpening(..), openCapturedRoot, loadRootAt, loadRootMaterialAt, loadRootMaterialWithContracts, openCapturedSource, loadSourceAt) where
+module Kyyn.Porcelain.Capability.RootOpening (RootOpening(..), inspectProjections, openCapturedRoot, loadRootAt, loadRootMaterialAt, loadRootMaterialWithContracts, openCapturedSource, loadSourceAt) where
 
+import Data.Text (Text)
+import Kyyn.Types.Projection (CheckedProjection)
+import Kyyn.Domain.Vocabulary (CheckedVocabulary)
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
 import Effectful.Dispatch.Dynamic (send)
 import Kyyn.Domain.Diagnostic (Diagnostic)
 import Kyyn.Types.KnowledgeBase (NamedRecipe)
 import Kyyn.Domain.Recipe (RecipeDefinition)
 import Kyyn.Domain.Contract (CheckedContract)
-import Kyyn.Domain.Root (Root, SourceRoot)
+import Kyyn.Domain.Root (Root, SourceRoot, RootDefinition)
 import Kyyn.Domain.FileTree (FileTree)
 import Kyyn.Domain.Git (Repository, GitRevision, TreePath)
 
 data RootOpening :: Effect where
+  InspectProjections :: CheckedVocabulary -> FileTree -> RootDefinition
+    -> RootOpening m (Either [Diagnostic] [(Text,Text,CheckedProjection)])
   OpenCapturedSource :: FileTree -> RootOpening m (Either [Diagnostic] SourceRoot)
   LoadSourceAt :: Repository -> GitRevision -> TreePath -> RootOpening m (Either [Diagnostic] SourceRoot)
   OpenCapturedRoot :: FileTree -> RootOpening m (Either [Diagnostic] Root)
@@ -21,6 +26,10 @@ data RootOpening :: Effect where
     -> [(NamedRecipe RecipeDefinition,String,CheckedContract)] -> RootOpening m (Either [Diagnostic] Root)
 
 type instance DispatchOf RootOpening = Dynamic
+
+inspectProjections :: RootOpening :> es => CheckedVocabulary -> FileTree -> RootDefinition
+  -> Eff es (Either [Diagnostic] [(Text,Text,CheckedProjection)])
+inspectProjections schema code = send . InspectProjections schema code
 
 openCapturedSource :: RootOpening :> es => FileTree -> Eff es (Either [Diagnostic] SourceRoot)
 openCapturedSource = send . OpenCapturedSource

@@ -87,14 +87,16 @@ main = do
     (Invocation selected Human (Root (RootAttribute (ListAttributes (Just identity)))))
   succeeds ["root","attribute","show","todos"]
     (Invocation selected Human (Root (RootAttribute (ShowAttribute "todos" Nothing))))
-  succeeds ["root","assertion","list","todos"] (Invocation selected Human (Root (RootAssertion (ListAssertions "todos"))))
+  succeeds ["root","projection","coverage","tasks","--evolution","abc123"]
+    (Invocation selected Human (Root (RootAssertion (ProjectionCoverage "tasks" (Just identity)))))
+  succeeds ["root","assertion","list","todos"] (Invocation selected Human (Root (RootAssertion (ListAssertions "todos" Nothing))))
   succeeds ["root","assertion","show","todos","some/♥ id"]
-    (Invocation selected Human (Root (RootAssertion (ShowAssertion "todos" "some/♥ id"))))
+    (Invocation selected Human (Root (RootAssertion (ShowAssertion "todos" "some/♥ id" Nothing))))
   succeeds ["root","entity","show","some/♥ id"]
-    (Invocation selected Human (Root (RootAssertion (ShowEntity "some/♥ id"))))
-  forM_ [["root","entity","show","a","--evolution","abc123"],["root","collection","list"],["root","fact","list","todos"],["root","schema","show"], ["root","attribute","show"], ["root","assertion","list"],
-    ["root","assertion","show","todos"], ["root","assertion","list","todos","--evolution","abc123"],
-    ["root","assertion","show","todos","one","--evolution","abc123"]] refuses
+    (Invocation selected Human (Root (RootAssertion (ShowEntity "some/♥ id" Nothing))))
+  forM_ [["root","projection","coverage"],["root","collection","list"],["root","fact","list","todos"],["root","schema","show"], ["root","attribute","show"], ["root","assertion","list"],
+    ["root","assertion","show","todos"], ["root","assertion","list","todos","--evolution"],
+    ["root","assertion","show","todos","one","--evolution"]] refuses
   let key = either error id (secretName "JEV_TOKEN")
   succeeds ["secret","set","JEV_TOKEN"] (Invocation selected Human (Secret (SetSecret key Nothing)))
   succeeds ["secret","set","JEV_TOKEN","fixture-secret"]

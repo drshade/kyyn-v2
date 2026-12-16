@@ -1,6 +1,6 @@
 {-# LANGUAGE DataKinds, TypeFamilies #-}
 module Kyyn.Plumbing.Capability.SchemaInspection
-  ( SchemaInspection(..), InspectedVocabulary(..), inspectSchema, SchemaSource, schemaSource, schemaSources ) where
+  ( SchemaInspection(..), InspectedVocabulary(..), inspectSchema, SchemaSource, schemaSource, projectionSource, schemaSources ) where
 
 import Data.ByteString (ByteString)
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
@@ -14,6 +14,9 @@ newtype SchemaSource = SchemaSource GuestSources deriving (Eq, Show)
 
 schemaSource :: [(RelativePath, ByteString)] -> Either String SchemaSource
 schemaSource sources = SchemaSource <$> guestSources (DiscoveryEntries RootSchema) sources
+
+projectionSource :: [(RelativePath, ByteString)] -> Either String SchemaSource
+projectionSource sources = SchemaSource <$> guestSources (DiscoveryEntries RootProjections) sources
 
 schemaSources :: SchemaSource -> GuestSources
 schemaSources (SchemaSource sources) = sources

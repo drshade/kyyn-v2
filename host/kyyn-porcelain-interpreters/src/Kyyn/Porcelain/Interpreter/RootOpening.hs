@@ -2,6 +2,9 @@
 module Kyyn.Porcelain.Interpreter.RootOpening (runRootOpening) where
 
 import Control.Monad (unless)
+import qualified Data.Text as Text
+import Kyyn.Domain.Vocabulary (vocabularyId)
+import Kyyn.Domain.Root (RootDefinition(RootDefinition))
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import Data.List (partition, isPrefixOf)
 import Effectful (Eff, (:>))
@@ -27,6 +30,16 @@ runRootOpening
   :: (Schema.SchemaInspection :> es, Git.Git :> es, RootStore :> es, GuestCompilation :> es, GuestInspection :> es)
   => Eff (RootOpening : es) a -> Eff es a
 runRootOpening = interpret $ \_ -> \case
+  InspectProjections contract code (RootDefinition _ _ _ _ _ _ _ registrations)
+    | null registrations -> pure (Right [])
+    | otherwise -> runExceptT $ do
+        source <- either (throwE . pure . errorDiagnostic "projection.source") pure (Schema.projectionSource (files code))
+        Schema.InspectedVocabulary actual _ entries <- ExceptT (Schema.inspectSchema source)
+        unless (vocabularyId actual == vocabularyId contract &&
+                [(Text.unpack n,Text.unpack b) | (n,b,_) <- entries] == registrations)
+          (throwE [errorDiagnostic "projection.description" "Projection catalogue disagrees with the selected source"])
+        pure entries
+
   OpenCapturedSource tree -> openSource tree
   LoadSourceAt repository revision prefix -> do
     captured <- Git.readTreeExcluding repository revision prefix [assertionsLocation, recipesLocation, recipeStatesLocation]

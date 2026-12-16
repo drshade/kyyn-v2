@@ -1,7 +1,8 @@
 module Kyyn.Porcelain.Operation.Root
-  ( checkRootAt, inspectRootAt, sourceCodeAt, sourceRootAt, listRootTools, selectRootTool
+  ( freshDraft, checkRootAt, inspectRootAt, sourceCodeAt, sourceRootAt, listRootTools, selectRootTool
   , selectSchemaType, selectAttribute, prepareRootAt, initializeKnowledgeBase ) where
 
+import Control.Monad (unless, when)
 import Effectful (Eff, (:>))
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import Data.Coerce (coerce)
@@ -14,9 +15,9 @@ import Kyyn.Domain.DataType (DataType(..), reachableTypes, haskellType)
 import Kyyn.Domain.Plugin (MethodName(..))
 import Kyyn.Domain.Tool (ToolDescriptor(..))
 import Kyyn.Porcelain.Capability.Tool (ToolPreparation, PreparedTool(..), prepareTools)
-import Kyyn.Domain.Evolution (EvolutionId, EvolutionWorkspace(..))
+import Kyyn.Domain.Evolution (EvolutionId, EvolutionWorkspace(..), Candidate(..), EvolutionContext(..), beforeRevision, evolutionIdName)
 import Kyyn.Domain.FileTree (FileTree)
-import Kyyn.Domain.Workspace (WorkspaceSnapshot(..))
+import Kyyn.Domain.Workspace (WorkspaceSnapshot(..), EvolutionState(..), matchesQueryInputs)
 import Kyyn.Domain.Diagnostic
 import Kyyn.Domain.Git (GitRevision, TreePath(..), CommitMetadata)
 import Kyyn.Domain.Publication (InitializationTarget, InitializationResult)
@@ -29,6 +30,25 @@ import Kyyn.Porcelain.Capability.RootExecution (RootExecution, PreparedRoot, pre
 import Kyyn.Porcelain.Capability.RootStore (RootStore, rootLocation, loadRootValueForChecking)
 import Kyyn.Porcelain.Operation.Validation (checkRoot)
 import Kyyn.Porcelain.Validated (Validated, validatedValue)
+
+freshDraft :: Evolution.EvolutionStore :> es
+  => KnowledgeBase -> EvolutionId -> Eff es (Either [Diagnostic] (GitRevision,Root))
+freshDraft kb identity = runExceptT $ do
+  let workspace = EvolutionWorkspace kb identity
+      name = evolutionIdName identity
+  state <- ExceptT (Evolution.readEvolutionState workspace)
+  when (state == Accepted) (throwE [errorDiagnostic "query.accepted-evolution"
+    ("Evolution " ++ name ++ " is accepted; omit --evolution to read the accepted root")])
+  saved <- ExceptT (Evolution.loadCheckedCandidate workspace)
+  case saved of
+    Nothing -> throwE [errorDiagnostic "evolution.no-candidate"
+      ("Run kyyn-v2 evolution check " ++ name ++ "; no successfully checked candidate is available")]
+    Just (Candidate (EvolutionContext _ _ before captured) _ root) -> do
+      current <- ExceptT (Evolution.readWorkspace workspace)
+      unless (matchesQueryInputs captured current) (throwE [errorDiagnostic "evolution.stale-candidate"
+        ("The workspace changed after its last successful check. Run kyyn-v2 evolution check " ++ name ++
+          " before reading the draft")])
+      pure (beforeRevision before,root)
 
 sourceRootAt :: (RootOpening :> es, Evolution.EvolutionStore :> es)
   => KnowledgeBase -> GitRevision -> Maybe EvolutionId -> Eff es (Either [Diagnostic] SourceRoot)

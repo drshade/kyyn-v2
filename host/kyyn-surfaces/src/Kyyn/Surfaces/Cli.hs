@@ -80,7 +80,10 @@ data RootCommand = ShowRoot | CheckRoot | RootTool ToolCommand | RootRecipe Reci
   | RootSchema SchemaCommand | RootAttribute AttributeCommand | RootAssertion AssertionCommand deriving (Eq, Show)
 data SchemaCommand = ListSchemas (Maybe EvolutionId) | ShowSchema String (Maybe EvolutionId) deriving (Eq, Show)
 data AttributeCommand = ListAttributes (Maybe EvolutionId) | ShowAttribute String (Maybe EvolutionId) deriving (Eq, Show)
-data AssertionCommand = ListAssertions String | ShowAssertion String String | ShowEntity String deriving (Eq, Show)
+data AssertionCommand = ListAssertions String (Maybe EvolutionId) | ShowAssertion String String (Maybe EvolutionId)
+  | ShowEntity String (Maybe EvolutionId) | ListEntities (Maybe EvolutionId)
+  | ListProjections (Maybe EvolutionId) | ShowProjection String (Maybe EvolutionId)
+  | ProjectionCoverage String (Maybe EvolutionId) deriving (Eq, Show)
 data RecipeCommand = ListRecipes | ShowRecipe RecipeId
   | DescribeRecipe RecipeId DescriptionFormat
   | RunRecipe RecipeId (Maybe String) deriving (Eq, Show)
@@ -289,10 +292,15 @@ rootParser = hsubparser
     (group "list" "List attributes and element types" (ListAttributes <$> workspace)
     <> group "show" "Show an attribute contract" (ShowAttribute <$> attribute <*> workspace)))
   <> group "entity" "Read an entity from the validated root" (RootAssertion <$> hsubparser
-    (group "show" "Show every assertion for one entity" (ShowEntity <$> entity)))
+    (group "list" "List asserted subjects" (ListEntities <$> workspace)
+    <> group "show" "Show every assertion for one entity" (ShowEntity <$> entity <*> workspace)))
+  <> group "projection" "Inspect products on read" (RootAssertion <$> hsubparser
+    (group "list" "List named projections" (ListProjections <$> workspace)
+    <> group "show" "Show selection and inputs" (ShowProjection <$> projection <*> workspace)
+    <> group "coverage" "Check availability of declared inputs" (ProjectionCoverage <$> projection <*> workspace)))
   <> group "assertion" "Read assertions from the validated root" (RootAssertion <$> hsubparser
-    (group "list" "List all entities and values" (ListAssertions <$> attribute)
-    <> group "show" "Show all values for an entity" (ShowAssertion <$> attribute <*> entity)))
+    (group "list" "List all entities and values" (ListAssertions <$> attribute <*> workspace)
+    <> group "show" "Show all values for an entity" (ShowAssertion <$> attribute <*> entity <*> workspace)))
   <> group "recipe" "Discover recipes and run authored flows" (RootRecipe <$> recipeParser)
   <> group "tool" "Discover and invoke KB-authored investigation helpers" (RootTool <$> hsubparser
     (group "list" "List registered KB tools" (ListTools <$> workspace)
@@ -301,6 +309,7 @@ rootParser = hsubparser
       <*> strOption (long "input" <> metavar "DHALL" <> help "Input value as a hermetic Dhall expression")))))
   where
     attribute = argument nonempty (metavar "ATTRIBUTE")
+    projection = argument nonempty (metavar "NAME")
     entity = argument nonempty (metavar "ENTITY")
     name = argument (eitherReader methodName) (metavar "TOOL")
     workspace = optional (option (eitherReader evolutionId) (long "evolution" <> metavar "ID" <> help "Inspect an evolution target"))

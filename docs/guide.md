@@ -293,10 +293,19 @@ After acceptance, try
 ```sh
 kyyn-v2 root attribute list
 kyyn-v2 root attribute show todos
+kyyn-v2 root entity list
+kyyn-v2 root projection list
 kyyn-v2 root entity show todo-001
 kyyn-v2 root assertion list todos
 kyyn-v2 root assertion show todos todo-001
 ```
+
+Use `root projection show NAME` to see the selection and ordered inputs.
+Use `root projection coverage NAME` to see which selected entities have all
+declared inputs and which pairs are missing. Computed reads are counted
+as opaque. Complete coverage does not guarantee a computed result.
+Add `--evolution ID` to inspect a draft. Definitions use target source.
+Entities, assertions and coverage need a fresh checked candidate.
 
 For a source-only change, use `declare` with a nonempty list. For example,
 after registering an existing query implementation in `target/kb.dhall`,
