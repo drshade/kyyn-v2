@@ -581,7 +581,9 @@ back to the index and related pages.
 | `/evolutions/ID` | Explanation, lifecycle state, recorded step values and source changes against the base |
 | `/entities` | Search by entity key, title or attribute |
 | `/attributes` | Declared attributes, cardinalities, value types and assertion counts |
-| `/attributes/NAME` | Assertions grouped by attribute |
+| `/attributes/NAME` | Participating projections and current assertions |
+| `/projections` | Registered products on read, selections and populations |
+| `/projections/NAME` | Ordered inputs, traversal paths, availability and missing pairs |
 | `/entities/ID` | Assertions and typed references in both directions |
 | `/entities/ID/graph` | Expand the neighbourhood of an entity within one snapshot |
 | `/entities/ID/history` | Retained changes for one entity |
@@ -612,7 +614,13 @@ secret store and reference them by name; inspection never reads secret values.
 Haskell highlighting and recipe diagrams use locally served assets. Full Mermaid
 source remains readable without JavaScript.
 
-For entity and attribute keys equal to `.` or `..`, or beginning with `~`,
+A projection describes what a reader asks for. Open it to follow the selector
+and inputs back to their attribute contracts. Follow an entity to see which
+other projections select it. In a draft with no fresh checked candidate,
+the model catalogue can still display live target definitions. It leaves out
+counts, values and coverage until `evolution check` succeeds.
+
+For entity, projection and attribute keys equal to `.` or `..`, or beginning with `~`,
 prefix the key with `~` before URL encoding. This keeps browsers from
 normalising dot segments away. URL-encode each name or ID as a path segment. For example,
 `/records/people/alex?evolution=000009-update-people` shows the draft values of `people` on entity `alex`.

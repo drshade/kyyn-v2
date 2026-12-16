@@ -57,6 +57,7 @@ try {
     'tools = [{ name = "summarise", description = "Summarise with a model", implementation = "DemoTools.summary", inputType = "DemoTools.Input", resultType = "DemoTools.Output" }]');
   m='('+m+') // { model = Some { provider = < OpenAI | Anthropic >.OpenAI, model = "test-model", credential = "UNCONFIGURED_WEB_TEST" } }';
   m=m.replace('attributes = [] : List Text','attributes = [ "Schema.todos", "Schema.label" ]');
+  m='('+m+') // { projections = [{ name = "tasks", implementation = "Report.tasks" }] }';
   write(manifest,m);write(path.join(target,'views/training/index.html'),html);
   write(path.join(target,'src/Schema.hs'),`{-# LANGUAGE DeriveGeneric, DeriveAnyClass, OverloadedStrings #-}
 {-# LANGUAGE DataKinds #-}
@@ -82,6 +83,8 @@ type Input = ()
 type Output = [Text]
 metadata :: SchemaMetadata
 metadata = SchemaMetadata [] []
+tasks :: EntityProjection Text
+tasks = select (with todos) (require label)
 titles :: Input -> Query Output
 titles () = do
   ids <- entities todos
@@ -133,7 +136,7 @@ action _ = error "RECIPE_ACTION_MUST_NOT_RUN"
 
   const change=path.join(d.path,'change/Evolution.hs');
   write(path.join(target,'src/Notes.txt'),'<script>alert(1)</script> & source');
-  const firstStep='step (Rationale "First task" []) [Add (View "training"), Add (Page "views/training/index.html"), Add (Query "titles"), Add (Query "echo"), Add (Query "never"), Add (Tool "summarise"), Add ModelConfiguration, Modify (Module "Schema"), Add (AttributeBinding "Schema.todos"), Add (AttributeBinding "Schema.label"), Add (Module "DemoTools"), Add (Module "DemoRecipe"), Add (Module "Checkpoint"), Add (Module "Report"), Add (SupportingFile "src/Notes.txt")]';
+  const firstStep='step (Rationale "First task" []) [Add (ProjectionBinding "tasks"), Add (View "training"), Add (Page "views/training/index.html"), Add (Query "titles"), Add (Query "echo"), Add (Query "never"), Add (Tool "summarise"), Add ModelConfiguration, Modify (Module "Schema"), Add (AttributeBinding "Schema.todos"), Add (AttributeBinding "Schema.label"), Add (Module "DemoTools"), Add (Module "DemoRecipe"), Add (Module "Checkpoint"), Add (Module "Report"), Add (SupportingFile "src/Notes.txt")]';
   const evolution=`{-# LANGUAGE OverloadedStrings #-}
 module Evolution where
 import Kyyn.Workspace.Evolution
@@ -160,7 +163,10 @@ ${recipeEdits}
   };
   assert((await page('/')).includes('Accepted KB'),'Inspection ignores server --evolution');
   assert((await page('/evolutions/'+d.id+'?evolution='+d.id)).includes('no checked candidate'));
-  assert((await page('/attributes/todos?evolution='+d.id,409)).includes('No successfully checked candidate'));
+  assert((await page('/attributes/todos?evolution='+d.id)).includes('Live target source only'));
+  assert((await page('/entities?evolution='+d.id)).includes('Live target source only'));
+  const early=await page('/projections/tasks?evolution='+d.id);
+  assert(early.includes('Report.tasks') && early.includes('coverage are unavailable') && !early.includes(' selected ·'));
   await page('/?evolution='+d.id+'&evolution='+d.id,400);
   await page('/?evolution=../bad',400);
   const methodError=await request(preview,'/',{method:'POST'},405);
@@ -202,6 +208,14 @@ ${recipeEdits}
   const selected='?evolution='+d.id;
   const index=await page('/'+selected);
   assert(index.includes('/attributes/todos'+selected));
+  assert(index.includes('/projections'+selected));
+  assert((await page('/projections'+selected)).includes('/projections/tasks'+selected));
+  const projection=await page('/projections/tasks'+selected);
+  assert(projection.includes('/attributes/label'+selected) && projection.includes('Opaque inputs: 0'));
+  assert(projection.includes('/entities/one'+selected) && projection.includes('Complete'));
+  assert((await page('/entities/one'+selected)).includes('/projections/tasks'+selected));
+  assert((await page('/attributes/todos'+selected)).includes('/projections/tasks'+selected));
+  await page('/projections/missing'+selected,404);
   const directory=await page('/entities'+selected);
   assert(directory.includes('/entities/one'+selected) && directory.includes('Training task'));
   assert((await page('/attributes'+selected)).includes('/types/Schema.Todo'+selected));
@@ -318,6 +332,10 @@ ${recipeEdits}
   assert.deepEqual((await query(preview,'titles',{})).result,['First lesson']);
   assert((await page('/records/todos/one'+selected)).includes('First lesson'));
   assert(!(await page('/evolutions/'+d.id+selected)).includes('Rejected lesson'));
+  const staleProjection=await page('/projections/tasks'+selected);
+  assert(staleProjection.includes('Live target source only') && !staleProjection.includes('/entities/one'+selected));
+  const staleEntity=await page('/entities/one'+selected);
+  assert(staleEntity.includes('Live target source only') && !staleEntity.includes('Training task'));
   const schemaFile=path.join(target,'src/Schema.hs'),savedSchema=fs.readFileSync(schemaFile,'utf8');
   write(schemaFile,'broken schema');
   assert((await page('/types/Schema.Todo'+selected)).includes('related'));
@@ -340,6 +358,7 @@ ${recipeEdits}
   const emptyIndex=await (await request(accepted,'/kb/')).text();
   assert(emptyIndex.includes('Accepted revision '));assert(emptyIndex.includes('No views are declared.'));
   cli(['evolution','ready',d.id]);cli(['evolution','accept',d.id]);
+  assert((await page('/projections'+selected,409)).includes('This evolution is accepted'));
   assert.deepEqual((await query(accepted,'titles',{})).result,['First lesson']);
   const acceptedPage=path.join(kb,'root/views/training/index.html');
   const committedPage=fs.readFileSync(acceptedPage);
