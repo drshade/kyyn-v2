@@ -8,7 +8,7 @@ import qualified Data.Text.Encoding as Text
 import Lucid (Html)
 import Kyyn.Configuration (Host, SelectedKb(..), selectKnowledgeBase)
 import Kyyn.Composition.Runtime
-import Kyyn.Domain.Diagnostic (errorDiagnostic)
+import Kyyn.Domain.Diagnostic (Diagnostic(..),errorDiagnostic)
 import Kyyn.Domain.Evolution
 import Kyyn.Domain.Root (Root(Root), SourceRoot(SourceRoot), CheckedValue(CheckedValue))
 import Kyyn.Porcelain.Capability.RootStore (loadRootValueForChecking,readRootDefinition)
@@ -83,6 +83,8 @@ inspectPage host scope path parameters = case selection of
               model <- ExceptT $ fmap Right $ runExceptT $ do
                 (schema,code,definition) <- case snapshot of
                   Right (SnapshotInspection _ _ (Root schema _ code _) _ definition) -> pure (schema,code,definition)
+                  Left [Diagnostic _ "query.accepted-evolution" _ _] -> ExceptT (pure (Left
+                    [errorDiagnostic "inspection.accepted" "This evolution is accepted. Use the accepted KB link."]))
                   Left issues | not modelPage -> ExceptT (pure (Left issues))
                   Left _ -> do
                     SourceRoot schema code definition _ <- ExceptT (Root.sourceRootAt kb revision shown)

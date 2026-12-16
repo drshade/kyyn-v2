@@ -164,6 +164,7 @@ ${recipeEdits}
   assert((await page('/')).includes('Accepted KB'),'Inspection ignores server --evolution');
   assert((await page('/evolutions/'+d.id+'?evolution='+d.id)).includes('no checked candidate'));
   assert((await page('/attributes/todos?evolution='+d.id)).includes('Live target source only'));
+  assert((await page('/entities?evolution='+d.id)).includes('Live target source only'));
   const early=await page('/projections/tasks?evolution='+d.id);
   assert(early.includes('Report.tasks') && early.includes('coverage are unavailable') && !early.includes(' selected ·'));
   await page('/?evolution='+d.id+'&evolution='+d.id,400);
@@ -333,6 +334,8 @@ ${recipeEdits}
   assert(!(await page('/evolutions/'+d.id+selected)).includes('Rejected lesson'));
   const staleProjection=await page('/projections/tasks'+selected);
   assert(staleProjection.includes('Live target source only') && !staleProjection.includes('/entities/one'+selected));
+  const staleEntity=await page('/entities/one'+selected);
+  assert(staleEntity.includes('Live target source only') && !staleEntity.includes('Training task'));
   const schemaFile=path.join(target,'src/Schema.hs'),savedSchema=fs.readFileSync(schemaFile,'utf8');
   write(schemaFile,'broken schema');
   assert((await page('/types/Schema.Todo'+selected)).includes('related'));
@@ -355,6 +358,7 @@ ${recipeEdits}
   const emptyIndex=await (await request(accepted,'/kb/')).text();
   assert(emptyIndex.includes('Accepted revision '));assert(emptyIndex.includes('No views are declared.'));
   cli(['evolution','ready',d.id]);cli(['evolution','accept',d.id]);
+  assert((await page('/projections'+selected,409)).includes('This evolution is accepted'));
   assert.deepEqual((await query(accepted,'titles',{})).result,['First lesson']);
   const acceptedPage=path.join(kb,'root/views/training/index.html');
   const committedPage=fs.readFileSync(acceptedPage);

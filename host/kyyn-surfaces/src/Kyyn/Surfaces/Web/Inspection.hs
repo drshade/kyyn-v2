@@ -70,14 +70,14 @@ renderInspection selected snapshot model route history summaries evolution decla
       Just details -> Right ("Evolution " <> Text.pack (evolutionIdName identity), evolutionBody selected snapshot details references)
       Nothing -> missing "evolution" (evolutionIdName identity)
     ProjectionsPage -> do
-      (_,entries) <- model
-      pure ("Projections",either diagnosticsBody (projectionIndex selected facts) entries)
+      (root,entries) <- model
+      pure ("Projections",either diagnosticsBody (projectionIndex selected root facts) entries)
     ProjectionPage name -> do
-      (_,entries) <- model
+      (root,entries) <- model
       case entries of
         Left issues -> pure (name,diagnosticsBody issues)
         Right ps -> case [(binding,plan) | (n,binding,plan) <- ps,n == name] of
-          [(binding,plan)] -> pure (name,projectionBody selected facts binding plan)
+          [(binding,plan)] -> pure (name,projectionBody selected root facts binding plan)
           _ -> missing "projection" (Text.unpack name)
     AttributePage key -> do
       (root,entries) <- model
@@ -102,6 +102,9 @@ renderInspection selected snapshot model route history summaries evolution decla
             forM_ matching (renderValue selected (contractShape c) . K.valueJSON)
           _ -> p_ "No current assertions for this pair."
         p_ $ a_ [href_ (inspectionLink selected ["records",name,entityKeyText,"history"])] "View retained history")
+    EntitiesPage | Left _ <- snapshot -> unavailable "Entities"
+    EntityGraphPage _ | Left _ <- snapshot -> unavailable "Relationships"
+    EntityPage _ | Left _ <- snapshot -> unavailable "Entity"
     EntitiesPage -> do
       (root,rows) <- snapshot >>= assertionRows
       pure ("Entities",entityDirectory selected root rows)
@@ -212,6 +215,9 @@ renderInspection selected snapshot model route history summaries evolution decla
       _ -> mempty
     body
   where
+    unavailable heading = do
+      _ <- model
+      pure (heading,when (selected /= Nothing) (p_ "Run evolution check before browsing draft entities."))
     facts = case snapshot of
       Right (SnapshotInspection _ _ _ raw _) -> either (const Nothing) Just (parseSnapshot raw)
       Left _ -> Nothing
@@ -916,23 +922,23 @@ type Catalogue = [(Text,Text,P.CheckedProjection)]
 projectionLink :: Maybe EvolutionId -> Text -> Html ()
 projectionLink selected name = a_ [href_ (inspectionLink selected ["projections",name])] (toHtml name)
 
-projectionIndex :: Maybe EvolutionId -> Maybe K.Knowledge -> Catalogue -> Html ()
-projectionIndex selected facts entries = do
+projectionIndex :: Maybe EvolutionId -> V.CheckedVocabulary -> Maybe K.Knowledge -> Catalogue -> Html ()
+projectionIndex selected root facts entries = do
   p_ "A projection selects entities and reads their attributes. One entity can appear in several projections."
   when (null entries) (p_ "No projections registered in kb.dhall.")
   forM_ entries $ \(name,binding,plan) -> do
     h2_ (projectionLink selected name)
     code_ (toHtml binding)
     let P.ProjectionDescription selector _ = P.description plan
-    p_ ("Select " >> selectionBody selected selector)
+    div_ ("Select " >> selectionBody selected root selector)
     coverageSummary facts plan
 
-projectionBody :: Maybe EvolutionId -> Maybe K.Knowledge -> Text -> P.CheckedProjection -> Html ()
-projectionBody selected facts binding plan = do
+projectionBody :: Maybe EvolutionId -> V.CheckedVocabulary -> Maybe K.Knowledge -> Text -> P.CheckedProjection -> Html ()
+projectionBody selected root facts binding plan = do
   let P.ProjectionDescription selector fields = P.description plan
   code_ (toHtml binding)
   h2_ "Selection"
-  p_ (selectionBody selected selector)
+  div_ (selectionBody selected root selector)
   h2_ "Inputs"
   inputTree selected fields
   h2_ "Declared input availability"
@@ -966,12 +972,17 @@ coverageCells selected (P.Coverage status count) = do
     _ -> "—"
   td_ (toHtml (show count))
 
-selectionBody :: Maybe EvolutionId -> P.Selection -> Html ()
-selectionBody selected selector = case selector of
+selectionBody :: Maybe EvolutionId -> V.CheckedVocabulary -> P.Selection -> Html ()
+selectionBody selected root selector = case selector of
   P.AllSubjects -> "all asserted entities"
   P.Present a -> "entities with " >> attributeLink selected a
-  P.Equals a v -> attributeLink selected a >> " = " >> code_ (toHtml (Text.decodeUtf8 (K.valueBytes v)))
-  P.Both l r -> selectionBody selected l >> " and " >> selectionBody selected r
+  P.Equals a v -> do
+    attributeLink selected a
+    " = "
+    case V.lookupAttribute a root of
+      Just (V.CheckedAttribute _ _ _ c) -> renderValue selected (contractShape c) (K.valueJSON v)
+      Nothing -> code_ (toHtml (scalarText (K.valueJSON v)))
+  P.Both l r -> selectionBody selected root l >> " and " >> selectionBody selected root r
 
 inputTree :: Maybe EvolutionId -> [P.Input] -> Html ()
 inputTree selected fields = ol_ $ forM_ fields $ \field -> li_ $ case field of
