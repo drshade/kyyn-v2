@@ -101,14 +101,18 @@ async function showFlow(source, container) {
   }
 }
 
-export function neighbourhood(edges, expanded) {
-  const links = edges.filter(([from,, ,to]) => expanded.has(from) || expanded.has(to));
+// Even 40 distinct endpoints and 20 paths of 64 encoded code points
+// fit comfortably below Mermaid's 50,000-character input limit.
+const pageSize = 20;
+export function neighbourhood(edges, expanded, offset = 0) {
+  const all = edges.filter(([from,,,to]) => expanded.has(from) || expanded.has(to));
+  const links = all.slice(offset, offset + pageSize);
   const nodes = new Map();
   for (const [from, source, ,to, target, present] of links) {
     nodes.set(from, {url: source, present: true});
     nodes.set(to, {url: target, present});
   }
-  return {links, nodes};
+  return {links, nodes, total: all.length};
 }
 
 async function showGraph(container, edges) {
@@ -119,12 +123,28 @@ async function showGraph(container, edges) {
   const controls = element('div');
   container.append(element('p', 'Expand a connected entity to see its other links.'), controls, drawing);
   // Only generated IDs and encoded text enter Mermaid syntax.
-  const label = text => [...text].map(c => '#' + c.codePointAt(0) + ';').join('');
+  const label = text => {
+    const chars = [...text];
+    if (chars.length > 64) chars.splice(30, chars.length - 63, '…');
+    return chars.map(c => '#' + c.codePointAt(0) + ';').join('');
+  };
+  let offset = 0;
   async function draw() {
-    const {links, nodes} = neighbourhood(edges, expanded);
+    const {links, nodes, total} = neighbourhood(edges, expanded, offset);
     const ids = new Map([...nodes.keys()].map((key,i) => [key, 'v' + i]));
     const lines = ['flowchart LR'];
     controls.replaceChildren();
+    if (total > pageSize) {
+      const status = element('div', 'Links ' + (offset+1) + '–' + (offset+links.length) + ' of ' + total + ' ');
+      status.style.width = '100%';
+      for (const [title, next] of [['Previous',offset-pageSize], ['Next',offset+pageSize]]) {
+        const button = element('button', title);
+        button.disabled = next < 0 || next >= total;
+        button.onclick = () => { offset = next; draw(); };
+        status.append(button);
+      }
+      controls.append(status);
+    }
     for (const [key, {url, present}] of nodes) {
       const id = ids.get(key);
       lines.push(id + '["' + label(key + (present ? '' : ' (absent)')) + '"]');
@@ -136,13 +156,20 @@ async function showGraph(container, edges) {
         (a === key || b === key) && !expanded.has(a) && !expanded.has(b))) {
         const button = element('button', 'Expand');
         button.setAttribute('aria-label', 'Expand ' + key);
-        button.onclick = () => { expanded.add(key); draw(); };
+        button.onclick = () => {
+          const first = edges.find(edge => (edge[0] === key || edge[3] === key) &&
+            !expanded.has(edge[0]) && !expanded.has(edge[3]));
+          expanded.add(key);
+          const index = edges.filter(([a,,,b]) => expanded.has(a) || expanded.has(b)).indexOf(first);
+          offset = Math.floor(index / pageSize) * pageSize;
+          draw();
+        };
         entry.append(' ', button);
       }
       controls.append(entry);
     }
     for (const [a,,path,b] of links) lines.push(ids.get(a) + ' -->|"' + label(path) + '"| ' + ids.get(b));
-    lines.push('style ' + ids.get(focus) + ' fill:#d6efeb,stroke:#167166,stroke-width:2px');
+    if (ids.has(focus)) lines.push('style ' + ids.get(focus) + ' fill:#d6efeb,stroke:#167166,stroke-width:2px');
     try {
       const {svg} = await mermaid.render('entity-diagram', lines.join('\n'));
       drawing.innerHTML = svg;

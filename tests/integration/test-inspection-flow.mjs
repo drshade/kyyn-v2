@@ -41,3 +41,10 @@ const expanded = neighbourhood(links, new Set(['a','b']));
 assert.deepEqual(expanded.links, links);
 assert.equal(expanded.nodes.get('c').present, false);
 assert.deepEqual(neighbourhood(links, new Set(['c'])).links, links.slice(-1));
+
+const hub = Array.from({length: 605}, (_,i) => [String(i),'/'+i,'parent','hub','/hub',true]);
+const first = neighbourhood(hub, new Set(['hub']));
+assert.equal(first.total, 605);
+assert.equal(first.links.length, 20);
+assert.equal(first.nodes.size, 21);
+assert.deepEqual(neighbourhood(hub, new Set(['hub']), 600).links, hub.slice(600));
