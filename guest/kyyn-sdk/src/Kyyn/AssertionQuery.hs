@@ -3,7 +3,7 @@
 module Kyyn.AssertionQuery
   ( Query, Projection, Missing(..), project, require, include, entityExists
   , lookupOne, values, entities, having, referencing, runQueryOn, attributeId
-  , Root(..), openRoot, runLocally, CheckedHandle(..)
+  , describe, Root(..), openRoot, runLocally, CheckedHandle(..)
   , subject, optionalOne, collectMany, through
   , Population, allEntities, with, whereValue, both
   , EntityProjection, select, selectedEntities, atEntity
@@ -21,6 +21,8 @@ import qualified Kyyn.Attribute as H
 import Kyyn.Types.Assertion (AttributeId, EntityId, Cardinality(..), Descriptor(..), Assertion(..), Knowledge)
 import qualified Kyyn.Types.Assertion as K
 import Kyyn.Types.Assertion.Snapshot (ReadAccess(..), checkRows)
+import Kyyn.Types.Projection (Missing(..))
+import qualified Kyyn.Types.Projection as P
 import Kyyn.Types.Program (Program, request, interpretProgram)
 import Kyyn.Types.Vocabulary (Vocabulary, attributes)
 
@@ -70,7 +72,6 @@ having h v = Query (request (ScanAttribute h (Just v)))
 referencing :: Attribute c EntityId -> EntityId -> Query [EntityId]
 referencing = having
 
-data Missing = Missing EntityId AttributeId deriving (Eq,Show)
 -- Keep the product structure available without executing the functions
 -- it contains. The subject is supplied only when interpreting a read.
 data Projection a where
@@ -165,6 +166,25 @@ atEntity :: EntityProjection a -> EntityId -> Query (Maybe (Either (NonEmpty Mis
 atEntity selection@(Selection _ p) e = do
   keys <- selectedEntities selection
   if e `elem` keys then Just <$> project e p else pure Nothing
+
+-- Inspect syntax without running a user function or a snapshot query.
+describe :: EntityProjection a -> Either Text P.ProjectionDescription
+describe (Selection population productRead) =
+  P.ProjectionDescription <$> selector population <*> pure (inputs productRead [])
+  where
+    selector AllSubjects = Right P.AllSubjects
+    selector (Present h) = Right (P.Present (attributeId h))
+    selector (Equals h v) = P.Equals (attributeId h) <$> encodeValue h v
+    selector (Both a b) = P.Both <$> selector a <*> selector b
+    inputs :: Projection b -> [P.Input] -> [P.Input]
+    inputs (Pure _) = id
+    inputs (Apply f x) = inputs f . inputs x
+    inputs Subject = (P.Subject :)
+    inputs (Required h) = (P.Required (attributeId h) :)
+    inputs (Optional h) = (P.Optional (attributeId h) :)
+    inputs (ManyValues h) = (P.ManyValues (attributeId h) :)
+    inputs (Through h next) = (P.Through (attributeId h) (inputs next []) :)
+    inputs (Computed _) = (P.Computed :)
 
 type Interpreter = StateT [ReadAccess] (Either Text)
 

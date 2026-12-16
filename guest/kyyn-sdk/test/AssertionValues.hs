@@ -23,6 +23,7 @@ import Data.List.NonEmpty (NonEmpty(..))
 import Kyyn.Schema
 import Kyyn.Validation (assertionLocation)
 import qualified Kyyn.Types.Assertion as K
+import qualified Kyyn.Types.Projection as P
 import Kyyn.Types.Blob (BlobRef(..))
 
 data Role = Customer | Supplier deriving stock (Show, Generic) deriving anyclass Contract
@@ -144,6 +145,39 @@ main = do
   check "finite cycle restores caller subject" (Q.runQueryOn cyclic
     (Q.project e ((,,) <$> Q.through manager Q.subject
       <*> Q.through manager (Q.through manager (Q.require names)) <*> Q.subject)) == Right (other,"Acme",e))
+  let checked projection = right (Q.describe projection >>= P.checkProjection vocabulary)
+      agreement projection current@(Q.Root _ facts) = do
+        plan <- checked projection
+        let actual key = case Q.runQueryOn current (Q.atEntity projection key) of
+              Nothing -> P.Outside
+              Just (Left missing) -> P.Incomplete missing
+              Just (Right _) -> P.Complete
+        check "same population" (map fst (P.selectedCoverage facts plan) ==
+          Q.runQueryOn current (Q.selectedEntities projection))
+        forM_ [e,other] $ \key -> check "coverage agrees with typed execution"
+          (P.availability (P.coverage facts plan key) == actual key)
+  forM_ [root,root',cyclic] $ \current -> do
+    agreement supplier current
+    agreement (Q.select Q.allEntities ((,,,) <$> Q.optionalOne names <*> Q.collectMany roles
+      <*> Q.through manager (Q.through manager (Q.require names))
+      <*> Q.through manager (Q.require names))) current
+    agreement (Q.select (Q.with roles) ((,) <$> Q.require names <*> Q.require names)) current
+    agreement (Q.select (Q.whereValue roles Supplier) (Q.include (\key -> Q.values key roles))) current
+  let opaque = Q.include (error "inspection executed author code" :: EntityId -> Q.Query Text)
+  hidden <- checked (Q.select Q.allEntities ((,) <$> opaque <*> Q.through manager opaque))
+  check "opaque count includes inaccessible paths" (P.coverage k' hidden other ==
+    P.Coverage (P.Incomplete (Q.Missing other managerKey :| [])) 2)
+  check "opaque completeness is structural" (P.coverage k hidden e == P.Coverage P.Complete 2)
+  check "empty population retains opacity" (P.opaqueCount hidden == 2 &&
+    null (P.selectedCoverage K.empty hidden))
+  unknownKey <- right (parseAttributeId "unknown")
+  let rejected selector inputs = isLeft (P.checkProjection vocabulary (P.ProjectionDescription selector inputs))
+  check "reject unknown keys, non-reference hops and wrong cardinalities"
+    (rejected (P.Present unknownKey) [] &&
+     all (rejected P.AllSubjects . pure)
+       [P.Through nameKey [],P.Required roleKey,P.ManyValues nameKey,P.Through managerKey [P.Optional roleKey]])
+  wrongLiteral <- right (H.encodeValue names "Supplier")
+  check "equality requires a value of the selected type" (rejected (P.Equals roleKey wrongLiteral) [])
   check "membership ignores authored Eq" (Q.runQueryOn root' (Q.having roles Supplier) == [e])
   check "replacement preserves neighbors" (Q.runQueryOn root' (Q.having roles Customer) == [e,other]
     && Q.runQueryOn root' (Q.lookupOne e manager) == Just other)

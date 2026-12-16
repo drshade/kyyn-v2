@@ -159,7 +159,7 @@ const guestPackages = {
     'Agentic.Codec', 'Agentic.Contract', 'Agentic.Journal', 'Agentic.Questions', 'Agentic.Schema', 'Agentic.Value',
     'Control.DeepSeq', 'Control.Monad', 'Crypto.Hash.SHA256', 'Data.Aeson', 'Data.Aeson.Key', 'Data.Aeson.KeyMap',
     'Data.Aeson.Parser', 'Data.Aeson.Types', 'Data.Attoparsec.ByteString.Char8', 'Data.ByteString',
-    'Data.ByteString.Lazy', 'Data.Fixed', 'Data.Foldable', 'Data.List', 'Data.Proxy', 'Data.Text',
+    'Data.ByteString.Lazy', 'Data.Fixed', 'Data.Foldable', 'Data.List', 'Data.List.NonEmpty', 'Data.Proxy', 'Data.Text',
     'Data.Text.Encoding', 'Data.Time', 'GHC.Generics', 'Kyyn.Types.Contract', 'Kyyn.Types.Contract.ScalarKind',
     'Kyyn.Types.Diagnostic', 'Kyyn.Types.EventIdentity', 'Kyyn.Types.Evidence',
     'Kyyn.Types.FlowStatus', 'Kyyn.Types.GuestBuild', 'Kyyn.Types.Json', 'Kyyn.Types.KnowledgeBase',
@@ -167,7 +167,7 @@ const guestPackages = {
     'Kyyn.Types.SchemaMetadata', 'Kyyn.Types.StoredShape', 'Numeric', 'Numeric.Natural', 'Text.Read',
     'Type.Reflection'],
   'kyyn-sdk': [
-    'Kyyn.AssertionEdit', 'Kyyn.AssertionQuery', 'Data.Map.Strict', 'Data.List.NonEmpty', 'Kyyn.Types.Vocabulary', 'Kyyn.Types.Assertion.Snapshot', 'Kyyn.Attribute', 'Kyyn.Types.Assertion', 'Kyyn.Types.Assertion.Value',
+    'Kyyn.AssertionEdit', 'Kyyn.AssertionQuery', 'Kyyn.Types.Projection', 'Data.Map.Strict', 'Data.List.NonEmpty', 'Kyyn.Types.Vocabulary', 'Kyyn.Types.Assertion.Snapshot', 'Kyyn.Attribute', 'Kyyn.Types.Assertion', 'Kyyn.Types.Assertion.Value',
     'Agentic', 'Agentic.Aeson', 'Agentic.Codec', 'Agentic.Contract', 'Agentic.Questions', 'Agentic.Schema',
     'Agentic.Value', 'Control.Lens', 'Control.Monad', 'Control.Monad.Trans.Class', 'Control.Monad.Trans.Except',
     'Control.Monad.Trans.Reader', 'Control.Monad.Trans.State.Strict', 'Data.Aeson', 'Data.Aeson.Key',
