@@ -4,7 +4,7 @@ module Kyyn.Porcelain.Capability.RootExecution
 
 import Data.Text (Text)
 import Kyyn.Domain.CompiledEntry (entryDescription)
-import Kyyn.Domain.Guest (projectionCatalogue)
+import Kyyn.Domain.Guest (InspectedVocabulary(..))
 import Kyyn.Types.Guest (GuestEntry(ValidatorEntry))
 import Kyyn.Types.Projection (CheckedProjection)
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
@@ -33,7 +33,7 @@ preparedRoot (PreparedRoot root _ _ _ _ _) = root
 
 preparedProjections :: PreparedRoot -> [(Text,Text,CheckedProjection)]
 preparedProjections (PreparedRoot _ _ entry _ _ _) = case entryDescription entry of
-  ValidatorEntry _ schema -> projectionCatalogue schema
+  ValidatorEntry _ (InspectedVocabulary _ _ entries) -> entries
   _ -> []
 
 preparedQueries :: PreparedRoot -> [QueryDescriptor]
