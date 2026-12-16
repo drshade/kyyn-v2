@@ -2,7 +2,8 @@
 module Kyyn.Surfaces.RootBrowsing
   ( browsingContext, schemaListResult, schemaResult, attributeListResult, attributeResult, assertionResult, entityResult, entityTitle, entityListResult, projectionsResult, coverageResult, inputPaths ) where
 
-import Data.Aeson (Value(..), object, (.=))
+import Kyyn.Domain.Diagnostic (Diagnostic(..), Severity(Warning))
+import Data.Aeson (Value(..), toJSON, object, (.=))
 import Data.List (nub, groupBy)
 import Data.Foldable (toList)
 import qualified Kyyn.Types.Projection as P
@@ -66,15 +67,25 @@ label :: CheckedAttribute -> String
 label (CheckedAttribute name key card contract) = Text.unpack (K.attributeKey key) ++ " (" ++ Text.unpack name ++
   ") :: " ++ show card ++ " " ++ haskellType (rootType contract)
 
-attributeResult :: Catalogue -> CheckedVocabulary -> CheckedAttribute -> Text.Text -> Response
-attributeResult catalogue root selected@(CheckedAttribute _ key _ _) rendered = success
-  (object ["kind" .= String "attribute","attribute" .= summary selected,
-    "dhallType" .= rendered,"roles" .= roles, "projections" .= uses])
-  ([label selected,Text.unpack rendered] ++ roleLines ++ map show uses)
+attributeResult :: Either [Diagnostic] Catalogue -> CheckedVocabulary -> CheckedAttribute -> Text.Text -> Response
+attributeResult result root selected@(CheckedAttribute _ key _ _) rendered = case result of
+  Left issues -> case render [] of
+    Response outcome (Object fields) messages _ context -> Response outcome
+      (Object (Keys.insert "projections" Null fields)) messages
+      [Diagnostic Warning code message location | Diagnostic _ code message location <- issues] context
+    response -> response
+  Right catalogue -> render catalogue
   where
-    (roles,roleLines) = roleInfo root selected
-    uses = [object ["name" .= name, "paths" .= map (map K.attributeKey) paths] |
-      (name,_,plan) <- catalogue, let paths = filter ((== key) . last) (inputPaths plan), not (null paths)]
+    render catalogue = success
+      (object ["kind" .= String "attribute","attribute" .= summary selected,
+        "dhallType" .= rendered,"roles" .= roles, "projections" .=
+          [object ["name" .= n, "paths" .= paths] | (n,paths) <- uses]])
+      ([label selected,Text.unpack rendered] ++ roleLines ++
+        [Text.unpack (n <> " via " <> Text.intercalate " → " path) | (n,paths) <- uses, path <- paths])
+      where
+        (roles,roleLines) = roleInfo root selected
+        uses = [(name,map (map K.attributeKey) paths) |
+          (name,_,plan) <- catalogue, let paths = filter ((== key) . last) (inputPaths plan), not (null paths)]
 
 entityTitle :: CheckedVocabulary -> [(K.AttributeId,K.Value)] -> Maybe Text.Text
 entityTitle root pairs = do
@@ -128,9 +139,9 @@ projectionsResult root catalogue = success
   (if null catalogue then ["No projections."] else map line catalogue)
   where
     entry (name,binding,plan) = object ["name" .= name,"implementation" .= binding,
-      "description" .= P.description plan,"opaqueInputs" .= P.opaqueCount plan,
+      "description" .= descriptionJson (P.description plan),"opaqueInputs" .= P.opaqueCount plan,
       "attributes" .= [summary attr | key <- nub (concat (inputPaths plan)), Just attr <- [lookupAttribute key root]]]
-    line (name,binding,plan) = Text.unpack (name <> " — " <> binding) ++ " " ++ show (P.description plan)
+    line (name,binding,plan) = Text.unpack (name <> " — " <> binding) ++ "\n" ++ describeInputs (P.description plan)
 
 coverageEntry :: K.EntityId -> P.Coverage -> Value
 coverageEntry key (P.Coverage status count) = object
@@ -146,7 +157,7 @@ coverageResult name facts plan = success
   (object ["kind" .= String "projectionCoverage","name" .= name,"opaqueInputs" .= P.opaqueCount plan,
     "entities" .= map (uncurry coverageEntry) selected])
   (("Declared input availability for " ++ Text.unpack name ++ " (opaque inputs: " ++ show (P.opaqueCount plan) ++ ")") :
-    [Text.unpack (K.entityKey e) ++ " " ++ show (P.availability c) | (e,c) <- selected])
+    [Text.unpack (K.entityKey e) ++ " " ++ coverageLine c | (e,c) <- selected])
   where selected = P.selectedCoverage facts plan
 
 entityListResult :: CheckedVocabulary -> K.Knowledge -> Response
@@ -167,8 +178,8 @@ entityResult root key pairs facts catalogue = success
     "incoming" .= incoming,"outgoing" .= outgoing,"projections" .=
       [object ["name" .= name,"coverage" .= coverageEntry key c] | (name,c) <- memberships]])
   (Text.unpack (K.entityKey key <> maybe "" (" — " <>) title) : map (Text.unpack . Text.decodeUtf8 . K.rowBytes) rows ++
-    [Text.unpack name ++ " " ++ show c | (name,c) <- memberships] ++
-    [Text.unpack (K.entityKey e <> " → " <> K.attributeKey a <> " → " <> K.entityKey t) ++ " " ++ show path
+    [Text.unpack name ++ " " ++ coverageLine c | (name,c) <- memberships] ++
+    [Text.unpack (K.entityKey e <> " → " <> K.attributeKey a <> " → " <> K.entityKey t) ++ " " ++ concatMap pathStep path
     | (K.Assertion e a _,path,t) <- links])
   where
     title = entityTitle root pairs
@@ -179,7 +190,43 @@ entityResult root key pairs facts catalogue = success
     incoming = [edge row path t | (row,path,t) <- links, t == key]
     outgoing = [edge row path t | (row@(K.Assertion e _ _),path,t) <- links, e == key]
     edge row path target = object ["source" .= rowJson root row,"path" .= map step path,"target" .= K.entityKey target]
+    pathStep (K.Field f) = "." ++ Text.unpack f
+    pathStep (K.Position i) = "[" ++ show i ++ "]"
+    pathStep K.SomeValue = ".Some"
+    pathStep (K.Alternative name) = "." ++ Text.unpack name
     step (K.Field f) = object ["field" .= f]
     step (K.Position i) = object ["position" .= i]
     step K.SomeValue = String "Some"
     step (K.Alternative name) = object ["alternative" .= name]
+
+descriptionJson :: P.ProjectionDescription -> Value
+descriptionJson (P.ProjectionDescription selector fields) =
+  object ["selection" .= population selector,"inputs" .= fields]
+  where
+    population (P.Equals a v) = toJSON [String "equals",String (K.attributeKey a),K.valueJSON v]
+    population (P.Both l r) = toJSON [String "both",population l,population r]
+    population s = toJSON s
+
+describeInputs :: P.ProjectionDescription -> String
+describeInputs (P.ProjectionDescription selector fields) = Text.unpack $
+  Text.intercalate "\n" (("Select " <> population selector) : map input fields)
+  where
+    population P.AllSubjects = "all subjects"
+    population (P.Present a) = "with " <> K.attributeKey a
+    population (P.Equals a v) = K.attributeKey a <> " = " <> Text.decodeUtf8 (K.valueBytes v)
+    population (P.Both l r) = population l <> " and " <> population r
+    input P.Subject = "Entity key"
+    input P.Computed = "Computed (opaque)"
+    input (P.Required a) = "Required " <> K.attributeKey a
+    input (P.Optional a) = "Optional " <> K.attributeKey a
+    input (P.ManyValues a) = "All values of " <> K.attributeKey a
+    input (P.Through a nested) = "Follow " <> K.attributeKey a <> " → " <> Text.intercalate ", " (map input nested)
+
+coverageLine :: P.Coverage -> String
+coverageLine (P.Coverage status count) = message ++ " (opaque inputs: " ++ show count ++ ")"
+  where
+    message = case status of
+      P.Outside -> "outside"
+      P.Complete -> "complete"
+      P.Incomplete xs -> "incomplete, missing " ++ Text.unpack (Text.intercalate ", "
+        [K.entityKey e <> " / " <> K.attributeKey a | P.Missing e a <- toList xs])

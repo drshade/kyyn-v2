@@ -52,12 +52,15 @@ metadata = SchemaMetadata [RoleDecl "label" "Task title" Title]
   }
   const manifest = path.join(target, 'kb.dhall');
   fs.writeFileSync(manifest, '(' + fs.readFileSync(manifest, 'utf8') +
-    ') // { projections = [{ name = "named", implementation = "Reports.named" }] }');
-  fs.writeFileSync(path.join(target, 'src/Reports.hs'), `module Reports where
+    ') // { projections = [{ name = "named", implementation = "Reports.named" }, {name = "review", implementation = "Reports.review" }] }');
+  fs.writeFileSync(path.join(target, 'src/Reports.hs'), `{-# LANGUAGE OverloadedStrings #-}
+module Reports where
 import Data.Text (Text)
 import Kyyn.Root
 named :: EntityProjection Text
 named = select (with tasks) (require label)
+review :: EntityProjection Text
+review = select (whereValue label "Review λ") (require label)
 `);
   const validatePath = path.join(target, 'src/Validate.hs');
   const validator = fs.readFileSync(validatePath, 'utf8');
@@ -73,6 +76,16 @@ named = select (with tasks) (require label)
   assert.equal(schema.roles[0].affordance, 'Title');
   assert.equal(cli(['root', 'schema', 'show', 'Tasks.Unreachable', ...selection], 1).diagnostics[0].code, 'schema.type-unknown');
   assert.deepEqual(cli(['root','attribute','list',...selection]).result.attributes.map(a => a.id).sort(), ['label','tasks']);
+  const reports = path.join(target,'src/Reports.hs');
+  const source = fs.readFileSync(reports,'utf8');
+  fs.writeFileSync(reports,'unfinished');
+  const partial = cli(['root','attribute','show','tasks',...selection]);
+  assert.equal(partial.result.attribute.id,'tasks');
+  assert.equal(partial.result.projections,null);
+  assert(partial.diagnostics.length);
+  fs.writeFileSync(reports,source);
+  assert.deepEqual(cli(['root','projection','show','review',...selection]).result.projections[0].description.selection,
+    ['equals','label','Review λ']);
   const attribute = cli(['root','attribute','show','tasks',...selection]).result.attribute;
   assert.equal(attribute.binding, 'Tasks.tasks');
   assert.equal(attribute.type, 'Tasks.Todo');
@@ -92,7 +105,7 @@ import Kyyn.Schema
 import qualified Tasks
 import qualified Kyyn.Workspace.Target as After
 evolution :: Evolution After.Root
-evolution = prepare (pure ()) $ step (Rationale "Track tasks" []) [Add (Module "Tasks"), Add (Module "Reports"), Add (ProjectionBinding "named"), Add (AttributeBinding "Tasks.tasks"), Add (AttributeBinding "Tasks.label"), Modify MetadataBinding, Remove (Module "Schema")] (zoom assertions (do
+evolution = prepare (pure ()) $ step (Rationale "Track tasks" []) [Add (Module "Tasks"), Add (Module "Reports"), Add (ProjectionBinding "named"), Add (ProjectionBinding "review"), Add (AttributeBinding "Tasks.tasks"), Add (AttributeBinding "Tasks.label"), Modify MetadataBinding, Remove (Module "Schema")] (zoom assertions (do
     let key = entityLiteral
     After.assert (key "some/♥ id") After.tasks (Tasks.Todo (Just "Review λ") Nothing)
     After.assert (key "some/♥ id") After.label "Review λ"
