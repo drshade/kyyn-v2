@@ -166,7 +166,7 @@ publishing an output are separate from changing their definitions.
 data Declaration = Add Subject | Modify Subject | Remove Subject
 data Subject
   = Query Text | Tool Text | View Text | Output Text
-  | AttributeBinding Text | MetadataBinding | ValidatorBinding | ModelConfiguration
+  | AttributeBinding Text | ProjectionBinding Text | MetadataBinding | ValidatorBinding | ModelConfiguration
   | PluginPackage Text | PluginConfiguration Text
   | Module Text | Page RelativePath | Example Text
   | BuildDefinition | DependencyLock | SupportingFile RelativePath
@@ -198,6 +198,8 @@ is a condition of checking, independent of the advisory commit preview.
   removal and addition even when its stored ID survives. A change to a
   declaration inside a module requires the module claim. Host scope
   checking never evaluates the old module to infer semantic changes.
+  Compare projection registrations by public name (`ProjectionBinding`).
+  Changing the implementation export under that name is a modification.
   Compare other decoded `kb.dhall` registrations by kind and name and singleton
   settings by role, including views and model settings. For example, adding a
   query and changing the model in the same file requires both declarations.

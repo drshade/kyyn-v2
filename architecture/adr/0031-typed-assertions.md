@@ -225,6 +225,84 @@ for every approved payee by running the same projection in
 [validation](0011-validation.md). A computed product has no general inverse
 back to edits.
 
+### Inspectable products on read
+
+**Entities, attributes and projections** answer different questions. Which
+identity is this? What can we assert about it? What do we need to see it
+as a particular business concept? A named projection makes that last
+question discoverable. Its name identifies a consumer's definition in the
+selected code snapshot. It confers no role, writes no membership and
+does not restrict which attributes an entity may carry.
+
+Separate *selection* from *completeness*. An organisation without a supplier
+role is outside the supplier payment population. A supplier without terms
+is in that population and incomplete. Neither result by itself rejects a KB.
+
+```haskell
+data Population
+allEntities :: Population
+with        :: Attribute c a -> Population
+whereValue  :: Attribute c a -> a -> Population
+
+data Inputs a               -- abstract, Applicative
+identity    :: Inputs EntityId
+required    :: Attribute 'One a -> Inputs a
+optional    :: Attribute 'One a -> Inputs (Maybe a)
+manyValues  :: Attribute 'Many a -> Inputs [a]
+computed    :: (EntityId -> Query a) -> Inputs a
+
+data EntityProjection a
+select      :: Population -> Inputs a -> EntityProjection a
+atEntity    :: EntityProjection a -> EntityId -> Query (Maybe (Either (NonEmpty Missing) a))
+candidates  :: EntityProjection a -> Query [EntityId]
+
+supplierPayment :: EntityProjection Payee
+supplierPayment = select (whereValue roles Supplier) $
+  Payee <$> required organisationName <*> required paymentTerms
+```
+
+The author uses this same value for inspection and execution. Candidate
+keys are distinct current subjects in canonical order. `with` uses
+`entities` and `whereValue` uses `having`, including membership for
+`Many`. `atEntity` returns `Nothing` outside the population. Inside,
+interpret the inputs at that key through `project`: `require` for required
+values, `include` with `lookupOne` or `values` for optional and many,
+the subject key for identity and `include` for a computation. Preserve
+input order and all missing pairs. A required stored product is one input.
+Record fields inside it do not become independent attributes.
+
+Interpret the same applicative structure a second way for inspection.
+Private constructors and compiler plumbing are omitted below.
+
+```haskell
+data Selection = AllSubjects | Present AttributeId | Equals AttributeId Value
+data Input = Subject | Required AttributeId | Optional AttributeId
+           | ManyValues AttributeId | Computed
+data ProjectionDescription = ProjectionDescription Selection [Input]
+describe :: EntityProjection a -> ProjectionDescription
+
+data Coverage = Outside | Incomplete (NonEmpty Missing) | Complete
+coverage :: CheckedKnowledge -> ProjectionDescription -> EntityId -> Coverage
+```
+
+The host computes `coverage` over checked assertions using the checked description.
+It tests the selector then presence of each required attribute. It does
+not construct the result, run computations or apply arbitrary functions.
+Complete means the declared inputs are available. It promises neither
+successful computation nor business validity. Mark every computed input
+opaque. Never infer additional requirements from an execution trace,
+field names, output types, validation code or co-occurrence. Ordinary
+`Projection` and `Query` remain available without registration.
+
+Two projections selecting all subjects and requiring only a name match
+exactly the same entities, even if their result types are Person and
+Student. Selecting a student role changes that population explicitly.
+A projection with no required inputs is complete for every candidate.
+Test these cases, multiple missing inputs, optional absence and a computed
+input that would fail if evaluated during inspection. Compare completeness
+with execution on total examples. Reuse an input fragment across projections
+and check that both report its requirements.
+
 ### Evolution and explanation
 
 Adding an attribute does not populate it for existing entities. A binding

@@ -359,7 +359,11 @@ root schema list [--evolution ID]
 root schema show TYPE [--evolution ID]
 root attribute list [--evolution ID]
 root attribute show ATTRIBUTE [--evolution ID]
-root entity show ENTITY
+root entity list [--evolution ID]
+root entity show ENTITY [--evolution ID]
+root projection list [--evolution ID]
+root projection show NAME [--evolution ID]
+root projection coverage NAME [--evolution ID]
 root assertion list ATTRIBUTE
 root assertion show ATTRIBUTE ENTITY
 ```
@@ -380,13 +384,34 @@ pairs. A declared attribute can list zero assertions.
 
 `root entity show ENTITY` uses `ReadEntity` on the same validated snapshot.
 Show the exact key, optional [title](0005-contracts.md), and every current
-attribute and value in canonical order. An empty result means the entity
+attribute and value in canonical order. An empty assertion set here means the entity
 is absent, even when other entities refer to it. Return a not-found
 diagnostic. Neither lookup consults history.
 
-Entity and assertion commands refuse `--evolution`. A target source is not a saved candidate.
-The evolution report is the candidate review surface. JSON responses
-identify their kind and selected revision/evolution; human output remains concise.
+Assertion commands refuse `--evolution`. Entity commands and projection
+coverage use validated snapshots, following the same draft freshness and
+failure rules as query execution below. Include revision and evolution
+context in every response. Never combine target definitions with base data.
+
+Projection list and show follow the source-only rules of schema browsing.
+Show the public name, export, selector and ordered inputs from
+[ADR 0031](0031-typed-assertions.md#inspectable-products-on-read).
+Link attribute IDs to their contracts and expose reverse uses, including
+selectors. An unknown name is a diagnostic. Coverage lists the candidate
+keys, their complete or incomplete status and all missing pairs.
+A known projection with no candidates has an empty result.
+
+Entity list groups the snapshot's assertions by exact subject in canonical
+order, returning each key, optional title and distinct attribute IDs once.
+Entity show also reports candidate projections and coverage, plus incoming
+and outgoing typed references. Each edge preserves source key, attribute,
+asserted value, structural path within that value and target key. Traverse
+records, active alternatives, optional values and list positions using
+the value contract. Text matching a key creates no edge. Missing targets
+remain visible from the source. These are derived reads over checked
+assertions, with no additional persisted graph. CLI JSON, MCP and Web
+share these read operations. Keep descriptions and coverage separate so
+agents can discover the model even before a candidate exists.
 
 Query commands accept `--evolution ID` and then use the draft's latest saved
 successfully checked candidate under the same rule as

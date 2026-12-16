@@ -216,6 +216,27 @@ to the selected root. The assertion edit bindings specialise `assert` and
 declaration as the preparation handles. No second registration, lens
 into a root record or writable projection is needed.
 
+### Registering a projection
+
+The optional `projections` list in `kb.dhall` selects named exports, for
+example `[{ name = "supplierPayment", implementation = "Payments.supplierPayment" }]`.
+Absence means an empty catalogue. Names follow query naming rules and
+must be unique within projections. The selected export has type
+`EntityProjection a` from [ADR 0031](0031-typed-assertions.md#inspectable-products-on-read).
+The generated query facade exposes the combinators alongside `Projection`.
+The author can use the export in queries and validators directly.
+
+During source inspection the guest derives a description for each
+registration from the exported value using the generated handles. Return
+only the name, export and structural description across the checked guest
+boundary. The host checks identifiers against the selected vocabulary,
+input cardinalities and equality literals against the element contracts.
+Reject malformed descriptions and duplicate or unresolved registrations
+with diagnostics identifying the binding. No assertion data, result codec,
+execution of a projected business function or second field declaration is
+required. Descriptions belong to the selected source. They are never
+recovered from stored data or persisted as business assertions.
+
 ### Composed KB investigation tools
 
 The initial registry is a `tools` list alongside `queries` in `kb.dhall`:
