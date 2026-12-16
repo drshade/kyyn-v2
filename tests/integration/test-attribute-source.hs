@@ -122,7 +122,10 @@ compileFixture guest = do
   writeFile "Consumer.hs" (unlines
     ["module Consumer where", "import Kyyn.Root",
      "import Kyyn.Schema", "import Types", "import Data.Text (Text)",
-     "a :: Attribute 'One Text", "a = name", "b :: Attribute 'Many Address", "b = addresses"])
+     "a :: Attribute 'One Text", "a = name", "b :: Attribute 'Many Address", "b = addresses",
+     "people :: EntityProjection (EntityId, Text, [Address])",
+     "people = select (with name) ((,,) <$> subject <*> require name <*> collectMany addresses)",
+     "keys :: Query [EntityId]", "keys = selectedEntities people"])
   callProcess "ghc" (guestLanguageFlags ++ ["-v0","-fno-code","-isrc","-igenerated","Consumer.hs"])
   (_,blank) <- build "empty" "[] : List Text" "emptyMeta"
   check "empty vocabulary" (null (attributes blank))

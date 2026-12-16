@@ -46,7 +46,8 @@ uniqueBindings label pairs = forM_ (nub (map fst pairs)) $ \key -> do
   unless (length names == 1) (Left ("duplicate " <> label <> " " <> key <> ": " <> T.intercalate ", " names))
 
 queryExports :: [Text]
-queryExports = ["project","require","include","entityExists","lookupOne","values","entities","having",
+queryExports = ["subject","optionalOne","collectMany","through","allEntities","with","whereValue",
+                "both","select","selectedEntities","atEntity","project","require","include","entityExists","lookupOne","values","entities","having",
                 "referencing","runQueryOn","attributeId"]
 
 editExports :: [Text]

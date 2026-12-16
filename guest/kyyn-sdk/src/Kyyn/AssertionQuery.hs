@@ -4,6 +4,9 @@ module Kyyn.AssertionQuery
   ( Query, Projection, Missing(..), project, require, include, entityExists
   , lookupOne, values, entities, having, referencing, runQueryOn, attributeId
   , Root(..), openRoot, runLocally, CheckedHandle(..)
+  , subject, optionalOne, collectMany, through
+  , Population, allEntities, with, whereValue, both
+  , EntityProjection, select, selectedEntities, atEntity
   ) where
 
 import Control.Monad (unless)
@@ -42,6 +45,7 @@ openRoot vocabulary handles k = do
 data SnapshotRead a where
   ReadValues :: EntityId -> Attribute c v -> SnapshotRead [v]
   ScanAttribute :: Attribute c v -> Maybe v -> SnapshotRead [EntityId]
+  Subjects :: SnapshotRead [EntityId]
   Exists :: EntityId -> SnapshotRead Bool
 
 newtype Query a = Query (Program SnapshotRead a) deriving (Functor,Applicative,Monad)
@@ -67,22 +71,100 @@ referencing :: Attribute c EntityId -> EntityId -> Query [EntityId]
 referencing = having
 
 data Missing = Missing EntityId AttributeId deriving (Eq,Show)
-newtype Projection a = Projection (Query (Either (NonEmpty Missing) a)) deriving Functor
+-- Keep the product structure available without executing the functions
+-- it contains. The subject is supplied only when interpreting a read.
+data Projection a where
+  Pure :: a -> Projection a
+  Apply :: Projection (b -> a) -> Projection b -> Projection a
+  Subject :: Projection EntityId
+  Required :: Attribute 'One a -> Projection a
+  Optional :: Attribute 'One a -> Projection (Maybe a)
+  ManyValues :: Attribute 'Many a -> Projection [a]
+  Through :: Attribute 'One EntityId -> Projection a -> Projection a
+  Computed :: (EntityId -> Query a) -> Projection a
+
+instance Functor Projection where
+  fmap f = Apply (Pure f)
 
 instance Applicative Projection where
-  pure = Projection . pure . Right
-  Projection f <*> Projection x = Projection (combine <$> f <*> x)
-    where combine (Left a) (Left b) = Left (a <> b)
-          combine a b = a <*> b
+  pure = Pure
+  (<*>) = Apply
 
-require :: EntityId -> Attribute 'One a -> Projection a
-require e h = Projection (maybe (Left (Missing e (attributeId h) :| [])) Right <$> lookupOne e h)
+subject :: Projection EntityId
+subject = Subject
 
-include :: Query a -> Projection a
-include = Projection . fmap Right
+require :: Attribute 'One a -> Projection a
+require = Required
 
-project :: Projection a -> Query (Either (NonEmpty Missing) a)
-project (Projection p) = p
+optionalOne :: Attribute 'One a -> Projection (Maybe a)
+optionalOne = Optional
+
+collectMany :: Attribute 'Many a -> Projection [a]
+collectMany = ManyValues
+
+through :: Attribute 'One EntityId -> Projection a -> Projection a
+through = Through
+
+include :: (EntityId -> Query a) -> Projection a
+include = Computed
+
+project :: EntityId -> Projection a -> Query (Either (NonEmpty Missing) a)
+project e projection = case projection of
+  Pure x -> pure (Right x)
+  Apply f x -> combine <$> project e f <*> project e x
+  Subject -> pure (Right e)
+  Required h -> maybe (missing h) Right <$> lookupOne e h
+  Optional h -> Right <$> lookupOne e h
+  ManyValues h -> Right <$> values e h
+  Through h next -> lookupOne e h >>= maybe (pure (missing h)) (\target -> project target next)
+  Computed f -> Right <$> f e
+  where
+    missing :: Attribute 'One b -> Either (NonEmpty Missing) a
+    missing h = Left (Missing e (attributeId h) :| [])
+    combine (Left a) (Left b) = Left (a <> b)
+    combine a b = a <*> b
+
+data Population where
+  AllSubjects :: Population
+  Present :: Attribute c a -> Population
+  Equals :: Attribute c a -> a -> Population
+  Both :: Population -> Population -> Population
+
+allEntities :: Population
+allEntities = AllSubjects
+
+with :: Attribute c a -> Population
+with = Present
+
+whereValue :: Attribute c a -> a -> Population
+whereValue = Equals
+
+both :: Population -> Population -> Population
+both = Both
+
+data EntityProjection a = Selection Population (Projection a)
+
+select :: Population -> Projection a -> EntityProjection a
+select = Selection
+
+selectedEntities :: EntityProjection a -> Query [EntityId]
+selectedEntities (Selection population _) = members population
+  where
+    members AllSubjects = Query (request Subjects)
+    members (Present h) = entities h
+    members (Equals h x) = having h x
+    members (Both a b) = intersectSorted <$> members a <*> members b
+    -- Both scans return distinct keys in ascending order.
+    intersectSorted xs@(x:xt) ys@(y:yt) = case compare x y of
+      LT -> intersectSorted xt ys
+      EQ -> x : intersectSorted xt yt
+      GT -> intersectSorted xs yt
+    intersectSorted _ _ = []
+
+atEntity :: EntityProjection a -> EntityId -> Query (Maybe (Either (NonEmpty Missing) a))
+atEntity selection@(Selection _ p) e = do
+  keys <- selectedEntities selection
+  if e `elem` keys then Just <$> project e p else pure Nothing
 
 type Interpreter = StateT [ReadAccess] (Either Text)
 
@@ -105,6 +187,9 @@ runLocally (Root declared k) (Query program) = do
       target <- lift (traverse (encodeValue h) selection)
       pure [e | e:_ <- group [s | Assertion s a v <- K.assertions k,
                                 a == attributeId h, maybe True (== v) target]]
+    step Subjects = do
+      mapM_ (\a -> modify' (AttributeRead a :)) (Map.keys declared)
+      pure [e | e:_ <- group [s | Assertion s _ _ <- K.assertions k]]
     step (Exists e) = probe (Map.elems declared)
       where
         probe [] = pure False

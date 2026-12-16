@@ -60,7 +60,7 @@ queryBindings refs = unlines $
   concat [["-- | Checked attribute declared by " ++ name ++ ".",
            T.unpack (bindingName ref) ++ " = P.either (P.error P.. P.show) P.id (Runtime.bind " ++ name ++ ")"]
           | ref <- map referenceName refs, let name = T.unpack ref]
-  where api = ["Root","Query","Projection","Missing(..)"] ++ map T.unpack queryExports
+  where api = ["Root","Query","Projection","Population","EntityProjection","Missing(..)"] ++ map T.unpack queryExports
 
 targetBindings :: String
 targetBindings = unlines

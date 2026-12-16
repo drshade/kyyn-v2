@@ -115,13 +115,35 @@ main = do
   check "incoming reference alone" (Q.runLocally root (Q.entityExists other) ==
     Right (False,map (EntityRead other) [managerKey,nameKey,roleKey]))
   check "accumulates absent pairs in program order" (Q.runLocally root
-    (Q.project ((,,) <$> Q.require other names <*> Q.include (Q.values other roles) <*> Q.require other manager))
+    (Q.project other ((,,) <$> Q.require names <*> Q.include (\key -> Q.values key roles) <*> Q.require manager))
     == Right (Left (Q.Missing other nameKey :| [Q.Missing other managerKey]),
               map (EntityRead other) [nameKey,roleKey,managerKey]))
-  check "complete product" (Q.runQueryOn root (Q.project ((,) <$> Q.require e names <*> Q.require e manager))
+  check "complete product" (Q.runQueryOn root (Q.project e ((,) <$> Q.require names <*> Q.require manager))
     == Right ("Acme",other))
   k' <- right (H.assert other roles Customer k >>= H.assert e names "Renamed")
   root' <- right (Q.openRoot vocabulary handles k')
+  let supplier = Q.select (Q.both (Q.whereValue roles Supplier) (Q.with names))
+        ((,) <$> Q.subject <*> Q.through manager (Q.require names))
+  check "population intersection and subject selection" (Q.runLocally root' (Q.selectedEntities supplier)
+    == Right ([e],[AttributeRead roleKey,AttributeRead nameKey]))
+  check "all subjects excludes reference-only targets" (Q.runLocally root
+    (Q.selectedEntities (Q.select Q.allEntities Q.subject)) ==
+      Right ([e],map AttributeRead [managerKey,nameKey,roleKey]))
+  check "outside selection" (Q.runQueryOn root' (Q.atEntity supplier other) == Nothing)
+  check "missing input on linked subject" (Q.runQueryOn root (Q.atEntity supplier e)
+    == Just (Left (Q.Missing other nameKey :| [])))
+  check "absent link skips target, preserves siblings and duplicate reads"
+    (Q.runLocally root (Q.project other ((,,) <$> Q.through manager (Q.require names)
+      <*> Q.require manager <*> Q.require names)) == Right
+      (Left (Q.Missing other managerKey :| [Q.Missing other managerKey,Q.Missing other nameKey]),
+       map (EntityRead other) [managerKey,managerKey,nameKey]))
+  check "dangling target has a key, empty collection and optional absence"
+    (Q.runQueryOn root (Q.project e (Q.through manager
+      ((,,) <$> Q.subject <*> Q.optionalOne names <*> Q.collectMany roles))) == Right (other,Nothing,[]))
+  cyclic <- right (H.assert other manager e k >>= Q.openRoot vocabulary handles)
+  check "finite cycle restores caller subject" (Q.runQueryOn cyclic
+    (Q.project e ((,,) <$> Q.through manager Q.subject
+      <*> Q.through manager (Q.through manager (Q.require names)) <*> Q.subject)) == Right (other,"Acme",e))
   check "membership ignores authored Eq" (Q.runQueryOn root' (Q.having roles Supplier) == [e])
   check "replacement preserves neighbors" (Q.runQueryOn root' (Q.having roles Customer) == [e,other]
     && Q.runQueryOn root' (Q.lookupOne e manager) == Just other)
