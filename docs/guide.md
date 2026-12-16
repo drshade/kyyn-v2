@@ -251,6 +251,11 @@ binding and `Remove` to retire it. The implementation must be an
 `EntityProjection a`. Inspecting it describes its inputs without running
 the result constructor or any computed reads.
 
+**Guest protocol change.** Rebuild KB guests with this version of Kyyn.
+Prepared flow bundles from before the projection catalogue lack the required
+`projections` field and fail with `described root: unexpected or missing fields`.
+Prepare a new run from current source.
+
 **Migrating projections.** Replace `project (person key)` with
 `project key person` and `require key name` with `require name`. Pass
 `include` a function of the subject. The generated `Kyyn.Root` facade

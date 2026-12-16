@@ -86,6 +86,11 @@ main = do
     independent <- moduleExports unfinished ["Data.Maybe"]
     unless (map G.moduleName independent == ["Data.Maybe"])
       (fail "Unrelated broken Root blocked library discovery")
+    invalid <- right (guestSources RootEntries [(p,if relativeName p == "kb.dhall"
+      then "(" <> bytes <> ") // { projections = [{ name = \"inventory\", implementation = \"Queries.total\" }] }"
+      else bytes) | (p,bytes) <- files tree])
+    wrongType <- run (compileGuest invalid) >>= right
+    unless (isLeft wrongType) (fail "Query accepted as an EntityProjection")
     incomplete <- right (guestSources RootEntries [(p,if relativeName p == "flake.lock"
       then "{\"version\":7,\"root\":\"root\",\"nodes\":{\"root\":{}}}" else bytes) | (p,bytes) <- files tree])
     rejected <- run (compileGuest incomplete) >>= right
