@@ -31,9 +31,14 @@ Web has two kinds of page:
 
 | Route | Shows |
 | --- | --- |
-| `GET /` | Index: evolutions, attributes, types, queries, tools, recipes, local runs and a link to `/kb/` |
+| `GET /` | Index: Entities, Attributes and Projections, then evolutions, types, queries, tools, recipes, local runs and a link to `/kb/` |
 | `GET /evolutions/<id>` | Explanation, lifecycle state, changes grouped by rationale, before/after values and linked source diffs against the base |
-| `GET /attributes/<attribute>` | Current assertions for this attribute |
+| `GET /entities` | Searchable subjects with titles and attributes |
+| `GET /attributes` | Declared attributes including unused ones, cardinalities and element types |
+| `GET /attributes/<attribute>` | Contract, participating projections, current subjects and values |
+| `GET /projections` | Registered products on read and their populations |
+| `GET /projections/<name>` | Selection, input requirements, complete and incomplete selected entities and missing inputs |
+| `GET /entities/<id>/graph` | Expandable local graph of typed references |
 | `GET /records/<attribute>/<id>` | All values of one attribute on this entity, links to references and history |
 | `GET /records/<attribute>/<id>/history` | Retained changes to this pair, even after withdrawal |
 | `GET /entities/<id>` | Entity key, optional title, current assertions and retained history link |
@@ -68,7 +73,15 @@ regardless of the incoming selector. An accepted evolution's archived report
 retains the selected KB context for its record links. The server's `--evolution` option applies only to
 domain views under `/kb/`.
 
-Draft facts, types, declarations and query results come from the evolution's
+The model catalogue has a source-only fallback. With no fresh successfully
+checked draft candidate, show available target attribute and projection
+descriptions labelled as live target source. Mark values, usage counts,
+graph and coverage unavailable with the draft diagnostic. Never show
+base values or stale coverage alongside them. If projection discovery
+fails, retain independent attribute information and show its diagnostic.
+Every coverage display includes the opaque input count, including zero.
+
+Otherwise draft facts, types, declarations and query results come from the evolution's
 last successfully checked candidate, not from live target source, so the pages
 of one draft agree with each other. Pages read current state on each request, so
 a reload shows the latest successful check. A GET never runs a check.
@@ -205,6 +218,29 @@ entityHistory
   => KnowledgeBase -> EntityId
   -> Eff es ([RecordHistoryEntry], [Diagnostic])
 ```
+
+Lead with **Entities**, **Attributes** and **Projections**. Use
+[the shared model reads](0018-surfaces.md#root-browsing). From a type
+link back to attributes whose contracts contain it. Show nested fields
+as parts of a value. From an attribute distinguish observed usage,
+selection, required and optional inputs and many-valued reads. A declared
+attribute with no assertions remains discoverable. A KB without registered
+projections still has an entity browser.
+
+On an entity show its participating projections and missing inputs alongside
+assertions, incoming references and outgoing references. Offer the same
+links as a graph starting one hop from the selected key. Label directed
+edges by attribute. Expand only on request, reuse nodes by exact key and
+preserve self-links, cycles and distinct paths. Mark absent targets.
+Keep the linked list usable without scripting. A parent relationship
+observed between two entities does not establish a constraint on all
+entities. Describe completeness separately from validation diagnostics.
+
+Exercise a portfolio reporting to a cluster and a customer assigned to that
+portfolio. Follow both links backwards, including a reference nested in
+a stored product, and check a same-spelled text field creates no link.
+Change the parent in a checked draft. Both directions and projection
+coverage must stay in the selected context through every navigation.
 
 The entity page uses the same snapshot and entity grouping as
 [`root entity show`](0018-surfaces.md#root-browsing), using the checked
