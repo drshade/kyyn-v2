@@ -53,7 +53,7 @@ import qualified Kyyn.Types.Contract as Contract
 import Kyyn.Types.Evolution (Rationale(..))
 import Kyyn.Types.SchemaMetadata
 
-data InspectionRoute = IndexPage | EvolutionPage EvolutionId | AttributePage K.AttributeId | EntityPage K.EntityId | EntityHistoryPage K.EntityId
+data InspectionRoute = IndexPage | EntitiesPage | AttributesPage | EntityGraphPage K.EntityId | EvolutionPage EvolutionId | AttributePage K.AttributeId | EntityPage K.EntityId | EntityHistoryPage K.EntityId
   | RecordPage K.AttributeId K.EntityId | HistoryPage K.AttributeId K.EntityId | TypePage String
   | QueryPage String (Maybe Text) | ToolPage String | RecipePage Text | RecipeTypePage Text String
   | PluginPage Text | PluginTypePage Text Text Text String | OutputPage String | OutputTypePage String Text String
@@ -86,6 +86,15 @@ renderInspection selected snapshot route history summaries evolution declaration
             forM_ matching (renderValue selected (contractShape c) . K.valueJSON)
           _ -> p_ "No current assertions for this pair."
         p_ $ a_ [href_ (inspectionLink selected ["records",name,entityKeyText,"history"])] "View retained history")
+    EntitiesPage -> do
+      (root,rows) <- snapshot >>= assertionRows
+      pure ("Entities",entityDirectory selected root rows)
+    AttributesPage -> do
+      (root,rows) <- snapshot >>= assertionRows
+      pure ("Attributes",attributeDirectory selected root rows)
+    EntityGraphPage identity -> do
+      (_,rows) <- snapshot >>= assertionRows
+      pure ("Relationships",relationships True selected identity rows)
     EntityPage identity -> do
       (root,rows) <- snapshot >>= assertionRows
       let pairs = [(a,v) | K.Assertion e a v <- rows,e == identity]
@@ -97,6 +106,7 @@ renderInspection selected snapshot route history summaries evolution declaration
           let name = K.attributeKey key
           dt_ $ a_ [href_ (inspectionLink selected ["records",name,entityKeyText])] (toHtml name)
           dd_ $ renderValue selected (contractShape c) (K.valueJSON v)
+        relationships False selected identity rows
         p_ $ a_ [href_ (inspectionLink selected ["entities",entityKeyText,"history"])] "View retained history")
     EntityHistoryPage identity -> Right (K.entityKey identity,historyBody selected history)
     HistoryPage name identity -> Right (K.attributeKey name <> " / " <> K.entityKey identity, historyBody selected history)
@@ -106,7 +116,12 @@ renderInspection selected snapshot route history summaries evolution declaration
           t@(Algebraic _ _ _) <- reachableTypes (rootType contract), haskellType t == name] of
         t:_ -> Right t
         _ -> missing "type" name
-      pure (Text.pack name,typeBody (inspectionLink selected . ("types":) . pure . Text.pack) c target)
+      pure (Text.pack name,do
+        typeBody (inspectionLink selected . ("types":) . pure . Text.pack) c target
+        h2_ "Used by attributes"
+        ul_ $ forM_ (V.rootSchema root) $ \(V.CheckedAttribute _ key _ contract) ->
+          when (name `elem` map haskellType (reachableTypes (rootType contract))) $
+            li_ (attributeLink selected key))
     RecipeTypePage recipeName name -> do
       SnapshotInspection _ _ (Root _ _ _ recipes) _ _ <- snapshot
       contract <- case [contract | NamedRecipe (RecipeId actual) (StoredRecipe _ _ contract _) <- recipes, actual == recipeName] of
@@ -224,11 +239,13 @@ pageDocument selected banner title extraHead content = doctypehtml_ $ do
     link_ [rel_ "stylesheet", href_ "/_inspection/vendor/prism.css"]
     script_ [src_ "/_inspection/vendor/prism.js", defer_ ""] ("" :: Text)
     script_ [src_ "/_inspection/inspection.mjs", type_ "module"] ("" :: Text)
-    style_ ("body{font:16px/1.55 system-ui,sans-serif;max-width:1100px;margin:2rem auto;padding:0 1rem;color:#202832}a{color:#245a94}nav{display:flex;gap:1rem}h1{line-height:1.2}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.5rem;border-bottom:1px solid #ddd;vertical-align:top}dt{font-weight:600}dd{margin-bottom:1rem}dd,td{overflow-wrap:anywhere}.text-value{white-space:pre-wrap;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f5f7;padding:1rem}details{margin:1rem 0}summary{cursor:pointer;overflow-wrap:anywhere}pre[class],code[class]{white-space:pre-wrap;overflow-wrap:anywhere}code[class]{text-shadow:none}.flow-viewport{overflow:auto;max-height:65vh;border:1px solid #ddd;margin:1rem 0}.flow-viewport svg{max-width:none!important;display:block}.flow-toolbar{display:flex;gap:.5rem}.flow-viewport [role=button]{cursor:pointer}.flow-viewport [role=button]:focus{outline:2px solid #245a94}#flow-mermaid{max-height:60vh;overflow:auto}.context{color:#556}.comparison{display:grid;grid-template-columns:1fr 1fr;gap:1rem;min-width:0}.comparison>div{min-width:0}pre.diff-added{background:#e5f5e8}pre.diff-removed{background:#fbe7e7}.diff-context pre{color:#667}@media(max-width:700px){.comparison{grid-template-columns:1fr}}" :: Text)
+    style_ ("body{font:16px/1.55 system-ui,sans-serif;max-width:1100px;margin:2rem auto;padding:0 1rem;color:#202832}a{color:#245a94}nav{display:flex;flex-wrap:wrap;gap:1rem}#entity-search{width:100%;padding:.7rem;font:inherit;box-sizing:border-box}#graph{overflow:auto;max-height:70vh}#graph button{cursor:pointer}#graph svg{display:block}h1{line-height:1.2}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:.5rem;border-bottom:1px solid #ddd;vertical-align:top}dt{font-weight:600}dd{margin-bottom:1rem}dd,td{overflow-wrap:anywhere}.text-value{white-space:pre-wrap;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f5f7;padding:1rem}details{margin:1rem 0}summary{cursor:pointer;overflow-wrap:anywhere}pre[class],code[class]{white-space:pre-wrap;overflow-wrap:anywhere}code[class]{text-shadow:none}.flow-viewport{overflow:auto;max-height:65vh;border:1px solid #ddd;margin:1rem 0}.flow-viewport svg{max-width:none!important;display:block}.flow-toolbar{display:flex;gap:.5rem}.flow-viewport [role=button]{cursor:pointer}.flow-viewport [role=button]:focus{outline:2px solid #245a94}#flow-mermaid{max-height:60vh;overflow:auto}.context{color:#556}.comparison{display:grid;grid-template-columns:1fr 1fr;gap:1rem;min-width:0}.comparison>div{min-width:0}pre.diff-added{background:#e5f5e8}pre.diff-removed{background:#fbe7e7}.diff-context pre{color:#667}@media(max-width:700px){.comparison{grid-template-columns:1fr}}" :: Text)
     extraHead
   body_ $ do
     nav_ $ do
       a_ [href_ (inspectionLink selected [])] "Index"
+      a_ [href_ (inspectionLink selected ["entities"])] "Entities"
+      a_ [href_ (inspectionLink selected ["attributes"])] "Attributes"
       a_ [href_ "/kb/"] "Views"
       a_ [href_ "/runs"] "Runs"
       a_ [href_ "/flows"] "Flows"
@@ -286,6 +303,71 @@ assertionRows :: SnapshotInspection -> Either [Diagnostic] (V.CheckedVocabulary,
 assertionRows (SnapshotInspection _ _ (Root root _ _ _) raw _) =
   either (Left . pure . errorDiagnostic "inspection.snapshot" . Text.unpack)
     (Right . (root,) . K.assertions) (parseSnapshot raw)
+
+attributeLink :: Maybe EvolutionId -> K.AttributeId -> Html ()
+attributeLink selected key = a_ [href_ (inspectionLink selected ["attributes",K.attributeKey key])] (toHtml (K.attributeKey key))
+
+attributeDirectory :: Maybe EvolutionId -> V.CheckedVocabulary -> [K.Assertion] -> Html ()
+attributeDirectory selected root rows = do
+  let counts = Map.fromListWith (+) [(a,1 :: Int) | K.Assertion _ a _ <- rows]
+  table_ $ do
+    thead_ $ tr_ (th_ "Attribute" >> th_ "Cardinality" >> th_ "Value type" >> th_ "Assertions")
+    tbody_ $ forM_ (V.rootSchema root) $ \(V.CheckedAttribute _ key card c) -> tr_ $ do
+      td_ (attributeLink selected key)
+      td_ (toHtml (show card))
+      td_ $ case rootType c of
+        t@(Algebraic _ _ _) -> let name = Text.pack (haskellType t)
+          in a_ [href_ (inspectionLink selected ["types",name])] (toHtml name)
+        t -> toHtml (haskellType t)
+      td_ (toHtml (show (Map.findWithDefault 0 key counts)))
+
+entityDirectory :: Maybe EvolutionId -> V.CheckedVocabulary -> [K.Assertion] -> Html ()
+entityDirectory selected root rows = do
+  let groups = Map.fromListWith (++) [(e,[(a,v)]) | K.Assertion e a v <- reverse rows]
+  p_ [id_ "entity-count"] (toHtml (show (Map.size groups) ++ " entities"))
+  label_ [for_ "entity-search",hidden_ "hidden"] "Filter entities"
+  input_ [id_ "entity-search",type_ "search",placeholder_ "Filter by key, title or attribute",hidden_ "hidden"]
+  table_ $ do
+    thead_ $ tr_ (th_ "Entity" >> th_ "Title" >> th_ "Attributes")
+    tbody_ [id_ "subjects"] $ forM_ (Map.toAscList groups) $ \(e,pairs) -> tr_ $ do
+      td_ (entityLink selected (K.entityKey e))
+      td_ (toHtml (fromMaybe "" (entityTitle root pairs)))
+      td_ $ forM_ (nub (map fst pairs)) $ \a -> attributeLink selected a >> " "
+
+referenceLabel :: K.AttributeId -> [K.ReferenceStep] -> Text
+referenceLabel a steps = K.attributeKey a <> foldMap step steps
+  where
+    step (K.Field field) = "." <> field
+    step (K.Position i) = "[" <> Text.pack (show i) <> "]"
+    step K.SomeValue = ".Some"
+    step (K.Alternative name) = "." <> name
+
+relationships :: Bool -> Maybe EvolutionId -> K.EntityId -> [K.Assertion] -> Html ()
+relationships graph selected focus rows = do
+  let subjects = Map.fromList [(e,()) | K.Assertion e _ _ <- rows]
+      edges = [(e,a,referenceLabel a path,target) | K.Assertion e a v <- rows,
+                (path,target) <- K.referencePaths v]
+      key = K.entityKey
+      link e = inspectionLink selected ["entities",key e]
+      present e = Map.member e subjects
+      graphLink = inspectionLink selected ["entities",key focus,"graph"]
+  if graph then do
+    p_ $ "Centred on " >> entityLink selected (key focus)
+    div_ [id_ "graph",data_ "focus" (key focus)] mempty
+    -- Keep expansions within this exact snapshot, even if the draft changes.
+    pre_ [id_ "graph-data",hidden_ "hidden"] $ toHtml $ Text.decodeUtf8 $ Lazy.toStrict $
+      encode [(key e,link e,label,key t,link t,present t) | (e,_,label,t) <- edges]
+  else p_ $ a_ [href_ graphLink] "Explore relationship graph"
+  h2_ "References"
+  let adjacent = filter (\(e,_,_,t) -> e == focus || t == focus) edges
+  if null adjacent then p_ "No incoming or outgoing references." else
+    table_ $ do
+      thead_ $ tr_ (th_ "From" >> th_ "Via" >> th_ "To")
+      tbody_ $ forM_ adjacent $ \(e,a,label,t) -> tr_ $ do
+        td_ (entityLink selected (key e))
+        td_ $ a_ [href_ (inspectionLink selected ["records",K.attributeKey a,key e])] (toHtml label)
+        td_ $ entityLink selected (key t) >> unless (present t) " (absent)"
+
 
 entityLink :: Maybe EvolutionId -> Text -> Html ()
 entityLink selected entityKeyText = a_ [href_ (inspectionLink selected ["entities",entityKeyText])] (toHtml entityKeyText)

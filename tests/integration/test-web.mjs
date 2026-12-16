@@ -2,7 +2,7 @@
 // last-successful candidate after failed checks, accepted refresh, asset confinement,
 // browser helper semantics and guest build reuse after view-only edits.
 // Inspection: saved candidate schema/facts, context selection, escaped source,
-// reference links, removed records, read-only routes and accepted refresh.
+// entity and attribute directories, nested reference paths, graph navigation, removed records, read-only routes and accepted refresh.
 // Declarations: explicit-input query results, captured modules, open/closed recipes,
 // and model-capable tools described without execution, local inspection assets,
 // Haskell markup, long instruction/flow fallbacks and recipe-scoped state contracts
@@ -202,6 +202,11 @@ ${recipeEdits}
   const selected='?evolution='+d.id;
   const index=await page('/'+selected);
   assert(index.includes('/attributes/todos'+selected));
+  const directory=await page('/entities'+selected);
+  assert(directory.includes('/entities/one'+selected) && directory.includes('Training task'));
+  assert((await page('/attributes'+selected)).includes('/types/Schema.Todo'+selected));
+  assert((await page('/entities/one'+selected)).includes('/entities/one/graph'+selected));
+  assert((await page('/entities/one/graph'+selected)).includes('No incoming or outgoing references.'));
   const listed=await page('/attributes/todos'+selected);
   assert(listed.includes('First lesson'));assert(listed.includes('/records/todos/one'+selected));
   const record=await page('/records/todos/one'+selected);
@@ -209,6 +214,7 @@ ${recipeEdits}
   assert((await page('/records/todos/one/history'+selected)).includes('No matching changes in readable reports.'), 'Draft changes leaked into retained history');
   assert(record.includes('<dt>title</dt>'));assert(record.includes('First lesson'));
   const typ=await page('/types/Schema.Todo'+selected);
+  assert(typ.includes('/attributes/todos'+selected));
   assert(typ.includes('related'));assert(typ.includes('Display title'));
   const report=await page('/evolutions/'+d.id+selected);
   assert(report.includes('id="step-1"') && report.includes('id="step-2"'));
@@ -366,6 +372,12 @@ ${recipeEdits}
   const subject=await (await request(accepted,'/entities/one')).text();
   assert(subject.includes('one — Training task'));
   assert(subject.includes('First lesson') && subject.includes('/entities/one/history'));
+  assert(subject.includes('/records/todos/two') && subject.includes('todos.related[0]'));
+  const graph=await page('/entities/two/graph');
+  assert(graph.includes('todos.related[1]') && graph.includes(' (absent)'));
+  assert(graph.includes('id="graph-data"') && graph.includes('/entities/~~.'));
+  const subjects=await page('/entities');
+  assert(subjects.includes('2 entities') && !subjects.includes('/entities/missing'));
   assert(second.includes('href="/entities/missing"'));
   for(const [key,segment] of [['.','~.'],['..','~..'],['~.','~~.']]){
     assert(second.includes('href="/entities/'+segment+'"'));

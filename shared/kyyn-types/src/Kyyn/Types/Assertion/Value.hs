@@ -2,7 +2,7 @@
 -- | ADR 0006. Structural values can be inspected without an old application.
 module Kyyn.Types.Assertion.Value
   ( EntityId, entityId, entityKey, entityCodec
-  , Value, valueJSON, valueBytes, valueReferences, quoted, parseValue, storeValue, loadValue
+  , Value, valueJSON, valueBytes, valueReferences, referencePaths, ReferenceStep(..), quoted, parseValue, storeValue, loadValue
   ) where
 
 import Agentic.Aeson (toAeson)
@@ -55,7 +55,10 @@ render (Arr xs) = B.char8 '[' <> mconcat (intersperse (B.char8 ',') (map render 
 
 -- Cache the comparison key. In particular, ordinary wire text alone
 -- cannot distinguish a reference from a literal or an exact scalar.
-data Value = Value ByteString A.Value [EntityId] deriving Show
+data ReferenceStep = Field Text | Position Int | SomeValue | Alternative Text
+  deriving (Eq, Ord, Show)
+
+data Value = Value ByteString A.Value [([ReferenceStep],EntityId)] deriving Show
 
 -- Structural decoding already excludes non-wire nodes and duplicate fields.
 valueJSON :: Value -> J.Value
@@ -75,15 +78,19 @@ checked n = do
   pure (Value (L.toStrict (B.toLazyByteString (render canonical))) wire (references canonical))
   where
     -- Traverse value positions only. A record field named "ref" is not a link.
-    references (Arr [Str "ref",Str key]) = [EntityId key]
-    references (Arr [Str "record",Arr fields]) = concat [references v | Arr [_,v] <- fields]
-    references (Arr [Str "list",Arr items]) = concatMap references items
-    references (Arr [Str "some",x]) = references x
-    references (Arr [Str "case",_,x]) = references x
+    references (Arr [Str "ref",Str key]) = [([],EntityId key)]
+    references (Arr [Str "record",Arr fields]) = concat [under (Field name) v | Arr [Str name,v] <- fields]
+    references (Arr [Str "list",Arr items]) = concat (zipWith (under . Position) [0..] items)
+    references (Arr [Str "some",x]) = under SomeValue x
+    references (Arr [Str "case",Str name,x]) = under (Alternative name) x
     references _ = []
+    under step x = [(step:path,key) | (path,key) <- references x]
+
+referencePaths :: Value -> [([ReferenceStep],EntityId)]
+referencePaths (Value _ _ paths) = paths
 
 valueReferences :: Value -> [EntityId]
-valueReferences (Value _ _ keys) = keys
+valueReferences = map snd . referencePaths
 
 parseValue :: J.Value -> Either Text Value
 parseValue json = node json >>= checked

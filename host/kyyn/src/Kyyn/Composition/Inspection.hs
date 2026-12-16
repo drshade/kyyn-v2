@@ -116,6 +116,9 @@ inspectPage host scope path parameters = case selection of
       route <- case path of
         [] -> Right IndexPage
         ["evolutions",identity] -> EvolutionPage <$> checkedId identity
+        ["entities"] -> Right EntitiesPage
+        ["attributes"] -> Right AttributesPage
+        ["entities",identity,"graph"] -> EntityGraphPage <$> either bad Right (K.entityId (identitySegment identity))
         ["attributes",name] -> AttributePage <$> either bad Right (K.attributeIdFromText (identitySegment name))
         ["entities",identity] -> EntityPage <$> either bad Right (K.entityId (identitySegment identity))
         ["entities",identity,"history"] -> EntityHistoryPage <$> either bad Right (K.entityId (identitySegment identity))
