@@ -57,6 +57,12 @@ main :: IO ()
 main = do
   e <- right (parseEntityId "acme")
   other <- right (parseEntityId "alice")
+  K.Assertion _ _ nested <- right (K.parseRow
+    "[\"acme\",\"test\",[\"record\",[[\"ref\",\"alice\"],[\"team\",[\"list\",[[\"some\",[\"case\",\"Lead\",[\"ref\",\"alice\"]]],[\"ref\",\"alice\"]]]]]]]")
+  check "nested reference paths distinguish text and repeated targets"
+    (K.referencePaths nested ==
+      [([K.Field "team",K.Position 0,K.SomeValue,K.Alternative "Lead"],other),
+       ([K.Field "team",K.Position 1],other)] && K.valueReferences nested == [other,other])
   names <- right (H.bind (attribute "name" :: AttributeDecl 'One Text))
   roles <- right (H.bind (attribute "role" :: AttributeDecl 'Many Role))
   check "empty declaration" (isLeft (H.bind (attribute "" :: AttributeDecl 'One Text)))

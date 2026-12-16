@@ -517,8 +517,11 @@ back to the index and related pages.
 | `/flows` | Durable interactive instances and their latest activity |
 | `/flows/ID` | Parent/children, waits, reply origins, delivery outcomes and execution attempts |
 | `/evolutions/ID` | Explanation, lifecycle state, recorded step values and source changes against the base |
+| `/entities` | Search by entity key, title or attribute |
+| `/attributes` | Declared attributes, cardinalities, value types and assertion counts |
 | `/attributes/NAME` | Assertions grouped by attribute |
-| `/entities/ID` | All assertions about one entity |
+| `/entities/ID` | Assertions and typed references in both directions |
+| `/entities/ID/graph` | Expand the neighbourhood of an entity within one snapshot |
 | `/entities/ID/history` | Retained changes for one entity |
 | `/records/ATTRIBUTE/ID` | Labelled fields, references and a link to retained history |
 | `/records/ATTRIBUTE/ID/history` | Retained changes by evolution ID, including withdrawn assertions |
