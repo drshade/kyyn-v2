@@ -224,8 +224,9 @@ check executable = do
   selectedRoot <- case [root | G.ValidatorEntry _ root <- description.entries] of
     [root] -> pure root
     _ -> fail "Missing validator contract"
-  case selectedRoot of
-    G.DescribedRoot _ _ [("inventory","Queries.inventory",_)] -> pure ()
+  case (snd executable,selectedRoot) of
+    ([],G.DescribedRoot _ _ [("inventory","Queries.inventory",_)]) -> pure ()
+    (["--guest"],G.DescribedRoot _ _ []) -> pure ()
     _ -> fail "Missing registered projection"
   let malformed entry = object ["entries" .= [entry],"modules" .= ([] :: [Value])]
       rejects value = unless (isLeft (eitherDecodeStrict' (Lazy.toStrict (encode value)) :: Either String G.GuestDescription))
