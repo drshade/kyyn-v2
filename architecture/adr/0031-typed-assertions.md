@@ -109,10 +109,10 @@ data Address = Address { street :: Text, city :: Text, country :: Text }
 homeAddress :: Attribute 'One Address
 
 -- Alternatively, compose three independently asserted text attributes.
-addressFor :: EntityId -> Projection Address
-addressFor e = Address <$> require e Fields.street
-                       <*> require e Fields.city
-                       <*> require e Fields.country
+addressFor :: Projection Address
+addressFor = Address <$> require Fields.street
+                     <*> require Fields.city
+                     <*> require Fields.country
 ```
 
 The first requires all three fields when asserting an address. The second
@@ -178,9 +178,13 @@ structural decoding error.
 ```haskell
 data Missing = Missing EntityId AttributeId
 data Projection a                         -- abstract, Applicative
-project     :: Projection a -> Query (Either (NonEmpty Missing) a)
-require     :: EntityId -> Attribute 'One a -> Projection a
-include     :: Query a -> Projection a
+project     :: EntityId -> Projection a -> Query (Either (NonEmpty Missing) a)
+subject     :: Projection EntityId
+require     :: Attribute 'One a -> Projection a
+optionalOne :: Attribute 'One a -> Projection (Maybe a)
+collectMany :: Attribute 'Many a -> Projection [a]
+through     :: Attribute 'One EntityId -> Projection a -> Projection a
+include     :: (EntityId -> Query a) -> Projection a
 entityExists :: EntityId -> Query Bool
 lookupOne   :: EntityId -> Attribute 'One a -> Query (Maybe a)
 values      :: EntityId -> Attribute 'Many a -> Query [a]
@@ -190,11 +194,14 @@ referencing :: Attribute c EntityId -> EntityId -> Query [EntityId]
 referencing = having
 ```
 
-`project` runs each input left to right and collects all missing required
-pairs in that order. `entityExists` tests whether any attribute
-has a member for that entity. An incoming reference
-with the same key is insufficient. `include` lifts an ordinary result, including a
-computed answer, without making it required. For an absent attribute,
+`project e` supplies the subject to one applicative product. Evaluate
+inputs left to right and accumulate all missing pairs in order, preserving
+duplicates. `subject` reads the current key. `require` reports a missing
+pair on absence. `optionalOne` and `collectMany` use `lookupOne` and
+`values`. `include` runs a query at the current key and contributes its
+result as data. It cannot change selection or contribute missing pairs.
+`entityExists` tests whether any attribute has a member for that entity.
+An incoming reference with the same key is insufficient. For an absent attribute,
 `lookupOne` returns `Nothing` and `values` returns `[]`. `entities` lists entities
 with a value, and `having` selects entities asserting that exact value.
 For `Many` this tests membership. Inverse lookup covers direct references
@@ -205,18 +212,18 @@ or list value. [ADR 0006](0006-storage.md) defines deterministic ordering.
 data CustomerAccount = CustomerAccount Text EntityId
 data Payee = Payee Text PaymentTerms
 
-customerAccount :: EntityId -> Projection CustomerAccount
-customerAccount e =
-  CustomerAccount <$> require e organisationName <*> require e accountManager
+customerAccount :: Projection CustomerAccount
+customerAccount =
+  CustomerAccount <$> require organisationName <*> require accountManager
 
-payee :: EntityId -> Projection Payee
-payee e = Payee <$> require e organisationName <*> require e paymentTerms
+payee :: Projection Payee
+payee = Payee <$> require organisationName <*> require paymentTerms
 
 approvedPayees :: Query [EntityId]
 approvedPayees = having roles ApprovedPayee
 ```
 
-A successful `project (payee acme)` establishes completeness of these two
+A successful `project acme payee` establishes completeness of these two
 inputs only. A caller asking whether Acme is a supplier looks for
 `Supplier` in `values acme roles` independently. This distinguishes a known
 supplier with missing terms from an organisation with no supplier assertion.
@@ -243,51 +250,73 @@ data Population
 allEntities :: Population
 with        :: Attribute c a -> Population
 whereValue  :: Attribute c a -> a -> Population
-
-data Inputs a               -- abstract, Applicative
-identity    :: Inputs EntityId
-required    :: Attribute 'One a -> Inputs a
-optional    :: Attribute 'One a -> Inputs (Maybe a)
-manyValues  :: Attribute 'Many a -> Inputs [a]
-computed    :: (EntityId -> Query a) -> Inputs a
+both        :: Population -> Population -> Population
 
 data EntityProjection a
-select      :: Population -> Inputs a -> EntityProjection a
+select      :: Population -> Projection a -> EntityProjection a
 atEntity    :: EntityProjection a -> EntityId -> Query (Maybe (Either (NonEmpty Missing) a))
 candidates  :: EntityProjection a -> Query [EntityId]
 
 supplierPayment :: EntityProjection Payee
-supplierPayment = select (whereValue roles Supplier) $
-  Payee <$> required organisationName <*> required paymentTerms
+supplierPayment = select (whereValue roles Supplier) payee
+
+clusterNameForCustomer :: EntityProjection Text
+clusterNameForCustomer = select (with customerName) $
+  through psPortfolio (through reportsTo (require orgName))
 ```
 
-The author uses this same value for inspection and execution. Candidate
-keys are distinct current subjects in canonical order. `with` uses
-`entities` and `whereValue` uses `having`, including membership for
-`Many`. `atEntity` returns `Nothing` outside the population. Inside,
-interpret the inputs at that key through `project`: `require` for required
-values, `include` with `lookupOne` or `values` for optional and many,
-the subject key for identity and `include` for a computation. Preserve
-input order and all missing pairs. A required stored product is one input.
-Record fields inside it do not become independent attributes.
+This subject-relative `Projection` is the single product vocabulary, with
+or without registration. Migrate explicit-key calls to `project key product`.
+Use `through` for a related subject and `include` for arbitrary queries
+such as fetching a fixed external key in the same snapshot. No second
+explicit-key projection API survives.
+
+`candidates` lists distinct selected subjects in canonical order.
+`allEntities` selects current subjects, `with` uses `entities`,
+`whereValue` uses `having` (membership for `Many`) and `both` intersects
+two populations. Express membership here. Further filtering by a caller
+defines a separate query. `atEntity` returns `Nothing` outside the population
+and `Just` of the ordinary `project` result inside.
+
+`through link inputs` requires the link on the current subject. If absent,
+report only that missing pair for this branch. Otherwise interpret the
+nested inputs at the referenced key, then resume siblings at the original
+key. A reference does not assert target existence. A dangling portfolio
+link therefore yields `Missing portfolio reportsTo` in the example, while
+a subprojection of just `subject` returns the referenced key. Only the
+finite declared path is traversed, even for cyclic data. A required stored
+product is one input regardless of its internal fields.
 
 Interpret the same applicative structure a second way for inspection.
 Private constructors and compiler plumbing are omitted below.
 
 ```haskell
 data Selection = AllSubjects | Present AttributeId | Equals AttributeId Value
+               | Both Selection Selection
 data Input = Subject | Required AttributeId | Optional AttributeId
-           | ManyValues AttributeId | Computed
+           | ManyValues AttributeId | Through AttributeId [Input] | Computed
 data ProjectionDescription = ProjectionDescription Selection [Input]
 describe :: EntityProjection a -> ProjectionDescription
 
-data Coverage = Outside | Incomplete (NonEmpty Missing) | Complete
+data Availability = Outside | Incomplete (NonEmpty Missing) | Complete
+data Coverage = Coverage { availability :: Availability, opaqueInputs :: Natural }
 coverage :: CheckedKnowledge -> ProjectionDescription -> EntityId -> Coverage
 ```
 
 The host computes `coverage` over checked assertions using the checked description.
-It tests the selector then presence of each required attribute. It does
-not construct the result, run computations or apply arbitrary functions.
+It tests selection and required attributes along the same paths.
+Every result counts all syntactic `Computed` occurrences, including nested
+ones on unavailable paths. Zero means no opaque reads. For the same
+snapshot, description and subject, whenever guest evaluation returns,
+the following equivalences hold in both directions.
+
+| Host availability | Guest `atEntity` |
+| --- | --- |
+| `Outside` | `Nothing` |
+| `Incomplete m` | `Just (Left m)`, identical pairs in identical order |
+| `Complete` | `Just (Right value)` |
+
+The host does not construct the result, run computations or apply arbitrary functions.
 Complete means the declared inputs are available. It promises neither
 successful computation nor business validity. Mark every computed input
 opaque. Never infer additional requirements from an execution trace,
@@ -297,10 +326,12 @@ field names, output types, validation code or co-occurrence. Ordinary
 Two projections selecting all subjects and requiring only a name match
 exactly the same entities, even if their result types are Person and
 Student. Selecting a student role changes that population explicitly.
-A projection with no required inputs is complete for every candidate.
+A projection with no required inputs is complete for every selected entity.
 Test these cases, multiple missing inputs, optional absence and a computed
 input that would fail if evaluated during inspection. Compare completeness
-with execution on total examples. Reuse an input fragment across projections
+with execution including nested missing pairs, a cycle, a repeated input,
+a dangling reference and a supplier selected only when also active.
+Reuse an input fragment across projections
 and check that both report its requirements.
 
 ### Evolution and explanation

@@ -207,6 +207,7 @@ data SnapshotRead a where
   ReadValues :: EntityId -> Attribute c v -> SnapshotRead [v]
   ScanAttribute :: Attribute c v -> Maybe v -> SnapshotRead [EntityId]
   Exists :: EntityId -> SnapshotRead Bool
+  Subjects :: SnapshotRead [EntityId]
 
 newtype Query a = Query (Program SnapshotRead a)
 
@@ -236,6 +237,9 @@ capabilities of SnapshotRead.
 Use `ReadValues` for one entity and attribute, including absence. It
 returns at most one element for `One`. Use `ScanAttribute` for enumeration,
 selection and direct inverse lookup. Return distinct entities in ID order.
+For `allEntities`, `Subjects` unions all attribute scans, recording one
+`AttributeRead` per declared attribute in ascending ID order. Evaluate both
+branches of a population intersection left to right.
 Subject existence probes declared attributes in ascending ID order,
 stopping at the first present value. Record
 the logical accesses under the existing trace rules, even if an index
@@ -244,7 +248,7 @@ answers a selection. `Nothing` scans all entities for the attribute and
 
 ```haskell
 data Projection a                 -- Applicative in a
-project :: Projection a -> Query (Either (NonEmpty Missing) a)
+project :: EntityId -> Projection a -> Query (Either (NonEmpty Missing) a)
 runQueryOn :: Root -> Query a -> a
 ```
 

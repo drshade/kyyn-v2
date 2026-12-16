@@ -100,7 +100,7 @@ validate root = ValidationReport (runQueryOn root checks)
   where
     checks = concat <$> (approvedPayees >>= traverse checkPayee)
     checkPayee entity = do
-      result <- project (payee entity)
+      result <- project entity payee
       pure (either (missingInputs entity) (const []) result)
 ```
 

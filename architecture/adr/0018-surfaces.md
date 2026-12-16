@@ -364,8 +364,8 @@ root entity show ENTITY [--evolution ID]
 root projection list [--evolution ID]
 root projection show NAME [--evolution ID]
 root projection coverage NAME [--evolution ID]
-root assertion list ATTRIBUTE
-root assertion show ATTRIBUTE ENTITY
+root assertion list ATTRIBUTE [--evolution ID]
+root assertion show ATTRIBUTE ENTITY [--evolution ID]
 ```
 
 Schema browsing uses the checked RootContract and lists reachable named types,
@@ -375,7 +375,7 @@ bindings, cardinalities and element contracts. These operations use source
 loading and schema inspection without loading fact material or executing validators
 or model calls. Draft browsing checks the target source without running its evolution.
 
-Assertion browsing uses the validated accepted root. Use
+Assertion browsing uses the selected validated root. Use
 `ReadAttribute` from [ADR 0006](0006-storage.md) to list all entity/value
 pairs, or select all values for one exact entity. Show the stable keys
 and complete structural values, including reference links and available
@@ -388,7 +388,7 @@ attribute and value in canonical order. An empty assertion set here means the en
 is absent, even when other entities refer to it. Return a not-found
 diagnostic. Neither lookup consults history.
 
-Assertion commands refuse `--evolution`. Entity commands and projection
+Assertion and entity commands and projection
 coverage use validated snapshots, following the same draft freshness and
 failure rules as query execution below. Include revision and evolution
 context in every response. Never combine target definitions with base data.
@@ -397,13 +397,16 @@ Projection list and show follow the source-only rules of schema browsing.
 Show the public name, export, selector and ordered inputs from
 [ADR 0031](0031-typed-assertions.md#inspectable-products-on-read).
 Link attribute IDs to their contracts and expose reverse uses, including
-selectors. An unknown name is a diagnostic. Coverage lists the candidate
-keys, their complete or incomplete status and all missing pairs.
-A known projection with no candidates has an empty result.
+selectors. An unknown name is a diagnostic. Coverage lists selected entity
+keys, their complete or incomplete status and all missing pairs in order.
+Return the opaque input count with every coverage result, including
+the enclosing summary for an empty selection. Label completeness as
+availability of declared inputs. Include intermediate reference attributes
+and nested paths in reverse uses. A known projection can select no entities.
 
 Entity list groups the snapshot's assertions by exact subject in canonical
 order, returning each key, optional title and distinct attribute IDs once.
-Entity show also reports candidate projections and coverage, plus incoming
+Entity show also reports projections selecting that subject and coverage, plus incoming
 and outgoing typed references. Each edge preserves source key, attribute,
 asserted value, structural path within that value and target key. Traverse
 records, active alternatives, optional values and list positions using
@@ -411,7 +414,14 @@ the value contract. Text matching a key creates no edge. Missing targets
 remain visible from the source. These are derived reads over checked
 assertions, with no additional persisted graph. CLI JSON, MCP and Web
 share these read operations. Keep descriptions and coverage separate so
-agents can discover the model even before a candidate exists.
+agents can discover the model even before a draft has a checked candidate.
+
+Use the [source inspection result](0008-authoring.md#registering-a-projection)
+for the selected snapshot. If projection discovery alone fails, return
+otherwise available assertions and links with a located diagnostic in
+place of projection information. Explicit projection commands report the
+failure. Never bypass snapshot validation or substitute a different
+revision when the snapshot itself is unavailable.
 
 Query commands accept `--evolution ID` and then use the draft's latest saved
 successfully checked candidate under the same rule as

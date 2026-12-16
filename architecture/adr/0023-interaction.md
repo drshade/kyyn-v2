@@ -37,7 +37,7 @@ Web has two kinds of page:
 | `GET /attributes` | Declared attributes including unused ones, cardinalities and element types |
 | `GET /attributes/<attribute>` | Contract, participating projections, current subjects and values |
 | `GET /projections` | Registered products on read and their populations |
-| `GET /projections/<name>` | Selection, input requirements, complete and incomplete candidates and missing inputs |
+| `GET /projections/<name>` | Selection, input requirements, complete and incomplete selected entities and missing inputs |
 | `GET /entities/<id>/graph` | Expandable local graph of typed references |
 | `GET /records/<attribute>/<id>` | All values of one attribute on this entity, links to references and history |
 | `GET /records/<attribute>/<id>/history` | Retained changes to this pair, even after withdrawal |
@@ -73,7 +73,15 @@ regardless of the incoming selector. An accepted evolution's archived report
 retains the selected KB context for its record links. The server's `--evolution` option applies only to
 domain views under `/kb/`.
 
-Draft facts, types, declarations and query results come from the evolution's
+The model catalogue has a source-only fallback. With no fresh successfully
+checked draft candidate, show available target attribute and projection
+descriptions labelled as live target source. Mark values, usage counts,
+graph and coverage unavailable with the draft diagnostic. Never show
+base values or stale coverage alongside them. If projection discovery
+fails, retain independent attribute information and show its diagnostic.
+Every coverage display includes the opaque input count, including zero.
+
+Otherwise draft facts, types, declarations and query results come from the evolution's
 last successfully checked candidate, not from live target source, so the pages
 of one draft agree with each other. Pages read current state on each request, so
 a reload shows the latest successful check. A GET never runs a check.
