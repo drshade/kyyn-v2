@@ -3,6 +3,7 @@
 module Main (main) where
 
 import Control.Monad (unless, forM_)
+import qualified Data.Aeson as JSON
 import Data.Either (isLeft)
 import Data.Fixed (Fixed, E2)
 import Data.Text (Text)
@@ -148,6 +149,8 @@ main = do
   let checked projection = right (Q.describe projection >>= P.checkProjection vocabulary)
       agreement projection current@(Q.Root _ facts) = do
         plan <- checked projection
+        raw <- right (Q.describe projection)
+        check "projection wire round trip" (JSON.eitherDecode (JSON.encode raw) == Right raw)
         let actual key = case Q.runQueryOn current (Q.atEntity projection key) of
               Nothing -> P.Outside
               Just (Left missing) -> P.Incomplete missing

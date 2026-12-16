@@ -192,7 +192,7 @@ checkSchema executable = do
   description <- right (eitherDecodeStrict' (Lazy.toStrict (encode value)) :: Either String G.GuestDescription)
   _ <- right (Host.checkGuest description)
   case description.entries of
-    [G.RootEntry "root" (G.DescribedRoot _ closure)] ->
+    [G.RootEntry "root" (G.DescribedRoot _ closure _)] ->
       unless ("src/Main.hs" `elem` closure && "src/LanguageDefaults.hs" `elem` closure) (fail "Wrong schema-only source closure")
     _ -> fail "Schema discovery produced runnable entries"
   unless (all ((/= "Queries") . G.moduleName) description.modules) (fail "Unfinished query included in schema discovery")

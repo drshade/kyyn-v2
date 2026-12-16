@@ -297,12 +297,14 @@ data Selection = AllSubjects | Present AttributeId | Equals AttributeId Value
 data Input = Subject | Required AttributeId | Optional AttributeId
            | ManyValues AttributeId | Through AttributeId [Input] | Computed
 data ProjectionDescription = ProjectionDescription Selection [Input]
-describe :: EntityProjection a -> ProjectionDescription
+describe :: EntityProjection a -> Either Text ProjectionDescription
 
 data Availability = Outside | Incomplete (NonEmpty Missing) | Complete
 data Coverage = Coverage { availability :: Availability, opaqueInputs :: Natural }
 coverage :: CheckedKnowledge -> ProjectionDescription -> EntityId -> Coverage
 ```
+
+Describing a selection fails if an equality literal cannot be encoded by its attribute codec. A failed description is a diagnostic, never an empty population.
 
 The host computes `coverage` over checked assertions using the checked description.
 It tests selection and required attributes along the same paths.

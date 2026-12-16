@@ -128,4 +128,4 @@ test-suite assertion-values
   hs-source-dirs: test
   default-language: GHC2021
   ghc-options: -Wall -Werror
-  build-depends: base >=4.22 && <4.23, kyyn-sdk:internal, kyyn-types, text, bytestring, time
+  build-depends: base >=4.22 && <4.23, kyyn-sdk:internal, kyyn-types, text, bytestring, time, aeson

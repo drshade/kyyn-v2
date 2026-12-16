@@ -262,7 +262,7 @@ indexBody selected snapshot summaries = do
     toHtml (" · " <> stateLabel state)
   case snapshot of
     Left diagnostics -> diagnosticsBody diagnostics
-    Right (SnapshotInspection _ _ (Root root _ _ recipes) _ (RootDefinition _ _ _ queries tools _ _)) -> do
+    Right (SnapshotInspection _ _ (Root root _ _ recipes) _ (RootDefinition _ _ _ queries tools _ _ _)) -> do
       h2_ "Attributes"
       ul_ $ forM_ (V.rootSchema root) $ \(V.CheckedAttribute _ key card c) -> li_ $ do
         a_ [href_ (inspectionLink selected ["attributes",K.attributeKey key])] (toHtml (K.attributeKey key))
@@ -857,7 +857,7 @@ catalogueIndex selected snapshot (CatalogueInspection configuration) = do
       ul_ $ forM_ plugins $ \(plugin,_) -> li_ $
         a_ [href_ (inspectionLink selected ["plugins",Text.pack (pluginNameText plugin)])] (toHtml (pluginNameText plugin))
   case snapshot of
-    Right (SnapshotInspection _ _ _ _ (RootDefinition _ _ _ _ _ _ outputs)) -> do
+    Right (SnapshotInspection _ _ _ _ (RootDefinition _ _ _ _ _ _ outputs _)) -> do
       h2_ "Outputs"
       ul_ $ forM_ outputs $ \(OutputDefinition name description _ _) -> li_ $ do
         a_ [href_ (inspectionLink selected ["outputs",Text.pack name])] (toHtml name)

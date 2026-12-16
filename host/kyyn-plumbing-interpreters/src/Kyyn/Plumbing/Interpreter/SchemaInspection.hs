@@ -18,7 +18,7 @@ runSchemaInspection = interpret $ \_ (InspectSchema source) -> runExceptT $ do
   program <- ExceptT (compileGuest (schemaSources source))
   described <- ExceptT (describeGuest program)
   case checkedEntries described of
-    [RootEntry "root" schema@(InspectedVocabulary _ sources)] -> do
+    [RootEntry "root" schema@(InspectedVocabulary _ sources _)] -> do
       let captured = map fst (sourceFiles (schemaSources source))
       unless (all (`elem` captured) sources)
         (throwE [errorDiagnostic "guest.schema-source" "Schema description refers to a source outside the captured build"])

@@ -190,7 +190,7 @@ schemaMock contract = interpret $ \_ -> \case
     let entries = [(relativeName p,b) | (p,b) <- Sources.sourceFiles (Schema.schemaSources source)]
     in pure $ if lookup "src/Example.hs" entries == Just "authored source" && lookup "flake.lock" entries == Just "recorded lock" &&
          maybe False (\bytes -> "Example.todos" `Bytes.isInfixOf` bytes && "Example.schemaMetadata" `Bytes.isInfixOf` bytes) (lookup "kb.dhall" entries)
-       then Right (Schema.InspectedVocabulary contract []) else Left [errorDiagnostic "test.schema" "Incorrect source capture"]
+       then Right (Schema.InspectedVocabulary contract [] []) else Left [errorDiagnostic "test.schema" "Incorrect source capture"]
 
 gitMock :: FileTree -> Eff (Git.Git : es) a -> Eff es a
 gitMock captured = interpret $ \_ -> \case

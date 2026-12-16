@@ -64,8 +64,8 @@ checkScope before after claims = runExceptT $ do
 type Definition = (RootDefinition, [ViewDefinition], Maybe Model.ModelConfiguration)
 
 definitionChanges :: Definition -> Definition -> [Claim]
-definitionChanges (RootDefinition s m v qs ts _ os,vs,model)
-                  (RootDefinition s' m' v' qs' ts' _ os',vs',model') =
+definitionChanges (RootDefinition s m v qs ts _ os ps,vs,model)
+                  (RootDefinition s' m' v' qs' ts' _ os' ps',vs',model') =
   case changes of
     [] -> [Modify DefinitionSource]
     _ -> changes
@@ -73,6 +73,7 @@ definitionChanges (RootDefinition s m v qs ts _ os,vs,model)
     changes = attributeChanges (map Text.pack s) (map Text.pack s') ++ [Modify MetadataBinding | m /= m'] ++
       [Modify ValidatorBinding | v /= v'] ++
       difference ModelConfiguration model model' ++
+      named (ProjectionBinding . Text.pack . fst) ps ps' ++
       named (\(QueryDefinition name _ _ _ _ _ _) -> Query (Text.pack name)) qs qs' ++
       named (\(ToolDefinition (MethodName name) _ _ _ _) -> Tool (Text.pack name)) ts ts' ++
       named (\(OutputDefinition name _ _ _) -> Output (Text.pack name)) os os' ++

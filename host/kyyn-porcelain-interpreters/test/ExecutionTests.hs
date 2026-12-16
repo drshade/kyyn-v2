@@ -40,7 +40,7 @@ executionTests contract facts = withSystemTempDirectory "kyyn-root-execution" $ 
       root = Root contract facts code []
       entry = fixtureProgram
       checked = either (error . show) id (checkGuest (G.GuestDescription
-        [G.ValidatorEntry "validate" (G.DescribedRoot (V.vocabulary contract) [])] []))
+        [G.ValidatorEntry "validate" (G.DescribedRoot (V.vocabulary contract) [] [])] []))
       inspect = interpret (\_ (DescribeGuest _) -> pure (Right checked))
       execute compilation selected = runEff . runFailure . runProcessExecutionIO . runFileSystemIO scope
         . runFixtureExecution shell . compileMock compilation . inspect . runDhallHandling . runRootStore . runPluginPreparation . runRootExecution $ do

@@ -96,7 +96,7 @@ publicationTests (Root contract facts _ _) = forM_ [False, True] $ \interrupt ->
         pluginBytes = "module Plugin where\n"
         code = tree [(path "kb.dhall",manifest), (path "src/Schema.hs","authored source"),
           (path pluginFile,pluginBytes),(path "flake.nix","recorded fixture"),(path "flake.lock","recorded lock")]
-        described = G.DescribedRoot (V.vocabulary contract) []
+        described = G.DescribedRoot (V.vocabulary contract) [] []
         guest = either (error . show) id (checkGuest (G.GuestDescription
           [G.RootEntry "$evolution.target" described] []))
         compiled :: Eff (GuestCompilation : es) a -> Eff es a
@@ -358,7 +358,7 @@ noEvidence = interpret $ \_ _ -> error "Publication read evidence"
 
 schemaMock :: CheckedVocabulary -> Eff (Schema.SchemaInspection : es) a -> Eff es a
 schemaMock contract = interpret $ \_ -> \case
-  Schema.InspectSchema _ -> pure (Right (Schema.InspectedVocabulary contract []))
+  Schema.InspectSchema _ -> pure (Right (Schema.InspectedVocabulary contract [] []))
 
 evaluationMock :: (RootStore :> es, DhallHandling :> es) => CheckedVocabulary -> Value -> Eff (EvolutionExecution : es) a -> Eff es a
 evaluationMock contract output = interpret $ \_ -> \case

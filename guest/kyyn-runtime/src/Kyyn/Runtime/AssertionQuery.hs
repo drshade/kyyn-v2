@@ -19,7 +19,7 @@ type CompiledRoot = Either ProjectionError (DescribedRoot,[CheckedHandle])
 compiledRoot :: Either String Vocabulary -> [CheckedHandle] -> [T.Text] -> CompiledRoot
 compiledRoot selected handles sources = do
   v <- either (Left . ProjectionError [] . T.pack) Right selected
-  pure (DescribedRoot v sources,handles)
+  pure (DescribedRoot v sources [],handles)
 
 snapshot :: Vocabulary -> [CheckedHandle] -> Value -> Either String Root
 snapshot v handles raw = either (Left . T.unpack) Right (parseSnapshot raw >>= openRoot v handles)

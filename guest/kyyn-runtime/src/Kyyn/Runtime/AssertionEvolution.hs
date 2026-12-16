@@ -101,7 +101,7 @@ targetProjectionEntry compiled recipes =
 targetEntry :: Text -> CompiledRoot -> [RecipeBinding] -> (Object -> Parser (Evolution Root))
   -> [Key] -> Either ProjectionError Entry
 targetEntry name compiled recipes choose extra = do
-  (root@(DescribedRoot v _),handles) <- compiled
+  (root@(DescribedRoot v _ _),handles) <- compiled
   let selected = TargetEvolutionContracts root
       parse = withObject "Evolution input" $ \fields -> do
         unless (sort (Keys.keys fields) == sort ("snapshot":"explanation":extra)) (fail "Invalid evolution input fields")

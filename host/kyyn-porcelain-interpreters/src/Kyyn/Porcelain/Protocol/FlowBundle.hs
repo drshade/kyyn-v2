@@ -28,6 +28,7 @@ import Kyyn.Domain.Secret (secretNameText)
 import Kyyn.Domain.Value (CheckedValue(..))
 import Kyyn.Types.KnowledgeBase (NamedRecipe(..), RecipeId(..), FlowEntryRef(..), Lifetime(..), InteractionBindings(..))
 import qualified Kyyn.Types.Guest as G
+import qualified Kyyn.Types.Projection as P
 import Kyyn.Plumbing.Protocol.ModelConfiguration (decodeConfiguration)
 import Kyyn.Porcelain.Capability.FlowPreparation
 import Kyyn.Domain.PreparedPlugin
@@ -43,7 +44,8 @@ bundleValue bundle = object
   , "plugins" .= map pluginValue bundle.plugins
   , "model" .= fmap modelValue bundle.model ]
   where
-    describeRoot (InspectedVocabulary v sources) = G.DescribedRoot (vocabulary v) (map (Text.pack . relativeName) sources)
+    describeRoot (InspectedVocabulary v sources ps) = G.DescribedRoot (vocabulary v) (map (Text.pack . relativeName) sources)
+      [(n,b,P.description plan) | (n,b,plan) <- ps]
     describe (InspectedSchema contract sources) = G.describeContract (descriptionOf contract) (metadataOf contract)
       (map (Text.pack . relativeName) sources)
     flowValue flow = case flow.declaration of

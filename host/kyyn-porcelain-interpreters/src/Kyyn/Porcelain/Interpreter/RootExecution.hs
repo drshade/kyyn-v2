@@ -41,13 +41,14 @@ runRootExecution
   => Eff (RootExecution : es) a -> Eff es a
 runRootExecution = interpret $ \_ -> \case
   PrepareRoot root@(Root contract _ code recipes) -> runExceptT $ do
-    definition@(RootDefinition _ _ _ declarations _ _ outputs) <- ExceptT (readRootDefinition code)
+    definition@(RootDefinition _ _ _ declarations _ _ outputs registrations) <- ExceptT (readRootDefinition code)
     source <- checked "root.sources" (guestSources RootEntries (files code))
     program <- ExceptT (compileGuest source)
     description <- ExceptT (describeGuest program)
     let entries = compiledEntries program description
     validatorEntry <- case [entry | entry <- entries, G.ValidatorEntry _ schema <- [entryDescription entry],
-          vocabularyId schema.checkedVocabulary == vocabularyId contract] of
+          vocabularyId schema.checkedVocabulary == vocabularyId contract,
+          [(Text.unpack n,Text.unpack b) | (n,b,_) <- schema.projectionCatalogue] == registrations] of
       [entry] -> pure entry
       _ -> throwE [errorDiagnostic "root.validator" "Guest did not describe the selected Root validator"]
     plugins <- ExceptT (preparePluginsFromGuest code program description)

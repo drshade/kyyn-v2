@@ -45,5 +45,6 @@ data SourceRoot = SourceRoot
   , loadedSources :: [RelativePath] } deriving (Eq, Show)
 data RootDefinition = RootDefinition
   { attributes :: [String], schemaMetadata :: String, validator :: String
-  , queries :: [QueryDefinition], tools :: [ToolDefinition], sources :: FileTree, outputs :: [OutputDefinition] }
+  , queries :: [QueryDefinition], tools :: [ToolDefinition], sources :: FileTree, outputs :: [OutputDefinition]
+  , projections :: [(String,String)] }
   deriving (Eq, Show)

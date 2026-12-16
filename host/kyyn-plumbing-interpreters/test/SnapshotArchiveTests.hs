@@ -57,7 +57,7 @@ main = do
       pagePath = path "views/old.html"
       file = path "binary"
       claim = Modify (Module "Review")
-      scope = ScopeReport [[claim,Add (Query "stale"),Modify (AttributeBinding "Schema.todo")],[]]
+      scope = ScopeReport [[claim,Add (Query "stale"),Add (ProjectionBinding "tasks"),Modify (AttributeBinding "Schema.todo")],[]]
         [SourceEffect claim (modulePath :| []), SourceEffect (Remove (Page pagePath)) (pagePath :| []),
          SourceEffect (Add (SupportingFile file)) (file :| [])]
       deltas = [Modified modulePath "before" "after", Removed pagePath "", Added file (Bytes.pack [0,255,1])]

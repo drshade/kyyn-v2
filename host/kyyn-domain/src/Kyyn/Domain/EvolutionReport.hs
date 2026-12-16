@@ -87,6 +87,7 @@ checkReportStructure (EvolutionReport plugins steps (ScopeReport claims effects)
             Tool _ -> DefinitionSource
             View _ -> DefinitionSource
             Output _ -> DefinitionSource
+            ProjectionBinding _ -> DefinitionSource
             AttributeBinding _ -> DefinitionSource
             MetadataBinding -> DefinitionSource
             ValidatorBinding -> DefinitionSource

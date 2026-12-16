@@ -55,7 +55,7 @@ runEvolutionExecution = interpret $ \_ -> \case
         source <- checked "evolution.capture" (captureEvolutionSources (selection (Just [])) target change)
         compiled <- proposed (compileGuest source)
         described <- proposed (describeGuest compiled)
-        schema <- case [contract | G.RootEntry "$evolution.target" (InspectedVocabulary contract _) <- checkedEntries described] of
+        schema <- case [contract | G.RootEntry "$evolution.target" (InspectedVocabulary contract _ _) <- checkedEntries described] of
           [contract] -> pure contract
           _ -> reject "evolution.description" "Missing target root description"
         stateContract <- case [contract | G.ContractEntry "$evolution.state" (InspectedSchema contract _) <- checkedEntries described] of

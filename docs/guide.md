@@ -238,6 +238,19 @@ contact = (,) <$> require name <*> optionalOne email
 supplierContact = select (both (whereValue roles Supplier) (with name)) contact
 ```
 
+To let others inspect that same selection, export it from your module and
+add this optional field to `kb.dhall`.
+
+```dhall
+, projections = [ { name = "supplierContact", implementation = "Contacts.supplierContact" } ]
+```
+
+Names must be nonempty and unique. Declare `Add (ProjectionBinding "supplierContact")`
+when introducing the registration in an evolution. Use `Modify` to change the
+binding and `Remove` to retire it. The implementation must be an
+`EntityProjection a`. Inspecting it describes its inputs without running
+the result constructor or any computed reads.
+
 **Migrating projections.** Replace `project (person key)` with
 `project key person` and `require key name` with `require name`. Pass
 `include` a function of the subject. The generated `Kyyn.Root` facade

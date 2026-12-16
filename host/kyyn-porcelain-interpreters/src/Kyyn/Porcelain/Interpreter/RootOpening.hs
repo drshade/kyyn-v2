@@ -104,7 +104,7 @@ openSource tree = runExceptT $ do
   unless (all (\(p,_) -> relativeName p /= "facts" && not ("facts/" `isPrefixOf` relativeName p)) (files tree))
     (throwE [errorDiagnostic "assertion.layout" legacyLayout])
   source <- checked (Schema.schemaSource (files tree))
-  Schema.InspectedVocabulary contract closure <- ExceptT (Schema.inspectSchema source)
+  Schema.InspectedVocabulary contract closure _ <- ExceptT (Schema.inspectSchema source)
   let (_, codeEntries) = partition (isRootMaterial . fst) (files tree)
   code <- checked (fileTree codeEntries)
   pure (SourceRoot contract code definition closure)

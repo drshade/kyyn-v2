@@ -154,4 +154,4 @@ checkingMock expected = interpret $ \_ -> \case
 
 schemaMock :: CheckedVocabulary -> Eff (Schema.SchemaInspection : es) a -> Eff es a
 schemaMock contract = interpret $ \_ -> \case
-  Schema.InspectSchema _ -> pure (Right (Schema.InspectedVocabulary contract []))
+  Schema.InspectSchema _ -> pure (Right (Schema.InspectedVocabulary contract [] []))
