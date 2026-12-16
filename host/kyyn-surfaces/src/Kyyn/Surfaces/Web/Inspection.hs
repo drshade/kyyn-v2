@@ -22,7 +22,8 @@ import qualified Data.ByteString as Bytes
 import Lucid
 import Network.HTTP.Types (urlEncode)
 import Data.List (nub)
-import Kyyn.Surfaces.RootBrowsing (entityTitle)
+import Kyyn.Surfaces.RootBrowsing (entityTitle,inputPaths)
+import qualified Kyyn.Types.Projection as P
 import qualified Kyyn.Domain.Vocabulary as V
 import Kyyn.Types.Assertion.Snapshot (parseSnapshot)
 import Kyyn.Domain.Contract
@@ -53,25 +54,40 @@ import qualified Kyyn.Types.Contract as Contract
 import Kyyn.Types.Evolution (Rationale(..))
 import Kyyn.Types.SchemaMetadata
 
-data InspectionRoute = IndexPage | EntitiesPage | AttributesPage | EntityGraphPage K.EntityId | EvolutionPage EvolutionId | AttributePage K.AttributeId | EntityPage K.EntityId | EntityHistoryPage K.EntityId
+data InspectionRoute = IndexPage | ProjectionsPage | ProjectionPage Text | EntitiesPage | AttributesPage | EntityGraphPage K.EntityId | EvolutionPage EvolutionId | AttributePage K.AttributeId | EntityPage K.EntityId | EntityHistoryPage K.EntityId
   | RecordPage K.AttributeId K.EntityId | HistoryPage K.AttributeId K.EntityId | TypePage String
   | QueryPage String (Maybe Text) | ToolPage String | RecipePage Text | RecipeTypePage Text String
   | PluginPage Text | PluginTypePage Text Text Text String | OutputPage String | OutputTypePage String Text String
   | ConnectorPage Text Text | EvidencePage Text Text Text | CaptureTypePage Text Text Text String
 
 -- Keep routing and data acquisition outside the HTML renderer.
-renderInspection :: Maybe EvolutionId -> Either [Diagnostic] SnapshotInspection -> InspectionRoute
+renderInspection :: Maybe EvolutionId -> Either [Diagnostic] SnapshotInspection -> Either [Diagnostic] (V.CheckedVocabulary,Either [Diagnostic] Catalogue) -> InspectionRoute
   -> ([RecordHistoryEntry],[Diagnostic]) -> [EvolutionSummary] -> Maybe EvolutionInspection -> Maybe DeclarationInspection -> LocalInspection -> CatalogueInspection -> Either [Diagnostic] (Html ())
-renderInspection selected snapshot route history summaries evolution declaration local@(LocalInspection _ _ references) catalogue = do
+renderInspection selected snapshot model route history summaries evolution declaration local@(LocalInspection _ _ references) catalogue = do
   (title,body) <- case route of
     IndexPage -> Right ("Knowledge base", indexBody selected snapshot summaries >> catalogueIndex selected snapshot catalogue >> localIndex local)
     EvolutionPage identity -> case evolution of
       Just details -> Right ("Evolution " <> Text.pack (evolutionIdName identity), evolutionBody selected snapshot details references)
       Nothing -> missing "evolution" (evolutionIdName identity)
+    ProjectionsPage -> do
+      (_,entries) <- model
+      pure ("Projections",either diagnosticsBody (projectionIndex selected facts) entries)
+    ProjectionPage name -> do
+      (_,entries) <- model
+      case entries of
+        Left issues -> pure (name,diagnosticsBody issues)
+        Right ps -> case [(binding,plan) | (n,binding,plan) <- ps,n == name] of
+          [(binding,plan)] -> pure (name,projectionBody selected facts binding plan)
+          _ -> missing "projection" (Text.unpack name)
     AttributePage key -> do
-      (root,rows) <- snapshot >>= assertionRows
-      contract <- maybe (missing "attribute" (Text.unpack (K.attributeKey key))) Right (V.lookupAttribute key root)
-      pure (K.attributeKey key,attributeBody selected contract rows)
+      (root,entries) <- model
+      contract@(V.CheckedAttribute binding _ card c) <- maybe (missing "attribute" (Text.unpack (K.attributeKey key))) Right (V.lookupAttribute key root)
+      pure (K.attributeKey key,do
+        p_ (toHtml (Text.unpack binding ++ " · " ++ show card ++ " " ++ haskellType (rootType c)))
+        h2_ "Participating projections"
+        either diagnosticsBody (attributeUses selected key) entries
+        h2_ "Current assertions"
+        forM_ facts (attributeBody selected contract . K.assertions))
     RecordPage key identity -> do
       (root,rows) <- snapshot >>= assertionRows
       let name = K.attributeKey key
@@ -90,8 +106,12 @@ renderInspection selected snapshot route history summaries evolution declaration
       (root,rows) <- snapshot >>= assertionRows
       pure ("Entities",entityDirectory selected root rows)
     AttributesPage -> do
-      (root,rows) <- snapshot >>= assertionRows
-      pure ("Attributes",attributeDirectory selected root rows)
+      (root,_) <- model
+      pure ("Attributes",case facts of
+        Just k -> attributeDirectory selected root (K.assertions k)
+        Nothing -> ul_ $ forM_ (V.rootSchema root) $ \(V.CheckedAttribute _ key card c) -> li_ $ do
+          attributeLink selected key
+          toHtml (" · " ++ show card ++ " " ++ haskellType (rootType c)))
     EntityGraphPage identity -> do
       (_,rows) <- snapshot >>= assertionRows
       pure ("Relationships",relationships True selected identity rows)
@@ -106,6 +126,9 @@ renderInspection selected snapshot route history summaries evolution declaration
           let name = K.attributeKey key
           dt_ $ a_ [href_ (inspectionLink selected ["records",name,entityKeyText])] (toHtml name)
           dd_ $ renderValue selected (contractShape c) (K.valueJSON v)
+        unless (null pairs) $ forM_ facts $ \k -> do
+          h2_ "Projections"
+          either diagnosticsBody (entityUses selected k identity) (model >>= snd)
         relationships False selected identity rows
         p_ $ a_ [href_ (inspectionLink selected ["entities",entityKeyText,"history"])] "View retained history")
     EntityHistoryPage identity -> Right (K.entityKey identity,historyBody selected history)
@@ -180,8 +203,18 @@ renderInspection selected snapshot route history summaries evolution declaration
     RecipePage name -> do
       (title,content) <- declared (Text.unpack name)
       pure (title, p_ (a_ [href_ ("/runs?recipe=" <> Text.decodeUtf8 (urlEncode True (Text.encodeUtf8 name)))] "Recorded runs") >> content)
-  pure $ document selected snapshot title body
+  pure $ document selected snapshot title $ do
+    case (snapshot,model) of
+      (Left problems,Right _) -> do
+        p_ (if selected == Nothing then "Accepted source only" else "Live target source only")
+        p_ "Values, counts, graph and coverage are unavailable."
+        diagnosticsBody problems
+      _ -> mempty
+    body
   where
+    facts = case snapshot of
+      Right (SnapshotInspection _ _ _ raw _) -> either (const Nothing) Just (parseSnapshot raw)
+      Left _ -> Nothing
     scopedType contract link name = case [t | t <- reachableTypes (rootType contract), haskellType t == name] of
       t:_ -> Right (Text.pack name,typeBody link contract t)
       _ -> missing "type" name
@@ -246,6 +279,7 @@ pageDocument selected banner title extraHead content = doctypehtml_ $ do
       a_ [href_ (inspectionLink selected [])] "Index"
       a_ [href_ (inspectionLink selected ["entities"])] "Entities"
       a_ [href_ (inspectionLink selected ["attributes"])] "Attributes"
+      a_ [href_ (inspectionLink selected ["projections"])] "Projections"
       a_ [href_ "/kb/"] "Views"
       a_ [href_ "/runs"] "Runs"
       a_ [href_ "/flows"] "Flows"
@@ -373,8 +407,7 @@ entityLink :: Maybe EvolutionId -> Text -> Html ()
 entityLink selected entityKeyText = a_ [href_ (inspectionLink selected ["entities",entityKeyText])] (toHtml entityKeyText)
 
 attributeBody :: Maybe EvolutionId -> V.CheckedAttribute -> [K.Assertion] -> Html ()
-attributeBody selected (V.CheckedAttribute binding key card contract) rows = do
-  p_ (toHtml (Text.unpack binding ++ " · " ++ show card ++ " " ++ haskellType (rootType contract)))
+attributeBody selected (V.CheckedAttribute _ key _ contract) rows = do
   let pairs = [(K.entityKey e,v) | K.Assertion e a v <- rows,a == key]
   when (null pairs) (p_ "No current assertions.")
   table_ $ do
@@ -867,3 +900,91 @@ catalogueIndex selected snapshot (CatalogueInspection configuration) = do
 lifetimePrefix :: Lifetime -> String
 lifetimePrefix Ordinary = ""
 lifetimePrefix (Interactive _) = "Interactive "
+
+type Catalogue = [(Text,Text,P.CheckedProjection)]
+
+projectionLink :: Maybe EvolutionId -> Text -> Html ()
+projectionLink selected name = a_ [href_ (inspectionLink selected ["projections",name])] (toHtml name)
+
+projectionIndex :: Maybe EvolutionId -> Maybe K.Knowledge -> Catalogue -> Html ()
+projectionIndex selected facts entries = do
+  p_ "A projection selects entities and reads their attributes. One entity can appear in several projections."
+  when (null entries) (p_ "No projections registered in kb.dhall.")
+  forM_ entries $ \(name,binding,plan) -> do
+    h2_ (projectionLink selected name)
+    code_ (toHtml binding)
+    let P.ProjectionDescription selector _ = P.description plan
+    p_ ("Select " >> selectionBody selected selector)
+    coverageSummary facts plan
+
+projectionBody :: Maybe EvolutionId -> Maybe K.Knowledge -> Text -> P.CheckedProjection -> Html ()
+projectionBody selected facts binding plan = do
+  let P.ProjectionDescription selector fields = P.description plan
+  code_ (toHtml binding)
+  h2_ "Selection"
+  p_ (selectionBody selected selector)
+  h2_ "Inputs"
+  inputTree selected fields
+  h2_ "Declared input availability"
+  coverageSummary facts plan
+  forM_ facts $ \k -> table_ $ do
+    thead_ $ tr_ (th_ "Entity" >> th_ "Declared inputs" >> th_ "Missing" >> th_ "Opaque inputs")
+    tbody_ $ forM_ (P.selectedCoverage k plan) $ \(key,status) -> tr_ $ do
+      td_ (entityLink selected (K.entityKey key))
+      coverageCells selected status
+
+coverageSummary :: Maybe K.Knowledge -> P.CheckedProjection -> Html ()
+coverageSummary facts plan = p_ $ do
+  forM_ facts $ \k -> do
+    let matches = P.selectedCoverage k plan
+        complete = length [() | (_,P.Coverage P.Complete _) <- matches]
+    toHtml (show (length matches) ++ " selected · " ++ show complete ++ " complete · " ++
+      show (length matches - complete) ++ " incomplete · ")
+  toHtml ("Opaque inputs: " ++ show (P.opaqueCount plan))
+
+coverageCells :: Maybe EvolutionId -> P.Coverage -> Html ()
+coverageCells selected (P.Coverage status count) = do
+  td_ $ case status of
+    P.Complete -> "Complete"
+    P.Incomplete _ -> "Incomplete"
+    P.Outside -> "Outside"
+  td_ $ case status of
+    P.Incomplete missing -> forM_ missing $ \(P.Missing key attribute) -> div_ $ do
+      entityLink selected (K.entityKey key)
+      " · "
+      attributeLink selected attribute
+    _ -> "—"
+  td_ (toHtml (show count))
+
+selectionBody :: Maybe EvolutionId -> P.Selection -> Html ()
+selectionBody selected selector = case selector of
+  P.AllSubjects -> "all asserted entities"
+  P.Present a -> "entities with " >> attributeLink selected a
+  P.Equals a v -> attributeLink selected a >> " = " >> code_ (toHtml (Text.decodeUtf8 (K.valueBytes v)))
+  P.Both l r -> selectionBody selected l >> " and " >> selectionBody selected r
+
+inputTree :: Maybe EvolutionId -> [P.Input] -> Html ()
+inputTree selected fields = ol_ $ forM_ fields $ \field -> li_ $ case field of
+  P.Subject -> "Entity key"
+  P.Required a -> "Required · " >> attributeLink selected a
+  P.Optional a -> "Optional · " >> attributeLink selected a
+  P.ManyValues a -> "All values · " >> attributeLink selected a
+  P.Through a nested -> "Follow · " >> attributeLink selected a >> inputTree selected nested
+  P.Computed -> "Computed · opaque"
+
+attributeUses :: Maybe EvolutionId -> K.AttributeId -> Catalogue -> Html ()
+attributeUses selected key entries = do
+  let uses = [(name,path) | (name,_,plan) <- entries,path <- inputPaths plan,last path == key]
+  when (null uses) (p_ "No declared uses.")
+  forM_ uses $ \(name,path) -> p_ $ do
+    projectionLink selected name
+    forM_ path $ \a -> " → " >> attributeLink selected a
+
+entityUses :: Maybe EvolutionId -> K.Knowledge -> K.EntityId -> Catalogue -> Html ()
+entityUses selected k key entries = do
+  let matches = [(name,status) | (name,_,plan) <- entries,let status = P.coverage k plan key,P.availability status /= P.Outside]
+  if null matches then p_ "No registered projections select this entity." else table_ $ do
+    thead_ $ tr_ (th_ "Projection" >> th_ "Declared inputs" >> th_ "Missing" >> th_ "Opaque inputs")
+    tbody_ $ forM_ matches $ \(name,status) -> tr_ $ do
+      td_ (projectionLink selected name)
+      coverageCells selected status

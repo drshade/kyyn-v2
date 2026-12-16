@@ -10,7 +10,11 @@ import Kyyn.Configuration (Host, SelectedKb(..), selectKnowledgeBase)
 import Kyyn.Composition.Runtime
 import Kyyn.Domain.Diagnostic (errorDiagnostic)
 import Kyyn.Domain.Evolution
-import Kyyn.Domain.Inspection (EvolutionInspection(..), DeclarationRequest(..), LocalInspection(..), CatalogueInspection(..), ConfigurationInspection(..))
+import Kyyn.Domain.Root (Root(Root), SourceRoot(SourceRoot), CheckedValue(CheckedValue))
+import Kyyn.Porcelain.Capability.RootStore (loadRootValueForChecking,readRootDefinition)
+import Kyyn.Porcelain.Capability.RootOpening (inspectProjections)
+import qualified Kyyn.Porcelain.Operation.Root as Root
+import Kyyn.Domain.Inspection (SnapshotInspection(..), EvolutionInspection(..), DeclarationRequest(..), LocalInspection(..), CatalogueInspection(..), ConfigurationInspection(..))
 import Kyyn.Domain.EvolutionReport (EvolutionReport(..))
 import Kyyn.Domain.SnapshotReport (SnapshotStep(..))
 import qualified Kyyn.Types.Assertion as K
@@ -59,7 +63,39 @@ inspectPage host scope path parameters = case selection of
                     (EvolutionPage identity,Just (EvolutionInspection (WorkspaceManifest _ _ _ state _) _ _ _))
                       | state /= Accepted -> Just identity
                     _ -> selected
-              snapshot <- ExceptT (Right <$> inspectSnapshot kb revision shown)
+              let modelPage = case route of
+                    IndexPage -> True
+                    AttributesPage -> True
+                    AttributePage _ -> True
+                    ProjectionsPage -> True
+                    ProjectionPage _ -> True
+                    EntityPage _ -> True
+                    EntitiesPage -> True
+                    EntityGraphPage _ -> True
+                    RecordPage _ _ -> True
+                    _ -> False
+              snapshot <- ExceptT $ fmap Right $ case shown of
+                Just ident | modelPage -> runExceptT $ do
+                  (base,root@(Root _ _ code _)) <- ExceptT (Root.freshDraft kb ident)
+                  CheckedValue _ raw <- ExceptT (loadRootValueForChecking root)
+                  definition <- ExceptT (readRootDefinition code)
+                  pure (SnapshotInspection base shown root raw definition)
+                _ -> inspectSnapshot kb revision shown
+              let discover schema code definition = ExceptT (Right <$> inspectProjections schema code definition)
+              model <- ExceptT $ fmap Right $ runExceptT $ do
+                (schema,code,definition) <- case snapshot of
+                  Right (SnapshotInspection _ _ (Root schema _ code _) _ definition) -> pure (schema,code,definition)
+                  Left issues | not modelPage -> ExceptT (pure (Left issues))
+                  Left _ -> do
+                    SourceRoot schema code definition _ <- ExceptT (Root.sourceRootAt kb revision shown)
+                    pure (schema,code,definition)
+                entries <- case route of
+                  AttributePage _ -> discover schema code definition
+                  EntityPage _ -> discover schema code definition
+                  ProjectionsPage -> discover schema code definition
+                  ProjectionPage _ -> discover schema code definition
+                  _ -> pure (Right [])
+                pure (schema,entries)
               summaries <- case route of
                 IndexPage -> ExceptT (Store.listEvolutions kb AllEvolutions)
                 _ -> pure []
@@ -95,7 +131,7 @@ inspectPage host scope path parameters = case selection of
                       concat [refs | SnapshotStep _ (Rationale _ refs) _ <- steps]
                     _ -> []
               references <- ExceptT (Right <$> inspectEvidenceReferences kb revision evidence)
-              ExceptT (pure (renderInspection shown snapshot route history summaries details declaration (LocalInspection connectors item references) (CatalogueInspection configuration)))
+              ExceptT (pure (renderInspection shown snapshot model route history summaries details declaration (LocalInspection connectors item references) (CatalogueInspection configuration)))
           pure $ case result of
             Left response -> failed selected response
             Right (Left failure) -> failed selected (operationalFailure failure)
@@ -116,6 +152,8 @@ inspectPage host scope path parameters = case selection of
       route <- case path of
         [] -> Right IndexPage
         ["evolutions",identity] -> EvolutionPage <$> checkedId identity
+        ["projections"] -> Right ProjectionsPage
+        ["projections",name] -> Right (ProjectionPage (identitySegment name))
         ["entities"] -> Right EntitiesPage
         ["attributes"] -> Right AttributesPage
         ["entities",identity,"graph"] -> EntityGraphPage <$> either bad Right (K.entityId (identitySegment identity))
