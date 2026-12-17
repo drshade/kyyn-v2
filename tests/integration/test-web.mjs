@@ -2,7 +2,7 @@
 // last-successful candidate after failed checks, accepted refresh, asset confinement,
 // browser helper semantics and guest build reuse after view-only edits.
 // Inspection: saved candidate schema/facts, context selection, escaped source,
-// entity and attribute directories, nested reference paths, graph navigation, removed records, read-only routes and accepted refresh.
+// typed projection results, incomplete subjects, entity and attribute directories, nested reference paths, graph navigation, removed records, read-only routes and accepted refresh.
 // Declarations: explicit-input query results, captured modules, open/closed recipes,
 // and model-capable tools described without execution, local inspection assets,
 // Haskell markup, long instruction/flow fallbacks and recipe-scoped state contracts
