@@ -10,6 +10,7 @@ library
     Kyyn.Schema,
     Kyyn.Validation,
     Kyyn.Query,
+    Kyyn.Mandate,
     Kyyn.Evolution,
     Kyyn.Edit,
     Kyyn.Optics,
@@ -25,7 +26,7 @@ library
 
 library internal
   hs-source-dirs: src
-  exposed-modules: Kyyn.Contract Kyyn.Schema Kyyn.Validation Kyyn.Query Kyyn.Evolution Kyyn.Edit Kyyn.Optics
+  exposed-modules: Kyyn.Contract Kyyn.Schema Kyyn.Validation Kyyn.Query Kyyn.Mandate Kyyn.Evolution Kyyn.Edit Kyyn.Optics
     Kyyn.Recipe Kyyn.Interactive
     Kyyn.Plugin Kyyn.Plugin.Host Kyyn.Plugin.Event Kyyn.Plugin.Live Kyyn.Plugin.Sink
      Kyyn.AssertionEdit Kyyn.AssertionQuery Kyyn.Attribute Kyyn.Contract.Scalars Kyyn.Contract.Wire Kyyn.Evolution.Stored Kyyn.Evolution.Target Kyyn.Evolution.Preparation Kyyn.Evolution.KnowledgeBase Kyyn.Edit.Internal Kyyn.Recipe.Edit Kyyn.Recipe.Evolution Kyyn.Interactive.Query Kyyn.Interactive.Event Kyyn.Interactive.Internal Kyyn.Interactive.Control Kyyn.Recipe.Internal
@@ -125,6 +126,7 @@ test-suite target-evolution
 test-suite assertion-values
   type: exitcode-stdio-1.0
   main-is: AssertionValues.hs
+  other-modules: MandateTests
   hs-source-dirs: test
   default-language: GHC2021
   ghc-options: -Wall -Werror

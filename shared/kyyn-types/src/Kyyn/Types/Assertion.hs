@@ -2,11 +2,12 @@
 -- | Snapshot-independent assertion algebra. File layout belongs to the host.
 module Kyyn.Types.Assertion
   ( EntityId, entityId, entityKey, AttributeId, attributeIdFromText, attributeKey
-  , Descriptor(..), Cardinality(..), Assertion(..), Knowledge, assertions, knowledge, empty
+  , Descriptor(..), Cardinality(..), Assertion(..), Knowledge, assertions, knowledge, empty, filterAssertions
   , values, assert, withdraw, withdrawOne, Changes(..), difference
   , rowBytes, parseRow, parseTriple, Value, valueJSON, valueBytes, valueReferences, referencePaths, ReferenceStep(..)
   ) where
 
+import Control.Monad (filterM)
 import qualified Data.Aeson as J
 import Data.ByteString (ByteString)
 import qualified Data.ByteString.Builder as B
@@ -39,6 +40,10 @@ empty = Knowledge Set.empty
 
 assertions :: Knowledge -> [Assertion]
 assertions (Knowledge xs) = Set.toAscList xs
+
+-- Filtering preserves the canonical order and uniqueness of the input.
+filterAssertions :: Monad m => (Assertion -> m Bool) -> Knowledge -> m Knowledge
+filterAssertions predicate = fmap (Knowledge . Set.fromDistinctAscList) . filterM predicate . assertions
 
 -- Refuse duplicate input before a set can hide it.
 knowledge :: [Assertion] -> Either Text Knowledge
