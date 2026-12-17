@@ -1,5 +1,5 @@
 module Kyyn.Porcelain.Operation.Root
-  ( freshDraft, checkRootAt, inspectRootAt, sourceCodeAt, sourceRootAt, listRootTools, selectRootTool
+  ( projectionRecords, freshDraft, checkRootAt, inspectRootAt, sourceCodeAt, sourceRootAt, listRootTools, selectRootTool
   , selectSchemaType, selectAttribute, prepareRootAt, initializeKnowledgeBase ) where
 
 import Control.Monad (unless, when)
@@ -9,6 +9,10 @@ import Data.Coerce (coerce)
 import Kyyn.Domain.Contract (rootType)
 import Kyyn.Domain.Vocabulary
 import Kyyn.Types.Assertion (attributeKey)
+import Kyyn.Types.Assertion.Snapshot (parseSnapshot)
+import qualified Kyyn.Types.Projection as P
+import Kyyn.Domain.Guest (ProjectionDescriptor(..))
+import Kyyn.Domain.Query (ProjectionReport(..))
 import qualified Data.Text as Text
 import Data.List (nub)
 import Kyyn.Domain.DataType (DataType(..), reachableTypes, haskellType)
@@ -22,14 +26,32 @@ import Kyyn.Domain.Diagnostic
 import Kyyn.Domain.Git (GitRevision, TreePath(..), CommitMetadata)
 import Kyyn.Domain.Publication (InitializationTarget, InitializationResult)
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..))
-import Kyyn.Domain.Root (Root, CheckedValue, SourceRoot(..))
+import Kyyn.Domain.Root (Root, CheckedValue(..), SourceRoot(..))
 import Kyyn.Porcelain.Capability.KnowledgeBaseInitialization (KnowledgeBaseInitialization, publishInitialRoot)
 import Kyyn.Porcelain.Capability.RootOpening (RootOpening, loadRootAt, loadSourceAt, openCapturedSource, openCapturedRoot)
 import qualified Kyyn.Porcelain.Capability.EvolutionStore as Evolution
-import Kyyn.Porcelain.Capability.RootExecution (RootExecution, PreparedRoot, prepareRoot)
+import Kyyn.Porcelain.Capability.RootExecution (RootExecution, PreparedRoot, prepareRoot, preparedRoot, preparedProjections, executeProjection)
 import Kyyn.Porcelain.Capability.RootStore (RootStore, rootLocation, loadRootValueForChecking)
 import Kyyn.Porcelain.Operation.Validation (checkRoot)
 import Kyyn.Porcelain.Validated (Validated, validatedValue)
+
+-- Keep both tables tied to one validation and one structural coverage pass.
+projectionRecords :: (RootExecution :> es, RootStore :> es)
+  => PreparedRoot -> Validated Root -> Text.Text -> Eff es (Either [Diagnostic] ProjectionReport)
+projectionRecords prepared validated name = runExceptT $ do
+  let root = validatedValue validated
+  unless (preparedRoot prepared == root)
+    (throwE [errorDiagnostic "projection.snapshot" "Prepared and validated roots differ"])
+  plan <- case [p | ProjectionDescriptor n _ p _ <- preparedProjections prepared, n == name] of
+    [p] -> pure p
+    _ -> throwE [errorDiagnostic "projection.unknown" ("Unknown projection: " ++ Text.unpack name)]
+  CheckedValue _ raw <- ExceptT (loadRootValueForChecking root)
+  facts <- either (throwE . pure . errorDiagnostic "projection.snapshot" . Text.unpack) pure (parseSnapshot raw)
+  let selected = P.selectedCoverage facts plan
+      complete = [e | (e,P.Coverage P.Complete _) <- selected]
+      missing = [(e,pairs) | (e,P.Coverage (P.Incomplete pairs) _) <- selected]
+  rows <- if null complete then pure (Right []) else ExceptT (Right <$> executeProjection prepared name complete)
+  pure (ProjectionReport rows missing (P.opaqueCount plan))
 
 freshDraft :: Evolution.EvolutionStore :> es
   => KnowledgeBase -> EvolutionId -> Eff es (Either [Diagnostic] (GitRevision,Root))

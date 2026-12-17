@@ -1,11 +1,13 @@
 {-# LANGUAGE DataKinds, TypeFamilies #-}
 module Kyyn.Porcelain.Capability.RootExecution
-  ( RootExecution(..), PreparedRoot, PreparedOutput(..), prepareRoot, preparedRoot, preparedProjections, preparedQueries, selectQuery, preparedPlugins, preparedOutputs, validateRoot, queryRoot ) where
+  ( RootExecution(..), PreparedRoot, PreparedOutput(..), prepareRoot, preparedRoot, preparedProjections, preparedQueries, selectQuery, preparedPlugins, preparedOutputs, validateRoot, executeProjection, queryRoot ) where
 
 import Kyyn.Domain.Guest (ProjectionDescriptor)
 import Kyyn.Domain.CompiledEntry (entryDescription)
 import Kyyn.Domain.Guest (InspectedVocabulary(..))
 import Kyyn.Types.Guest (GuestEntry(ValidatorEntry))
+import Data.Text (Text)
+import Kyyn.Types.Assertion (EntityId)
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
 import Effectful.Dispatch.Dynamic (send)
 import Kyyn.Domain.Diagnostic (Diagnostic, ValidationReport, errorDiagnostic)
@@ -17,6 +19,8 @@ import Kyyn.Domain.PreparedPlugin (PreparedPlugin)
 data RootExecution :: Effect where
   PrepareRoot :: Root -> RootExecution m (Either [Diagnostic] PreparedRoot)
   ValidateRoot :: PreparedRoot -> RootExecution m (Either [Diagnostic] ValidationReport)
+  ExecuteProjection :: PreparedRoot -> Text -> [EntityId]
+    -> RootExecution m (Either [Diagnostic] [(EntityId,CheckedValue)])
   ExecuteQuery :: PreparedRoot -> QueryDescriptor -> CheckedValue -> RootExecution m (Either [Diagnostic] QueryResult)
 
 type instance DispatchOf RootExecution = Dynamic
@@ -43,6 +47,10 @@ preparedPlugins (PreparedRoot _ _ _ _ plugins _) = plugins
 
 preparedOutputs :: PreparedRoot -> [PreparedOutput]
 preparedOutputs (PreparedRoot _ _ _ _ _ outputs) = outputs
+
+executeProjection :: RootExecution :> es => PreparedRoot -> Text -> [EntityId]
+  -> Eff es (Either [Diagnostic] [(EntityId,CheckedValue)])
+executeProjection root name = send . ExecuteProjection root name
 
 queryRoot :: RootExecution :> es => PreparedRoot -> QueryDescriptor -> CheckedValue -> Eff es (Either [Diagnostic] QueryResult)
 queryRoot root descriptor = send . ExecuteQuery root descriptor

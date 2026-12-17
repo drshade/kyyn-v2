@@ -127,6 +127,7 @@ executionMock :: Root -> QueryDescriptor -> Either [Diagnostic] () -> Validation
 executionMock expectedRoot descriptor codeResult report actual = interpret $ \_ -> \case
   PrepareRoot root -> same root >> pure (fmap (\() -> PreparedRoot root "validator" unused [PreparedQuery descriptor "query" unused] [] []) codeResult)
   ValidateRoot root -> same (preparedRoot root) >> pure (Right report)
+  ExecuteProjection {} -> error "Unexpected projection execution"
   ExecuteQuery root query _ -> do
     same (preparedRoot root)
     unless (query == descriptor) (error "Example used an unexpected query descriptor")
@@ -141,6 +142,7 @@ failingExecution :: Failure :> es => OperationalFailure -> Eff (RootExecution : 
 failingExecution failure = interpret $ \_ -> \case
   PrepareRoot root -> pure (Right (PreparedRoot root "validator" (error "Unexpected bytecode use") [] [] []))
   ValidateRoot _ -> raiseFailure failure
+  ExecuteProjection {} -> error "Unexpected projection execution"
   ExecuteQuery _ _ _ -> error "Example ran after failed validation"
 
 scalar :: Text.Text -> D.ScalarKind -> D.Description

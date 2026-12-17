@@ -18,7 +18,7 @@ import Kyyn.Types.Vocabulary (Vocabulary)
 import Kyyn.Types.SchemaMetadata
 
 -- One request codec is used by the host and the executable it describes.
-data GuestRequest = Describe | Invoke Text Value deriving (Eq, Show)
+data GuestRequest = Describe | Invoke Text Value | Project Text Value [Text] deriving (Eq, Show)
 data DescriptionFormat = Tree | Dot | Mermaid deriving (Eq, Show)
 data RecipeInvocation = RunRecipe Value Value Value | RenderRecipe DescriptionFormat | CaptureRecipeGraph deriving (Eq, Show)
 data InteractiveInvocation
@@ -80,6 +80,8 @@ data CapturedInvocation = CapturedInvocation
 
 instance ToJSON GuestRequest where
   toJSON Describe = object ["operation" .= String "describe"]
+  toJSON (Project name root subjects) = object
+    ["operation" .= String "project","name" .= name,"root" .= root,"subjects" .= subjects]
   toJSON (Invoke entry argument) = object
     ["operation" .= String "invoke","entry" .= entry,"argument" .= argument]
 instance FromJSON GuestRequest where
@@ -87,6 +89,8 @@ instance FromJSON GuestRequest where
     operation <- fields .: "operation"
     case operation :: Text of
       "describe" -> exactObject "describe request" ["operation"] (const (pure Describe)) value
+      "project" -> exactObject "projection request" ["operation","name","root","subjects"]
+        (\request -> Project <$> request .: "name" <*> request .: "root" <*> request .: "subjects") value
       "invoke" -> exactObject "invoke request" ["operation","entry","argument"]
         (\request -> Invoke <$> request .: "entry" <*> request .: "argument") value
       _ -> fail "Unknown guest operation") value

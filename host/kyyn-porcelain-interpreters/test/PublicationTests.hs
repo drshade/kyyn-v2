@@ -348,6 +348,7 @@ validationMock mode = interpret $ \_ operation -> case mode of
   Just valid -> case operation of
     PrepareRoot root -> pure (Right (PreparedRoot root "validator" (error "Unexpected bytecode use") [] [] []))
     ValidateRoot _ -> pure (Right (ValidationReport (if valid then [] else [errorDiagnostic "test.invalid" "Invalid candidate"])))
+    ExecuteProjection {} -> error "Unexpected projection execution"
     ExecuteQuery {} -> error "Unexpected query"
 
 noOpening :: Eff (RootOpening : es) a -> Eff es a
