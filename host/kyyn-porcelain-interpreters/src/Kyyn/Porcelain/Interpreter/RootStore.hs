@@ -37,6 +37,7 @@ import qualified Kyyn.Plumbing.Capability.DhallHandling as Dhall
 import Kyyn.Porcelain.Capability.RootStore (RootStore(..))
 import Kyyn.Porcelain.Protocol.Views (readViews)
 import Kyyn.Porcelain.Protocol.ModelConfiguration (readModelConfiguration)
+import Kyyn.Porcelain.Interpreter.MandateEvaluation (registration)
 import Kyyn.Porcelain.Validated (validatedValue)
 
 runRootStore :: Dhall.DhallHandling :> es => Eff (RootStore : es) a -> Eff es a
@@ -55,7 +56,7 @@ runRootStore = interpret $ \_ -> \case
     _ <- ExceptT (Dhall.encodeValue (contractShape contract) value)
     pure (CheckedValue (contractId contract) value)
   ReadRootDefinition code -> runExceptT $ do
-    (definition,_,_) <- readDefinition code
+    (definition,_,_) <- decodeDefinition True code
     pure definition
   CheckRootValue selected value -> pure $ do
     _ <- Store.decodeSnapshot selected value
@@ -83,18 +84,21 @@ runRootStore = interpret $ \_ -> \case
 -- Decode the whole definition once for consumers that compare registrations.
 readDefinition :: Dhall.DhallHandling :> es
   => FileTree -> Result es (RootDefinition, [ViewDefinition], Maybe ModelConfiguration)
-readDefinition code = do
+readDefinition = decodeDefinition False
+
+-- Evolution scope comparisons must refuse governed sources until they
+-- include policy changes and provenance. Accepted reads can open them.
+decodeDefinition :: Dhall.DhallHandling :> es
+  => Bool -> FileTree -> Result es (RootDefinition, [ViewDefinition], Maybe ModelConfiguration)
+decodeDefinition allowPolicy code = do
     (manifest,manifestSource) <- do
       path <- liftChecked (relativePath "kb.dhall")
       bytes <- maybe (problem "Missing kb.dhall") pure (lookup path (files code))
       source <- liftChecked (either (Left . show) Right (Text.decodeUtf8' bytes))
-      (_,value) <- ExceptT (Dhall.inferValue source)
+      inferred@(_,value) <- ExceptT (Dhall.inferValue source)
+      policy <- ExceptT (pure (registration inferred))
+      ensure (allowPolicy || policy == Nothing) "Governed evolution changes are not yet supported"
       fields <- record value
-      ensure (not (Keys.member "schemaType" fields))
-        "kb.dhall contains schemaType from before typed assertions. Convert this KB by hand. See ‘Convert an existing KB’ in kyyn-v2 guide."
-      let unexpected = [Key.toString key | key <- Keys.keys fields, key `notElem`
-            ["attributes","projections","schemaMetadata","validator","queries","tools","outputs","views","model"]]
-      ensure (null unexpected) ("Unexpected kb.dhall fields: " ++ unwords unexpected)
       ensure (Keys.member "tools" fields)
         "Missing kb.dhall field tools. If this KB has no tools, include tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text }"
       _ <- ExceptT (Dhall.decodeValue (Record ([("attributes",List (Scalar TextScalar))] ++ [(name, Scalar TextScalar) | name <- ["schemaMetadata", "validator"]] ++

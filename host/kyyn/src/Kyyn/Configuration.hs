@@ -1,12 +1,16 @@
 {-# LANGUAGE DataKinds #-}
 module Kyyn.Configuration
-  ( Host(..), SelectedKb(..), configure, selectKnowledgeBase, commitMetadata, runGitIO ) where
+  ( Host(..), SelectedKb(..), configure, selectKnowledgeBase, selectForCommand, mandateRefusal, commitMetadata, runGitIO ) where
 
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import Control.Monad.IO.Class (liftIO)
 import Data.Time.Clock.POSIX (getPOSIXTime)
-import Effectful (Eff, IOE, runEff)
-import Kyyn.Domain.Diagnostic (errorDiagnostic)
+import Effectful (Eff, IOE, runEff, runPureEff)
+import qualified Data.Text.Encoding as Text
+import Kyyn.Plumbing.Interpreter.DhallHandling (runDhallHandling)
+import Kyyn.Plumbing.Capability.DhallHandling (inferValue)
+import Kyyn.Porcelain.Interpreter.MandateEvaluation (registration)
+import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Composition.Timings (Timings, newTimings)
 import Kyyn.Domain.Git
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..))
@@ -32,7 +36,7 @@ data SelectedKb = SelectedKb
   { knowledgeBase :: KnowledgeBase, revision :: GitRevision, branch :: Maybe LocalBranch }
 
 configure :: Cli.Selection -> IO (Either Response (Host, DirectoryScope))
-configure (Cli.Selection path gitOverride nixOverride) = runExceptT $ do
+configure (Cli.Selection path gitOverride nixOverride _) = runExceptT $ do
   kbPath <- liftIO (canonicalizePath path)
   scope <- either (invalid "kb.path") pure (directoryScope kbPath)
   executable <- liftIO (findExecutable (maybe "git" id gitOverride))
@@ -52,11 +56,24 @@ runGitIO (Host executable environment _ _ _ _ _) = runEff . runFailure . runProc
 
 selectKnowledgeBase :: Host -> DirectoryScope -> IO (Either Response SelectedKb)
 selectKnowledgeBase host scope = do
+  selected <- selectForCommand host scope
+  pure $ case selected of
+    Right (kb,Right False) -> Right kb
+    Right _ -> Left mandateRefusal
+    Left failure -> Left failure
+
+mandateRefusal :: Response
+mandateRefusal = refusal [errorDiagnostic "mandate.refused" "Cannot establish access to this knowledge base. A trusted local operator can diagnose the root with --operator root check."]
+
+-- Resolve HEAD once. An uncommitted edit or draft cannot turn off the
+-- policy for this command. Web requests use selectKnowledgeBase above.
+selectForCommand :: Host -> DirectoryScope -> IO (Either Response (SelectedKb,Either [Diagnostic] Bool))
+selectForCommand host scope = do
   exists <- doesDirectoryExist (scopePath scope)
   if exists then selectExistingKnowledgeBase host scope
   else pure (Left (refusal [errorDiagnostic "kb.directory" ("No KB directory exists at " ++ scopePath scope)]))
 
-selectExistingKnowledgeBase :: Host -> DirectoryScope -> IO (Either Response SelectedKb)
+selectExistingKnowledgeBase :: Host -> DirectoryScope -> IO (Either Response (SelectedKb,Either [Diagnostic] Bool))
 selectExistingKnowledgeBase host scope = do
   result <- runGitIO host $ runExceptT $ do
     (repository,prefix) <- ExceptT (Git.discoverRepository scope)
@@ -67,10 +84,17 @@ selectExistingKnowledgeBase host scope = do
     case manifest of
       Nothing -> throwE [errorDiagnostic "kb.not-found"
         ("No accepted root/kb.dhall at " ++ scopePath scope ++ "; select the KB directory with --kb PATH")]
-      Just _ -> do
+      Just bytes -> do
         branch <- ExceptT (Right <$> Git.checkedOutBranch repository)
-        pure (SelectedKb (KnowledgeBase repository prefix) revision branch)
-  pure (either (Left . operationalFailure) (either (Left . refusal) Right) result)
+        pure (SelectedKb (KnowledgeBase repository prefix) revision branch,bytes)
+  pure $ do
+    (selected,bytes) <- either (Left . operationalFailure) (either (Left . refusal) Right) result
+    let admission = do
+          source <- either (const (Left [errorDiagnostic "root.storage" "kb.dhall must contain UTF-8 text"]))
+            Right (Text.decodeUtf8' bytes)
+          policy <- runPureEff (runDhallHandling (inferValue source)) >>= registration
+          pure (maybe False (const True) policy)
+    pure (selected,admission)
 
 commitMetadata :: Host -> Repository -> String -> IO (Either Response CommitMetadata)
 commitMetadata host repository message = do

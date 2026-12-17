@@ -20,6 +20,8 @@ import Kyyn.Domain.Recipe (DescriptionFormat(..))
 import Data.Coerce (coerce)
 import Kyyn.Domain.Secret (SecretName, secretName)
 import Options.Applicative
+import Kyyn.Domain.Mandate (LocalCaller(..))
+import Kyyn.Types.Mandate (principal)
 
 data Invocation = Invocation
   { selection :: Selection
@@ -31,11 +33,12 @@ data Selection = Selection
   { kb :: FilePath
   , git :: Maybe FilePath
   , nix :: Maybe FilePath
+  , caller :: LocalCaller
   } deriving (Eq, Show)
 
 data OutputMode = Human | Json deriving (Eq, Show)
 
-data Command = WebServe Int (Maybe EvolutionId) | Guide | Kb KbCommand | Root RootCommand | Evolution EvolutionCommand | Guest (Maybe EvolutionId) GuestCommand | Plugin PluginCommand | Tap TapCommand | Evidence EvidenceCommand | Secret SecretCommand | Run RunCommand | Flow FlowCommand deriving (Eq, Show)
+data Command = ShowMandate | WebServe Int (Maybe EvolutionId) | Guide | Kb KbCommand | Root RootCommand | Evolution EvolutionCommand | Guest (Maybe EvolutionId) GuestCommand | Plugin PluginCommand | Tap TapCommand | Evidence EvidenceCommand | Secret SecretCommand | Run RunCommand | Flow FlowCommand deriving (Eq, Show)
 data FlowCommand = StartFlow RecipeId (Maybe String) (Maybe String) | ListFlows | ShowFlow FlowInstanceId
   | FulfilFlow FlowInstanceId (Maybe String) (Maybe String) String | AwaitFlow FlowInstanceId
   | CancelFlow FlowInstanceId CancelScope | RetryFlow FlowInstanceId
@@ -129,6 +132,8 @@ invocation = Invocation <$> selectionParser
   <*> flag Human Json (long "json" <> help "Write structured JSON results")
   <*> hsubparser
     (group "guide" "Read the bundled authoring guide (no KB required)" (pure Guide)
+    <> group "mandate" "Inspect effective local permissions" (hsubparser
+      (group "show" "Show this caller's mandate at the accepted root" (pure ShowMandate)))
     <> group "kb" "Create a knowledge base" (hsubparser
       (group "init" "Initialize an empty knowledge base and commit its validated root" (pure (Kb InitKb))))
     <> group "web" "Serve KB-owned domain views" (hsubparser
@@ -266,6 +271,10 @@ selectionParser = Selection
       <> help "Git executable override (default: locate Git on PATH)"))
   <*> optional (strOption (long "nix" <> metavar "EXECUTABLE"
       <> help "Nix executable override"))
+  <*> (flag' LocalOperator (long "operator" <> help "Explicit trusted local access (unavailable to servers)")
+    <|> option (eitherReader (either (Left . Text.unpack) (Right . Impersonate) . principal . Text.pack))
+      (long "as" <> metavar "PRINCIPAL" <> help "Simulate a direct principal at the accepted root")
+    <|> pure Unspecified)
 
 rootParser :: Parser RootCommand
 rootParser = hsubparser

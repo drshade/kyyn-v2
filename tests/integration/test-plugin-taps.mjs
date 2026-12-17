@@ -48,7 +48,7 @@ function catalogue(description = 'Folder evidence') {
 }
 try {
   fs.copyFileSync(process.argv[2], exe); fs.chmodSync(exe, 0o755);
-  write(path.join(kb, 'root/kb.dhall'), 'Invalid schema: discovery must not read this');
+  write(path.join(kb, 'root/kb.dhall'), '{ attributes = [ "Uncompiled.items" ] }');
   git(repo, 'init', '-q', '-b', 'main');
   const initial = commit(repo);
   const workspace = path.join(kb, 'evolutions', id);

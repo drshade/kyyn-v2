@@ -1,5 +1,5 @@
 {-# LANGUAGE TupleSections, TypeApplications #-}
-module Kyyn.Composition.Queries (dispatchQueries) where
+module Kyyn.Composition.Queries (dispatchQueries, answerQuery) where
 
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import Data.List (intercalate)
@@ -25,9 +25,9 @@ import Kyyn.Porcelain.Interpreter.EvolutionStore (runEvolutionStore)
 import Kyyn.Porcelain.Interpreter.WorkspaceSnapshotCodec (runWorkspaceSnapshotCodec)
 import Kyyn.Domain.Query (QueryDescriptor(..), QueryResult(..))
 import Kyyn.Domain.Value (CheckedValue(..))
-import Kyyn.Plumbing.Capability.DhallHandling (renderType, decodeValue, encodeValue)
+import Kyyn.Plumbing.Capability.DhallHandling (DhallHandling, renderType, decodeValue, encodeValue)
 import qualified Kyyn.Porcelain.Operation.Root as Root
-import Kyyn.Porcelain.Capability.RootExecution (prepareRoot, preparedQueries, selectQuery, queryRoot)
+import Kyyn.Porcelain.Capability.RootExecution (prepareRoot, preparedQueries, queryRoot)
 import Kyyn.Porcelain.Interpreter.RootOpening (runRootOpening)
 import Kyyn.Porcelain.Interpreter.PluginPreparation (runPluginPreparation)
 import Kyyn.Porcelain.Interpreter.ToolPreparation (runToolPreparation)
@@ -51,32 +51,38 @@ dispatchQueries host command (SelectedKb kb@(KnowledgeBase repository _) revisio
         (base,root) <- ExceptT (Root.freshDraft kb identity)
         (base,,[]) <$> ExceptT (prepareRoot root)
     -- Once a root is selected, a refusal says what was read and what was not, as a success does.
-    answered <- ExceptT (Right <$> runExceptT (answer prepared))
+    let run descriptor args = fmap (fmap (\(QueryResult value _) -> value)) (queryRoot prepared descriptor args)
+    answered <- ExceptT (Right <$> runExceptT (answerQuery command (preparedQueries prepared) run))
     let Response outcome value messages diagnostics context = browsingContext base draft (either refusal id answered)
     pure (Response outcome value messages (notices ++ diagnostics) context)
   where
-    answer prepared = do
-      let queries = preparedQueries prepared
-          select name = ExceptT (pure (selectQuery prepared name))
-      case command of
-        Cli.ListQueries _ -> pure (queryListResult queries)
-        Cli.ShowQuery name _ -> do
-          descriptor@(QueryDescriptor _ _ input output) <- select name
-          queryDescriptionResult descriptor <$> (ExceptT (Right <$> renderType (contractShape input)))
-            <*> (ExceptT (Right <$> renderType (contractShape output)))
-        Cli.ExecuteQuery name supplied _ -> do
-          descriptor@(QueryDescriptor _ _ input output) <- select name
-          arguments <- case supplied of
-            Just text -> ExceptT (decodeValue (contractShape input) (Text.pack text))
-            Nothing | contractShape input == Record [] -> ExceptT (decodeValue (Record []) (Text.pack "{=}"))
-            Nothing -> throwE [errorDiagnostic "query.arguments" "This query requires --input; inspect its contract with root query show."]
-          result@(QueryResult (CheckedValue _ value) _) <- ExceptT (queryRoot prepared descriptor (CheckedValue (contractId input) arguments))
-          rendered <- ExceptT (encodeValue (contractShape output) value)
-          pure (queryValueResult result rendered)
     draft = case command of
       Cli.ListQueries selected -> selected
       Cli.ShowQuery _ selected -> selected
       Cli.ExecuteQuery _ _ selected -> selected
+
+answerQuery :: DhallHandling :> es => Cli.QueryCommand -> [QueryDescriptor]
+  -> (QueryDescriptor -> CheckedValue -> Eff es (Either [Diagnostic] CheckedValue))
+  -> ExceptT [Diagnostic] (Eff es) Response
+answerQuery command queries run = do
+  let select name = case [q | q@(QueryDescriptor n _ _ _) <- queries, n == name] of
+        [one] -> pure one
+        _ -> throwE [errorDiagnostic "query.unknown" ("No registered query named " ++ name)]
+  case command of
+    Cli.ListQueries _ -> pure (queryListResult queries)
+    Cli.ShowQuery name _ -> do
+      descriptor@(QueryDescriptor _ _ input output) <- select name
+      queryDescriptionResult descriptor <$> (ExceptT (Right <$> renderType (contractShape input)))
+        <*> (ExceptT (Right <$> renderType (contractShape output)))
+    Cli.ExecuteQuery name supplied _ -> do
+      descriptor@(QueryDescriptor _ _ input output) <- select name
+      arguments <- case supplied of
+        Just text -> ExceptT (decodeValue (contractShape input) (Text.pack text))
+        Nothing | contractShape input == Record [] -> ExceptT (decodeValue (Record []) (Text.pack "{=}"))
+        Nothing -> throwE [errorDiagnostic "query.arguments" "This query requires --input; inspect its contract with root query show."]
+      result@(CheckedValue _ value) <- ExceptT (run descriptor (CheckedValue (contractId input) arguments))
+      rendered <- ExceptT (encodeValue (contractShape output) value)
+      pure (queryValueResult result rendered)
 
 -- Advisory warnings for a read of the accepted root: work that this read did not include.
 -- Each probe is isolated: neither a refusal nor an operational failure of one may fail

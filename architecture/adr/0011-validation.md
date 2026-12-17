@@ -134,10 +134,10 @@ data RootExecution :: Effect where
   ValidateRoot
     :: PreparedRoot -> RootExecution m (Either [Diagnostic] ValidationReport)
   ExecuteQuery
-    :: PreparedRoot -> QueryInput -> QueryDescriptor -> CheckedValue
+    :: ReadInput -> QueryDescriptor -> CheckedValue
     -> RootExecution m (Either [Diagnostic] QueryResult)
   ExecuteProjection
-    :: PreparedRoot -> VisibleRoot -> Text -> [EntityId]
+    :: ReadInput -> Text -> [EntityId]
     -> RootExecution m (Either [Diagnostic] [(EntityId, CheckedValue)])
   PrepareOutput
     :: Root -> OutputDescriptor -> CheckedValue -> RootExecution m PreparedOutput
@@ -192,11 +192,12 @@ uses that boundary under ADR 0017.
 Query contracts are selected through the named declarations in ADR 0008.
 PrepareRoot inspects input/result contracts without executing the query;
 preparedQueries exposes those descriptors without effectful rediscovery.
-Use `QueryInput = ExampleInput | ReaderInput VisibleRoot` internally.
-Only example checking selects the full prepared data via `ExampleInput`.
-Both reader execution constructors check the view belongs to the prepared
-snapshot and pass its visible assertions to the guest. The full prepared
-snapshot supplies the bindings, never a fallback for missing assertions.
+Use `ReadInput` internally. Validation and example checking can use
+`Complete PreparedRoot`. A governed reader uses `Restricted`, which
+bundles the checked vocabulary, visible knowledge and compiled bindings
+from the same snapshot. The opaque `VisibleRoot` binds that input to the
+host-selected KB, accepted revision and caller. The restricted input has
+no full snapshot to fall back to for missing assertions.
 
 ExecuteQuery resolves the root-local name in the prepared snapshot, compares those
 contracts with the supplied descriptor, checks the arguments and invokes the retained

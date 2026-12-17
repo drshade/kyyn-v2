@@ -1,19 +1,20 @@
 {-# LANGUAGE TupleSections #-}
-module Kyyn.Composition.RootBrowsing (dispatchSchema, dispatchAttribute, dispatchAssertions) where
+module Kyyn.Composition.RootBrowsing (dispatchSchema, dispatchAttribute, dispatchAssertions, assertionAnswer, schemaAnswer, attributeAnswer) where
 
+import Effectful (Eff, (:>))
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import qualified Data.Text as Text
 import Kyyn.Configuration (Host, SelectedKb(..))
 import Kyyn.Composition.Runtime
 import Kyyn.Domain.Contract (contractShape)
 import Kyyn.Domain.Guest (ProjectionDescriptor(..))
-import Kyyn.Domain.Vocabulary (CheckedAttribute(..))
+import Kyyn.Domain.Vocabulary (CheckedVocabulary, CheckedAttribute(..))
 import Kyyn.Domain.DataType (shapeOf)
 import Kyyn.Domain.Diagnostic
 import Kyyn.Domain.Root (Root(..), SourceRoot(..))
-import Kyyn.Plumbing.Capability.DhallHandling (renderType)
+import Kyyn.Plumbing.Capability.DhallHandling (DhallHandling, renderType)
 import qualified Kyyn.Porcelain.Operation.Root as Root
-import Kyyn.Porcelain.Capability.RootStore (readAttribute, readEntity, loadRootValueForChecking)
+import Kyyn.Porcelain.Capability.RootStore (loadRootValueForChecking)
 import Kyyn.Domain.Value (CheckedValue(..))
 import Kyyn.Types.Assertion.Snapshot (parseSnapshot)
 import Kyyn.Porcelain.Operation.Validation (checkPreparedRoot)
@@ -37,14 +38,17 @@ dispatchSchema host command (SelectedKb kb revision _) = withRuntime host $ \set
     runRuntime host settings . runPluginPreparation . runToolPreparation
       . runRootOpening . runWorkspaceSnapshotCodec . runEvolutionStore $ runExceptT $ do
       SourceRoot contract _ _ _ <- ExceptT (Root.sourceRootAt kb revision workspace)
-      case command of
-        Cli.ListSchemas _ -> pure (schemaListResult contract)
-        Cli.ShowSchema name _ -> do
-          selected <- ExceptT (pure (Root.selectSchemaType contract name))
-          shape <- ExceptT (pure (either (Left . pure . errorDiagnostic "schema.shape") Right (shapeOf selected)))
-          rendered <- ExceptT (Right <$> renderType shape)
-          pure (schemaResult contract selected rendered)
+      schemaAnswer command contract
   where workspace = case command of Cli.ListSchemas target -> target; Cli.ShowSchema _ target -> target
+
+schemaAnswer :: DhallHandling :> es => Cli.SchemaCommand -> CheckedVocabulary -> ExceptT [Diagnostic] (Eff es) Response
+schemaAnswer command contract = case command of
+  Cli.ListSchemas _ -> pure (schemaListResult contract)
+  Cli.ShowSchema name _ -> do
+    selected <- ExceptT (pure (Root.selectSchemaType contract name))
+    shape <- ExceptT (pure (either (Left . pure . errorDiagnostic "schema.shape") Right (shapeOf selected)))
+    rendered <- ExceptT (Right <$> renderType shape)
+    pure (schemaResult contract selected rendered)
 
 dispatchAttribute :: Host -> Cli.AttributeCommand -> SelectedKb -> IO Response
 dispatchAttribute host command (SelectedKb kb revision _) = withRuntime host $ \settings -> finish $
@@ -52,14 +56,18 @@ dispatchAttribute host command (SelectedKb kb revision _) = withRuntime host $ \
     runRuntime host settings . runPluginPreparation . runToolPreparation
       . runRootOpening . runWorkspaceSnapshotCodec . runEvolutionStore $ runExceptT $ do
       SourceRoot contract code definition _ <- ExceptT (Root.sourceRootAt kb revision workspace)
-      case command of
-        Cli.ListAttributes _ -> pure (attributeListResult contract)
-        Cli.ShowAttribute name _ -> do
-          selected@(CheckedAttribute _ _ _ elementContract) <- ExceptT (pure (Root.selectAttribute contract name))
-          rendered <- ExceptT (Right <$> renderType (contractShape elementContract))
-          catalogue <- ExceptT (Right <$> inspectProjections contract code definition)
-          pure (attributeResult catalogue contract selected rendered)
+      attributeAnswer command contract (inspectProjections contract code definition)
   where workspace = case command of Cli.ListAttributes target -> target; Cli.ShowAttribute _ target -> target
+
+attributeAnswer :: DhallHandling :> es => Cli.AttributeCommand -> CheckedVocabulary
+  -> Eff es (Either [Diagnostic] [ProjectionDescriptor]) -> ExceptT [Diagnostic] (Eff es) Response
+attributeAnswer command contract inspect = case command of
+  Cli.ListAttributes _ -> pure (attributeListResult contract)
+  Cli.ShowAttribute name _ -> do
+    selected@(CheckedAttribute _ _ _ elementContract) <- ExceptT (pure (Root.selectAttribute contract name))
+    rendered <- ExceptT (Right <$> renderType (contractShape elementContract))
+    catalogue <- ExceptT (Right <$> inspect)
+    pure (attributeResult catalogue contract selected rendered)
 
 dispatchAssertions :: Host -> Cli.AssertionCommand -> SelectedKb -> IO Response
 dispatchAssertions host command (SelectedKb kb revision _) = withRuntime host $ \settings -> finish $
@@ -100,27 +108,36 @@ dispatchAssertions host command (SelectedKb kb revision _) = withRuntime host $ 
       pure (browsingContext revision draft (projectionsResult schema entries))
     answer catalogue root = do
       let Root contract _ _ _ = validatedValue root
-          snapshot = do
-            CheckedValue _ raw <- ExceptT (loadRootValueForChecking (validatedValue root))
-            either (throwE . pure . errorDiagnostic "inspection.snapshot" . Text.unpack) pure (parseSnapshot raw)
-          assertions name requestedKey = do
-            attr@(CheckedAttribute _ key _ _) <- ExceptT (pure (Root.selectAttribute contract name))
-            entity <- either (throwE . pure . errorDiagnostic "entity.invalid" . Text.unpack) pure (traverse K.entityId requestedKey)
-            pairs <- ExceptT (readAttribute root key)
-            let rows = [K.Assertion e key v | (e,v) <- pairs, maybe True (== e) entity]
-            if null rows && requestedKey /= Nothing then throwE [errorDiagnostic "assertion.unknown" ("No assertion for " ++ name ++ " on entity " ++ maybe "" Text.unpack requestedKey)]
-              else pure (assertionResult contract attr rows)
-      case command of
-        Cli.ListAssertions a _ -> assertions a Nothing
-        Cli.ShowAssertion a e _ -> assertions a (Just (Text.pack e))
-        Cli.ListEntities _ -> entityListResult contract <$> snapshot
-        Cli.ShowEntity name _ -> do
-          key <- either (throwE . pure . errorDiagnostic "entity.invalid" . Text.unpack) pure (K.entityId (Text.pack name))
-          pairs <- ExceptT (readEntity root key)
-          if null pairs then throwE [errorDiagnostic "entity.unknown" ("Unknown entity: " ++ name)]
-            else entityResult contract key pairs <$> snapshot <*> pure catalogue
-        Cli.ProjectionCoverage name _ -> do
-          ProjectionDescriptor n _ plan _ <- select name catalogue
-          coverageResult n <$> snapshot <*> pure plan
-        Cli.ListProjections _ -> source Nothing
-        Cli.ShowProjection name _ -> source (Just name)
+      CheckedValue _ raw <- ExceptT (loadRootValueForChecking (validatedValue root))
+      snapshot <- either (throwE . pure . errorDiagnostic "inspection.snapshot" . Text.unpack) pure (parseSnapshot raw)
+      ExceptT (pure (assertionAnswer command contract catalogue snapshot))
+
+assertionAnswer :: Cli.AssertionCommand -> CheckedVocabulary -> [ProjectionDescriptor] -> K.Knowledge
+  -> Either [Diagnostic] Response
+assertionAnswer command contract catalogue snapshot = case command of
+  Cli.ListAssertions name _ -> assertions name Nothing
+  Cli.ShowAssertion name e _ -> assertions name (Just (Text.pack e))
+  Cli.ListEntities _ -> pure (entityListResult contract snapshot)
+  Cli.ShowEntity name _ -> do
+    key <- entity (Text.pack name)
+    let pairs = [(a,v) | K.Assertion e a v <- rows, e == key]
+    if null pairs then Left [errorDiagnostic "entity.unknown" ("Unknown entity: " ++ name)]
+      else pure (entityResult contract key pairs snapshot catalogue)
+  Cli.ProjectionCoverage name _ -> do
+    ProjectionDescriptor n _ plan _ <- select name
+    pure (coverageResult n snapshot plan)
+  Cli.ListProjections _ -> pure (projectionsResult contract catalogue)
+  Cli.ShowProjection name _ -> projectionsResult contract . pure <$> select name
+  where
+    rows = K.assertions snapshot
+    entity = either (Left . pure . errorDiagnostic "entity.invalid" . Text.unpack) Right . K.entityId
+    select name = case [p | p@(ProjectionDescriptor n _ _ _) <- catalogue, n == Text.pack name] of
+      [one] -> Right one
+      _ -> Left [errorDiagnostic "projection.unknown" ("Unknown projection: " ++ name)]
+    assertions name requestedKey = do
+      attr@(CheckedAttribute _ key _ _) <- Root.selectAttribute contract name
+      requested <- traverse entity requestedKey
+      let matches = [row | row@(K.Assertion e a _) <- rows, a == key, maybe True (== e) requested]
+      if null matches && requestedKey /= Nothing
+        then Left [errorDiagnostic "assertion.unknown" ("No assertion for " ++ name ++ " on entity " ++ maybe "" Text.unpack requestedKey)]
+        else pure (assertionResult contract attr matches)

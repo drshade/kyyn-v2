@@ -37,7 +37,7 @@ const draft = ['--evolution', id];
 try {
   fs.copyFileSync(process.argv[2], executable);
   fs.chmodSync(executable, 0o755);
-  write(path.join(kb, 'root/kb.dhall'), 'Invalid schema: documentation must not interpret this');
+  write(path.join(kb, 'root/kb.dhall'), '{ attributes = [ "Uncompiled.items" ] }');
   git(repo, 'init', '-q', '-b', 'main');
   const initial = commit(repo);
   write(path.join(workspace, 'manifest.dhall'), `{ before.revision = "${initial}", name = "install", explanation = "", state = < Draft | Ready | Accepted >.Draft, kind = < AdHoc | RecipeBased : Text >.AdHoc }`);
