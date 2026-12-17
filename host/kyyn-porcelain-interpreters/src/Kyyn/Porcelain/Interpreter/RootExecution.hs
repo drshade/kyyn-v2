@@ -4,7 +4,8 @@ module Kyyn.Porcelain.Interpreter.RootExecution (runRootExecution) where
 import Kyyn.Domain.Guest (ProjectionDescriptor(..))
 import Control.Monad (forM_, unless, forM)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
-import Data.Aeson (toJSON, encode, parseJSON)
+import Kyyn.Types.Assertion.Snapshot (snapshotValue)
+import Data.Aeson (Value, toJSON, encode, parseJSON)
 import Data.Aeson.Types (parseEither)
 import qualified Data.ByteString.Lazy as Lazy
 import qualified Kyyn.Types.Assertion as K
@@ -12,7 +13,7 @@ import qualified Data.Text as Text
 import Effectful.Error.Static (catchError)
 import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret)
-import Kyyn.Domain.Vocabulary (vocabularyId)
+import Kyyn.Domain.Vocabulary (CheckedVocabulary, vocabularyId)
 import Kyyn.Domain.Contract (contractShape, contractId)
 import Kyyn.Domain.Diagnostic (Diagnostic, ValidationReport(..), errorDiagnostic)
 import Kyyn.Domain.Failure (operationalDiagnostic, OperationalFailure(..), ProcessDiagnostic(..), ProcessOperation(..))
@@ -20,7 +21,7 @@ import Kyyn.Domain.Root (Root(..), SourceRoot(..), RootDefinition(..), CheckedVa
 import Kyyn.Domain.Recipe (RecipeDefinition(..), StoredRecipe(..), recipeDefinition)
 import Kyyn.Domain.Query (QueryDefinition(..), QueryDescriptor(..), QueryResult(..))
 import Kyyn.Domain.FileTree (files)
-import Kyyn.Domain.CompiledEntry (compiledEntries, entryDescription, entryProgram)
+import Kyyn.Domain.CompiledEntry (CompiledEntry, compiledEntries, entryDescription, entryProgram)
 import Kyyn.Domain.Guest (InspectedSchema(..), InspectedVocabulary(..))
 import qualified Kyyn.Types.Guest as G
 import Kyyn.Plumbing.Capability.Failure (Failure, raiseFailure)
@@ -32,7 +33,7 @@ import Kyyn.Plumbing.Protocol.Query (decodeAssertionReply)
 import Kyyn.Types.KnowledgeBase (NamedRecipe(..), Lifetime(..), InteractionBindings(..))
 import qualified Kyyn.Plumbing.Capability.DhallHandling as Dhall
 import Kyyn.Porcelain.Capability.RootStore (RootStore, readRootDefinition, loadRootValueForChecking, checkRecipeValue)
-import Kyyn.Porcelain.Capability.RootExecution (RootExecution(..), preparedProjections)
+import Kyyn.Porcelain.Capability.RootExecution (RootExecution(..), ReadInput(..), readProjections)
 import Kyyn.Porcelain.Capability.PluginPreparation (PluginPreparation, preparePluginsFromGuest, validatePlugins)
 import Kyyn.Porcelain.Protocol.EventBindings (checkEventBindings)
 import Kyyn.Porcelain.Protocol.ModelConfiguration (readModelConfiguration)
@@ -83,16 +84,18 @@ runRootExecution = interpret $ \_ -> \case
       Right (ValidationReport report) -> do
         ValidationReport pluginReport <- ExceptT (validatePlugins plugins)
         pure (ValidationReport (report ++ pluginReport))
-  ExecuteProjection prepared@(PreparedRoot root _ entry _ _ _) name keys -> projectionAttempt $ runExceptT $ do
-    (binding,result) <- case [(b,c) | ProjectionDescriptor n b _ c <- preparedProjections prepared, n == name] of
+  ExecuteProjection source name keys -> projectionAttempt $ runExceptT $ do
+    let (schema,entry,_) = readBindings source
+        catalogue = readProjections source
+    (binding,result) <- case [(b,c) | ProjectionDescriptor n b _ c <- catalogue, n == name] of
       [one] -> pure one
       _ -> throwE [errorDiagnostic "projection.unknown" ("Unknown projection: " ++ Text.unpack name)]
     let selected = Text.unpack (name <> " (" <> binding <> ")")
         subjects = map K.entityKey keys
-    CheckedValue _ value <- ExceptT (loadRootValueForChecking root)
+    value <- readSnapshot source
     output <- ExceptT (Right <$> executeCompiledEntry selected (entryProgram entry)
       (Lazy.toStrict (encode (G.Project name value subjects))))
-    (batch,_) <- either (protocolFailure selected) pure (decodeAssertionReply root.schema output)
+    (batch,_) <- either (protocolFailure selected) pure (decodeAssertionReply schema output)
     rows <- either (protocolFailure selected) pure (parseEither parseJSON batch)
     unless (map fst rows == subjects) (protocolFailure selected "Unexpected projection subjects or order")
     forM (zip keys rows) $ \(key,(subject,raw)) -> do
@@ -100,7 +103,8 @@ runRootExecution = interpret $ \_ -> \case
       case encoded of
         Left issues -> protocolFailure selected (Text.unpack subject ++ ": invalid projected value: " ++ show issues)
         Right _ -> pure (key,CheckedValue (contractId result) raw)
-  ExecuteQuery (PreparedRoot root _ _ queries _ _) (QueryDescriptor name _ expectedInput expectedResult) (CheckedValue identity arguments) -> runExceptT $ do
+  ExecuteQuery source (QueryDescriptor name _ expectedInput expectedResult) (CheckedValue identity arguments) -> runExceptT $ do
+    let (schema,_,queries) = readBindings source
     PreparedQuery (QueryDescriptor _ _ input result) selected entry <- case
       [q | q@(PreparedQuery (QueryDescriptor n _ _ _) _ _) <- queries, n == name] of
         [d] -> pure d
@@ -110,13 +114,23 @@ runRootExecution = interpret $ \_ -> \case
     unless (identity == contractId input)
       (throwE [errorDiagnostic "query.arguments" (name ++ ": arguments belong to a different contract")])
     _ <- ExceptT (Dhall.encodeValue (contractShape input) arguments)
-    CheckedValue _ value <- ExceptT (loadRootValueForChecking root)
+    value <- readSnapshot source
     output <- ExceptT (Right <$> executeEntry entry (toJSON (G.QueryInvocation value arguments)))
-    (valueResult, trace) <- either (protocolFailure selected) pure (decodeAssertionReply root.schema output)
+    (valueResult, trace) <- either (protocolFailure selected) pure (decodeAssertionReply schema output)
     checkedResult <- ExceptT (Right <$> Dhall.encodeValue (contractShape result) valueResult)
     case checkedResult of
       Left diagnostics -> protocolFailure selected ("Query result violates its contract: " ++ show diagnostics)
       Right _ -> pure (QueryResult (CheckedValue (contractId result) valueResult) trace)
+
+readBindings :: ReadInput -> (CheckedVocabulary,CompiledEntry,[PreparedQuery])
+readBindings (Complete (PreparedRoot (Root schema _ _ _) _ entry queries _ _)) = (schema,entry,queries)
+readBindings (Restricted schema _ entry queries) = (schema,entry,queries)
+
+readSnapshot :: RootStore :> es => ReadInput -> ExceptT [Diagnostic] (Eff es) Value
+readSnapshot (Complete (PreparedRoot root _ _ _ _ _)) = do
+  CheckedValue _ value <- ExceptT (loadRootValueForChecking root)
+  pure value
+readSnapshot (Restricted _ selected _ _) = checked "mandate.snapshot" (snapshotValue selected)
 
 checked :: String -> Either String a -> ExceptT [Diagnostic] (Eff es) a
 checked code = either (throwE . pure . errorDiagnostic code) pure

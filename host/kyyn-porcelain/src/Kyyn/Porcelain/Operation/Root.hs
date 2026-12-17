@@ -1,5 +1,5 @@
 module Kyyn.Porcelain.Operation.Root
-  ( projectionRecords, freshDraft, checkRootAt, inspectRootAt, sourceCodeAt, sourceRootAt, listRootTools, selectRootTool
+  ( projectionRecords, projectKnowledge, freshDraft, checkRootAt, inspectRootAt, sourceCodeAt, sourceRootAt, listRootTools, selectRootTool
   , selectSchemaType, selectAttribute, prepareRootAt, initializeKnowledgeBase ) where
 
 import Control.Monad (unless, when)
@@ -8,7 +8,7 @@ import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import Data.Coerce (coerce)
 import Kyyn.Domain.Contract (rootType)
 import Kyyn.Domain.Vocabulary
-import Kyyn.Types.Assertion (attributeKey)
+import Kyyn.Types.Assertion (Knowledge, EntityId, attributeKey)
 import Kyyn.Types.Assertion.Snapshot (parseSnapshot)
 import qualified Kyyn.Types.Projection as P
 import Kyyn.Domain.Guest (ProjectionDescriptor(..))
@@ -42,15 +42,21 @@ projectionRecords prepared validated name = runExceptT $ do
   let root = validatedValue validated
   unless (preparedRoot prepared == root)
     (throwE [errorDiagnostic "projection.snapshot" "Prepared and validated roots differ"])
-  plan <- case [p | ProjectionDescriptor n _ p _ <- preparedProjections prepared, n == name] of
-    [p] -> pure p
-    _ -> throwE [errorDiagnostic "projection.unknown" ("Unknown projection: " ++ Text.unpack name)]
   CheckedValue _ raw <- ExceptT (loadRootValueForChecking root)
   facts <- either (throwE . pure . errorDiagnostic "projection.snapshot" . Text.unpack) pure (parseSnapshot raw)
+  projectKnowledge (preparedProjections prepared) facts name (executeProjection prepared name)
+
+projectKnowledge :: [ProjectionDescriptor] -> Knowledge -> Text.Text
+  -> ([EntityId] -> Eff es (Either [Diagnostic] [(EntityId,CheckedValue)]))
+  -> ExceptT [Diagnostic] (Eff es) ProjectionReport
+projectKnowledge catalogue facts name execute = do
+  plan <- case [p | ProjectionDescriptor n _ p _ <- catalogue, n == name] of
+    [p] -> pure p
+    _ -> throwE [errorDiagnostic "projection.unknown" ("Unknown projection: " ++ Text.unpack name)]
   let selected = P.selectedCoverage facts plan
       complete = [e | (e,P.Coverage P.Complete _) <- selected]
       missing = [(e,pairs) | (e,P.Coverage (P.Incomplete pairs) _) <- selected]
-  rows <- if null complete then pure (Right []) else ExceptT (Right <$> executeProjection prepared name complete)
+  rows <- if null complete then pure (Right []) else ExceptT (Right <$> execute complete)
   pure (ProjectionReport rows missing (P.opaqueCount plan))
 
 freshDraft :: Evolution.EvolutionStore :> es
