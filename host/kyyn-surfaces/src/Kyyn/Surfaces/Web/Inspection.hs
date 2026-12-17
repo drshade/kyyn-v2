@@ -38,7 +38,8 @@ import Kyyn.Domain.Output (OutputDefinition(..), SinkReference(..))
 import Kyyn.Domain.Inspection
 import Kyyn.Domain.Recipe (RecipeDefinition(..), StoredRecipe(..), recipeDefinition)
 import Kyyn.Domain.Root (Root(..), RootDefinition(..))
-import Kyyn.Domain.Query (QueryDefinition(..), QueryDescriptor(..))
+import Numeric.Natural (Natural)
+import Kyyn.Domain.Query (ProjectionReport(..), QueryDefinition(..), QueryDescriptor(..))
 import Kyyn.Domain.Tool (ToolDefinition(..), ToolDescriptor(..))
 import Kyyn.Domain.Plugin (MethodName(..))
 import Kyyn.Domain.Model (ModelConfiguration(..), ModelProvider(..))
@@ -62,9 +63,11 @@ data InspectionRoute = IndexPage | ProjectionsPage | ProjectionPage Text | Entit
   | ConnectorPage Text Text | EvidencePage Text Text Text | CaptureTypePage Text Text Text String
 
 -- Keep routing and data acquisition outside the HTML renderer.
-renderInspection :: Maybe EvolutionId -> Either [Diagnostic] SnapshotInspection -> Either [Diagnostic] (V.CheckedVocabulary,Either [Diagnostic] Catalogue) -> InspectionRoute
+type ProjectionRead = Maybe (Either [Diagnostic] ([Diagnostic],ProjectionReport))
+
+renderInspection :: Maybe EvolutionId -> Either [Diagnostic] SnapshotInspection -> Either [Diagnostic] (V.CheckedVocabulary,Either [Diagnostic] Catalogue) -> ProjectionRead -> InspectionRoute
   -> ([RecordHistoryEntry],[Diagnostic]) -> [EvolutionSummary] -> Maybe EvolutionInspection -> Maybe DeclarationInspection -> LocalInspection -> CatalogueInspection -> Either [Diagnostic] (Html ())
-renderInspection selected snapshot model route history summaries evolution declaration local@(LocalInspection _ _ references) catalogue = do
+renderInspection selected snapshot model records route history summaries evolution declaration local@(LocalInspection _ _ references) catalogue = do
   (title,body) <- case route of
     IndexPage -> Right ("Knowledge base", indexBody selected snapshot summaries >> catalogueIndex selected snapshot catalogue >> localIndex local)
     EvolutionPage identity -> case evolution of
@@ -77,8 +80,8 @@ renderInspection selected snapshot model route history summaries evolution decla
       (root,entries) <- model
       case entries of
         Left issues -> pure (name,diagnosticsBody issues)
-        Right ps -> case [(binding,plan) | ProjectionDescriptor n binding plan _ <- ps,n == name] of
-          [(binding,plan)] -> pure (name,projectionBody selected root facts binding plan)
+        Right ps -> case [(binding,plan,output) | ProjectionDescriptor n binding plan output <- ps,n == name] of
+          [(binding,plan,output)] -> pure (name,projectionBody selected root binding plan output records)
           _ -> missing "projection" (Text.unpack name)
     AttributePage key -> do
       (root,entries) <- model
@@ -934,44 +937,83 @@ projectionIndex selected root facts entries = do
     div_ ("Select " >> selectionBody selected root selector)
     coverageSummary facts plan
 
-projectionBody :: Maybe EvolutionId -> V.CheckedVocabulary -> Maybe K.Knowledge -> Text -> P.CheckedProjection -> Html ()
-projectionBody selected root facts binding plan = do
+projectionBody :: Maybe EvolutionId -> V.CheckedVocabulary -> Text -> P.CheckedProjection -> CheckedContract -> ProjectionRead -> Html ()
+projectionBody selected root binding plan output records = do
   let P.ProjectionDescription selector fields = P.description plan
+      unavailable issues = p_ "Projected records unavailable." >> diagnosticsBody issues
   code_ (toHtml binding)
-  h2_ "Selection"
-  div_ (selectionBody selected root selector)
-  h2_ "Inputs"
-  inputTree selected fields
-  h2_ "Declared input availability"
-  coverageSummary facts plan
-  forM_ facts $ \k -> table_ $ do
-    thead_ $ tr_ (th_ "Entity" >> th_ "Declared inputs" >> th_ "Missing" >> th_ "Opaque inputs")
-    tbody_ $ forM_ (P.selectedCoverage k plan) $ \(key,status) -> tr_ $ do
-      td_ (entityLink selected (K.entityKey key))
-      coverageCells selected status
+  case records of
+    Nothing -> p_ "Projected records unavailable."
+    Just (Left issues) -> unavailable issues
+    Just (Right (warnings,ProjectionReport rows missing count)) -> do
+      unless (null warnings) (diagnosticsBody warnings)
+      case rows of
+        Left issues -> unavailable issues
+        Right values -> do
+          h2_ (toHtml ("Projected records (" ++ show (length values) ++ ")"))
+          if null values then
+            if null missing then p_ "No entities selected." else p_ "All selected entities are missing required inputs."
+          else projectedTable selected (contractShape output) values
+      unless (null missing) $ do
+        h2_ (toHtml ("Incomplete (" ++ show (length missing) ++ ")"))
+        table_ $ do
+          thead_ $ tr_ (th_ "Entity" >> th_ "Missing inputs")
+          tbody_ $ forM_ missing $ \(key,pairs) -> tr_ $ do
+            td_ (entityLink selected (K.entityKey key))
+            td_ (missingInputs selected pairs)
+      computedInputs count
+  details_ $ do
+    summary_ "Selection and inputs"
+    h3_ "Selection"
+    div_ (selectionBody selected root selector)
+    h3_ "Inputs"
+    inputTree selected fields
+
+projectedTable :: Maybe EvolutionId -> Shape -> [(K.EntityId,CheckedValue)] -> Html ()
+projectedTable selected shape rows = table_ $ do
+  thead_ $ tr_ $ do
+    th_ "Entity"
+    case shape of
+      Record fields -> forM_ fields (th_ . toHtml . fst)
+      _ -> th_ "Value"
+  tbody_ $ forM_ rows $ \(key,CheckedValue _ value) -> tr_ $ do
+    td_ (entityLink selected (K.entityKey key))
+    case (shape,value) of
+      (Record fields,Object values) -> forM_ fields $ \(name,inner) ->
+        td_ $ maybe "Unavailable" (renderValue selected inner) (Keys.lookup (Key.fromString name) values)
+      _ -> td_ (renderValue selected shape value)
+
+computedInputs :: Natural -> Html ()
+computedInputs 0 = pure ()
+computedInputs 1 = p_ "1 computed input"
+computedInputs count = p_ (toHtml (show count ++ " computed inputs"))
 
 coverageSummary :: Maybe K.Knowledge -> P.CheckedProjection -> Html ()
-coverageSummary facts plan = p_ $ do
+coverageSummary facts plan = do
   forM_ facts $ \k -> do
     let matches = P.selectedCoverage k plan
         complete = length [() | (_,P.Coverage P.Complete _) <- matches]
-    toHtml (show (length matches) ++ " selected · " ++ show complete ++ " complete · " ++
-      show (length matches - complete) ++ " incomplete · ")
-  toHtml ("Opaque inputs: " ++ show (P.opaqueCount plan))
+    p_ $ toHtml (show (length matches) ++ " selected · " ++ show complete ++ " complete · " ++
+      show (length matches - complete) ++ " incomplete")
+    computedInputs (P.opaqueCount plan)
+
+missingInputs :: Foldable f => Maybe EvolutionId -> f P.Missing -> Html ()
+missingInputs selected missing = forM_ missing $ \(P.Missing key attribute) -> div_ $ do
+  entityLink selected (K.entityKey key)
+  " · "
+  attributeLink selected attribute
 
 coverageCells :: Maybe EvolutionId -> P.Coverage -> Html ()
 coverageCells selected (P.Coverage status count) = do
+  td_ $ do
+    case status of
+      P.Complete -> "Complete"
+      P.Incomplete _ -> "Incomplete"
+      P.Outside -> "Outside"
+    computedInputs count
   td_ $ case status of
-    P.Complete -> "Complete"
-    P.Incomplete _ -> "Incomplete"
-    P.Outside -> "Outside"
-  td_ $ case status of
-    P.Incomplete missing -> forM_ missing $ \(P.Missing key attribute) -> div_ $ do
-      entityLink selected (K.entityKey key)
-      " · "
-      attributeLink selected attribute
+    P.Incomplete missing -> missingInputs selected missing
     _ -> "—"
-  td_ (toHtml (show count))
 
 selectionBody :: Maybe EvolutionId -> V.CheckedVocabulary -> P.Selection -> Html ()
 selectionBody selected root selector = case selector of
@@ -992,7 +1034,7 @@ inputTree selected fields = ol_ $ forM_ fields $ \field -> li_ $ case field of
   P.Optional a -> "Optional · " >> attributeLink selected a
   P.ManyValues a -> "All values · " >> attributeLink selected a
   P.Through a nested -> "Follow · " >> attributeLink selected a >> inputTree selected nested
-  P.Computed -> "Computed · opaque"
+  P.Computed -> "Computed"
 
 attributeUses :: Maybe EvolutionId -> K.AttributeId -> Catalogue -> Html ()
 attributeUses selected key entries = do
@@ -1006,7 +1048,7 @@ entityUses :: Maybe EvolutionId -> K.Knowledge -> K.EntityId -> Catalogue -> Htm
 entityUses selected k key entries = do
   let matches = [(name,status) | ProjectionDescriptor name _ plan _ <- entries,let status = P.coverage k plan key,P.availability status /= P.Outside]
   if null matches then p_ "No registered projections select this entity." else table_ $ do
-    thead_ $ tr_ (th_ "Projection" >> th_ "Declared inputs" >> th_ "Missing" >> th_ "Opaque inputs")
+    thead_ $ tr_ (th_ "Projection" >> th_ "Declared inputs" >> th_ "Missing")
     tbody_ $ forM_ matches $ \(name,status) -> tr_ $ do
       td_ (projectionLink selected name)
       coverageCells selected status

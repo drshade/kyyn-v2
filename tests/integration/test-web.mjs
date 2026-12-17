@@ -57,7 +57,7 @@ try {
     'tools = [{ name = "summarise", description = "Summarise with a model", implementation = "DemoTools.summary", inputType = "DemoTools.Input", resultType = "DemoTools.Output" }]');
   m='('+m+') // { model = Some { provider = < OpenAI | Anthropic >.OpenAI, model = "test-model", credential = "UNCONFIGURED_WEB_TEST" } }';
   m=m.replace('attributes = [] : List Text','attributes = [ "Schema.todos", "Schema.label" ]');
-  m='('+m+') // { projections = [{ name = "tasks", implementation = "Report.tasks" }] }';
+  m='('+m+') // { projections = [{ name = "tasks", implementation = "Report.tasks" }, { name = "cards", implementation = "Report.cards" }, { name = "broken", implementation = "Report.broken" }] }';
   write(manifest,m);write(path.join(target,'views/training/index.html'),html);
   write(path.join(target,'src/Schema.hs'),`{-# LANGUAGE DeriveGeneric, DeriveAnyClass, OverloadedStrings #-}
 {-# LANGUAGE DataKinds #-}
@@ -74,7 +74,10 @@ label = attribute "label"
 metadata :: SchemaMetadata
 metadata = SchemaMetadata [RoleDecl "title" "Display title" Title] [FieldRole "Schema.Todo" "title" "title", AttributeRole "label" "title"]
 `);
-  write(path.join(target,'src/Report.hs'),`module Report where
+  write(path.join(target,'src/Report.hs'),`{-# LANGUAGE DeriveGeneric, DeriveAnyClass #-}
+module Report where
+import qualified Data.Text as Text
+import GHC.Generics (Generic)
 import Data.Text (Text)
 import Kyyn.Schema
 import Kyyn.Root
@@ -85,6 +88,11 @@ metadata :: SchemaMetadata
 metadata = SchemaMetadata [] []
 tasks :: EntityProjection Text
 tasks = select (with todos) (require label)
+data Card = Card { upperName :: Text, ownerKey :: EntityId } deriving (Generic, Contract)
+cards :: EntityProjection Card
+cards = select (with todos) (Card <$> (Text.toUpper <$> require label) <*> include pure)
+broken :: EntityProjection Text
+broken = select (with todos) ((\\_ _ -> error "bad card") <$> include pure <*> include pure)
 titles :: Input -> Query Output
 titles () = do
   ids <- entities todos
@@ -136,7 +144,7 @@ action _ = error "RECIPE_ACTION_MUST_NOT_RUN"
 
   const change=path.join(d.path,'change/Evolution.hs');
   write(path.join(target,'src/Notes.txt'),'<script>alert(1)</script> & source');
-  const firstStep='step (Rationale "First task" []) [Add (ProjectionBinding "tasks"), Add (View "training"), Add (Page "views/training/index.html"), Add (Query "titles"), Add (Query "echo"), Add (Query "never"), Add (Tool "summarise"), Add ModelConfiguration, Modify (Module "Schema"), Add (AttributeBinding "Schema.todos"), Add (AttributeBinding "Schema.label"), Add (Module "DemoTools"), Add (Module "DemoRecipe"), Add (Module "Checkpoint"), Add (Module "Report"), Add (SupportingFile "src/Notes.txt")]';
+  const firstStep='step (Rationale "First task" []) [Add (ProjectionBinding "tasks"), Add (ProjectionBinding "cards"), Add (ProjectionBinding "broken"), Add (View "training"), Add (Page "views/training/index.html"), Add (Query "titles"), Add (Query "echo"), Add (Query "never"), Add (Tool "summarise"), Add ModelConfiguration, Modify (Module "Schema"), Add (AttributeBinding "Schema.todos"), Add (AttributeBinding "Schema.label"), Add (Module "DemoTools"), Add (Module "DemoRecipe"), Add (Module "Checkpoint"), Add (Module "Report"), Add (SupportingFile "src/Notes.txt")]';
   const evolution=`{-# LANGUAGE OverloadedStrings #-}
 module Evolution where
 import Kyyn.Workspace.Evolution
@@ -211,8 +219,16 @@ ${recipeEdits}
   assert(index.includes('/projections'+selected));
   assert((await page('/projections'+selected)).includes('/projections/tasks'+selected));
   const projection=await page('/projections/tasks'+selected);
-  assert(projection.includes('/attributes/label'+selected) && projection.includes('Opaque inputs: 0'));
-  assert(projection.includes('/entities/one'+selected) && projection.includes('Complete'));
+  assert(projection.includes('/attributes/label'+selected) && !projection.includes('Opaque') && !projection.includes('computed input'));
+  assert(projection.includes('/entities/one'+selected) && projection.includes('Projected records (1)'));
+  assert(projection.includes('<th>Value</th>') && projection.includes('Training task') && !projection.includes('Incomplete'));
+  assert(projection.includes('<details><summary>Selection and inputs</summary>'));
+  const cards=await page('/projections/cards'+selected);
+  assert(cards.includes('<th>upperName</th><th>ownerKey</th>') && cards.includes('TRAINING TASK'));
+  assert(cards.includes('1 computed input') && cards.split('/entities/one'+selected).length >= 3);
+  const failedProjection=await page('/projections/broken'+selected);
+  assert(failedProjection.includes('Report.broken') && failedProjection.includes('Projected records unavailable.') && !failedProjection.includes('Projected records ('));
+  assert(failedProjection.includes('2 computed inputs') && failedProjection.includes('bad card'));
   assert((await page('/entities/one'+selected)).includes('/projections/tasks'+selected));
   assert((await page('/attributes/todos'+selected)).includes('/projections/tasks'+selected));
   await page('/projections/missing'+selected,404);
@@ -333,7 +349,7 @@ ${recipeEdits}
   assert((await page('/records/todos/one'+selected)).includes('First lesson'));
   assert(!(await page('/evolutions/'+d.id+selected)).includes('Rejected lesson'));
   const staleProjection=await page('/projections/tasks'+selected);
-  assert(staleProjection.includes('Live target source only') && !staleProjection.includes('/entities/one'+selected));
+  assert(staleProjection.includes('Live target source only') && !staleProjection.includes('/entities/one'+selected) && !staleProjection.includes('Projected records ('));
   const staleEntity=await page('/entities/one'+selected);
   assert(staleEntity.includes('Live target source only') && !staleEntity.includes('Training task'));
   const schemaFile=path.join(target,'src/Schema.hs'),savedSchema=fs.readFileSync(schemaFile,'utf8');
@@ -386,6 +402,10 @@ ${recipeEdits}
   assert((await page('/recipes/closed/types/Checkpoint.State')).includes('Previously examined items'));
   const acceptedQuery=await (await request(accepted,'/queries/titles?input='+encodeURIComponent('{=}'))).text();
   assert(acceptedQuery.includes('Second lesson'));
+  const mixed=await page('/projections/tasks');
+  assert(mixed.includes('Projected records (1)') && mixed.indexOf('Incomplete (1)') > mixed.indexOf('Projected records (1)'));
+  const gaps=mixed.split('Incomplete (1)')[1].split('</table>')[0];
+  assert(gaps.includes('/entities/two') && gaps.includes('/attributes/label') && !gaps.includes('/entities/one'));
   const second=await (await request(accepted,'/records/todos/two')).text();
   assert(second.includes('href="/entities/one"'));
   const subject=await (await request(accepted,'/entities/one')).text();
