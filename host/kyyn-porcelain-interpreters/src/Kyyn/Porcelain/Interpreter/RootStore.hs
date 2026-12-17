@@ -56,7 +56,7 @@ runRootStore = interpret $ \_ -> \case
     _ <- ExceptT (Dhall.encodeValue (contractShape contract) value)
     pure (CheckedValue (contractId contract) value)
   ReadRootDefinition code -> runExceptT $ do
-    (definition,_,_) <- decodeDefinition True code
+    (definition,_,_) <- readDefinition code
     pure definition
   CheckRootValue selected value -> pure $ do
     _ <- Store.decodeSnapshot selected value
@@ -84,20 +84,13 @@ runRootStore = interpret $ \_ -> \case
 -- Decode the whole definition once for consumers that compare registrations.
 readDefinition :: Dhall.DhallHandling :> es
   => FileTree -> Result es (RootDefinition, [ViewDefinition], Maybe ModelConfiguration)
-readDefinition = decodeDefinition False
-
--- Evolution scope comparisons must refuse governed sources until they
--- include policy changes and provenance. Accepted reads can open them.
-decodeDefinition :: Dhall.DhallHandling :> es
-  => Bool -> FileTree -> Result es (RootDefinition, [ViewDefinition], Maybe ModelConfiguration)
-decodeDefinition allowPolicy code = do
-    (manifest,manifestSource) <- do
+readDefinition code = do
+    (manifest,manifestSource,binding) <- do
       path <- liftChecked (relativePath "kb.dhall")
       bytes <- maybe (problem "Missing kb.dhall") pure (lookup path (files code))
       source <- liftChecked (either (Left . show) Right (Text.decodeUtf8' bytes))
       inferred@(_,value) <- ExceptT (Dhall.inferValue source)
       policy <- ExceptT (pure (registration inferred))
-      ensure (allowPolicy || policy == Nothing) "Governed evolution changes are not yet supported"
       fields <- record value
       ensure (Keys.member "tools" fields)
         "Missing kb.dhall field tools. If this KB has no tools, include tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text }"
@@ -107,7 +100,7 @@ decodeDefinition allowPolicy code = do
          ("tools", List (Record [(name, Scalar TextScalar) | name <-
           ["name", "description", "implementation", "inputType", "resultType"]]))]))
           ("(" <> source <> ").{attributes,schemaMetadata,validator,queries,tools}"))
-      pure (fields,source)
+      pure (fields,source,policy)
     model <- ExceptT (readModelConfiguration code)
     views <- ExceptT (readViews code)
     attrs <- field "attributes" manifest >>= list >>= traverse (fmap Text.unpack . text)
@@ -162,7 +155,7 @@ decodeDefinition allowPolicy code = do
       path <- liftChecked (relativePath name)
       pure (path,bytes)) [(name,bytes) | (path,bytes) <- files code, Just name <- [stripPrefix "src/" (relativeName path)]]
     sources <- liftChecked (fileTree authored)
-    pure (RootDefinition attrs (Text.unpack metadataName) (Text.unpack validatorName) declarations tools sources outputs registrations,views,model)
+    pure (RootDefinition attrs (Text.unpack metadataName) (Text.unpack validatorName) declarations tools sources outputs registrations binding,views,model)
 
 type Result es = ExceptT [Diagnostic] (Eff es)
 

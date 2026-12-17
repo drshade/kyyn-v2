@@ -48,7 +48,7 @@ workspaceApiTests = do
         ("src/Unused.hs","invalid unused code"),("flake.nix","must not build accepted flake"),("flake.lock","invalid accepted lock")]
       target = tree [("kb.dhall",manifest "Target"),("src/Target.hs","after schema"),("flake.nix","target flake"),("flake.lock","target lock")]
       snapshot targetCode change = WorkspaceSnapshot
-        (WorkspaceManifest Nothing revision "Test" "" Draft AdHoc) targetCode change (tree [])
+        (WorkspaceManifest Nothing Nothing revision "Test" "" Draft AdHoc) targetCode change (tree [])
       expected = [ModuleDescription name ".kyyn-generated/Fixture.hs" Nothing [] [] |
         name <- ["Kyyn.Workspace.Evolution","Kyyn.Workspace.Target","Kyyn.Workspace.AssertionEdits"]]
       program = fixtureProgram "not executed"

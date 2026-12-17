@@ -107,7 +107,7 @@ runKnowledgeBaseInspection = interpret $ \_ -> \case
     definition <- ExceptT (readRootDefinition code)
     pure (SnapshotInspection base selected root value definition)
   InspectDeclaration (SnapshotInspection _ _ root@(Root contract _ code recipes) _
-      definition@(RootDefinition _ _ _ queries tools _ _ _)) request -> runExceptT $ do
+      definition@(RootDefinition _ _ _ queries tools _ _ _ _)) request -> runExceptT $ do
     let source implementation = do
           let name = definingModule implementation
               suffixes = ["src/" ++ map (\c -> if c == '.' then '/' else c) name ++ extension | extension <- [".hs",".lhs"]]
@@ -204,8 +204,8 @@ runKnowledgeBaseInspection = interpret $ \_ -> \case
         -- A rejected scope has its own saved comparison. Only the review
         -- page reads it. Record links and queries still use the checked root.
         let saved origin (Candidate (EvolutionContext _ _ _ (WorkspaceSnapshot
-              (WorkspaceManifest acceptedBy base name explanation _ kind) _ _ _)) report@(EvolutionReport _ _ _ deltas) _) =
-              EvolutionInspection (WorkspaceManifest acceptedBy base name explanation state kind) origin (Just report) deltas
+              (WorkspaceManifest author acceptedBy base name explanation _ kind) _ _ _)) report@(EvolutionReport _ _ _ deltas) _) =
+              EvolutionInspection (WorkspaceManifest author acceptedBy base name explanation state kind) origin (Just report) deltas
         latest <- ExceptT (Right <$> Store.loadCandidate workspace)
         case latest of
           Left diagnostics -> pure (UnreadableReport summary diagnostics)
@@ -217,7 +217,7 @@ runKnowledgeBaseInspection = interpret $ \_ -> \case
               Left diagnostics -> pure (UnreadableReport summary diagnostics)
               Right (Just checkedCandidate) -> pure (saved SavedCapture checkedCandidate)
               Right Nothing -> do
-                WorkspaceSnapshot manifest@(WorkspaceManifest _ base _ _ _ _) target _ _ <- ExceptT (Store.readWorkspace workspace)
+                WorkspaceSnapshot manifest@(WorkspaceManifest _ _ base _ _ _ _) target _ _ <- ExceptT (Store.readWorkspace workspace)
                 path <- checked (rootLocation kb)
                 previous <- ExceptT (Git.readTreeAt repository base (Subtree path))
                 pure (EvolutionInspection manifest LiveWorkspace Nothing (sourceDeltas previous target))

@@ -39,7 +39,7 @@ runWorkspaceApi = interpret $ \_ operation -> case operation of
     described <- ExceptT (describeGuest program)
     pure [ApiEntry (origin entry.moduleSource) entry | entry <- checkedModules described]
   InspectWorkspaceApi workspace@(EvolutionWorkspace kb@(KnowledgeBase repository _) _) selection -> runExceptT $ do
-    WorkspaceSnapshot (WorkspaceManifest _ revision _ _ _ kind) target change _ <- ExceptT (readWorkspace workspace)
+    WorkspaceSnapshot (WorkspaceManifest _ _ revision _ _ _ kind) target change _ <- ExceptT (readWorkspace workspace)
     let names = case selection of
           ListApiModules -> []
           InspectApiModule name -> [Text.pack name]

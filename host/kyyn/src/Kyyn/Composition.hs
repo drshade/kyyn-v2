@@ -349,7 +349,7 @@ dispatchEvolution host caller request (SelectedKb kb@(KnowledgeBase (Repository 
     Cli.DraftEvolution identity -> finish $ runMetadata host $
       either refusal (const (stateResult identity Workspace.Draft)) <$> Store.markDraft (workspace identity)
     Cli.NewEvolution name before recipe inputTypes -> withRuntime host $ \settings -> finish $ runAuthoring host settings $ do
-      created <- Authoring.createEvolutionWithInputTypes kb name (maybe revision id before) (maybe Workspace.AdHoc Workspace.RecipeBased recipe) inputTypes
+      created <- Authoring.createEvolutionWithInputTypes (if caller == Unspecified then Nothing else Just caller) kb name (maybe revision id before) (maybe Workspace.AdHoc Workspace.RecipeBased recipe) inputTypes
       pure $ case created of
         Left diagnostics -> refusal diagnostics
         Right value -> case Store.workspaceLocation value of

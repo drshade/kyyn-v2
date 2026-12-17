@@ -19,12 +19,12 @@ import Kyyn.Types.Evolution (Declaration(..), Subject(..), declarationValue)
 text :: Shape
 text = Scalar TextScalar
 
-declarationShape :: Shape
-declarationShape = Record [("operation",text),("subject",Union
+declarationShape :: Bool -> Shape
+declarationShape includePolicy = Record [("operation",text),("subject",Union
   ([(name,Just text) | name <- ["Query","Tool","View","Output","PluginPackage","PluginConfiguration",
     "Module","Page","Example","SupportingFile","ProjectionBinding","AttributeBinding"]] ++ [(name,Nothing) | name <-
     ["MetadataBinding","ValidatorBinding","ModelConfiguration","BuildDefinition",
-     "DependencyLock","DefinitionSource"]]))]
+     "DependencyLock","DefinitionSource"] ++ ["MandateBinding" | includePolicy]]))]
 
 -- Used for both the guest reply and the stored report.
 parseDeclaration :: Value -> Parser Claim
@@ -63,12 +63,18 @@ parseDeclaration = withObject "Declaration" $ \fields -> do
       "ModelConfiguration" -> single ModelConfiguration
       "BuildDefinition" -> single BuildDefinition
       "DependencyLock" -> single DependencyLock
+      "MandateBinding" -> single MandateBinding
       "DefinitionSource" -> single DefinitionSource
       _ -> fail "Unknown source subject"))
 
-scopeShape :: Shape
-scopeShape = Record [("claims",List (List (declarationShape))),
-  ("observed",List (Record [("declaration",declarationShape),("paths",List text)]))]
+-- Keep the policy extension local to documents that use it, including
+-- failed checks where the binding is claimed but absent, or vice versa.
+scopeShape :: ScopeReport -> Shape
+scopeShape (ScopeReport claims effects) = Record [("claims",List (List declaration)),
+  ("observed",List (Record [("declaration",declaration),("paths",List text)]))]
+  where
+    declaration = declarationShape (any ((== MandateBinding) . subjectOf)
+      (concat claims ++ map effectClaim effects))
 
 scopeValue :: ScopeReport -> Value
 scopeValue (ScopeReport claims effects) = object

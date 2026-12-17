@@ -16,7 +16,8 @@ data EvolutionState = Draft | Ready | Accepted deriving (Eq, Show)
 data EvolutionKind = AdHoc | AssertionOnly Principal | RecipeBased RecipeId deriving (Eq, Show)
 
 data WorkspaceManifest = WorkspaceManifest
-  { acceptedBy :: Maybe LocalCaller
+  { proposedBy :: Maybe LocalCaller
+  , acceptedBy :: Maybe LocalCaller
   , beforeRevision :: GitRevision
   , name :: String
   , explanation :: String
@@ -51,12 +52,12 @@ projectWorkspace manifest tree
 matchesCapturedInputs :: WorkspaceSnapshot -> WorkspaceSnapshot -> Bool
 matchesCapturedInputs left right = inputs left == inputs right
   where
-    inputs (WorkspaceSnapshot (WorkspaceManifest _ revision name explanation _ kind) target change _) =
-      (revision, name, explanation, kind, target, change)
+    inputs (WorkspaceSnapshot (WorkspaceManifest author _ revision name explanation _ kind) target change _) =
+      (author, revision, name, explanation, kind, target, change)
 
 -- Draft query execution ignores domain view files: they are served live, not evaluated (ADR 0018).
 matchesQueryInputs :: WorkspaceSnapshot -> WorkspaceSnapshot -> Bool
 matchesQueryInputs left right = inputs left == inputs right
   where
-    inputs (WorkspaceSnapshot (WorkspaceManifest _ revision name explanation _ kind) target change _) =
-      (revision, name, explanation, kind, [file | file@(path,_) <- files target, not ("views/" `isPrefixOf` relativeName path)], change)
+    inputs (WorkspaceSnapshot (WorkspaceManifest author _ revision name explanation _ kind) target change _) =
+      (author, revision, name, explanation, kind, [file | file@(path,_) <- files target, not ("views/" `isPrefixOf` relativeName path)], change)

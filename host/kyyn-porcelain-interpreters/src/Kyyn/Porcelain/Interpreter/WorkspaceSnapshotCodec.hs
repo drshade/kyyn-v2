@@ -29,24 +29,21 @@ runWorkspaceSnapshotCodec = interpret $ \_ -> \case
     -- Keep the original kind type for ordinary workspaces. An assertion
     -- proposal carries its own originator and has no recipe or code variant.
     (_,raw) <- ExceptT (Dhall.inferValue source)
-    WorkspaceManifest actor _ _ _ _ selected <- checked (parseManifest raw)
+    WorkspaceManifest author actor _ _ _ _ selected <- checked (parseManifest raw)
     decoded <- ExceptT (fmap (either (Left . (errorDiagnostic "workspace.manifest"
       "Invalid workspace manifest fields or acceptance identity." :)) Right)
-      (Dhall.decodeValue (manifestShape actor selected) source))
+      (Dhall.decodeValue (manifestShape author actor selected) source))
     manifest <- checked (parseManifest decoded)
     checked (projectWorkspace manifest tree)
-  EncodeWorkspaceSnapshot (WorkspaceSnapshot manifest@(WorkspaceManifest acceptor revision name explanation state kind) target change notes) -> runExceptT $ do
-    encoded <- ExceptT (Dhall.encodeValue (manifestShape acceptor kind) (object $
+  EncodeWorkspaceSnapshot (WorkspaceSnapshot manifest@(WorkspaceManifest author acceptor revision name explanation state kind) target change notes) -> runExceptT $ do
+    encoded <- ExceptT (Dhall.encodeValue (manifestShape author acceptor kind) (object $
       [ "before" .= object ["revision" .= revisionName revision]
       , "name" .= name, "explanation" .= explanation, "state" .= object ["tag" .= show state]
       , "kind" .= case kind of
           AssertionOnly who -> object ["tag" .= ("AssertionOnly" :: String), "value" .= principalKey who]
           AdHoc -> object ["tag" .= ("AdHoc" :: String)]
           RecipeBased (RecipeId ident) -> object ["tag" .= ("RecipeBased" :: String), "value" .= ident]
-      ] <> case acceptor of
-        Just LocalOperator -> ["acceptedBy" .= object ["tag" .= ("Operator" :: String)]]
-        Just (Impersonate who) -> ["acceptedBy" .= object ["tag" .= ("Principal" :: String),"value" .= principalKey who]]
-        _ -> []))
+      ] ++ actorField "proposedBy" author ++ actorField "acceptedBy" acceptor))
     manifestPath <- checked (relativePath "manifest.dhall")
     entries <- checked (traverse (\(pathName,bytes) -> (,bytes) <$> relativePath pathName)
       [(prefix ++ relativeName path,bytes) | (prefix,tree) <-
@@ -55,8 +52,13 @@ runWorkspaceSnapshotCodec = interpret $ \_ -> \case
     _ <- checked (projectWorkspace manifest tree)
     pure tree
 
-manifestShape :: Maybe LocalCaller -> EvolutionKind -> Shape
-manifestShape actor kind = Record $
+  where
+    actorField key (Just LocalOperator) = [key .= object ["tag" .= ("Operator" :: String)]]
+    actorField key (Just (Impersonate who)) = [key .= object ["tag" .= ("Principal" :: String),"value" .= principalKey who]]
+    actorField _ _ = []
+
+manifestShape :: Maybe LocalCaller -> Maybe LocalCaller -> EvolutionKind -> Shape
+manifestShape author actor kind = Record $
   [ ("before", Record [("revision", Scalar TextScalar)])
   , ("name", Scalar TextScalar)
   , ("explanation", Scalar TextScalar)
@@ -64,7 +66,8 @@ manifestShape actor kind = Record $
   , ("kind", Union (case kind of
       AssertionOnly _ -> [("AssertionOnly", Just (Scalar TextScalar))]
       _ -> [("AdHoc", Nothing), ("RecipeBased", Just (Scalar TextScalar))]))
-  ] ++ [("acceptedBy",Union [("Operator",Nothing),("Principal",Just (Scalar TextScalar))]) | actor /= Nothing]
+  ] ++ [(key,Union [("Operator",Nothing),("Principal",Just (Scalar TextScalar))]) |
+        (key,Just _) <- [("proposedBy",author),("acceptedBy",actor)]]
 
 parseManifest :: Value -> Either String WorkspaceManifest
 parseManifest value = do
@@ -83,15 +86,22 @@ parseManifest value = do
     "AssertionOnly" -> AssertionOnly <$> (field "value" selected >>= string >>= either (Left . Text.unpack) Right . principal . Text.pack)
     "RecipeBased" -> RecipeBased <$> (field "value" selected >>= string >>= recipeId)
     _ -> Left "Unknown evolution kind"
-  acceptor <- case field "acceptedBy" value of
-    Left _ -> Right Nothing
-    Right _ | state /= Accepted -> Left "Only an accepted evolution may carry an accepting identity"
-    Right actor -> case field "tag" actor >>= string of
-      Right "Operator" -> Right (Just LocalOperator)
-      Right "Principal" -> Just . Impersonate <$> (field "value" actor >>= string >>= either (Left . Text.unpack) Right . principal . Text.pack)
-      _ -> Left "Invalid acceptance identity"
-  pure (WorkspaceManifest acceptor revision name explanation state kind)
+  author <- readActor "proposedBy"
+  acceptor <- readActor "acceptedBy"
+  case kind of
+    AssertionOnly _ | author /= Nothing -> Left "Assertion proposals already capture their principal"
+    _ -> pure ()
+  case acceptor of
+    Just _ | state /= Accepted -> Left "Only an accepted evolution may carry an accepting identity"
+    _ -> pure ()
+  pure (WorkspaceManifest author acceptor revision name explanation state kind)
   where
+    readActor key = case field key value of
+      Left _ -> Right Nothing
+      Right actor -> case field "tag" actor >>= string of
+        Right "Operator" -> Right (Just LocalOperator)
+        Right "Principal" -> Just . Impersonate <$> (field "value" actor >>= string >>= either (Left . Text.unpack) Right . principal . Text.pack)
+        _ -> Left "Invalid workspace identity"
     field :: Key -> Value -> Either String Value
     field key (Object fields) = maybe (Left "Missing workspace manifest field") Right (Keys.lookup key fields)
     field _ _ = Left "Expected workspace manifest record"

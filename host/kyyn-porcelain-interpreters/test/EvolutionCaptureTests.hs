@@ -83,7 +83,7 @@ evolutionCaptureTests contract = withSystemTempDirectory "kyyn-evolution-capture
       compiled operation = interpret (\_ (CompileGuest _) -> pure (Right (fixtureProgram "not executed"))) operation
       inspected :: Eff (GuestInspection : es) a -> Eff es a
       inspected operation = interpret (\_ (DescribeGuest _) -> pure (Right guest)) operation
-      source = SourceRoot contract sourceCode (RootDefinition ["Schema.todos"] "Schema.metadata" "Validate.validate" [] [] sourceTree [] []) expectedClosure
+      source = SourceRoot contract sourceCode (RootDefinition ["Schema.todos"] "Schema.metadata" "Validate.validate" [] [] sourceTree [] [] Nothing) expectedClosure
   forM_ [Nothing, Just "examples/sales"] $ \prefixName -> do
     prefix <- maybe (pure WholeTree) (fmap Subtree . right . relativePath) prefixName
     rootPath <- Subtree <$> right (relativePath (maybe "root" (++ "/root") prefixName))
@@ -113,7 +113,7 @@ evolutionCaptureTests contract = withSystemTempDirectory "kyyn-evolution-capture
     unless (createdKb == kb && evolutionIdName createdId == "000001-sales-september")
       (fail "Creation returned an invalid KB or directory ID")
     CapturedEvolution (EvolutionContext _ _ (Before createdBase) (WorkspaceSnapshot
-      (WorkspaceManifest Nothing _ actualName explanation state _) createdTarget createdChange createdNotes)) _ _ <-
+      (WorkspaceManifest Nothing Nothing _ actualName explanation state _) createdTarget createdChange createdNotes)) _ _ <-
         success (captureEvolution created) >>= right >>= right
     empty <- tree []
     identityEntry <- tree [("Evolution.hs",identityEvolutionSource)]
@@ -137,7 +137,7 @@ evolutionCaptureTests contract = withSystemTempDirectory "kyyn-evolution-capture
     write "change/Evolution.hs" "unfinished entry"
     write "notes/review.md" "original note"
     captured@(CapturedEvolution context@(EvolutionContext actualKb actualId (Before base)
-      (WorkspaceSnapshot (WorkspaceManifest Nothing manifestBase _ _ _ _) target _ _)) _ capturedCode) <-
+      (WorkspaceSnapshot (WorkspaceManifest Nothing Nothing manifestBase _ _ _ _) target _ _)) _ capturedCode) <-
       success (captureEvolution location) >>= right >>= right
     unless (actualKb == kb && actualId == identity && base == revision && manifestBase == revision)
       (fail "Capture did not retain its selected KB, workspace, Before revision/contract/source")

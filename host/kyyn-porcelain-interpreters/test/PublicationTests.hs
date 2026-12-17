@@ -312,10 +312,10 @@ publicationTests (Root contract facts _ _) = forM_ [False, True] $ \interrupt ->
       else pure accepted
     stale <- publication (acceptEvolution branch metadata otherChecked)
     assert "Parallel draft was not stale" (stale == NotAccepted (BaseMismatch base (Just rebaseHead)))
-    let EvolutionContext _ _ _ (WorkspaceSnapshot (WorkspaceManifest _ _ name explanation state _) target change notes) =
+    let EvolutionContext _ _ _ (WorkspaceSnapshot (WorkspaceManifest _ _ _ name explanation state _) target change notes) =
           case otherCandidate of Candidate otherContext _ _ -> otherContext
     rebasedFiles <- publication (encodeWorkspaceSnapshot (WorkspaceSnapshot
-      (WorkspaceManifest Nothing rebaseHead name explanation state AdHoc) target change notes)) >>= right
+      (WorkspaceManifest Nothing Nothing rebaseHead name explanation state AdHoc) target change notes)) >>= right
     writeTreeAt otherPath rebasedFiles
     rebasedCapture <- normal (captureEvolution other) >>= right
     _ <- normal (applyEvolution rebasedCapture) >>= right
@@ -364,7 +364,7 @@ schemaMock contract = interpret $ \_ -> \case
 evaluationMock :: (RootStore :> es, DhallHandling :> es) => CheckedVocabulary -> Value -> Eff (EvolutionExecution : es) a -> Eff es a
 evaluationMock contract output = interpret $ \_ -> \case
   EvaluateEvolution captured@(CapturedEvolution (EvolutionContext _ _ _
-      (WorkspaceSnapshot (WorkspaceManifest _ _ _ explanation _ _) code _ _)) input _) -> do
+      (WorkspaceSnapshot (WorkspaceManifest _ _ _ _ explanation _ _) code _ _)) input _) -> do
     checked <- checkRootValue contract output >>= either (error . show) pure
     Root _ facts _ _ <- materializeRoot contract code (KB.KnowledgeBase checked []) >>= either (error . show) pure
     after <- readStoredSnapshot facts >>= either (error . show) pure

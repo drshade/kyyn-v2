@@ -5,6 +5,7 @@ module Kyyn.Porcelain.Capability.EvolutionAuthoring
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
 import Effectful.Dispatch.Dynamic (send)
 import Data.Text (Text)
+import Kyyn.Domain.Mandate (LocalCaller)
 import Kyyn.Domain.Root (Root)
 import Kyyn.Domain.EvolutionReport (EvolutionReport)
 import Kyyn.Domain.FileTree (FileTree)
@@ -23,7 +24,7 @@ data ProposalProblem = ProposalInput [Diagnostic] | ProposalDenied
 data EvolutionAuthoring :: Effect where
   PlanAssertions :: Root -> Text -> EvolutionAuthoring m (Either ProposalProblem (Root, EvolutionReport, [AssertionEffects], FileTree))
   WriteProposal :: KnowledgeBase -> WorkspaceSnapshot -> EvolutionAuthoring m (Either [Diagnostic] EvolutionWorkspace)
-  CreateEvolution :: KnowledgeBase -> EvolutionName -> GitRevision -> EvolutionKind -> Bool
+  CreateEvolution :: Maybe LocalCaller -> KnowledgeBase -> EvolutionName -> GitRevision -> EvolutionKind -> Bool
     -> EvolutionAuthoring m (Either [Diagnostic] EvolutionWorkspace)
   CreateAssertionProposal :: KnowledgeBase -> EvolutionName -> GitRevision -> RecipeId -> AssertionProposal
     -> EvolutionAuthoring m (Either [Diagnostic] EvolutionWorkspace)
@@ -34,11 +35,11 @@ type instance DispatchOf EvolutionAuthoring = Dynamic
 
 createEvolution :: EvolutionAuthoring :> es => KnowledgeBase -> EvolutionName -> GitRevision -> EvolutionKind
   -> Eff es (Either [Diagnostic] EvolutionWorkspace)
-createEvolution kb name revision kind = createEvolutionWithInputTypes kb name revision kind False
+createEvolution kb name revision kind = createEvolutionWithInputTypes Nothing kb name revision kind False
 
-createEvolutionWithInputTypes :: EvolutionAuthoring :> es => KnowledgeBase -> EvolutionName -> GitRevision -> EvolutionKind -> Bool
+createEvolutionWithInputTypes :: EvolutionAuthoring :> es => Maybe LocalCaller -> KnowledgeBase -> EvolutionName -> GitRevision -> EvolutionKind -> Bool
   -> Eff es (Either [Diagnostic] EvolutionWorkspace)
-createEvolutionWithInputTypes kb name revision kind = send . CreateEvolution kb name revision kind
+createEvolutionWithInputTypes author kb name revision kind = send . CreateEvolution author kb name revision kind
 
 createAssertionProposal :: EvolutionAuthoring :> es => KnowledgeBase -> EvolutionName -> GitRevision
   -> RecipeId -> AssertionProposal -> Eff es (Either [Diagnostic] EvolutionWorkspace)

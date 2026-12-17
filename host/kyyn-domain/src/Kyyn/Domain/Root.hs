@@ -10,6 +10,7 @@ import Kyyn.Domain.Query (QueryDefinition)
 import Kyyn.Domain.Output (OutputDefinition)
 import Kyyn.Domain.Tool (ToolDefinition)
 import Kyyn.Domain.Value (CheckedValue(..))
+import Data.Text (Text)
 import Data.List (isPrefixOf)
 import Kyyn.Domain.Path (RelativePath, relativePath, relativeName)
 
@@ -46,5 +47,5 @@ data SourceRoot = SourceRoot
 data RootDefinition = RootDefinition
   { attributes :: [String], schemaMetadata :: String, validator :: String
   , queries :: [QueryDefinition], tools :: [ToolDefinition], sources :: FileTree, outputs :: [OutputDefinition]
-  , projections :: [(String,String)] }
+  , projections :: [(String,String)], mandateBinding :: Maybe Text }
   deriving (Eq, Show)

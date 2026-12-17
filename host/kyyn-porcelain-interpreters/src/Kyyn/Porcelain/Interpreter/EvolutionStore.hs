@@ -96,7 +96,7 @@ runEvolutionStore = interpret $ \_ -> \case
 acceptedWorkspace :: (FileSystem.FileSystem :> es, WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es, DhallHandling.DhallHandling :> es)
   => Maybe LocalCaller -> Candidate Root -> ExceptT [Diagnostic] (Eff es) (TreePath, FileTree)
 acceptedWorkspace acceptor (Candidate (EvolutionContext kb@(KnowledgeBase (Repository scope) _) identity selectedBefore
-    (WorkspaceSnapshot (WorkspaceManifest _ selected name explanation _ kind) target change _)) report root) = do
+    (WorkspaceSnapshot (WorkspaceManifest author _ selected name explanation _ kind) target change _)) report root) = do
   let Root after _ code _ = root
       revision = beforeRevision selectedBefore
   unless (revision == selected && target == code) (throwE [errorDiagnostic "evolution.archive-context"
@@ -114,7 +114,7 @@ acceptedWorkspace acceptor (Candidate (EvolutionContext kb@(KnowledgeBase (Repos
       throwE [errorDiagnostic "proposal.notes" "Principal acceptance requires an assertion proposal without notes"]
     _ -> pure ()
   encoded <- ExceptT (WorkspaceSnapshotCodec.encodeWorkspaceSnapshot
-    (WorkspaceSnapshot (WorkspaceManifest acceptor revision name explanation Accepted kind) target change notes))
+    (WorkspaceSnapshot (WorkspaceManifest author acceptor revision name explanation Accepted kind) target change notes))
   resultPath <- checked (relativePath "result.dhall")
   document <- ExceptT (encodeReport identity selectedBefore after report)
   archive <- checked (fileTree ((resultPath,document) : files encoded))
@@ -123,7 +123,7 @@ acceptedWorkspace acceptor (Candidate (EvolutionContext kb@(KnowledgeBase (Repos
 
 storeCandidate :: (FileSystem.FileSystem :> es, WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es, RootStore.RootStore :> es, DhallHandling.DhallHandling :> es, Failure :> es) => String -> Candidate Root -> Eff es StoredCandidate
 storeCandidate prefix (Candidate (EvolutionContext kb identity selectedBefore
-      snapshot@(WorkspaceSnapshot (WorkspaceManifest _ selected _ _ _ _) target _ _)) report root@(Root after assertionFiles code recipes)) = do
+      snapshot@(WorkspaceSnapshot (WorkspaceManifest _ _ selected _ _ _ _) target _ _)) report root@(Root after assertionFiles code recipes)) = do
     parent <- candidateScope kb
     let revision = beforeRevision selectedBefore
     unless (revision == selected && code == target)
@@ -175,7 +175,7 @@ loadCandidateAt prefix (EvolutionWorkspace kb identity) = do
                 capture <- stored ReadFile "capture" (subtree "capture/" tree)
                 captured <- WorkspaceSnapshotCodec.readWorkspaceSnapshot capture
                 case captured of
-                  Right snapshot@(WorkspaceSnapshot (WorkspaceManifest _ revision _ _ _ _) target _ _) -> do
+                  Right snapshot@(WorkspaceSnapshot (WorkspaceManifest _ _ revision _ _ _ _) target _ _) -> do
                     rootFiles <- stored ReadFile "root" (subtree "root/" tree)
                     assertionFiles <- stored ReadFile ("root/" ++ relativeName assertionsLocation) (fileTree [(p,b) | (p,b) <- files rootFiles, isAssertionPath p])
                     code <- stored ReadFile "root" (fileTree [(p,b) | (p,b) <- files rootFiles, not (isRootMaterial p)])
@@ -203,16 +203,16 @@ workspaceSummary :: (WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es, FileSy
 workspaceSummary kb identity = do
   let workspace = EvolutionWorkspace kb identity
   manifest <- localManifest workspace
-  pure (fmap (\(WorkspaceManifest _ _ name _ state _) -> EvolutionSummary workspace (EvolutionName name) state) manifest)
+  pure (fmap (\(WorkspaceManifest _ _ _ name _ state _) -> EvolutionSummary workspace (EvolutionName name) state) manifest)
 
 setState :: (WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es, FileSystem.FileSystem :> es)
   => EvolutionWorkspace -> Workspace.EvolutionState -> ExceptT [Diagnostic] (Eff es) ()
 setState workspace@(EvolutionWorkspace (KnowledgeBase (Repository scope) _) _) state = do
-  WorkspaceManifest _ before name explanation current kind <- localManifest workspace >>= requireWorkspace
+  WorkspaceManifest author _ before name explanation current kind <- localManifest workspace >>= requireWorkspace
   unless (current /= Accepted) (throwE [errorDiagnostic "evolution.already-accepted" "This evolution is already Accepted"])
   empty <- checked (fileTree [])
   encoded <- ExceptT (WorkspaceSnapshotCodec.encodeWorkspaceSnapshot
-    (WorkspaceSnapshot (WorkspaceManifest Nothing before name explanation state kind) empty empty empty))
+    (WorkspaceSnapshot (WorkspaceManifest author Nothing before name explanation state kind) empty empty empty))
   path <- manifestPath workspace
   source <- checked $ maybe (Left "Missing encoded manifest") Right
     (lookup "manifest.dhall" [(relativeName p,b) | (p,b) <- files encoded])

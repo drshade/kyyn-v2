@@ -28,12 +28,21 @@ workspaceTests = do
   target <- tree [("kb.dhall", "unfinished target manifest"), ("src/SchemaV2.hs", "unfinished target source")]
   change <- tree [("Evolution.hs", "unfinished transformation"), ("inputs.csv", "a,b")]
   notes <- tree [("review.md", "please review")]
-  unless (snapshot == WorkspaceSnapshot (WorkspaceManifest Nothing revision "September" "Import sales" Draft AdHoc) target change notes)
+  unless (snapshot == WorkspaceSnapshot (WorkspaceManifest Nothing Nothing revision "September" "Import sales" Draft AdHoc) target change notes)
     (fail "Workspace projection changed manifest, bytes or relative paths")
   let compareWith entries' expected = do
         changed <- tree entries' >>= right . readSnapshot
         unless (matchesCapturedInputs snapshot changed == expected && matchesCapturedInputs changed snapshot == expected)
           (fail ("Incorrect workspace input match: " ++ show entries'))
+  let operatorField key state = replace "manifest.dhall"
+        ("(" <> manifest "a" state "September" "Import sales" <>
+         ") // { " <> key <> " = < Operator | Principal : Text >.Operator }")
+  compareWith (operatorField "proposedBy" "Draft") False
+  compareWith (operatorField "acceptedBy" "Accepted") True
+  forged <- tree (operatorField "acceptedBy" "Ready")
+  case readSnapshot forged of
+    Left _ -> pure ()
+    Right _ -> fail "Unpublished workspace has an accepting identity"
   compareWith (reverse entries) True
   compareWith (replace "manifest.dhall" ("-- formatting only\n" <> manifest "a" "Draft" "September" "Import sales")) True
   forM_ ["Ready", "Accepted"] $ \state ->

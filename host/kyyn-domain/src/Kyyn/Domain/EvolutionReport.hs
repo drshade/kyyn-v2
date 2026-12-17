@@ -91,6 +91,7 @@ checkReportStructure (EvolutionReport plugins steps (ScopeReport claims effects)
             AttributeBinding _ -> DefinitionSource
             MetadataBinding -> DefinitionSource
             ValidatorBinding -> DefinitionSource
+            MandateBinding -> DefinitionSource
             ModelConfiguration -> DefinitionSource
             _ -> subject
       ensure (all ((== Just owner) . classify) paths) "Effect path does not belong to subject"
