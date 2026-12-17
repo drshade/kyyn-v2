@@ -56,8 +56,8 @@ try {
   m=m.replace('tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text }',
     'tools = [{ name = "summarise", description = "Summarise with a model", implementation = "DemoTools.summary", inputType = "DemoTools.Input", resultType = "DemoTools.Output" }]');
   m='('+m+') // { model = Some { provider = < OpenAI | Anthropic >.OpenAI, model = "test-model", credential = "UNCONFIGURED_WEB_TEST" } }';
-  m=m.replace('attributes = [] : List Text','attributes = [ "Schema.todos", "Schema.label" ]');
-  m='('+m+') // { projections = [{ name = "tasks", implementation = "Report.tasks" }, { name = "cards", implementation = "Report.cards" }, { name = "broken", implementation = "Report.broken" }] }';
+  m=m.replace('attributes = [] : List Text','attributes = [ "Schema.todos", "Schema.label", "Schema.parent" ]');
+  m='('+m+') // { projections = [{ name = "tasks", implementation = "Report.tasks" }, { name = "cards", implementation = "Report.cards" }, { name = "parents", implementation = "Report.parents" }, { name = "hierarchy", implementation = "Report.hierarchy" }, { name = "children", implementation = "Report.children" }, { name = "identical", implementation = "Report.identical" }, { name = "broken", implementation = "Report.broken" }] }';
   write(manifest,m);write(path.join(target,'views/training/index.html'),html);
   write(path.join(target,'src/Schema.hs'),`{-# LANGUAGE DeriveGeneric, DeriveAnyClass, OverloadedStrings #-}
 {-# LANGUAGE DataKinds #-}
@@ -70,6 +70,8 @@ todos :: AttributeDecl 'One Todo
 todos = attribute "todos"
 label :: AttributeDecl 'One Text
 label = attribute "label"
+parent :: AttributeDecl 'One EntityId
+parent = attribute "parent"
 
 metadata :: SchemaMetadata
 metadata = SchemaMetadata [RoleDecl "title" "Display title" Title] [FieldRole "Schema.Todo" "title" "title", AttributeRole "label" "title"]
@@ -91,6 +93,15 @@ tasks = select (with todos) (require label)
 data Card = Card { upperName :: Text, ownerKey :: EntityId } deriving (Generic, Contract)
 cards :: EntityProjection Card
 cards = select (with todos) (Card <$> (Text.toUpper <$> require label) <*> include pure)
+parents :: EntityProjection Text
+parents = select (with todos) (through parent (require label))
+data Node = Node { task :: Todo, parentKey :: Maybe EntityId } deriving (Generic, Contract)
+hierarchy :: EntityProjection Node
+hierarchy = select (with todos) (Node <$> require todos <*> optionalOne parent)
+children :: EntityProjection EntityId
+children = select (with parent) subject
+identical :: EntityProjection Bool
+identical = select (with todos) (const True <$> subject)
 broken :: EntityProjection Text
 broken = select (with todos) ((\\_ _ -> error "bad card") <$> include pure <*> include pure)
 titles :: Input -> Query Output
@@ -144,7 +155,7 @@ action _ = error "RECIPE_ACTION_MUST_NOT_RUN"
 
   const change=path.join(d.path,'change/Evolution.hs');
   write(path.join(target,'src/Notes.txt'),'<script>alert(1)</script> & source');
-  const firstStep='step (Rationale "First task" []) [Add (ProjectionBinding "tasks"), Add (ProjectionBinding "cards"), Add (ProjectionBinding "broken"), Add (View "training"), Add (Page "views/training/index.html"), Add (Query "titles"), Add (Query "echo"), Add (Query "never"), Add (Tool "summarise"), Add ModelConfiguration, Modify (Module "Schema"), Add (AttributeBinding "Schema.todos"), Add (AttributeBinding "Schema.label"), Add (Module "DemoTools"), Add (Module "DemoRecipe"), Add (Module "Checkpoint"), Add (Module "Report"), Add (SupportingFile "src/Notes.txt")]';
+  const firstStep='step (Rationale "First task" []) [Add (ProjectionBinding "tasks"), Add (ProjectionBinding "cards"), Add (ProjectionBinding "parents"), Add (ProjectionBinding "hierarchy"), Add (ProjectionBinding "children"), Add (ProjectionBinding "identical"), Add (ProjectionBinding "broken"), Add (View "training"), Add (Page "views/training/index.html"), Add (Query "titles"), Add (Query "echo"), Add (Query "never"), Add (Tool "summarise"), Add ModelConfiguration, Modify (Module "Schema"), Add (AttributeBinding "Schema.todos"), Add (AttributeBinding "Schema.label"), Add (AttributeBinding "Schema.parent"), Add (Module "DemoTools"), Add (Module "DemoRecipe"), Add (Module "Checkpoint"), Add (Module "Report"), Add (SupportingFile "src/Notes.txt")]';
   const evolution=`{-# LANGUAGE OverloadedStrings #-}
 module Evolution where
 import Kyyn.Workspace.Evolution
@@ -223,6 +234,8 @@ ${recipeEdits}
   assert(projection.includes('/entities/one'+selected) && projection.includes('Projected records (1)'));
   assert(projection.includes('<th>Value</th>') && projection.includes('Training task') && !projection.includes('Incomplete'));
   assert(projection.includes('<details><summary>Selection and inputs</summary>'));
+  assert((await page('/projections/children'+selected)).includes('No entities selected.'));
+  assert((await page('/projections/parents'+selected)).includes('All selected entities are missing required inputs.'));
   const cards=await page('/projections/cards'+selected);
   assert(cards.includes('<th>upperName</th><th>ownerKey</th>') && cards.includes('TRAINING TASK'));
   assert(cards.includes('1 computed input') && cards.split('/entities/one'+selected).length >= 3);
@@ -387,6 +400,7 @@ ${recipeEdits}
     .replace('import qualified Checkpoint', 'import qualified Checkpoint\nimport qualified Kyyn.Workspace.Target.RecipeTypes.Checkpoint.State as State')
     .replace(recipeEdits, '  updateRecipe State.recipeType (RecipeId "closed") DemoRecipe.flow (const (Right (Checkpoint.State [Checkpoint.Seen "New checkpoint"] (Just Checkpoint.Pending))))')
     .replace('"one"','"two"').replace('First lesson','Second lesson')
+    .replace('  zoom assertions (Target.assert (key "one") Target.label', '  zoom assertions (Target.assert (key "two") Target.parent (key "one"))\n  zoom assertions (Target.assert (key "one") Target.label')
     .replace('Schema.Todo "Second lesson" []','Schema.Todo "Second lesson" [key "one",key "missing",key ".",key "..",key "~."]');
   write(path.join(e.path,'change/Evolution.hs'),nextEvolution);
   cli(['evolution','check',e.id]);
@@ -402,6 +416,15 @@ ${recipeEdits}
   assert((await page('/recipes/closed/types/Checkpoint.State')).includes('Previously examined items'));
   const acceptedQuery=await (await request(accepted,'/queries/titles?input='+encodeURIComponent('{=}'))).text();
   assert(acceptedQuery.includes('Second lesson'));
+  const parents=await page('/projections/parents');
+  const [included,omitted]=parents.split('Incomplete (1)');
+  assert(included.includes('Projected records (1)') && included.includes('/entities/two') && included.includes('Training task'));
+  assert(!included.includes('/entities/one') && omitted.includes('/entities/one') && omitted.includes('/attributes/parent'));
+  const hierarchy=await page('/projections/hierarchy');
+  assert(hierarchy.includes('Projected records (2)') && !hierarchy.includes('Incomplete'));
+  assert(hierarchy.includes('<dt>title</dt>') && hierarchy.includes('First lesson') && hierarchy.includes('Second lesson'));
+  const same=await page('/projections/identical');
+  assert(same.includes('Projected records (2)') && same.includes('/entities/one') && same.includes('/entities/two'));
   const mixed=await page('/projections/tasks');
   assert(mixed.includes('Projected records (1)') && mixed.indexOf('Incomplete (1)') > mixed.indexOf('Projected records (1)'));
   const gaps=mixed.split('Incomplete (1)')[1].split('</table>')[0];
