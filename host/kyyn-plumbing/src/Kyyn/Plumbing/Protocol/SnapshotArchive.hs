@@ -17,6 +17,7 @@ import Effectful (Eff, (:>))
 import Kyyn.Domain.DataType (Shape(..), ScalarKind(..))
 import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Domain.Evolution (EvolutionId, evolutionId, evolutionIdName)
+import Kyyn.Domain.EvolutionScope (ScopeReport)
 import Kyyn.Domain.EvolutionReport (EvolutionReport(..), PluginChange(..), checkReportStructure)
 import Kyyn.Plumbing.Protocol.ScopeArchive
 import Kyyn.Domain.SnapshotReport
@@ -42,7 +43,7 @@ encodeArchive :: DhallHandling :> es
   => EvolutionId -> Value -> EvolutionReport -> Eff es (Either [Diagnostic] ByteString)
 encodeArchive identity target report@(EvolutionReport plugins steps scope deltas) = case checkReportStructure report >> catalogue steps of
   Left message -> pure (bad message)
-  Right types -> fmap (fmap Text.encodeUtf8) (encodeValue (archiveShape types) (object
+  Right types -> fmap (fmap Text.encodeUtf8) (encodeValue (archiveShape types scope) (object
     ["identity" .= evolutionIdName identity,
      "target" .= target, "steps" .= map (stepValue types) steps,
      "scope" .= scopeValue scope, "sourceDiff" .= map deltaValue deltas,
@@ -67,10 +68,10 @@ decodeArchive restore bytes = case Text.decodeUtf8' bytes of
       (shape,value) <- inferred
       types <- either bad Right (archiveCatalogue shape)
       actual <- either bad Right (storageShape shape)
-      expected <- either bad Right (storageShape (archiveShape types))
+      result@(_,_,EvolutionReport _ _ scope _) <- either bad id (parseEither (parseArchive restore types) value)
+      expected <- either bad Right (storageShape (archiveShape types scope))
       unless (actual == expected) (bad "Archive type differs from its structural report format")
-      result <- either bad Right (parseEither (parseArchive restore types) value)
-      result
+      pure result
 
 catalogue :: [SnapshotStep] -> Either String Catalogue
 catalogue steps = do
@@ -85,10 +86,10 @@ changeValues change = case change of
   SnapshotRecipeChange _ before after -> [value | RecordedRecipe _ value <- present [before,after]]
   where present = foldr (maybe id (:)) []
 
-archiveShape :: Catalogue -> Shape
-archiveShape types = Record
+archiveShape :: Catalogue -> ScopeReport -> Shape
+archiveShape types scope = Record
   [("identity",text),("target",text),("plugins",List pluginShape),
-   ("scope",scopeShape),("sourceDiff",List deltaShape),
+   ("scope",scopeShape scope),("sourceDiff",List deltaShape),
    ("steps",List (Record [("origin",Union [("Authored",Nothing),("TargetProjection",Nothing)]),
      ("explanation",text),("evidence",List evidenceShape),("changes",List change)]))]
   where

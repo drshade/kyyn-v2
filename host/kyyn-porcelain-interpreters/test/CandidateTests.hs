@@ -80,7 +80,7 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
   capturedNotes <- right (fileTree [(either error id (relativePath "old.md"),"old review note")])
   let kb = KnowledgeBase (Repository scope) prefix
       location = EvolutionWorkspace kb identity
-      snapshot = WorkspaceSnapshot (WorkspaceManifest Nothing revision "Review λ" "Explain this" Draft AdHoc) code changeFiles capturedNotes
+      snapshot = WorkspaceSnapshot (WorkspaceManifest Nothing Nothing revision "Review λ" "Explain this" Draft AdHoc) code changeFiles capturedNotes
       context = EvolutionContext kb identity (Before revision) snapshot
       captured = CapturedEvolution context (StoredSnapshot K.empty []) code
       row = either (error . show) id . K.parseRow
@@ -168,7 +168,7 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
       migratedValue = case checked of
         CheckedValue _ (Array values) -> Array (values <> pure (toJSON [String "z",String "confirmed",Bool True]))
         _ -> error "Expected assertions"
-      migratedSnapshot = WorkspaceSnapshot (WorkspaceManifest Nothing revision "Migration" "Add confirmation" Draft AdHoc) migratedCode empty empty
+      migratedSnapshot = WorkspaceSnapshot (WorkspaceManifest Nothing Nothing revision "Migration" "Add confirmation" Draft AdHoc) migratedCode empty empty
       migratedContext = EvolutionContext kb migratedId (Before revision) migratedSnapshot
       migratedCapture = CapturedEvolution migratedContext (StoredSnapshot K.empty []) code
       migratedReport = EvolutionReport [] [SnapshotStep TargetProjection (Rationale "New schema" [])
@@ -234,7 +234,7 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
       archived <- runEff . runDhallHandling . runWorkspaceSnapshotCodec $ readWorkspaceSnapshot workspaceFiles
       currentNotes <- right (fileTree [(either error id (relativePath "new.md"),noteBytes)])
       unless (archived == Right (WorkspaceSnapshot
-          (WorkspaceManifest Nothing revision "Review λ" "Explain this" Accepted AdHoc) code changeFiles currentNotes))
+          (WorkspaceManifest Nothing Nothing revision "Review λ" "Explain this" Accepted AdHoc) code changeFiles currentNotes))
         (fail "Archive substituted live source/manifest or failed to preserve current notes/deletions")
       liveManifest <- Bytes.readFile (liveWorkspace </> "manifest.dhall")
       unless (liveManifest == "invalid live manifest") (fail "Export modified the live lifecycle state")
@@ -244,7 +244,7 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
         (fail "Export resurrected captured notes after deletion")
       let Candidate _ _ checkedRoot = checkedCandidate
           wrongContext = EvolutionContext kb identity (Before revision)
-            (WorkspaceSnapshot (WorkspaceManifest Nothing revision "Review λ" "Explain this" Draft AdHoc) empty changeFiles capturedNotes)
+            (WorkspaceSnapshot (WorkspaceManifest Nothing Nothing revision "Review λ" "Explain this" Draft AdHoc) empty changeFiles capturedNotes)
       execute (exportAcceptedWorkspace (Candidate wrongContext report checkedRoot)) >>= right >>= \case
         Left [Diagnostic Error "evolution.archive-context" _ _] -> pure ()
         _ -> fail "Archive accepted code differing from the checked root"
@@ -265,7 +265,7 @@ candidateTests schema facts = withSystemTempDirectory "kyyn-candidates" $ \direc
   unless (rechecked == Right (Rejected (ValidationReport [scopeFailure])))
     (fail "A saved mismatch passed the acceptance check")
   let recipeContext = EvolutionContext kb identity (Before revision)
-        (WorkspaceSnapshot (WorkspaceManifest Nothing revision "Review λ" "Explain this" Draft
+        (WorkspaceSnapshot (WorkspaceManifest Nothing Nothing revision "Review λ" "Explain this" Draft
           (RecipeBased (KB.RecipeId "syncTodos"))) code changeFiles capturedNotes)
   recipeResult <- runEff . runDhallHandling . runRootStore . validationMock root (ValidationReport []) $
     checkCandidate (Candidate recipeContext report root)

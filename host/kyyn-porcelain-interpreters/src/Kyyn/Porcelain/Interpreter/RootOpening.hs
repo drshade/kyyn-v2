@@ -31,7 +31,7 @@ runRootOpening
   :: (Schema.SchemaInspection :> es, Git.Git :> es, RootStore :> es, GuestCompilation :> es, GuestInspection :> es)
   => Eff (RootOpening : es) a -> Eff es a
 runRootOpening = interpret $ \_ -> \case
-  InspectProjections contract code (RootDefinition _ _ _ _ _ _ _ registrations)
+  InspectProjections contract code (RootDefinition _ _ _ _ _ _ _ registrations _)
     | null registrations -> pure (Right [])
     | otherwise -> runExceptT $ do
         source <- either (throwE . pure . errorDiagnostic "projection.source") pure (Schema.projectionSource (files code))

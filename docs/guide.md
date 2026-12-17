@@ -150,6 +150,55 @@ and that choice is recorded too.
 Governed review and acceptance currently cover assertion-only proposals.
 Changing code, policy or configuration remains separate.
 
+### Install, change or recover a policy
+
+Use a trusted local operator for policy administration. Start an ad hoc
+evolution and use the ID it returns in the remaining commands.
+
+```sh
+kyyn-v2 --operator evolution new install-policy
+```
+
+For example, to register an existing `Access.policy` export of type
+`Policy`, set `mandates = Some "Access.policy"` in the workspace’s
+`target/kb.dhall`. In `change/Evolution.hs`, declare that change.
+
+```haskell
+module Evolution where
+
+import Kyyn.Workspace.Evolution
+import qualified Kyyn.Workspace.Target as Target
+
+evolution :: Evolution Target.Root
+evolution = prepare (pure ()) $
+  step (Rationale "Enable access rules" []) [Add MandateBinding] (pure ())
+```
+
+If you also add `target/src/Access.hs`, include `Add (Module "Access")`
+in the same declaration list. Use `Modify MandateBinding` when switching
+exports and `Remove MandateBinding` when removing the field or setting it
+to `None Text`. Editing the policy implementation without changing its
+binding requires the module claim alone.
+
+```sh
+kyyn-v2 --operator evolution check ID
+kyyn-v2 --operator evolution show ID
+kyyn-v2 --operator evolution ready ID
+kyyn-v2 --operator evolution accept ID
+```
+
+Kyyn checks that the target guest exports the registered policy for the
+target vocabulary. This does not prove that the policy returns the intended
+grants. Test those with `--as` after acceptance. The next request, including
+one to an already running local Web server, uses the new policy. **Removing
+the policy restores unrestricted local access** for every principal.
+
+If the accepted policy no longer compiles, use the same operator workflow
+to repair the target or remove the registration. The accepted definition
+must still be readable. If it is malformed, correct it on disk and commit
+the repair first. Operator mode bypasses grant checks while preserving
+scope, validation, readiness and freshness checks.
+
 ## Understand what you are changing
 
 The accepted `root/` contains Haskell source, declarations in `kb.dhall`,

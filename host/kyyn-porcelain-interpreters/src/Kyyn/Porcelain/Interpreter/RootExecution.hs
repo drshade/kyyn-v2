@@ -47,11 +47,17 @@ runRootExecution
   => Eff (RootExecution : es) a -> Eff es a
 runRootExecution = interpret $ \_ -> \case
   PrepareRoot root@(Root contract _ code recipes) -> runExceptT $ do
-    definition@(RootDefinition _ _ _ declarations _ _ outputs registrations) <- ExceptT (readRootDefinition code)
+    definition@(RootDefinition _ _ _ declarations _ _ outputs registrations policy) <- ExceptT (readRootDefinition code)
     source <- checked "root.sources" (guestSources RootEntries (files code))
     program <- ExceptT (compileGuest source)
     description <- ExceptT (describeGuest program)
     let entries = compiledEntries program description
+    -- A target must supply exactly the policy the manifest registers,
+    -- compiled for this vocabulary, including on an operator recovery.
+    let policies = [(binding,schema.checkedVocabulary) | entry <- entries,
+          G.MandateEntry _ binding schema <- [entryDescription entry]]
+    unless (policies == maybe [] (\binding -> [(binding,contract)]) policy)
+      (throwE [errorDiagnostic "root.mandates" "Guest policy does not match the selected KB definition"])
     validatorEntry <- case [entry | entry <- entries, G.ValidatorEntry _ schema <- [entryDescription entry],
           vocabularyId schema.checkedVocabulary == vocabularyId contract,
           [(Text.unpack n,Text.unpack b) | ProjectionDescriptor n b _ _ <- schema.projectionCatalogue] == registrations] of

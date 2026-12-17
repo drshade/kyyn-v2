@@ -78,7 +78,7 @@ serveWeb host scope caller port draft
                 viewPath <- child path "target/views"
                 captured <- ExceptT (Right <$> FileSystem.readSelectedTree scope' [manifestPath,pageManifest,viewPath])
                 local <- rebase (relativeName path ++ "/") captured
-                WorkspaceSnapshot (WorkspaceManifest _ base _ _ state _) tree _ _ <-
+                WorkspaceSnapshot (WorkspaceManifest _ _ base _ _ state _) tree _ _ <-
                   ExceptT (WorkspaceSnapshotCodec.readWorkspaceSnapshot local)
                 when (state == Accepted) (throwE [errorDiagnostic "web.accepted" "Restart without --evolution to browse the accepted root"])
                 pure (base,tree)

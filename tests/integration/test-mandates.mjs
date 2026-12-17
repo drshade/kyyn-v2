@@ -91,11 +91,47 @@ policy (Direct who) _ = case principalKey who of
   _ -> Nothing
   where own key = let scope = forEntities ((== key) . entityKey) in mempty { knowledge = DataMandate scope scope scope, createEvolutions = True }
 policy _ _ = Nothing
+limited :: Policy
+limited _ _ = Nothing
 `);
   commit();
   assert.equal(call([...alice,'mandate','show']).result.dataScope,'universal');
-  write('kb.dhall','('+manifest+') // { mandates = Some "Access.policy" }');
-  commit();
+  const queryPath = '/kb/queries/total';
+  const op = (args,expected) => call(['--operator','evolution',...args],expected);
+  const definition = binding => '('+manifest+') // { mandates = '+(binding ? 'Some "'+binding+'"' : 'None Text')+' }';
+  function policyDraft(action,binding) {
+    const draft = op(['new','policy-'+action.toLowerCase()]).result;
+    fs.writeFileSync(path.join(draft.path,'target','kb.dhall'),definition(binding));
+    fs.writeFileSync(path.join(draft.path,'change','Evolution.hs'),`module Evolution where
+import Kyyn.Workspace.Evolution
+import qualified Kyyn.Workspace.Target as Target
+evolution :: Evolution Target.Root
+evolution = prepare (pure ()) $ step (Rationale "Policy" []) [${action} MandateBinding] (pure ())
+`);
+    return draft.id;
+  }
+  function changePolicy(action,binding,governed=true) {
+    const id = policyDraft(action,binding);
+    op(['check',id]);
+    op(['ready',id]);
+    if (governed) {
+      for (const command of ['check','review','accept'])
+        assert.equal(call(['--as','approver','evolution',command,id],1).diagnostics[0].code,'mandate.refused');
+    }
+    assert.equal(op(['accept',id]).result.accepted,true);
+    const retained = run('git',['show','HEAD:evolutions/'+id+'/manifest.dhall']);
+    assert.match(retained,/proposedBy/);
+    assert.match(retained,/acceptedBy/);
+    assert.equal(retained.match(/\.Operator/g)?.length,2);
+    assert.match(JSON.stringify(op(['show',id]).result),/MandateBinding/);
+  }
+  const webTotal = async read => Number(JSON.parse(await read(queryPath,200,true)).result);
+  await serve(alice,async read => {
+    assert.equal(await webTotal(read),8);
+    changePolicy('Add','Access.policy',false);
+    assert.equal(await webTotal(read),5);
+  });
+  console.log('Installed a policy by evolution. The running server narrowed immediately.');
   write('kb.dhall',manifest);
   for (const [options,amount] of [[alice,5],[['--as','bob'],3],[['--as','manager'],8],[[],0],[['--as','unknown'],0],[['--operator'],8]]) {
     const response = call([...options,...query]);
@@ -120,7 +156,6 @@ policy _ _ = Nothing
   const bad = call(['--as','broken',...query],1);
   assert.equal(bad.diagnostics[0].code,'mandate.refused');
   assert(!JSON.stringify(bad).includes('private-policy-failure'));
-  const queryPath = '/kb/queries/total';
   for (const [options,amount,count] of [[alice,5,1],[['--as','bob'],3,1],[['--as','manager'],8,2],[[],0,0]]) {
     await serve(options,async read => {
       const reply = JSON.parse(await read(queryPath+'?as=manager&operator=true',200,true));
@@ -178,6 +213,8 @@ policy _ _ = Nothing
   const submit = (options,input,status) => call([...options,'evolution','propose','update','--input',input],status);
   const own = [item('Withdraw','a',5),item('Assert','a',7)];
   const other = [item('Withdraw','b',3),item('Assert','b',3)];
+  const directory = path.join(kb,'evolutions');
+  const existing = fs.readdirSync(directory).sort();
   const refusals = [
     submit(alice,proposal([item('Withdraw','a',9)]),1),
     submit(alice,proposal(other),1),
@@ -196,8 +233,7 @@ policy _ _ = Nothing
   assert.equal(submit(alice,'./private.dhall',1).diagnostics[0].code,'dhall.import');
   assert.equal(submit(alice,'{ steps = [ ',1).diagnostics[0].code,'dhall.parse');
   assert.equal(submit(alice,'{ steps = True }',1).diagnostics[0].code,'dhall.type');
-  const directory = path.join(kb,'evolutions');
-  assert(!fs.existsSync(directory) || !fs.readdirSync(directory).length);
+  assert.deepEqual(fs.readdirSync(directory).sort(),existing);
   const offered = submit(alice,proposal(own,[link('a','new-target')]),0).result;
   assert.equal(offered.state,'Ready');
   const workspace = path.join(directory,offered.id);
@@ -266,8 +302,28 @@ policy _ _ = Nothing
   assert.match(archived(operator),/acceptedBy/);
   assert.match(archived(operator),/\.Operator/);
   console.log('Bounded review, separate grants, stale and changed captures, self and operator acceptance passed.');
-  write('kb.dhall','('+manifest+') // { mandates = None Text }');
-  commit();
+  await serve(alice,async read => {
+    assert.equal(await webTotal(read),7);
+    const before = run('git',['rev-parse','HEAD']);
+    const invalid = policyDraft('Modify','Access.missing');
+    op(['check',invalid],1);
+    op(['ready',invalid]);
+    op(['accept',invalid],1);
+    assert.equal(run('git',['rev-parse','HEAD']),before);
+    assert.equal(await webTotal(read),7);
+    changePolicy('Modify','Access.limited');
+    assert.equal(await webTotal(read),0);
+    // Simulate an out-of-band broken commit. The old policy cannot build.
+    write('kb.dhall',definition('Access.missing'));
+    commit();
+    await read(queryPath,403,true);
+    assert.equal(call([...alice,...query],1).diagnostics[0].code,'mandate.refused');
+    changePolicy('Modify','Access.policy');
+    assert.equal(await webTotal(read),7);
+    changePolicy('Remove',null);
+    assert.equal(await webTotal(read),10);
+  });
+  console.log('Invalid target refused, policy replaced, broken base repaired and policy removed on a live server.');
   assert.equal(Number(call([...alice,...query]).result),10);
   console.log('CLI mandate selection, visible queries, entity and projection reads, refusals and policy removal passed.');
 } finally { fs.rmSync(kb,{recursive:true,force:true}); }

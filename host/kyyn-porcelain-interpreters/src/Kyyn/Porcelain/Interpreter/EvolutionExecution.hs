@@ -36,7 +36,7 @@ runEvolutionExecution
   => Eff (EvolutionExecution : es) a -> Eff es a
 runEvolutionExecution = interpret $ \_ -> \case
   EvaluateEvolution captured@(CapturedEvolution
-      (EvolutionContext _ _ _ (WorkspaceSnapshot (WorkspaceManifest _ _ _ explanation _ kind) target change _))
+      (EvolutionContext _ _ _ (WorkspaceSnapshot (WorkspaceManifest _ _ _ _ explanation _ kind) target change _))
       stored@(Stored.StoredSnapshot _ recipes) accepted) -> runExceptT $ do
     let reference (Stored.RecordedRecipe definition _) = case definition of
           Value.OpenRecipe _ _ name -> OpenState (Text.pack name)

@@ -22,7 +22,7 @@ checkCandidate (Candidate context report root) = do
   -- Check the saved comparison again on acceptance. Keep root diagnostics
   -- and example failures visible alongside every scope problem.
   let EvolutionReport _ _ scope@(ScopeReport claims _) deltas = report
-      EvolutionContext _ _ _ (WorkspaceSnapshot (WorkspaceManifest _ _ _ _ _ kind) _ _ _) = context
+      EvolutionContext _ _ _ (WorkspaceSnapshot (WorkspaceManifest _ _ _ _ _ _ kind) _ _ _) = context
       problems = scopeProblems scope ++ case kind of
         AdHoc -> []
         AssertionOnly _ -> [errorDiagnostic "evolution.assertion-scope" "Assertion proposals preserve all target sources" |

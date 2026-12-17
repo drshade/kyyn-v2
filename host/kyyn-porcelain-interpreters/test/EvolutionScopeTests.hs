@@ -40,6 +40,19 @@ evolutionScopeTests manifest = do
       registered refs = code (override ("projections = [" <> refs <> "]")) []
       initial = registered (registration "People.person")
       revised = registered (registration "People.contact")
+  let governed ref = code (override ("mandates = Some \"" <> ref <> "\"")) []
+      installed = governed "Access.policy"
+      replacement = governed "Other.policy"
+      disabled = code (override "mandates = None Text") []
+  forM_ [(base,installed,Add),(disabled,installed,Add),(installed,replacement,Modify),
+         (installed,disabled,Remove),(installed,base,Remove)] $ \(before,after,change) -> do
+    let claim = change MandateBinding
+    (observed,_,_) <- compareTrees before after [[claim]]
+    assert "policy registration lost" (observed == ScopeReport [[claim]] [SourceEffect claim kb])
+    (unclaimed,_,_) <- compareTrees before after []
+    assert "unclaimed policy change" (not (null (scopeProblems unclaimed)))
+  (spelling,_,_) <- compareTrees base disabled [[Modify DefinitionSource]]
+  assert "absent and None are the same policy" (null (scopeProblems spelling))
   forM_ [(base,initial,Add),(initial,revised,Modify),(revised,base,Remove)] $ \(before,after,change) -> do
     let claim = change (ProjectionBinding "person")
     (observed,_,_) <- compareTrees before after [[claim]]

@@ -48,7 +48,7 @@ proposeAssertions kb revision who (EvolutionName name) source = runExceptT $ do
   private (authoriseAssertions (Impersonate who) base Submit (allActions actions))
   valid <- checked (checkRoot target)
   notes <- either (const (throwE ProposalDenied)) pure (fileTree [])
-  let snapshot = WorkspaceSnapshot (WorkspaceManifest Nothing revision name "" Draft (AssertionOnly who)) code change notes
+  let snapshot = WorkspaceSnapshot (WorkspaceManifest Nothing Nothing revision name "" Draft (AssertionOnly who)) code change notes
   workspace@(EvolutionWorkspace _ identity) <- private (send (WriteProposal kb snapshot))
   let candidate = Candidate (EvolutionContext kb identity (Before revision) snapshot) report valid
   stored <- ExceptT (Right <$> saveCandidate (fmap validatedValue candidate))
@@ -98,7 +98,7 @@ checkedProposal workspace@(EvolutionWorkspace kb _) revision caller purpose = do
       root@(Root _ _ acceptedCode _) = validatedValue base
   unless (matches && before == revision && code == acceptedCode) denied
   who <- case manifest of
-    WorkspaceManifest Nothing origin _ "" _ (AssertionOnly principal) | origin == revision -> pure principal
+    WorkspaceManifest Nothing Nothing origin _ "" _ (AssertionOnly principal) | origin == revision -> pure principal
     _ -> denied
   source <- case files change of
     [(path,bytes)] | relativeName path == "proposal.dhall" -> either (const denied) pure (Text.decodeUtf8' bytes)

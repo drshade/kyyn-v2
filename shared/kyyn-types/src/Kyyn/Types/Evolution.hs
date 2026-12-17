@@ -27,7 +27,7 @@ data Subject path
   | PluginPackage Text | PluginConfiguration Text
   | Module Text | Page path | Example Text
   | BuildDefinition | DependencyLock | SupportingFile path
-  | DefinitionSource
+  | DefinitionSource | MandateBinding
   deriving (Eq, Ord, Show, Foldable, Functor)
 
 -- | The guest observation and typed archive use the same tagged value.
@@ -58,4 +58,5 @@ declarationValue render declaration = case declaration of
       BuildDefinition -> single "BuildDefinition"
       DependencyLock -> single "DependencyLock"
       SupportingFile path -> named "SupportingFile" (render path)
+      MandateBinding -> single "MandateBinding"
       DefinitionSource -> single "DefinitionSource"
