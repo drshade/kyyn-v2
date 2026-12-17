@@ -230,7 +230,9 @@ attribute with no assertions remains discoverable. A KB without registered
 projections still has an entity browser.
 
 Opening a projection requests its [actual results](0011-validation.md).
-Show the name and export, then **Projected records** with a count. Link
+Show the name and export, then **Selection and inputs** in a collapsed
+native disclosure that can be opened without JavaScript. Follow it with
+**Projected records** and a count. Link
 each subject by key in the first column. Use the checked output record's
 field names and declaration order for the remaining columns. Render nested
 values in their cells using existing contract-aware rendering, including
@@ -242,8 +244,7 @@ required inputs. Link each subject and each ordered missing entity and
 attribute pair, including missing inputs on related entities. Do not repeat
 successful rows or list entities outside selection. When no rows succeed,
 distinguish an empty selection from an entirely incomplete population.
-Apply the computed input label rule above to the summary. Place Selection and Inputs
-in a collapsed native disclosure that can be opened without JavaScript.
+Apply the computed input label rule above to the summary.
 
 Render both tables from one `ProjectionReport`. Recompute it per request.
 Reuse compiled artifacts under the ordinary build rules. Do not cache

@@ -942,6 +942,12 @@ projectionBody selected root binding plan output records = do
   let P.ProjectionDescription selector fields = P.description plan
       unavailable issues = p_ "Projected records unavailable." >> diagnosticsBody issues
   code_ (toHtml binding)
+  details_ $ do
+    summary_ "Selection and inputs"
+    h3_ "Selection"
+    div_ (selectionBody selected root selector)
+    h3_ "Inputs"
+    inputTree selected fields
   case records of
     Nothing -> p_ "Projected records unavailable."
     Just (Left issues) -> unavailable issues
@@ -962,12 +968,6 @@ projectionBody selected root binding plan output records = do
             td_ (entityLink selected (K.entityKey key))
             td_ (missingInputs selected pairs)
       computedInputs count
-  details_ $ do
-    summary_ "Selection and inputs"
-    h3_ "Selection"
-    div_ (selectionBody selected root selector)
-    h3_ "Inputs"
-    inputTree selected fields
 
 projectedTable :: Maybe EvolutionId -> Shape -> [(K.EntityId,CheckedValue)] -> Html ()
 projectedTable selected shape rows = table_ $ do

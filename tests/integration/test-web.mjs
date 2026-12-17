@@ -233,7 +233,8 @@ ${recipeEdits}
   assert(projection.includes('/attributes/label'+selected) && !projection.includes('Opaque') && !projection.includes('computed input'));
   assert(projection.includes('/entities/one'+selected) && projection.includes('Projected records (1)'));
   assert(projection.includes('<th>Value</th>') && projection.includes('Training task') && !projection.includes('Incomplete'));
-  assert(projection.includes('<details><summary>Selection and inputs</summary>'));
+  const definition=projection.indexOf('<details><summary>Selection and inputs</summary>');
+  assert(definition >= 0 && definition < projection.indexOf('Projected records (1)'));
   assert((await page('/projections/children'+selected)).includes('No entities selected.'));
   assert((await page('/projections/parents'+selected)).includes('All selected entities are missing required inputs.'));
   const cards=await page('/projections/cards'+selected);
