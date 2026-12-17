@@ -1,6 +1,8 @@
 {-# LANGUAGE GADTs, LambdaCase #-}
 module Kyyn.Porcelain.Interpreter.MandateEvaluation (runMandateEvaluation, registration) where
 
+import Control.Monad (unless)
+import Kyyn.Domain.SourceProposal (coversSource)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import Data.Aeson (Value(..), toJSON)
 import qualified Data.Aeson.KeyMap as Keys
@@ -64,6 +66,11 @@ runMandateEvaluation
   :: (DhallHandling :> es, GuestCompilation :> es, GuestInspection :> es, GuestExecution :> es, Failure :> es)
   => Eff (MandateEvaluation : es) a -> Eff es a
 runMandateEvaluation = interpret $ \_ -> \case
+  AuthoriseSource caller validated purpose steps -> runExceptT $ do
+    let Root schema assertions _ _ = validatedValue validated
+    full <- ExceptT (pure (checkedKnowledge <$> loadChecked schema assertions))
+    decision@(ReadDecision visible _ _ _ _) <- ExceptT (evaluate caller validated ReadView)
+    unless (visible == full && coversSource purpose decision steps) (throwE refused)
   AuthoriseRead caller validated -> evaluate caller validated ReadView
   AuthoriseAssertions caller validated purpose changes -> evaluate caller validated (Check purpose changes)
 

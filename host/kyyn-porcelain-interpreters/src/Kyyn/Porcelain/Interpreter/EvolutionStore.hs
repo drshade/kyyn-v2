@@ -108,10 +108,10 @@ acceptedWorkspace acceptor (Candidate (EvolutionContext kb@(KnowledgeBase (Repos
     Nothing -> checked (fileTree [])
     Just _ -> ExceptT (Right <$> FileSystem.readTree notesScope)
   -- Notes are deliberately outside capture. A direct principal reviewing
-  -- assertion data must not endorse additional, unseen archive files.
-  case (acceptor,kind) of
-    (Just (Impersonate _),Workspace.AssertionOnly _) -> unless (null (files notes)) $
-      throwE [errorDiagnostic "proposal.notes" "Principal acceptance requires an assertion proposal without notes"]
+  -- a proposal must not endorse additional, unseen archive files.
+  case acceptor of
+    Just (Impersonate _) -> unless (null (files notes)) $
+      throwE [errorDiagnostic "proposal.notes" "Principal acceptance requires a proposal without notes"]
     _ -> pure ()
   encoded <- ExceptT (WorkspaceSnapshotCodec.encodeWorkspaceSnapshot
     (WorkspaceSnapshot (WorkspaceManifest author acceptor revision name explanation Accepted kind) target change notes))

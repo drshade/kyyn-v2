@@ -14,6 +14,7 @@ import Kyyn.Domain.Git (Repository(..))
 import Kyyn.Domain.Path (scopedPath)
 import Kyyn.Porcelain.Capability.EvolutionStore (workspaceLocation)
 import Kyyn.Plumbing.Interpreter.DocumentPersistence (runDocumentPersistenceIO)
+import Kyyn.Domain.Mandate (LocalCaller)
 import Kyyn.Porcelain.Operation.Recipe (findRecipeAt, describeRecipeAt, proposeFromRecipe)
 import qualified Data.Text as Text
 import Kyyn.Plumbing.Interpreter.SecretStore (runSecretStoreIO)
@@ -36,8 +37,8 @@ import qualified Kyyn.Surfaces.Cli as Cli
 import Kyyn.Surfaces.Recipes
 import Kyyn.Surfaces.Result (Response, refusal)
 
-dispatchRecipes :: Host -> Cli.RecipeCommand -> SelectedKb -> IO Response
-dispatchRecipes host command (SelectedKb kb revision _) = case command of
+dispatchRecipes :: Maybe LocalCaller -> Host -> Cli.RecipeCommand -> SelectedKb -> IO Response
+dispatchRecipes author host command (SelectedKb kb revision _) = case command of
   Cli.ListRecipes -> finish $ runBase host . runRecipeCatalogue $
     either refusal recipesResult <$> loadRecipesAt kb revision
   Cli.ShowRecipe recipe -> finish $ runBase host . runRecipeCatalogue $
@@ -53,7 +54,7 @@ dispatchRecipes host command (SelectedKb kb revision _) = case command of
       . runDocumentPersistenceIO . (runBlobStorageIO scope . runEvidenceStore scope) . runPluginRead
       . runAppendJournalIO . runRecipeRunStore (\header -> liftIO $ hPutStrLn stderr ("Run " ++ runIdText header.runId ++ ": /runs/" ++ runIdText header.runId))
       . runPluginPreparation . runToolPreparation . runRootOpening . runWorkspaceSnapshotCodec . runEvolutionStore . runRecipeExecution . runEvolutionAuthoring $ do
-        result <- proposeFromRecipe kb revision recipe (Text.pack <$> request)
+        result <- proposeFromRecipe author kb revision recipe (Text.pack <$> request)
         pure $ case result of
           Left diagnostics -> refusal diagnostics
           Right (header, workspace) -> case workspaceLocation workspace of

@@ -55,7 +55,7 @@ import Kyyn.Plumbing.Interpreter.Failure (runFailure)
 import Kyyn.Plumbing.Interpreter.FileSystem (runFileSystemIO)
 import Kyyn.Plumbing.Interpreter.Git (runGit)
 import Kyyn.Plumbing.Interpreter.ProcessExecution (runProcessExecutionIO)
-import Kyyn.Porcelain.Operation.Evolution (proposeAssertions, reviewAssertions, acceptAssertions, acceptStoredEvolutionAs, checkEvolution)
+import Kyyn.Porcelain.Operation.Evolution (newSource, checkSource, readySource, proposeAssertions, reviewProposal, acceptProposal, acceptStoredEvolutionAs, checkEvolution)
 import qualified Kyyn.Porcelain.Operation.Root as Root
 import qualified Kyyn.Porcelain.Capability.KnowledgeBaseInitialization as Initialization
 import Kyyn.Porcelain.Interpreter.KnowledgeBaseInitialization (runKnowledgeBaseInitialization)
@@ -133,7 +133,7 @@ execute (Cli.Invocation selection@(Cli.Selection path _ _ caller) _ command) = d
             | otherwise -> labelInvalidOperator <$> case command of
                 Cli.ShowMandate -> pure (refusal diagnostics)
                 Cli.Root Cli.CheckRoot -> pure (refusal diagnostics)
-                _ -> ordinary host kb
+                _ -> ordinary True host kb
           Right (kb,Right governed) -> labelCaller caller governed <$> case (governed,caller,command) of
             (_,Impersonate who,Cli.Evolution (Cli.ProposeAssertions name input)) -> do
               let SelectedKb baseKb revision _ = kb
@@ -151,22 +151,49 @@ execute (Cli.Invocation selection@(Cli.Selection path _ _ caller) _ command) = d
               let SelectedKb baseKb revision _ = kb
               outcome <- catch (withRuntimeResult host $ \settings ->
                 runAuthoring host settings . runRootExecution . runMandateEvaluation $
-                  reviewAssertions (EvolutionWorkspace baseKb identity) revision caller)
+                  reviewProposal (EvolutionWorkspace baseKb identity) revision caller)
                 (\(_ :: IOException) -> pure (Left mandateRefusal))
               pure $ case outcome of
                 Right (Right (Right review)) -> proposalReview identity revision review
                 _ -> mandateRefusal
+            (True,Impersonate _,Cli.Evolution (Cli.NewEvolution name Nothing Nothing inputTypes)) -> do
+              let SelectedKb baseKb@(KnowledgeBase (Repository kbScope) _) revision _ = kb
+              bounded $ withRuntimeResult host $ \settings ->
+                runAuthoring host settings . runRootExecution . runMandateEvaluation $ do
+                  created <- newSource baseKb revision caller name inputTypes
+                  pure $ do
+                    value <- created
+                    case Store.workspaceLocation value of
+                      Left _ -> Left []
+                      Right workspacePath -> Right (workspaceResult value revision (scopedPath kbScope workspacePath))
+            (True,Impersonate _,Cli.Evolution (Cli.CheckEvolution identity)) -> do
+              let SelectedKb baseKb revision _ = kb
+              case knowledgeBaseScope baseKb of
+                Left _ -> pure mandateRefusal
+                Right kbScope -> bounded $ withRuntimeResult host $ \settings ->
+                  runEvaluation host settings kbScope . runRootExecution . runMandateEvaluation $
+                    fmap (stateResult identity) <$> checkSource (EvolutionWorkspace baseKb identity) revision caller
+            (True,Impersonate _,Cli.Evolution (Cli.ReadyEvolution identity)) -> do
+              let SelectedKb baseKb revision _ = kb
+              bounded $ withRuntimeResult host $ \settings ->
+                runAuthoring host settings . runRootExecution . runMandateEvaluation $
+                  fmap (const (stateResult identity Workspace.Ready)) <$> readySource (EvolutionWorkspace baseKb identity) revision caller
             (True,Impersonate _,Cli.Evolution (Cli.AcceptEvolution identity)) ->
               acceptGoverned host kb caller identity
             (True,LocalOperator,Cli.ShowMandate) -> pure (mandateSummary caller True Nothing)
-            (True,LocalOperator,_) -> ordinary host kb
+            (True,LocalOperator,_) -> ordinary True host kb
             (True,_,_) -> dispatchVisible host kb caller command
             (False,_,Cli.ShowMandate) -> pure (mandateSummary caller False Nothing)
-            (False,_,_) -> ordinary host kb
+            (False,_,_) -> ordinary False host kb
   where
-    ordinary host selected@(SelectedKb kb _ _) = case command of
-      Cli.Root request -> dispatchRoot host request selected
-      Cli.Evolution request -> dispatchEvolution host caller request selected
+    bounded action = catch (do
+      outcome <- action
+      pure $ case outcome of
+        Right (Right (Right response)) -> response
+        _ -> mandateRefusal) (\(_ :: IOException) -> pure mandateRefusal)
+    ordinary governed host selected@(SelectedKb kb _ _) = case command of
+      Cli.Root request -> dispatchRoot caller host request selected
+      Cli.Evolution request -> dispatchEvolution governed host caller request selected
       Cli.Plugin request -> dispatchPlugin host request selected
       Cli.Tap request -> dispatchTaps host request selected
       Cli.Flow request -> dispatchFlows host request selected
@@ -297,15 +324,15 @@ initializeWithTemplate host scope template = do
           runRuntime host settings . runPluginPreparation . runToolPreparation . runRootOpening . runRootExecution . runKnowledgeBaseInitialization $
             initializationResult <$> Root.initializeKnowledgeBase template target commit
 
-dispatchRoot :: Host -> Cli.RootCommand -> SelectedKb -> IO Response
-dispatchRoot host request selected@(SelectedKb kb revision _) = case request of
+dispatchRoot :: LocalCaller -> Host -> Cli.RootCommand -> SelectedKb -> IO Response
+dispatchRoot caller host request selected@(SelectedKb kb revision _) = case request of
   Cli.RootSchema command -> dispatchSchema host command selected
   Cli.RootAttribute command -> dispatchAttribute host command selected
   Cli.RootAssertion command -> dispatchAssertions host command selected
   Cli.RootQuery command -> dispatchQueries host command selected
   Cli.RootOutput command -> dispatchOutputs host command selected
   Cli.RootTool command -> dispatchTools host command selected
-  Cli.RootRecipe command -> dispatchRecipes host command selected
+  Cli.RootRecipe command -> dispatchRecipes (if caller == Unspecified then Nothing else Just caller) host command selected
   Cli.ShowRoot -> withRoot (inspectionCheckResult revision <$> Root.inspectRootAt kb revision)
   Cli.CheckRoot -> withRoot (checkResult ("Root at " ++ revisionName revision) <$> Root.checkRootAt kb revision)
   where
@@ -318,19 +345,19 @@ acceptGoverned host (SelectedKb kb@(KnowledgeBase repository _) revision branch)
     run = case branch of
       Nothing -> pure mandateRefusal
       Just current -> do
-        metadata <- commitMetadata host repository ("Accept assertion proposal " ++ evolutionIdName identity ++ "\n")
+        metadata <- commitMetadata host repository ("Accept proposal " ++ evolutionIdName identity ++ "\n")
         case metadata of
           Left failure -> pure failure
           Right commit -> do
             outcome <- withRuntimeResult host $ \settings ->
               runAuthoring host settings . runRootExecution . runRootPublication . runMandateEvaluation $
-                acceptAssertions (EvolutionWorkspace kb identity) revision caller current commit
+                acceptProposal (EvolutionWorkspace kb identity) revision caller current commit
             pure $ case outcome of
               Right (Right (Right result@AcceptedCommit{})) -> acceptanceResult result
               _ -> mandateRefusal
 
-dispatchEvolution :: Host -> LocalCaller -> Cli.EvolutionCommand -> SelectedKb -> IO Response
-dispatchEvolution host caller request (SelectedKb kb@(KnowledgeBase (Repository scope) _) revision branch) = case request of
+dispatchEvolution :: Bool -> Host -> LocalCaller -> Cli.EvolutionCommand -> SelectedKb -> IO Response
+dispatchEvolution governed host caller request (SelectedKb kb@(KnowledgeBase (Repository scope) _) revision branch) = case request of
     Cli.ListEvolutions selection -> finish $ runMetadata host $
       either refusal summariesResult <$> Store.listEvolutions kb selection
     Cli.ShowEvolution identity -> finish $ runMetadata host . runRootPublication $ do
@@ -381,7 +408,7 @@ dispatchEvolution host caller request (SelectedKb kb@(KnowledgeBase (Repository 
                   Left response -> pure response
                   Right commit -> withRuntime host $ \settings -> finish $
                     runChecking host settings . runRootPublication $
-                      acceptanceResult <$> acceptStoredEvolutionAs (if caller == Unspecified then Nothing else Just caller) selected commit (workspace identity)
+                      acceptanceResult <$> acceptStoredEvolutionAs governed (if caller == Unspecified then Nothing else Just caller) selected commit (workspace identity)
   where
     workspace = EvolutionWorkspace kb
     -- The preview is advisory: a refusal or an operational failure while computing it becomes

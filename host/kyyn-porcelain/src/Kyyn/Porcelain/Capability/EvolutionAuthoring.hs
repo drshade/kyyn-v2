@@ -5,6 +5,7 @@ module Kyyn.Porcelain.Capability.EvolutionAuthoring
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
 import Effectful.Dispatch.Dynamic (send)
 import Data.Text (Text)
+import Kyyn.Domain.SourceProposal (SourceStep)
 import Kyyn.Domain.Mandate (LocalCaller)
 import Kyyn.Domain.Root (Root)
 import Kyyn.Domain.EvolutionReport (EvolutionReport)
@@ -22,11 +23,12 @@ import Kyyn.Types.KnowledgeBase (RecipeId)
 data ProposalProblem = ProposalInput [Diagnostic] | ProposalDenied
 
 data EvolutionAuthoring :: Effect where
+  VerifySource :: FileTree -> FileTree -> EvolutionReport -> EvolutionAuthoring m (Either [Diagnostic] [SourceStep])
   PlanAssertions :: Root -> Text -> EvolutionAuthoring m (Either ProposalProblem (Root, EvolutionReport, [AssertionEffects], FileTree))
   WriteProposal :: KnowledgeBase -> WorkspaceSnapshot -> EvolutionAuthoring m (Either [Diagnostic] EvolutionWorkspace)
   CreateEvolution :: Maybe LocalCaller -> KnowledgeBase -> EvolutionName -> GitRevision -> EvolutionKind -> Bool
     -> EvolutionAuthoring m (Either [Diagnostic] EvolutionWorkspace)
-  CreateAssertionProposal :: KnowledgeBase -> EvolutionName -> GitRevision -> RecipeId -> AssertionProposal
+  CreateAssertionProposal :: Maybe LocalCaller -> KnowledgeBase -> EvolutionName -> GitRevision -> RecipeId -> AssertionProposal
     -> EvolutionAuthoring m (Either [Diagnostic] EvolutionWorkspace)
   CaptureEvolution :: EvolutionWorkspace
     -> EvolutionAuthoring m (Either [Diagnostic] CapturedEvolution)
@@ -41,9 +43,9 @@ createEvolutionWithInputTypes :: EvolutionAuthoring :> es => Maybe LocalCaller -
   -> Eff es (Either [Diagnostic] EvolutionWorkspace)
 createEvolutionWithInputTypes author kb name revision kind = send . CreateEvolution author kb name revision kind
 
-createAssertionProposal :: EvolutionAuthoring :> es => KnowledgeBase -> EvolutionName -> GitRevision
+createAssertionProposal :: EvolutionAuthoring :> es => Maybe LocalCaller -> KnowledgeBase -> EvolutionName -> GitRevision
   -> RecipeId -> AssertionProposal -> Eff es (Either [Diagnostic] EvolutionWorkspace)
-createAssertionProposal kb name revision recipe = send . CreateAssertionProposal kb name revision recipe
+createAssertionProposal author kb name revision recipe = send . CreateAssertionProposal author kb name revision recipe
 
 captureEvolution :: EvolutionAuthoring :> es => EvolutionWorkspace
   -> Eff es (Either [Diagnostic] CapturedEvolution)

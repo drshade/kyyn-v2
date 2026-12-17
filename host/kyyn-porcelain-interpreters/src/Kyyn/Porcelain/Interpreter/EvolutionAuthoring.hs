@@ -2,6 +2,10 @@
 module Kyyn.Porcelain.Interpreter.EvolutionAuthoring (runEvolutionAuthoring) where
 
 import Control.Monad (unless, forM_)
+import Kyyn.Porcelain.Interpreter.EvolutionScope (checkScope)
+import Kyyn.Domain.SourceProposal (sourceSteps)
+import Kyyn.Domain.EvolutionReport (EvolutionReport(..))
+import Kyyn.Domain.EvolutionScope (ScopeReport(..))
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import qualified Data.ByteString.Char8 as Bytes
 import Kyyn.Porcelain.Protocol.AssertionOnly (planAssertions)
@@ -40,10 +44,17 @@ runEvolutionAuthoring
       WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es, FileSystem.FileSystem :> es, DhallHandling :> es)
   => Eff (EvolutionAuthoring : es) a -> Eff es a
 runEvolutionAuthoring = interpret $ \_ -> \case
+  VerifySource before after report@(EvolutionReport plugins _ scope@(ScopeReport claims _) deltas) -> runExceptT $ do
+    let refused = [errorDiagnostic "proposal.invalid" "Source report differs from the checked proposal"]
+    observed <- ExceptT (checkScope before after claims)
+    unless (observed == (scope,plugins,deltas)) (throwE refused)
+    initial <- ExceptT (readStoredSnapshot before)
+    target <- ExceptT (readStoredSnapshot after)
+    maybe (throwE refused) pure (sourceSteps initial target report)
   PlanAssertions base source -> planAssertions base source
   WriteProposal kb snapshot -> runExceptT (allocate kb snapshot)
   CreateEvolution author kb name revision kind inputTypes -> create author kb name revision kind Nothing inputTypes
-  CreateAssertionProposal kb name revision recipe proposal -> create Nothing kb name revision (RecipeBased recipe) (Just proposal) False
+  CreateAssertionProposal author kb name revision recipe proposal -> create author kb name revision (RecipeBased recipe) (Just proposal) False
   CaptureEvolution location@(EvolutionWorkspace kb@(KnowledgeBase repository _) identity) -> runExceptT $ do
     snapshot@(WorkspaceSnapshot (WorkspaceManifest _ _ revision _ _ _ kind) target _ _) <- ExceptT (EvolutionStore.readWorkspace location)
     rootPath <- checked (rootLocation kb)

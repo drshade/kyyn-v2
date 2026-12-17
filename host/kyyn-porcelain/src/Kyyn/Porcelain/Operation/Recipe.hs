@@ -1,6 +1,7 @@
 {-# LANGUAGE OverloadedRecordDot #-}
 module Kyyn.Porcelain.Operation.Recipe (findRecipeAt, describeRecipeAt, proposeFromRecipe) where
 
+import Kyyn.Domain.Mandate (LocalCaller)
 import Control.Monad (void)
 import Control.Monad.Trans.Class (lift)
 import Kyyn.Domain.CompiledEntry (entryProgram)
@@ -35,9 +36,9 @@ findRecipeAt kb revision selected@(RecipeId name) = runExceptT $ do
 
 proposeFromRecipe :: (RootOpening :> es,
   RecipeRunStore :> es, RecipeExecution :> es, EvolutionAuthoring :> es)
-  => KnowledgeBase -> GitRevision -> RecipeId -> Maybe Text.Text
+  => Maybe LocalCaller -> KnowledgeBase -> GitRevision -> RecipeId -> Maybe Text.Text
   -> Eff es (Either [Diagnostic] (RecipeRunHeader, EvolutionWorkspace))
-proposeFromRecipe kb@(KnowledgeBase repository _) revision recipe@(RecipeId name) request = runExceptT $ do
+proposeFromRecipe author kb@(KnowledgeBase repository _) revision recipe@(RecipeId name) request = runExceptT $ do
   location <- either (failure "kb.path") pure (rootLocation kb)
   root@(Root _ _ _ recipes) <- ExceptT (loadRootAt repository revision (Subtree location))
   (entry,state) <- case [value | NamedRecipe actual value <- recipes, actual == recipe] of
@@ -49,7 +50,7 @@ proposeFromRecipe kb@(KnowledgeBase repository _) revision recipe@(RecipeId name
   ExceptT $ withRecipeRun (PreparedRecipeRun kb recipe entry revision (entryProgram prepared.entry).identity prepared.graph prepared.mermaid Nothing) $ \writer@(RecipeRunWriter _ header) -> do
     result <- runExceptT $ do
       proposal <- ExceptT (executeRecipeFlow writer prepared)
-      workspace@(EvolutionWorkspace _ draft) <- ExceptT (createAssertionProposal kb (EvolutionName ("run " ++ Text.unpack name)) revision recipe proposal)
+      workspace@(EvolutionWorkspace _ draft) <- ExceptT (createAssertionProposal author kb (EvolutionName ("run " ++ Text.unpack name)) revision recipe proposal)
       lift (void (appendRunEvent writer (RunCompleted draft)))
       pure (header, workspace)
     case result of
