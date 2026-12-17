@@ -5,7 +5,7 @@ module Kyyn.Types.Guest
   , AcquisitionInvocation(..), AcquisitionContext(..), ConnectorIdentity(..), AcquisitionContracts(..)
   , GuestRequest(..), CapturedInvocation(..), GuestDescription(..), DescribedContract(..), DescribedRoot(..), EntryDescription, GuestEntry(..)
   , QueryContracts(..), ToolContracts(..), CapturedContracts(..), CapturedMethodIdentity(..), ModuleDescription(..), ExportDescription(..), ExportKind(..)
-  , describeContract
+  , MandateRead(..), MandateReply(..), mandateEntryName, describeContract
   ) where
 
 import Data.Aeson (ToJSON(..), FromJSON(..), Value(..), object, (.=), (.:), withObject, withText)
@@ -67,6 +67,31 @@ instance FromJSON RecipeInvocation where
       "render" -> exactObject "recipe render" ["operation","format"]
         (\request -> RenderRecipe <$> request .: "format") value
       _ -> fail "Unknown recipe operation") value
+
+-- A policy receives a checked snapshot and a direct principal. Operator
+-- bypass and anonymous denial are host decisions, never wire choices.
+mandateEntryName :: Text
+mandateEntryName = "$mandates"
+
+data MandateRead = MandateRead Text Value deriving (Eq, Show)
+instance ToJSON MandateRead where
+  toJSON (MandateRead principal root) = object ["principal" .= principal, "root" .= root]
+instance FromJSON MandateRead where
+  parseJSON = exactObject "mandate read" ["principal","root"] $ \fields ->
+    MandateRead <$> fields .: "principal" <*> fields .: "root"
+
+data MandateReply = MandateReply
+  { visibleAssertions :: Value, allowedStructure :: [Text]
+  , mayManage :: Bool, mayCreate :: Bool, mayAccept :: Bool } deriving (Eq, Show)
+instance ToJSON MandateReply where
+  toJSON (MandateReply rows flags manage create accept) = object
+    ["assertions" .= rows, "structure" .= flags, "manageMandates" .= manage,
+     "createEvolutions" .= create, "acceptEvolutions" .= accept]
+instance FromJSON MandateReply where
+  parseJSON = exactObject "mandate reply"
+    ["assertions","structure","manageMandates","createEvolutions","acceptEvolutions"] $ \fields ->
+    MandateReply <$> fields .: "assertions" <*> fields .: "structure" <*> fields .: "manageMandates"
+      <*> fields .: "createEvolutions" <*> fields .: "acceptEvolutions"
 
 data QueryInvocation = QueryInvocation Value Value deriving (Eq, Show)
 instance ToJSON QueryInvocation where
@@ -190,6 +215,7 @@ data DescribedContract = DescribedContract
 -- contracts in the host. No optional or string-indexed bag of contracts exists.
 data GuestEntry root contract
   = RootEntry { entryName :: Text, describedRoot :: root }
+  | MandateEntry { entryName :: Text, policyBinding :: Text, policyRoot :: root }
   | ValidatorEntry { entryName :: Text, validatorContract :: root }
   | EvolutionEntry { entryName :: Text, evolutionContracts :: EvolutionContracts root }
   | InteractiveEntry { entryName :: Text, interactiveName :: Text, interactiveContracts :: InteractiveContracts contract }
@@ -275,6 +301,7 @@ data ConnectorEntries contract
 mapRoot :: (r -> s) -> GuestEntry r c -> GuestEntry s c
 mapRoot f entry = case entry of
   RootEntry n r -> RootEntry n (f r)
+  MandateEntry n b r -> MandateEntry n b (f r)
   ValidatorEntry n r -> ValidatorEntry n (f r)
   EvolutionEntry n c -> EvolutionEntry n (fmap f c)
   RecipeEntry n ref (RecipeContracts r i s) -> RecipeEntry n ref (RecipeContracts (f r) i s)
@@ -298,6 +325,7 @@ entryNames (ConnectorEntry _ (EventEntries config authentication events)) =
 entryNames (ConnectorEntry _ (LiveEntries config authentication queries)) =
   [invocationName config] ++ maybe [] (pure . invocationName) authentication ++
   map (invocationName . liveQueryInvocation) queries
+entryNames (MandateEntry name _ _) = [name]
 entryNames (ValidatorEntry name _) = [name]
 entryNames (EvolutionEntry name _) = [name]
 entryNames (InteractiveEntry name _ _) = [name]
@@ -440,6 +468,8 @@ instance FromJSON DescribedContract where
 
 instance (ToJSON root, ToJSON contract) => ToJSON (GuestEntry root contract) where
   toJSON (RootEntry name root) = object ["entryName" .= name,"kind" .= String "root","root" .= root]
+  toJSON (MandateEntry name binding root) = object
+    ["entryName" .= name,"kind" .= String "mandate","binding" .= binding,"root" .= root]
   toJSON (ValidatorEntry name root) = object ["entryName" .= name,"kind" .= String "validator","root" .= root]
   toJSON (EvolutionEntry name contracts) = object ["kind" .= String "evolution","entryName" .= name,"contracts" .= contracts]
   toJSON (InteractiveEntry entry name contracts) = object
@@ -460,6 +490,8 @@ instance (FromJSON root, FromJSON contract) => FromJSON (GuestEntry root contrac
     case kind :: Text of
       "root" -> exactObject "root entry" ["entryName","kind","root"]
         (\entry -> RootEntry <$> entry .: "entryName" <*> entry .: "root") value
+      "mandate" -> exactObject "mandate entry" ["entryName","kind","binding","root"]
+        (\entry -> MandateEntry <$> entry .: "entryName" <*> entry .: "binding" <*> entry .: "root") value
       "validator" -> exactObject "validator entry" ["entryName","kind","root"]
         (\entry -> ValidatorEntry <$> entry .: "entryName" <*> entry .: "root") value
       "evolution" -> exactObject "evolution entry" ["entryName","kind","contracts"]

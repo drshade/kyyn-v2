@@ -178,10 +178,11 @@ buildRoot compiler libdir generated basePackages destination selection = do
       moduleName = Text.unpack . referenceModule
       rootModules = nub (map moduleName (manifest.schemaMetadata : manifest.attributes))
       projections = if selection == DiscoveryEntries RootSchema then [] else manifest.projections
+      policies = [p | selection == RootEntries, Just p <- [manifest.mandates]]
       selectedQueries = if selection == RootEntries then manifest.queries else []
       selectedTools = if selection == RootEntries then manifest.tools else []
   (rootSources,_) <- prepareVocabulary compiler libdir generated packages roots
-  let selectedModules = nub (outputModules ++ rootModules ++ map (moduleName . snd) projections ++ [moduleName manifest.validator | selection == RootEntries] ++ concat
+  let selectedModules = nub (outputModules ++ rootModules ++ map moduleName policies ++ map (moduleName . snd) projections ++ [moduleName manifest.validator | selection == RootEntries] ++ concat
         [[moduleName q.queryImplementation,moduleName q.inputType,moduleName q.inputMetadata,
           moduleName q.resultType,moduleName q.resultMetadata] | q <- selectedQueries] ++
         concat [[moduleName implementation,moduleName input,moduleName result] | Tool _ _ implementation input result <- selectedTools] ++
@@ -204,7 +205,8 @@ buildRoot compiler libdir generated basePackages destination selection = do
       rootEntry = if selection == RootEntries
         then "projectedValidationEntry " ++ adapters ++ " " ++ name manifest.validator
         else "rootEntry \"root\" (withProjections " ++ adapters ++ ")"
-  writeGuest generated exports ("KyynGuestVocabulary" : selectedModules ++ ["KyynGuestDispatch" | not (null selectedTools)]) (rootEntry : map snd pluginEntries ++ toolEntries ++
+      policyEntries = ["mandateEntry " ++ show (referenceName ref) ++ " " ++ compiledRoot rootSources ++ " " ++ name ref | ref <- policies]
+  writeGuest generated exports ("KyynGuestVocabulary" : selectedModules ++ ["KyynGuestDispatch" | not (null selectedTools)]) (rootEntry : policyEntries ++ map snd pluginEntries ++ toolEntries ++
          ["queryEntry @" ++ name q.inputType ++ " @" ++ name q.resultType ++
           " " ++ show (Text.unpack q.queryName) ++ " " ++ compiledRoot rootSources ++
           " (" ++ name q.inputMetadata ++ "," ++ show arguments ++ ")" ++
@@ -411,7 +413,7 @@ prepareVocabulary compiler libdir generated packages roots = do
     let path = generated </> file
     exists <- doesFileExist path
     when exists (removeFile path)
-  Manifest refs annotations _ _ _ _ _ <- Text.readFile "kb.dhall" >>= either fail pure . parseManifest
+  Manifest refs annotations _ _ _ _ _ _ <- Text.readFile "kb.dhall" >>= either fail pure . parseManifest
   let entry = generated </> "KyynGuestSchemaEntry.hs"
       executable = generated </> "inspect-attributes"
       output = generated </> "vocabulary.json"

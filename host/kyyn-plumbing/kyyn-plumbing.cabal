@@ -26,6 +26,7 @@ library
     Kyyn.Plumbing.Capability.GuestCompilation.Types
     Kyyn.Plumbing.Protocol.Validation
     Kyyn.Plumbing.Protocol.Query
+    Kyyn.Plumbing.Protocol.Mandate
     Kyyn.Plumbing.Protocol.GuestInvocation
     Kyyn.Plumbing.Protocol.Description
     Kyyn.Plumbing.Protocol.Plugin

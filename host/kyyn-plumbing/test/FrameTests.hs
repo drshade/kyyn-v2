@@ -13,6 +13,13 @@ import Data.Aeson (Value(..), toJSON)
 import Control.Exception (SomeException, try, evaluate)
 import Data.Either (isLeft)
 import Kyyn.Types.Wire (parseWire)
+import qualified Kyyn.Types.Assertion as K
+import Kyyn.Types.Assertion.Snapshot (parseSnapshot)
+import Kyyn.Types.Guest (MandateReply(..))
+import Kyyn.Types.Mandate (Structure(..))
+import Kyyn.Plumbing.Protocol.Mandate
+import qualified Data.ByteString.Lazy as Lazy
+import Data.Aeson (encode)
 
 assert :: String -> Bool -> IO ()
 assert label passed = unless passed (fail label)
@@ -31,6 +38,7 @@ fragment width bytes
 
 main :: IO ()
 main = do
+  mandateReplies
   assert "distinguish absent response" (decode [] == Left "Guest exited without a response")
   assert "distinguish truncated response" (decode ["1\n"] == Left "Guest exited within a frame")
   let small = Frame (T.encodeUtf8 "{\"text\":\"雪🦋\\n\"}") (T.encodeUtf8 "body λ\n")
@@ -70,3 +78,21 @@ main = do
   assert "surrogate raw input refused" (isLeft (parseValue "\xD800"))
   assert "invalid UTF-8 refused" (isLeft (parseWire (B.pack [34,255,34])))
   putStrLn "Frame and bounded JSON encoding tests passed"
+
+mandateReplies :: IO ()
+mandateReplies = do
+  let row key value = [String key,String "name",String value]
+      a = row "a" "Alice"
+      b = row "b" "Bob"
+      snapshot rows = either (fail . T.unpack) pure (parseSnapshot (toJSON rows))
+  accepted <- snapshot [a,b]
+  selected <- snapshot [a]
+  let readReply rows flags = decodeMandateReply accepted
+        (Lazy.toStrict (encode (MandateReply (toJSON rows) flags False True False)))
+  assert "exact subset and independent flags"
+    (readReply [a] ["Queries"] == Right (ReadDecision selected [Queries] False True False))
+  assert "empty subset" (readReply ([] :: [[Value]]) [] == Right (ReadDecision K.empty [] False True False))
+  forM_ [[a,a],[b,a],[row "c" "Bob"],[row "a" "Bob"]] $ \rows ->
+    assert "reject duplicate, unordered or invented assertions" (isLeft (readReply rows []))
+  forM_ [["Unknown"],["Source","Source"],["Source","Queries"]] $ \flags ->
+    assert "reject malformed permissions" (isLeft (readReply [a] flags))
