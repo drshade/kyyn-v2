@@ -263,6 +263,9 @@ the other or grants any underlying write permission.
 At acceptance, recheck the originator for submission and the acceptor
 for acceptance against the current accepted base and exact checked
 proposal. Apply both checks even when they are the same principal.
+An operator-originated proposal has no submission grant to recheck.
+A governed acceptor still needs every acceptance permission. An operator
+accepting a principal's proposal bypasses both grant checks.
 Keep [the existing acceptance conditions](0012-acceptance.md), including
 freshness. Readiness, validation and successful workflow execution grant
 no authority. Never publish a filtered snapshot in place of the full root.
@@ -316,7 +319,10 @@ including recipes, evidence sync, plugins and administration. Keep host
 limits, credential requirements, validation, readiness, capture checks
 and conditional acceptance. Display operator use and record it in
 proposal and acceptance provenance. A stored operator marker never
-elevates a later caller. Never offer this mode to remote or delegated
+elevates a later caller. Web and MCP servers refuse `--operator`.
+A worker started by an operator command keeps that mode only for the run
+it was started for. Resuming later requires `--operator` again.
+Never offer this mode to remote or delegated
 callers or let them select it through a tool or request.
 
 Use the same mode for recovery.
