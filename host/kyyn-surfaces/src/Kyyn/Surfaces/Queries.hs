@@ -3,7 +3,7 @@ module Kyyn.Surfaces.Queries (queryListResult, queryDescriptionResult, queryValu
 
 import Data.Aeson (object, (.=))
 import qualified Data.Text as Text
-import Kyyn.Domain.Query (QueryDescriptor(..), QueryResult(..))
+import Kyyn.Domain.Query (QueryDescriptor(..))
 import Kyyn.Domain.Value (CheckedValue(..))
 import Kyyn.Surfaces.Result (Response, success)
 
@@ -17,5 +17,5 @@ queryDescriptionResult (QueryDescriptor name description _ _) input output = suc
   (object ["name" .= name, "description" .= description, "inputType" .= input, "resultType" .= output])
   [name ++ " — " ++ description, "Input: " ++ Text.unpack input, "Result: " ++ Text.unpack output]
 
-queryValueResult :: QueryResult -> Text.Text -> Response
-queryValueResult (QueryResult (CheckedValue _ value) _) rendered = success value [Text.unpack rendered]
+queryValueResult :: CheckedValue -> Text.Text -> Response
+queryValueResult (CheckedValue _ value) rendered = success value [Text.unpack rendered]

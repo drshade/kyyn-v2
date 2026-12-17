@@ -57,6 +57,41 @@ Plugin-specific setup belongs in `plugin guide PLUGIN` (installed) or
 the exact configuration and callable interfaces, not a copied example from
 another KB.
 
+## Inspect local permissions
+
+A personal KB needs no identity setup. Use `kyyn-v2 mandate show` to see
+the effective permissions. Omit `mandates` in the accepted `root/kb.dhall`
+or set it to `None Text` for unrestricted local access.
+
+For a KB that already registers a policy such as
+`mandates = Some "Access.policy"`, try the same read as different people.
+
+```sh
+kyyn-v2 --as sarah mandate show
+kyyn-v2 --as sarah root entity list
+kyyn-v2 --as mike root query execute pipeline
+kyyn-v2 --operator root check
+```
+
+The host reads the committed definition at HEAD, even when the working
+copy or a draft changes the policy. Missing and unknown principals get
+empty access. A policy can select assertions by entity, attribute or value.
+Queries aggregate the visible assertions. A missing input can mean the
+caller cannot see it. A visible reference still discloses its target key.
+
+`--as` simulates a principal on a trusted machine. Anyone with checkout
+access can read the files or use `--operator` to bypass KB policy for one
+local invocation. Neither option authenticates anyone. Choose at most one.
+Servers refuse operator mode.
+
+Governed principal reads currently cover schema and attribute metadata,
+accepted entities, assertions,
+projection descriptions and coverage, and registered snapshot queries.
+Kyyn refuses other operations, including draft reads and Web serving.
+The flags in `mandate show` describe the policy. Governed evolution changes
+are still pending. If a policy read fails, use `--operator root check`
+to inspect compilation and validation diagnostics.
+
 ## Understand what you are changing
 
 The accepted `root/` contains Haskell source, declarations in `kb.dhall`,

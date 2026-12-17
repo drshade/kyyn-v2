@@ -29,7 +29,7 @@ const hostEvent=(records,body)=>({sequence:String(records.length),event:{elapsed
 const failedTerminal={kind:'failed',diagnostics:[{severity:{tag:'Error'},code:'fixture.failure',message:'The demo model was unavailable.',location:{tag:'None'}}]};
 function save(id,graph,records,metadata={}){const dir=path.join(kb,'.kyyn/runs',id);write(path.join(dir,'header.json'),JSON.stringify({...header(graph),...metadata}));write(path.join(dir,'events.jsonl'),records.map(x=>JSON.stringify(x.event)+'\n').join(''));return dir;}
 try{
- write(path.join(kb,'root/kb.dhall'),'deliberately broken source: runs must not compile this');
+ write(path.join(kb,'root/kb.dhall'),'{ attributes = [ "Uncompiled.items" ] }');
  git('init','-q','-b','main');git('add','.');git('commit','-qm','Fixture');const before=git('rev-parse','HEAD');
  const completed=[...fixture.records,hostEvent(fixture.records,{kind:'completed',draft:'000001-demo'})];
  const failed=[...failure.records,hostEvent(failure.records,failedTerminal)];

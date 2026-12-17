@@ -52,6 +52,7 @@ node tests/integration/test-evidence-web.mjs "$journey_stage/install/bin/kyyn-v2
 node tests/integration/test-configuration-web.mjs "$journey_stage/install/bin/kyyn-v2"
 node tests/integration/test-current-examples.mjs "$journey_stage/install/bin/kyyn-v2"
 node tests/integration/test-query-cli.mjs "$journey_stage/install/bin/kyyn-v2"
+node tests/integration/test-mandates.mjs "$journey_stage/install/bin/kyyn-v2"
 node tests/integration/test-output-cli.mjs "$journey_stage/install/bin/kyyn-v2"
 KYYN_TEST_ROOT="$PWD" KYYN_TEST_CLI="$journey_stage/install/bin/kyyn-v2" \
   cabal test installed-journey --test-show-details=direct

@@ -16,12 +16,14 @@ import Kyyn.Domain.Recipe (RecipeId(..))
 import Kyyn.Domain.Recipe (DescriptionFormat(..))
 import Kyyn.Domain.Secret (secretName)
 import Kyyn.Surfaces.Cli
+import Kyyn.Domain.Mandate (LocalCaller(..))
+import Kyyn.Types.Mandate (principal)
 import Options.Applicative (ParserResult(..), renderFailure)
 import System.Exit (ExitCode(..))
 
 main :: IO ()
 main = do
-  let selected = Selection "." Nothing Nothing
+  let selected = Selection "." Nothing Nothing Unspecified
       identity = either error id (evolutionId "abc123")
       revision = either error id (gitRevision (replicate 40 'a'))
       localFile = either error id (pluginName "local-file")
@@ -75,7 +77,7 @@ main = do
       succeeds (take position args ++ ["--json"] ++ drop position args)
         (Invocation selected Json cmd)
   succeeds ["root","--kb","nested/kb","show","--git","/bin/git","--nix","/opt/nix/bin/nix","--json"]
-    (Invocation (Selection "nested/kb" (Just "/bin/git") (Just "/opt/nix/bin/nix")) Json (Root ShowRoot))
+    (Invocation (Selection "nested/kb" (Just "/bin/git") (Just "/opt/nix/bin/nix") Unspecified) Json (Root ShowRoot))
   succeeds ["root","tool","execute","content","--input=--json"]
     (Invocation selected Human (Root (RootTool (ExecuteTool content "--json"))))
   succeeds ["evidence","show","local-file","sales","--","--json"]
@@ -152,7 +154,7 @@ main = do
   succeeds ["plugin","install","--evolution","abc123","--from","./plugins/local-file"]
     (Invocation selected Human (Plugin (InstallPlugin identity "./plugins/local-file" Nothing)))
   succeeds ["--kb","nested/kb","--json","plugin","install","--evolution","abc123","--from","file:///repo","--path","plugins/local-file"]
-    (Invocation (Selection "nested/kb" Nothing Nothing) Json (Plugin (InstallPlugin identity "file:///repo" (Just "plugins/local-file"))))
+    (Invocation (Selection "nested/kb" Nothing Nothing Unspecified) Json (Plugin (InstallPlugin identity "file:///repo" (Just "plugins/local-file"))))
   refuses ["plugin","install","--from","./plugins/local-file"]
   refuses ["plugin","install","--evolution","../bad","--from","./plugins/local-file"]
   succeeds ["plugin","connector","list","local-file"]
@@ -209,7 +211,12 @@ main = do
   succeeds ["--kb","knowledge/sales","--json","--git","/bin/git",
     "--nix","/opt/nix/bin/nix","evolution","list","--exclude-drafts"]
     (Invocation (Selection "knowledge/sales"
-      (Just "/bin/git") (Just "/opt/nix/bin/nix")) Json (Evolution (ListEvolutions ExcludeDrafts)))
+      (Just "/bin/git") (Just "/opt/nix/bin/nix") Unspecified) Json (Evolution (ListEvolutions ExcludeDrafts)))
+  let alice = either (error . show) Impersonate (principal "alice")
+  succeeds ["--as","alice","mandate","show"] (Invocation (Selection "." Nothing Nothing alice) Human ShowMandate)
+  succeeds ["--operator","mandate","show"] (Invocation (Selection "." Nothing Nothing LocalOperator) Human ShowMandate)
+  forM_ [["--as","alice","--operator"],["--operator","--as","alice"],["--as",""],["--as","alice","--as","bob"]]
+    (\options -> refuses (options ++ ["mandate","show"]))
   succeeds ["evolution","list"] (Invocation selected Human (Evolution (ListEvolutions AllEvolutions)))
   succeeds ["guest","module","list"] (Invocation selected Human (Guest Nothing ListGuestModules))
   succeeds ["guest","module","show","Kyyn.Edit"] (Invocation selected Human (Guest Nothing (ShowGuestModule "Kyyn.Edit")))
@@ -219,7 +226,7 @@ main = do
     (["module","show","Kyyn.Workspace.Evolution"],ShowGuestModule "Kyyn.Workspace.Evolution"),
     (["symbol","show","Kyyn.Workspace.Target.todos"],ShowGuestSymbol "Kyyn.Workspace.Target.todos")] $ \(args,request) -> do
       succeeds (["--kb","nested/kb","--nix","/bin/nix","--json","guest"] ++ args ++ ["--evolution","abc123"])
-        (Invocation (Selection "nested/kb" Nothing (Just "/bin/nix")) Json (Guest (Just identity) request))
+        (Invocation (Selection "nested/kb" Nothing (Just "/bin/nix") Unspecified) Json (Guest (Just identity) request))
       refuses (["guest"] ++ args ++ ["--evolution","../invalid"])
   succeeds ["evolution","new","September"]
     (Invocation selected Human (Evolution (NewEvolution (EvolutionName "September") Nothing Nothing False)))

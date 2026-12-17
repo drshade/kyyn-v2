@@ -4,6 +4,8 @@ module Kyyn.Composition (execute) where
 import Effectful (Eff, runEff)
 import Effectful.Error.Static (catchError)
 import qualified Data.Text as Text
+import Kyyn.Domain.Mandate (LocalCaller(..))
+import Kyyn.Composition.Mandate (dispatchVisible, labelCaller, mandateSummary)
 import Kyyn.Composition.Web (serveWeb)
 import Kyyn.Composition.Runtime
 import Kyyn.Composition.Connectors (dispatchConnectors, dispatchEvidence)
@@ -26,8 +28,8 @@ import Kyyn.Configuration
 import Kyyn.Guide (guideResponse)
 import Kyyn.Build (guestTemplateDirectory)
 import qualified Kyyn.Plumbing.Capability.FileSystem as FS
-import Kyyn.Domain.Diagnostic (CheckResult(..), errorDiagnostic)
-import Kyyn.Domain.Evolution (EvolutionId, EvolutionWorkspace(..), EvolutionSummary(..), EvolutionName(..), evolutionIdName)
+import Kyyn.Domain.Diagnostic (Diagnostic(..), CheckResult(..), errorDiagnostic)
+import Kyyn.Domain.Evolution (EvolutionWorkspace(..), EvolutionSummary(..), EvolutionName(..), evolutionIdName)
 import Kyyn.Domain.Failure (OperationalFailure)
 import Kyyn.Domain.FileTree (FileTree)
 import Kyyn.Domain.Git (Repository(..), TreePath(..), revisionName)
@@ -109,38 +111,41 @@ runChecking host settings = runRuntime host settings . runWorkspaceSnapshotCodec
 
 execute :: Cli.Invocation -> IO Response
 execute (Cli.Invocation _ _ Cli.Guide) = pure guideResponse
-execute (Cli.Invocation (Cli.Selection path _ _) _ (Cli.Secret request)) = executeSecrets path request
-execute (Cli.Invocation selection _ (Cli.Guest workspace request)) = executeGuest selection workspace request
-execute (Cli.Invocation selection _ command) = do
+execute (Cli.Invocation selection@(Cli.Selection path _ _ caller) _ command) = do
   configured <- configure selection
   case configured of
     Left response -> pure response
-    Right (host,scope) -> do
-      case command of
-        Cli.WebServe port draft -> serveWeb host scope port draft
-        Cli.Kb Cli.InitKb -> executeInitialization host scope
-        Cli.Root request -> selectKnowledgeBase host scope >>= either pure (dispatchRoot host request)
-        Cli.Evolution request -> selectKnowledgeBase host scope >>= either pure (dispatchEvolution host request)
-        Cli.Plugin request -> selectKnowledgeBase host scope >>= either pure (dispatchPlugin host request)
-        Cli.Tap request -> selectKnowledgeBase host scope >>= either pure (dispatchTaps host request)
-        Cli.Flow request -> selectKnowledgeBase host scope >>= either pure (dispatchFlows host request)
-        Cli.Run request -> selectKnowledgeBase host scope >>= either pure (dispatchRuns host request)
-        Cli.Evidence request -> selectKnowledgeBase host scope >>= either pure (dispatchEvidence host request)
-
-executeGuest :: Cli.Selection -> Maybe EvolutionId -> Cli.GuestCommand -> IO Response
-executeGuest selection workspace request = do
-  configured <- configure selection
-  case configured of
-    Left response -> pure response
-    Right (host,scope) -> case workspace of
-      Nothing -> selectKnowledgeBase host scope >>= either pure (dispatchRootApi host request)
-      Just identity -> do
-        discovered <- runGitIO host (Git.discoverRepository scope)
-        case discovered of
-          Left failure -> pure (operationalFailure failure)
-          Right (Left diagnostics) -> pure (refusal diagnostics)
-          Right (Right (repository,prefix)) ->
-            dispatchWorkspaceApi host (EvolutionWorkspace (KnowledgeBase repository prefix) identity) request
+    Right (host,scope) -> case command of
+      Cli.WebServe _ _ | caller == LocalOperator -> pure mandateRefusal
+      Cli.WebServe port draft -> serveWeb host scope port draft
+      Cli.Kb Cli.InitKb -> executeInitialization host scope
+      _ -> do
+        selected <- selectForCommand host scope
+        case selected of
+          -- A local secret store can be bootstrapped before the first commit.
+          Left (Response Refused _ _ [Diagnostic _ code _ _] _)
+            | Cli.Secret request <- command, code `elem` ["git.no-working-tree","git.unknown-revision"] ->
+                executeSecrets path request
+          Left failure -> pure failure
+          Right (kb,governed) -> labelCaller caller governed <$> case (governed,caller,command) of
+            (True,LocalOperator,Cli.ShowMandate) -> pure (mandateSummary caller True Nothing)
+            (True,LocalOperator,_) -> ordinary host kb
+            (True,_,_) -> dispatchVisible host kb caller command
+            (False,_,Cli.ShowMandate) -> pure (mandateSummary caller False Nothing)
+            (False,_,_) -> ordinary host kb
+  where
+    ordinary host selected@(SelectedKb kb _ _) = case command of
+      Cli.Root request -> dispatchRoot host request selected
+      Cli.Evolution request -> dispatchEvolution host request selected
+      Cli.Plugin request -> dispatchPlugin host request selected
+      Cli.Tap request -> dispatchTaps host request selected
+      Cli.Flow request -> dispatchFlows host request selected
+      Cli.Run request -> dispatchRuns host request selected
+      Cli.Evidence request -> dispatchEvidence host request selected
+      Cli.Guest Nothing request -> dispatchRootApi host request selected
+      Cli.Guest (Just identity) request -> dispatchWorkspaceApi host (EvolutionWorkspace kb identity) request
+      Cli.Secret request -> executeSecrets path request
+      _ -> pure mandateRefusal
 
 dispatchPlugin :: Host -> Cli.PluginCommand -> SelectedKb -> IO Response
 dispatchPlugin host (Cli.Connector command) kb = dispatchConnectors host command kb

@@ -64,7 +64,7 @@ function refuse(args, code) {
 try {
   fs.copyFileSync(path.resolve(process.argv[2]), executable);
   fs.chmodSync(executable, 0o755);
-  write(path.join(kb, 'root/kb.dhall'), 'Plugin installation must not parse the root schema or load the SDK');
+  write(path.join(kb, 'root/kb.dhall'), '{ attributes = [ "Uncompiled.items" ] }');
   write(path.join(repo, 'unrelated'), 'preserve');
   git(repo, ['init', '-q', '-b', 'main']);
   const beforeHead = commit(repo);

@@ -1,4 +1,4 @@
-// Installed selected-module discovery ignores unrelated broken source/manifests;
+// Installed selected-module discovery ignores broken source and draft manifests;
 // generated workspace APIs still require their actual endpoint schemas.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -41,12 +41,16 @@ try {
   fs.writeFileSync(path.join(target, 'kb.dhall'), manifest);
   const refused = cli(['guest', 'module', 'show', 'Kyyn.Workspace.Target', '--evolution', draft.id], 1);
   assert.match(JSON.stringify(refused), /Schema/);
-  for (const [name,bytes] of [['src/Helpers.hs', helper], ['src/Schema.hs', 'module Schema where\nunfinished =\n'], ['kb.dhall', 'unfinished manifest']])
+  for (const [name,bytes] of [['src/Helpers.hs', helper], ['src/Schema.hs', 'module Schema where\nunfinished =\n'], ['kb.dhall', manifest]])
     fs.writeFileSync(path.join(kb, 'root', name), bytes);
   for (const args of [['add', 'root'], ['commit', '-qm', 'Unfinished accepted source fixture']]) {
     const result = spawnSync('git', ['-C', kb, ...args], { env, encoding: 'utf8' });
     assert.equal(result.status, 0, result.stderr);
   }
   inspect([]);
-  console.log('Selected SDK/authored discovery survives broken Root, manifests and evolution bodies; dependent generated APIs refuse.');
+  fs.writeFileSync(path.join(kb,'root/kb.dhall'),'unfinished manifest');
+  const commit = spawnSync('git',['-C',kb,'commit','-qam','Unreadable policy registration'],{env,encoding:'utf8'});
+  assert.equal(commit.status,0,commit.stderr);
+  assert.equal(cli(['guest','module','list'],1).diagnostics[0].code,'mandate.refused');
+  console.log('Discovery survives broken source and draft manifests and refuses unreadable accepted policy registration.');
 } finally { fs.rmSync(temporary, { recursive: true, force: true }); }
