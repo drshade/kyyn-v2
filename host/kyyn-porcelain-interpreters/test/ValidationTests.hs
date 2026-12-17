@@ -182,7 +182,8 @@ executionMock expectedRoot descriptor codeResult report actual = interpret $ \_ 
   PrepareRoot root -> same root >> pure (fmap (\() -> PreparedRoot root "validator" unused [PreparedQuery descriptor "query" unused] [] []) codeResult)
   ValidateRoot root -> same (preparedRoot root) >> pure (Right report)
   ExecuteProjection {} -> error "Unexpected projection execution"
-  ExecuteQuery root query _ -> do
+  ExecuteQuery Restricted{} _ _ -> error "Validation used a restricted snapshot"
+  ExecuteQuery (Complete root) query _ -> do
     same (preparedRoot root)
     unless (query == descriptor) (error "Example used an unexpected query descriptor")
     let QueryDescriptor _ _ _ result = descriptor

@@ -25,6 +25,7 @@ library
     Kyyn.Porcelain.Capability.AvailablePlugins
     Kyyn.Porcelain.Capability.KnowledgeBaseInitialization
     Kyyn.Porcelain.Operation.Root
+    Kyyn.Porcelain.Operation.VisibleRoot
     Kyyn.Porcelain.Capability.WorkspaceApi
     Kyyn.Porcelain.Capability.RootOpening
     Kyyn.Porcelain.Capability.RootPublication

@@ -1,6 +1,13 @@
 {-# LANGUAGE GADTs, OverloadedStrings, LambdaCase #-}
 module QueryExecutionTests (queryExecutionTests) where
 
+import Kyyn.Domain.Mandate
+import Kyyn.Domain.Git (Repository(..), TreePath(..), gitRevision)
+import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..))
+import Kyyn.Porcelain.Operation.VisibleRoot
+import Kyyn.Porcelain.Capability.RootOpening (RootOpening(..))
+import Kyyn.Porcelain.Capability.MandateEvaluation (MandateEvaluation(..))
+import Kyyn.Porcelain.Validated (validatedValue)
 import Kyyn.Domain.Vocabulary (CheckedVocabulary)
 import qualified Kyyn.Domain.Vocabulary as V
 import qualified Kyyn.Types.Assertion as K
@@ -143,6 +150,34 @@ queryExecutionTests rootContract facts = withSystemTempDirectory "kyyn-query-exe
   case failed of
     Right (Right (ProjectionReport (Left [_]) pairs 1)) | pairs == missing -> pure ()
     _ -> fail ("Failed batch dropped missing inputs: " ++ show failed)
+  -- Validation must see c. Both readers must get a and b only, including
+  -- the computed input path. Only b should appear as incomplete.
+  let repo = Repository scope
+      kb = KnowledgeBase repo (Subtree (path "sales"))
+      rev = either error id (gitRevision (replicate 40 'a'))
+      opening :: Eff (RootOpening : es) a -> Eff es a
+      opening = interpret $ \_ -> \case
+        LoadRootAt r v p | (r,v,p) == (repo,rev,Subtree (path "sales/root")) -> pure (Right mixed)
+        _ -> error "Visible read did not load the selected accepted root"
+      grant :: Eff (MandateEvaluation : es) a -> Eff es a
+      grant = interpret $ \_ (AuthoriseRead caller valid) -> do
+        unless (caller == Unspecified && validatedValue valid == mixed) (error "Wrong authorised snapshot")
+        let rows = either (error . show) id (traverse K.parseRow
+              ["[\"a\",\"label\",\"A\"]","[\"b\",\"todos\",\"task\"]"] >>= K.knowledge)
+        pure (Right (ReadDecision rows [] False False False))
+      reader = "case \"$input\" in " ++
+        "*'\"entry\":\"validate\"'*) case \"$input\" in *'\"C\"'*) printf '[]';; *) exit 91;; esac;; " ++
+        "*'\"C\"'*) exit 92;; " ++
+        "*'\"task\"'*) case \"$input\" in *'\"subjects\":[\"a\"]'*) printf '" ++ batch "[[\"a\",true]]" ++
+        "';; *'\"entry\":\"summary\"'*) printf '" ++ batch "true" ++ "';; *) exit 93;; esac;; *) exit 94;; esac"
+  scoped <- runEff . runFailure . runProcessExecutionIO . runFileSystemIO scope
+    . runFixtureExecution shell . gateCompiler (Right (entry reader)) . descriptionMock catalogue
+    . runDhallHandling . runRootStore . runPluginPreparation . runRootExecution . opening . grant $ do
+      view <- openVisibleRoot kb rev Unspecified >>= either (error . show) pure
+      unless (visibleContext view == (kb,rev,Unspecified)) (error "Lost visible context")
+      (,) <$> projectVisible view "summary" <*> queryVisible view descriptor args
+  unless (scoped == Right (Right (ProjectionReport (Right (take 1 expected)) missing 1),
+    Right (CheckedValue (contractId output) (Bool True)))) (fail (show scoped))
   let rejected = [errorDiagnostic "guest.compiler-rejected" "bad query"]
   rejection <- execute (Left rejected) descriptor args
   unless (rejection == Right (Left rejected)) (fail "Compiler rejection lost diagnostics")

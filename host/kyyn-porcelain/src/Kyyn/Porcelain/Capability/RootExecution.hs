@@ -1,7 +1,10 @@
 {-# LANGUAGE DataKinds, TypeFamilies #-}
 module Kyyn.Porcelain.Capability.RootExecution
-  ( RootExecution(..), PreparedRoot, PreparedOutput(..), prepareRoot, preparedRoot, preparedProjections, preparedQueries, selectQuery, preparedPlugins, preparedOutputs, validateRoot, executeProjection, queryRoot ) where
+  ( RootExecution(..), ReadInput(..), readInput, readProjections, PreparedRoot, PreparedOutput(..), prepareRoot, preparedRoot, preparedProjections, preparedQueries, selectQuery, preparedPlugins, preparedOutputs, validateRoot, executeProjection, queryRoot ) where
 
+import Kyyn.Domain.Vocabulary (CheckedVocabulary)
+import Kyyn.Domain.CompiledEntry (CompiledEntry)
+import Kyyn.Types.Assertion (Knowledge)
 import Kyyn.Domain.Guest (ProjectionDescriptor)
 import Kyyn.Domain.CompiledEntry (entryDescription)
 import Kyyn.Domain.Guest (InspectedVocabulary(..))
@@ -11,17 +14,25 @@ import Kyyn.Types.Assertion (EntityId)
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
 import Effectful.Dispatch.Dynamic (send)
 import Kyyn.Domain.Diagnostic (Diagnostic, ValidationReport, errorDiagnostic)
-import Kyyn.Domain.Root (Root, CheckedValue)
+import Kyyn.Domain.Root (Root(..), CheckedValue)
 import Kyyn.Domain.Query (QueryDescriptor(..), QueryResult)
 import Kyyn.Porcelain.RootExecution.Types (PreparedRoot(..), PreparedQuery(..), PreparedOutput(..))
 import Kyyn.Domain.PreparedPlugin (PreparedPlugin)
 
+-- A restricted invocation holds no source tree, recipe state or complete root.
+data ReadInput = Complete PreparedRoot
+  | Restricted CheckedVocabulary Knowledge CompiledEntry [PreparedQuery]
+
+readInput :: PreparedRoot -> Knowledge -> ReadInput
+readInput (PreparedRoot (Root schema _ _ _) _ entry queries _ _) selected =
+  Restricted schema selected entry queries
+
 data RootExecution :: Effect where
   PrepareRoot :: Root -> RootExecution m (Either [Diagnostic] PreparedRoot)
   ValidateRoot :: PreparedRoot -> RootExecution m (Either [Diagnostic] ValidationReport)
-  ExecuteProjection :: PreparedRoot -> Text -> [EntityId]
+  ExecuteProjection :: ReadInput -> Text -> [EntityId]
     -> RootExecution m (Either [Diagnostic] [(EntityId,CheckedValue)])
-  ExecuteQuery :: PreparedRoot -> QueryDescriptor -> CheckedValue -> RootExecution m (Either [Diagnostic] QueryResult)
+  ExecuteQuery :: ReadInput -> QueryDescriptor -> CheckedValue -> RootExecution m (Either [Diagnostic] QueryResult)
 
 type instance DispatchOf RootExecution = Dynamic
 
@@ -35,9 +46,16 @@ preparedRoot :: PreparedRoot -> Root
 preparedRoot (PreparedRoot root _ _ _ _ _) = root
 
 preparedProjections :: PreparedRoot -> [ProjectionDescriptor]
-preparedProjections (PreparedRoot _ _ entry _ _ _) = case entryDescription entry of
+preparedProjections = readProjections . Complete
+
+readProjections :: ReadInput -> [ProjectionDescriptor]
+readProjections source = case entryDescription selected of
   ValidatorEntry _ (InspectedVocabulary _ _ entries) -> entries
   _ -> []
+  where
+    selected = case source of
+      Complete (PreparedRoot _ _ entry _ _ _) -> entry
+      Restricted _ _ entry _ -> entry
 
 preparedQueries :: PreparedRoot -> [QueryDescriptor]
 preparedQueries (PreparedRoot _ _ _ queries _ _) = [descriptor | PreparedQuery descriptor _ _ <- queries]
@@ -50,10 +68,10 @@ preparedOutputs (PreparedRoot _ _ _ _ _ outputs) = outputs
 
 executeProjection :: RootExecution :> es => PreparedRoot -> Text -> [EntityId]
   -> Eff es (Either [Diagnostic] [(EntityId,CheckedValue)])
-executeProjection root name = send . ExecuteProjection root name
+executeProjection root name = send . ExecuteProjection (Complete root) name
 
 queryRoot :: RootExecution :> es => PreparedRoot -> QueryDescriptor -> CheckedValue -> Eff es (Either [Diagnostic] QueryResult)
-queryRoot root descriptor = send . ExecuteQuery root descriptor
+queryRoot root descriptor = send . ExecuteQuery (Complete root) descriptor
 
 selectQuery :: PreparedRoot -> String -> Either [Diagnostic] QueryDescriptor
 selectQuery prepared name = case [q | q@(QueryDescriptor actual _ _ _) <- preparedQueries prepared, actual == name] of
