@@ -79,7 +79,9 @@ descriptions labelled as live target source. Mark values, usage counts,
 graph and coverage unavailable with the draft diagnostic. Never show
 base values or stale coverage alongside them. If projection discovery
 fails, retain independent attribute information and show its diagnostic.
-Every coverage display includes the opaque input count, including zero.
+In Web coverage summaries, label the opaque input count “1 computed input”
+or “2 computed inputs” as appropriate. Omit the label and count when zero.
+Use “Computed” for individual inputs. Keep the underlying count unchanged.
 
 Otherwise draft facts, types, declarations and query results come from the evolution's
 last successfully checked candidate, not from live target source, so the pages
@@ -240,7 +242,7 @@ required inputs. Link each subject and each ordered missing entity and
 attribute pair, including missing inputs on related entities. Do not repeat
 successful rows or list entities outside selection. When no rows succeed,
 distinguish an empty selection from an entirely incomplete population.
-Show the opaque input count with the summary. Place Selection and Inputs
+Apply the computed input label rule above to the summary. Place Selection and Inputs
 in a collapsed native disclosure that can be opened without JavaScript.
 
 Render both tables from one `ProjectionReport`. Recompute it per request.
