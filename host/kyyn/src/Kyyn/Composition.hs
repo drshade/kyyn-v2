@@ -143,7 +143,10 @@ execute (Cli.Invocation selection@(Cli.Selection path _ _ caller) _ command) = d
                 (\(_ :: IOException) -> pure (Left mandateRefusal))
               pure $ case outcome of
                 Right (Right (Right identity)) -> stateResult identity Workspace.Ready
+                Right (Right (Left (Authoring.ProposalInput issues))) -> refusal issues
                 _ -> mandateRefusal
+            (_,_,Cli.Evolution (Cli.ProposeAssertions _ _)) -> pure (refusal
+              [errorDiagnostic "proposal.principal" "Use --as PRINCIPAL to submit an assertion proposal"])
             (True,LocalOperator,Cli.ShowMandate) -> pure (mandateSummary caller True Nothing)
             (True,LocalOperator,_) -> ordinary host kb
             (True,_,_) -> dispatchVisible host kb caller command

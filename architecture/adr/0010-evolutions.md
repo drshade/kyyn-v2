@@ -541,7 +541,7 @@ revision identifies what the scaffold was derived from.
 ### Ad hoc, assertion-only and recipe-based authoring
 
 ```haskell
-data EvolutionKind = AdHoc | AssertionOnly | RecipeBased RecipeId
+data EvolutionKind = AdHoc | AssertionOnly Principal | RecipeBased RecipeId
 
 data RecipeEvolution root state
 data RecipeEdit root state a
@@ -554,7 +554,7 @@ instance Semigroup (RecipeEvolution root state)
 instance Monoid (RecipeEvolution root state)
 ```
 
-`AssertionOnly` carries a nonempty sequence of steps with rationale and
+`AssertionOnly principal` captures the direct submitting principal. It carries a nonempty sequence of steps with rationale and
 [generated RootEdit data](0028-agentic-workflows.md#describe-assertion-edits-as-data)
 in `change/proposal.dhall`. No recipe or authored transformation is
 required. Reject any other change input or changed target. Use the fixed

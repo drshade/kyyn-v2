@@ -1,6 +1,6 @@
 {-# LANGUAGE DataKinds, TypeFamilies #-}
 module Kyyn.Porcelain.Capability.EvolutionAuthoring
-  ( EvolutionAuthoring(..), createEvolution, createEvolutionWithInputTypes, createAssertionProposal, captureEvolution ) where
+  ( EvolutionAuthoring(..), ProposalProblem(..), createEvolution, createEvolutionWithInputTypes, createAssertionProposal, captureEvolution ) where
 
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
 import Effectful.Dispatch.Dynamic (send)
@@ -17,8 +17,12 @@ import Kyyn.Domain.KnowledgeBase (KnowledgeBase)
 import Kyyn.Domain.Workspace (EvolutionKind, WorkspaceSnapshot)
 import Kyyn.Types.KnowledgeBase (RecipeId)
 
+-- Only diagnostics derived exclusively from the caller's input and the
+-- public vocabulary may be returned to a restricted principal.
+data ProposalProblem = ProposalInput [Diagnostic] | ProposalDenied
+
 data EvolutionAuthoring :: Effect where
-  PlanAssertions :: Root -> Text -> EvolutionAuthoring m (Either [Diagnostic] (Root, EvolutionReport, [Changes], FileTree))
+  PlanAssertions :: Root -> Text -> EvolutionAuthoring m (Either ProposalProblem (Root, EvolutionReport, [Changes], FileTree))
   WriteProposal :: KnowledgeBase -> WorkspaceSnapshot -> EvolutionAuthoring m (Either [Diagnostic] EvolutionWorkspace)
   CreateEvolution :: KnowledgeBase -> EvolutionName -> GitRevision -> EvolutionKind -> Bool
     -> EvolutionAuthoring m (Either [Diagnostic] EvolutionWorkspace)

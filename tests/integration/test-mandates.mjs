@@ -183,11 +183,15 @@ policy _ _ = Nothing
     submit(alice,proposal([item('Assert','b',3)]),1),
     submit(['--as','blind'],proposal([link('b','elsewhere')]),1),
     submit(['--as','manager'],proposal(own),1),
-    submit([],proposal(own),1),
-    submit(alice,'./private.dhall',1)
+    submit(['--as','unknown'],proposal(own),1)
   ];
   for (const response of refusals) assert.deepEqual(response.diagnostics,[refusals[0].diagnostics[0]]);
   assert.equal(refusals[0].diagnostics[0].code,'mandate.refused');
+  for (const options of [[],['--operator']])
+    assert.equal(submit(options,proposal(own),1).diagnostics[0].code,'proposal.principal');
+  assert.equal(submit(alice,'./private.dhall',1).diagnostics[0].code,'dhall.import');
+  assert.equal(submit(alice,'{ steps = [ ',1).diagnostics[0].code,'dhall.parse');
+  assert.equal(submit(alice,'{ steps = True }',1).diagnostics[0].code,'dhall.type');
   const directory = path.join(kb,'evolutions');
   assert(!fs.existsSync(directory) || !fs.readdirSync(directory).length);
   const offered = submit(alice,proposal(own,[link('a','new-target')]),0).result;
@@ -196,9 +200,12 @@ policy _ _ = Nothing
   assert.deepEqual(fs.readdirSync(path.join(workspace,'change')),['proposal.dhall']);
   assert.match(fs.readFileSync(path.join(workspace,'manifest.dhall'),'utf8'),/alice/);
   assert.equal(Number(call([...alice,...query]).result),5);
-  console.log('Assertion proposal checked and ready. Refused changes left no workspace.');
+  assert.equal(call(['--operator','evolution','accept',offered.id]).result.accepted,true);
+  assert.equal(Number(call([...alice,...query]).result),7);
+  assert.equal(Number(call(['--as','bob',...query]).result),3);
+  console.log('Assertion proposal accepted by operator. Refused changes left no workspace.');
   write('kb.dhall','('+manifest+') // { mandates = None Text }');
   commit();
-  assert.equal(Number(call([...alice,...query]).result),8);
+  assert.equal(Number(call([...alice,...query]).result),10);
   console.log('CLI mandate selection, visible queries, entity and projection reads, refusals and policy removal passed.');
 } finally { fs.rmSync(kb,{recursive:true,force:true}); }

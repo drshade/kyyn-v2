@@ -4,7 +4,7 @@ module Kyyn.Porcelain.Protocol.AssertionOnly (planAssertions) where
 
 import Agentic.Aeson (fromAeson)
 import Control.Monad (unless, foldM)
-import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
+import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE, withExceptT)
 import Data.Aeson (Value, (.:), withObject)
 import Data.Aeson.Types (Parser, parseEither)
 import Data.Text (Text)
@@ -14,7 +14,8 @@ import Effectful (Eff, (:>))
 import Kyyn.Domain.AssertionProposal (AssertionProposalStep(..))
 import Kyyn.Domain.Contract (descriptionOf)
 import Kyyn.Domain.DataType (Shape(Record))
-import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
+import Kyyn.Domain.Diagnostic (errorDiagnostic)
+import Kyyn.Porcelain.Capability.EvolutionAuthoring (ProposalProblem(..))
 import Kyyn.Domain.EvolutionReport (EvolutionReport(..))
 import Kyyn.Domain.EvolutionScope (ScopeReport(..))
 import Kyyn.Domain.FileTree (FileTree, fileTree)
@@ -31,24 +32,25 @@ import Kyyn.Types.Evolution (Rationale(..))
 import Kyyn.Types.Vocabulary (bindingName)
 
 planAssertions :: DhallHandling :> es => Root -> Text
-  -> Eff es (Either [Diagnostic] (Root, EvolutionReport, [K.Changes], FileTree))
+  -> Eff es (Either ProposalProblem (Root, EvolutionReport, [K.Changes], FileTree))
 planAssertions (Root schema facts code recipes) source = runExceptT $ do
-  let invalid = throwE [errorDiagnostic "proposal.invalid" "Invalid assertion-only proposal"]
-      require = either (const invalid) pure
-  unless (not (null (rootSchema schema))) invalid
-  raw <- ExceptT (decodeValue (Record [("steps",stepsShape schema)]) source)
-  steps <- require (parseEither (withObject "proposal" (\o -> o .: "steps" >>= parseSteps)) raw)
-  unless (not (null steps)) invalid
-  base <- checkedKnowledge <$> ExceptT (pure (loadChecked schema facts))
+  let invalid message = throwE (ProposalInput [errorDiagnostic "proposal.invalid" message])
+      require = either (const (throwE ProposalDenied)) pure
+  unless (not (null (rootSchema schema))) (invalid "The accepted vocabulary has no attributes")
+  raw <- withExceptT ProposalInput (ExceptT (decodeValue (Record [("steps",stepsShape schema)]) source))
+  steps <- either invalid pure (parseEither (withObject "proposal" (\o -> o .: "steps" >>= parseSteps)) raw)
+  unless (not (null steps)) (invalid "Supply at least one proposal step")
+  unless (all (\(AssertionProposalStep _ edits) -> not (null edits)) steps)
+    (invalid "Supply at least one edit in every step")
+  base <- checkedKnowledge <$> require (loadChecked schema facts)
   (final,reports,actions) <- require (foldM step (base,[],[]) steps)
-  target <- ExceptT (pure (checkKnowledge schema final >>= exportChecked schema))
+  target <- require (checkKnowledge schema final >>= exportChecked schema)
   change <- require (relativePath "proposal.dhall" >>= \path -> fileTree [(path,T.encodeUtf8 source)])
   let ordered = SnapshotStep TargetProjection (Rationale "" []) [] : reverse reports
       report = EvolutionReport [] ordered (ScopeReport (map (const []) ordered) []) []
   pure (Root schema target code recipes, report, reverse actions, change)
   where
     step (before,reports,actions) (AssertionProposalStep why edits) = do
-      unless (not (null edits)) (Left "empty step")
       (after,requested) <- foldM apply (before,actions) edits
       let report = SnapshotStep Authored why (assertionChanges before after)
       pure (after,report:reports,K.difference before after:requested)
