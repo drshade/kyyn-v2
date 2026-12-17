@@ -1,5 +1,13 @@
-module Kyyn.Composition.Mandate (dispatchVisible, labelCaller, labelInvalidOperator, mandateSummary) where
+{-# LANGUAGE RankNTypes #-}
+module Kyyn.Composition.Mandate (withVisible, visibleQuery, identity, dispatchVisible, labelCaller, labelInvalidOperator, mandateSummary) where
 
+import Effectful (Eff, (:>))
+import Kyyn.Domain.Contract (contractId, contractShape)
+import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
+import Kyyn.Domain.Query (QueryDescriptor(..))
+import Kyyn.Domain.Value (CheckedValue(..))
+import Kyyn.Plumbing.Capability.DhallHandling (DhallHandling, decodeValue, encodeValue)
+import Kyyn.Porcelain.Capability.RootExecution (RootExecution)
 import Control.Exception (IOException, catch)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT)
 import Data.Aeson (Value(..), object, (.=))
@@ -45,30 +53,53 @@ supported (Cli.Root (Cli.RootAssertion command)) = case command of
 supported _ = False
 
 dispatchVisible :: Host -> SelectedKb -> LocalCaller -> Cli.Command -> IO Response
-dispatchVisible host (SelectedKb kb revision _) caller command
+dispatchVisible host kb@(SelectedKb _ revision _) caller command
   | not (supported command) = pure mandateRefusal
-  | otherwise = catch @IOException run (const (pure mandateRefusal))
+  | otherwise = do
+      outcome <- withVisible host kb caller $ \view -> do
+        let decision@(ReadDecision selected _ _ _ _) = visibleDecision view
+        case command of
+          Cli.ShowMandate -> pure (mandateSummary caller True (Just decision))
+          Cli.Root (Cli.RootSchema request) -> schemaAnswer request (visibleSchema view)
+          Cli.Root (Cli.RootAttribute request) ->
+            attributeAnswer request (visibleSchema view) (pure (Right (visibleProjections view)))
+          Cli.Root (Cli.RootAssertion request) -> ExceptT (pure
+            (assertionAnswer request (visibleSchema view) (visibleProjections view) selected))
+          Cli.Root (Cli.RootQuery request) ->
+            answerQuery request (visibleQueries view) (queryVisible view)
+          _ -> pure mandateRefusal
+      pure (either id (browsingContext revision Nothing) outcome)
+
+-- Every operation opens a fresh view. Never forward diagnostics from
+-- compilation, full-root validation or a failing policy to the reader.
+withVisible :: Host -> SelectedKb -> LocalCaller
+  -> (forall es. (RootExecution :> es, DhallHandling :> es) => VisibleRoot -> ExceptT [Diagnostic] (Eff es) a)
+  -> IO (Either Response a)
+withVisible host (SelectedKb kb revision _) caller readView =
+  catch @IOException run (const (pure (Left mandateRefusal)))
   where
     run = do
       outcome <- withRuntimeResult host $ \settings ->
         runRuntime host settings . runPluginPreparation . runToolPreparation . runRootOpening
-          . runRootExecution . runMandateEvaluation $ runExceptT $ do
-            view <- ExceptT (openVisibleRoot kb revision caller)
-            let decision@(ReadDecision selected _ _ _ _) = visibleDecision view
-            case command of
-              Cli.ShowMandate -> pure (mandateSummary caller True (Just decision))
-              Cli.Root (Cli.RootSchema request) -> schemaAnswer request (visibleSchema view)
-              Cli.Root (Cli.RootAttribute request) ->
-                attributeAnswer request (visibleSchema view) (pure (Right (visibleProjections view)))
-              Cli.Root (Cli.RootAssertion request) -> ExceptT (pure
-                (assertionAnswer request (visibleSchema view) (visibleProjections view) selected))
-              Cli.Root (Cli.RootQuery request) ->
-                answerQuery request (visibleQueries view) (queryVisible view)
-              _ -> pure mandateRefusal
-      -- A failure during preparation or validation can contain private facts.
+          . runRootExecution . runMandateEvaluation $ runExceptT $
+            ExceptT (openVisibleRoot kb revision caller) >>= readView
       pure $ case outcome of
-        Right (Right (Right response)) -> browsingContext revision Nothing response
-        _ -> mandateRefusal
+        Right (Right (Right value)) -> Right value
+        _ -> Left mandateRefusal
+
+-- Inspection supplies self-contained Dhall. The report endpoint supplies JSON.
+visibleQuery :: (RootExecution :> es, DhallHandling :> es)
+  => VisibleRoot -> String -> Either Text.Text Value -> ExceptT [Diagnostic] (Eff es) Value
+visibleQuery view name supplied = do
+  descriptor@(QueryDescriptor _ _ input _) <- ExceptT (pure (case
+    [q | q@(QueryDescriptor n _ _ _) <- visibleQueries view, n == name] of
+      [one] -> Right one
+      _ -> Left [errorDiagnostic "query.unknown" "Unknown query"]))
+  arguments <- case supplied of
+    Left text -> ExceptT (decodeValue (contractShape input) text)
+    Right value -> value <$ ExceptT (encodeValue (contractShape input) value)
+  CheckedValue _ value <- ExceptT (queryVisible view descriptor (CheckedValue (contractId input) arguments))
+  pure value
 
 identity :: LocalCaller -> (String,Maybe Text.Text)
 identity Unspecified = ("anonymous",Nothing)

@@ -6,7 +6,12 @@ import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text
 import Lucid (Html)
-import Kyyn.Configuration (Host, SelectedKb(..), selectKnowledgeBase)
+import Kyyn.Configuration (Host, SelectedKb(..), selectForCommand, mandateRefusal)
+import qualified Kyyn.Composition.Mandate as Mandate
+import Kyyn.Domain.Git (revisionName)
+import Kyyn.Domain.Mandate (LocalCaller, ReadDecision(..))
+import Kyyn.Domain.Query (ProjectionReport(..))
+import Kyyn.Porcelain.Operation.VisibleRoot
 import Kyyn.Composition.Runtime
 import Kyyn.Domain.Diagnostic (Diagnostic(..),errorDiagnostic,CheckResult(..),ValidationReport(..))
 import Effectful.Error.Static (catchError)
@@ -44,15 +49,37 @@ import Kyyn.Porcelain.Interpreter.WorkspaceSnapshotCodec (runWorkspaceSnapshotCo
 import Kyyn.Surfaces.Result (Response(..), refusal, operationalFailure)
 import Kyyn.Surfaces.Web.Inspection
 
-inspectPage :: Host -> DirectoryScope -> [Text] -> [(ByteString,Maybe ByteString)]
+inspectPage :: Host -> DirectoryScope -> LocalCaller -> Maybe EvolutionId -> [Text] -> [(ByteString,Maybe ByteString)]
   -> IO (Either (Response,Html ()) (Html ()))
-inspectPage host scope path parameters = case selection of
+inspectPage host scope caller draft path parameters = case selection of
   Left diagnostics -> pure (failed Nothing (refusal diagnostics))
   Right (selected,route) -> do
-    kbResult <- selectKnowledgeBase host scope
+    kbResult <- selectForCommand host scope
     case kbResult of
       Left response -> pure (failed selected response)
-      Right (SelectedKb kb revision _) -> case knowledgeBaseScope kb of
+      Right (_,Left _) -> pure (failed Nothing mandateRefusal)
+      Right (kb,Right True)
+        | draft /= Nothing || any ((== "evolution") . fst) parameters -> pure (failed Nothing mandateRefusal)
+        | otherwise -> do
+            page <- Mandate.withVisible host kb caller $ \view -> do
+              let (_,revision,_) = visibleContext view
+                  (_,principal) = Mandate.identity caller
+                  label = "Visible to " <> maybe "anonymous" ("principal " <>) principal <>
+                    " · accepted KB · " <> Text.pack (revisionName revision)
+                  ReadDecision facts _ _ _ _ = visibleDecision view
+              records <- case route of
+                ProjectionPage name -> do
+                  report@(ProjectionReport rows _ _) <- ExceptT (projectVisible view name)
+                  _ <- ExceptT (pure rows)
+                  pure (Just report)
+                _ -> pure Nothing
+              result <- case route of
+                QueryPage name supplied -> traverse (Mandate.visibleQuery view name . Left) supplied
+                _ -> pure Nothing
+              ExceptT (pure (renderVisible label (visibleSchema view) facts (visibleProjections view)
+                (visibleQueries view) route records result))
+            pure (either (failed Nothing) Right page)
+      Right (SelectedKb kb revision _,Right False) -> case knowledgeBaseScope kb of
         Left message -> pure (failed selected (refusal [errorDiagnostic "kb.path" message]))
         Right kbScope -> do
           result <- withRuntimeResult host $ \settings -> runRuntime host settings . runDocumentPersistenceIO . runBlobStorageIO kbScope . runEvidenceStore kbScope

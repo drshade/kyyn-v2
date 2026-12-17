@@ -85,9 +85,9 @@ local invocation. Neither option authenticates anyone. Choose at most one.
 Servers refuse operator mode.
 
 Governed principal reads currently cover schema and attribute metadata,
-accepted entities, assertions,
-projection descriptions and coverage, and registered snapshot queries.
-Kyyn refuses other operations, including draft reads and Web serving.
+accepted entities, assertions, projection descriptions and coverage, and
+registered snapshot queries. Web inspection also supports these reads.
+Kyyn refuses draft reads and other operations outside that scope.
 The flags in `mandate show` describe the policy. Governed evolution changes
 are still pending. If a policy read fails, use `--operator root check`
 to inspect compilation and validation diagnostics.
@@ -614,6 +614,19 @@ the plugin/provider guide for the required secret names.
 Run `kyyn-v2 web serve` and open `http://127.0.0.1:8080/`. Web shows the KB;
 CLI and MCP change it. Each inspection page works from a direct link and links
 back to the index and related pages.
+
+For a governed KB, run `kyyn-v2 --as sarah web serve --port 0` and open
+the printed address. Everyone who can reach that server sees Sarah’s
+view. The server fixes the principal at startup and checks the accepted
+policy and data at HEAD on each request. Without `--as`, a governed KB
+shows no assertions. This is local simulation and provides no authentication.
+
+The governed index links to entities, attributes, projections and snapshot
+queries. Relationship graphs use visible assertions. Both the query page
+and `POST /kb/queries/NAME` use the same permissions. History, drafts,
+runs, flows, source and KB-authored views and assets are unavailable.
+
+The following table covers an unrestricted local KB.
 
 | Route | Shows |
 | --- | --- |

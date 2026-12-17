@@ -116,8 +116,7 @@ execute (Cli.Invocation selection@(Cli.Selection path _ _ caller) _ command) = d
   case configured of
     Left response -> pure response
     Right (host,scope) -> case command of
-      Cli.WebServe _ _ | caller == LocalOperator -> pure mandateRefusal
-      Cli.WebServe port draft -> serveWeb host scope port draft
+      Cli.WebServe port draft -> serveWeb host scope caller port draft
       Cli.Kb Cli.InitKb -> executeInitialization host scope
       _ -> do
         selected <- selectForCommand host scope

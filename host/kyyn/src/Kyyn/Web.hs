@@ -32,19 +32,19 @@ import qualified Kyyn.Surfaces.Result as Result
 
 data ViewSource = ViewSource Value [ViewDefinition] FileTree
 
-runServer :: Int -> IO (Either Result.Response ViewSource)
-  -> (String -> Value -> IO (Value,Result.Response))
+runServer :: Int -> Bool -> IO (Either Result.Response ViewSource)
+  -> (Query -> String -> Value -> IO (Value,Result.Response))
   -> ([Text.Text] -> Query -> IO (Either (Result.Response,Html ()) (Html ())))
   -> ([Text.Text] -> Query -> IO (Either Result.Response RunContent))
   -> ([Text.Text] -> IO (Either Result.Response (Html ()))) -> IO Result.Response
-runServer port pages query inspect runs flows = bracket (try @IOException acquire) (either (const (pure ())) close) $ \opened ->
+runServer port governed pages query inspect runs flows = bracket (try @IOException acquire) (either (const (pure ())) close) $ \opened ->
   case opened of
     Left err -> pure (Result.refusal [errorDiagnostic "web.listen"
       ("Cannot listen on 127.0.0.1:" ++ show port ++ ": " ++ displayException err)])
     Right socket -> do
       address <- getSocketName socket
       let actual = case address of SockAddrInet n _ -> fromIntegral n :: Int; _ -> port
-      putStrLn ("Serving http://127.0.0.1:" ++ show actual ++ "/kb/")
+      putStrLn ("Serving http://127.0.0.1:" ++ show actual ++ if governed then "/" else "/kb/")
       hFlush stdout
       runSettingsSocket defaultSettings socket application
       pure (Result.success (object []) [])
@@ -99,7 +99,7 @@ runServer port pages query inspect runs flows = bracket (try @IOException acquir
             case eitherDecode body of
               Left message -> pure (failure status400 "web.json" message)
               Right args -> do
-                (context,result) <- query (Text.unpack name) args
+                (context,result) <- query (queryString request) (Text.unpack name) args
                 pure (jsonResponse (resultStatus result) context result)
       | requestMethod request /= methodGet = pure (method "GET")
       | otherwise = do
@@ -175,6 +175,7 @@ jsonResponse status context result = responseLBS status [(hContentType,"applicat
 resultStatus :: Result.Response -> Status
 resultStatus (Result.Response outcome _ _ diagnostics _)
   | outcome == Result.Succeeded = status200
+  | "mandate.refused" `elem` codes = status403
   | any (`elem` ["flow.unknown","run.unknown","query.unknown","view.unknown","view.asset","inspection.unknown"]) codes = status404
   | any (`elem` ["evolution.no-candidate","web.accepted","inspection.accepted"]) codes = status409
   | outcome == Result.Failed = status500
