@@ -5,6 +5,10 @@ import Kyyn.Domain.Vocabulary (CheckedVocabulary)
 import qualified Kyyn.Domain.Vocabulary as V
 import qualified Kyyn.Types.Assertion as K
 import qualified Kyyn.Types.Projection as P
+import qualified Kyyn.Types.Vocabulary as TV
+import Data.List.NonEmpty (NonEmpty(..))
+import Kyyn.Porcelain.Operation.Root (projectionRecords)
+import Kyyn.Porcelain.Operation.Validation (checkPreparedRoot)
 import Control.Monad (unless, forM_)
 import Data.Aeson (Value(..))
 import Effectful (Eff, runEff, (:>))
@@ -45,7 +49,8 @@ queryExecutionTests rootContract facts = withSystemTempDirectory "kyyn-query-exe
   let path = either error id . relativePath
       tree = either error id . fileTree
       query = "{ name = \"summary\", description = \"Summary\", implementation = \"Queries.summary\", inputType = \"Queries.Input\", inputMetadata = \"Queries.inputMetadata\", resultType = \"Queries.Result\", resultMetadata = \"Queries.resultMetadata\" }"
-      manifest declarations = "{ projections = [{ name = \"summary\", implementation = \"Queries.flag\" }], model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }, views = [] : List { name : Text, description : Text, path : Text }, attributes = [ \"Example.todos\" ], schemaMetadata = \"Example.schemaMetadata\", validator = \"Checks.validate\", queries = " <> declarations <> ", tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text } }"
+      manifestWith names declarations = "{ projections = [{ name = \"summary\", implementation = \"Queries.flag\" }], model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }, views = [] : List { name : Text, description : Text, path : Text }, attributes = [ " <> names <> " ], schemaMetadata = \"Example.schemaMetadata\", validator = \"Checks.validate\", queries = " <> declarations <> ", tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text } }"
+      manifest = manifestWith "\"Example.todos\""
       code = tree [(path "src/Queries.hs", "captured query"), (path "kb.dhall", manifest ("[" <> query <> "]")), (path "flake.nix","recorded fixture"), (path "flake.lock","recorded lock")]
       root = Root rootContract facts code []
       input = either (error . show) id (checkContract fixtureText (SchemaMetadata [] []))
@@ -95,8 +100,49 @@ queryExecutionTests rootContract facts = withSystemTempDirectory "kyyn-query-exe
          "{\"trace\":[{}],\"result\":" ++ good ++ "}"] $ \bad -> do
     rejectedBatch <- projectReply bad
     case rejectedBatch of
-      Left (RuntimeUnavailable _) -> pure ()
+      Right (Left [Diagnostic Error "runtime.unavailable" _ _]) -> pure ()
       _ -> fail ("Invalid projection reply accepted: " ++ show rejectedBatch)
+  let attr = either (error . show) id . K.attributeIdFromText
+      vocab = either (error . show) id (TV.checkVocabulary (SchemaMetadata [] [])
+        [("Example.todos",K.Descriptor (attr "todos") K.One fixtureText),
+         ("Example.label",K.Descriptor (attr "label") K.One fixtureText)])
+      schema = either (error . show) id (V.checkElements vocab)
+      projection = P.ProjectionDescription P.AllSubjects [P.Required (attr "label"),P.Computed]
+      catalogue = either (error . show) id (checkGuest (G.GuestDescription
+        [G.ValidatorEntry "validate" (G.DescribedRoot vocab [] [("summary","Queries.flag",projection,descriptionOf output)]),
+         G.QueryEntry "summary" (G.QueryContracts (G.DescribedRoot vocab [] []) (describe input) (describe output))] []))
+      source = tree [(p,if relativeName p == "kb.dhall" then expanded else bytes) | (p,bytes) <- files code]
+      expanded = manifestWith "\"Example.todos\", \"Example.label\"" ("[" <> query <> "]")
+      snapshot raw = Root schema (tree [(path "assertions.jsonl",raw)]) source []
+      gap = "[\"b\",\"todos\",\"task\"]\n"
+      mixed = snapshot ("[\"a\",\"label\",\"A\"]\n" <> gap <> "[\"c\",\"label\",\"C\"]\n")
+      entity = either (error . show) id . K.entityId
+      missing = [(entity "b",P.Missing (entity "b") (attr "label") :| [])]
+      readProjection selected reply = runEff . runFailure . runProcessExecutionIO . runFileSystemIO scope
+        . runFixtureExecution shell . gateCompiler (Right (entry
+          ("case \"$input\" in *'\"entry\":\"validate\"'*) printf '[]';; *) " ++ reply ++ ";; esac")))
+        . descriptionMock catalogue . runDhallHandling . runRootStore . runPluginPreparation . runRootExecution $ do
+          current <- prepareRoot selected >>= either (error . show) pure
+          different <- prepareRoot (snapshot "") >>= either (error . show) pure
+          checked <- checkPreparedRoot current
+          case checked of
+            Passed valid _ -> do
+              wrong <- projectionRecords different valid "summary"
+              absent <- projectionRecords current valid "unknown"
+              case (wrong,absent) of
+                (Left [Diagnostic _ "projection.snapshot" _ _],Left [Diagnostic _ "projection.unknown" _ _]) -> pure ()
+                _ -> error "Mismatched root or unknown projection was accepted"
+              projectionRecords current valid "summary"
+            Rejected issues -> error (show issues)
+  projected <- readProjection mixed ("printf '%s' '" ++ batch "[[\"a\",true],[\"c\",true]]" ++ "'")
+  let expected = [(entity key,CheckedValue (contractId output) (Bool True)) | key <- ["a","c"]]
+  unless (projected == Right (Right (ProjectionReport (Right expected) missing 1))) (fail (show projected))
+  skipped <- readProjection (snapshot gap) "exit 97"
+  unless (skipped == Right (Right (ProjectionReport (Right []) missing 1))) (fail (show skipped))
+  failed <- readProjection mixed "exit 97"
+  case failed of
+    Right (Right (ProjectionReport (Left [_]) pairs 1)) | pairs == missing -> pure ()
+    _ -> fail ("Failed batch dropped missing inputs: " ++ show failed)
   let rejected = [errorDiagnostic "guest.compiler-rejected" "bad query"]
   rejection <- execute (Left rejected) descriptor args
   unless (rejection == Right (Left rejected)) (fail "Compiler rejection lost diagnostics")
