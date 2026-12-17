@@ -4,6 +4,7 @@ module QueryExecutionTests (queryExecutionTests) where
 import Kyyn.Domain.Vocabulary (CheckedVocabulary)
 import qualified Kyyn.Domain.Vocabulary as V
 import qualified Kyyn.Types.Assertion as K
+import qualified Kyyn.Types.Projection as P
 import Control.Monad (unless, forM_)
 import Data.Aeson (Value(..))
 import Effectful (Eff, runEff, (:>))
@@ -44,7 +45,7 @@ queryExecutionTests rootContract facts = withSystemTempDirectory "kyyn-query-exe
   let path = either error id . relativePath
       tree = either error id . fileTree
       query = "{ name = \"summary\", description = \"Summary\", implementation = \"Queries.summary\", inputType = \"Queries.Input\", inputMetadata = \"Queries.inputMetadata\", resultType = \"Queries.Result\", resultMetadata = \"Queries.resultMetadata\" }"
-      manifest declarations = "{ model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }, views = [] : List { name : Text, description : Text, path : Text }, attributes = [ \"Example.todos\" ], schemaMetadata = \"Example.schemaMetadata\", validator = \"Checks.validate\", queries = " <> declarations <> ", tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text } }"
+      manifest declarations = "{ projections = [{ name = \"summary\", implementation = \"Queries.flag\" }], model = None { provider : < OpenAI | Anthropic >, model : Text, credential : Text }, outputs = [] : List { name : Text, description : Text, query : Text, sink : { plugin : Text, instanceName : Text, method : Text } }, views = [] : List { name : Text, description : Text, path : Text }, attributes = [ \"Example.todos\" ], schemaMetadata = \"Example.schemaMetadata\", validator = \"Checks.validate\", queries = " <> declarations <> ", tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text } }"
       code = tree [(path "src/Queries.hs", "captured query"), (path "kb.dhall", manifest ("[" <> query <> "]")), (path "flake.nix","recorded fixture"), (path "flake.lock","recorded lock")]
       root = Root rootContract facts code []
       input = either (error . show) id (checkContract fixtureText (SchemaMetadata [] []))
@@ -53,7 +54,8 @@ queryExecutionTests rootContract facts = withSystemTempDirectory "kyyn-query-exe
       args = CheckedValue (contractId input) (String "hello")
       describe c = G.describeContract (descriptionOf c) (metadataOf c) []
       description = either (error . show) id (checkGuest (G.GuestDescription
-        [G.ValidatorEntry "validate" (G.DescribedRoot (V.vocabulary rootContract) [] []),
+        [G.ValidatorEntry "validate" (G.DescribedRoot (V.vocabulary rootContract) []
+          [("summary","Queries.flag",P.ProjectionDescription P.AllSubjects [P.Subject],descriptionOf output)]),
          G.QueryEntry "summary" (G.QueryContracts (G.DescribedRoot (V.vocabulary rootContract) [] []) (describe input) (describe output))] []))
       entry = fixtureProgram
       execute compilation queryDescriptor arguments = runEff . runFailure . runProcessExecutionIO . runFileSystemIO scope
@@ -75,6 +77,26 @@ queryExecutionTests rootContract facts = withSystemTempDirectory "kyyn-query-exe
       (descriptor,CheckedValue (contractId input) (Bool True))] $ \(d,a) -> do
     response <- execute unused d a
     case response of Right (Left _) -> pure (); _ -> fail "Invalid query/arguments reached compilation"
+  -- Same public name as the ordinary query. Validate ordered keys,
+  -- values and trace before exposing any row to the caller.
+  let keys = map (either (error . show) id . K.entityId) ["one","two"]
+      projectReply reply = runEff . runFailure . runProcessExecutionIO . runFileSystemIO scope
+        . runFixtureExecution shell . gateCompiler (Right (entry ("printf '%s' '" ++ reply ++ "'")))
+        . descriptionMock description . runDhallHandling . runRootStore . runPluginPreparation . runRootExecution $ do
+          prepared <- prepareRoot root
+          either (pure . Left) (\value -> executeProjection value "summary" keys) prepared
+      good = "[[\"one\",true],[\"two\",true]]"
+      batch rows = "{\"trace\":[],\"result\":" ++ rows ++ "}"
+  validBatch <- projectReply (batch good)
+  unless (validBatch == Right (Right [(key,CheckedValue (contractId output) (Bool True)) | key <- keys]))
+    (fail ("Projected subjects collapsed: " ++ show validBatch))
+  forM_ [batch "[]",batch "[[\"two\",true],[\"one\",true]]",batch "[[\"one\",true],[\"one\",true]]",
+         batch "[[\"one\",true],[\"two\",123]]",batch "[[\"one\",true],[\"two\",true],[\"extra\",true]]",
+         "{\"trace\":[{}],\"result\":" ++ good ++ "}"] $ \bad -> do
+    rejectedBatch <- projectReply bad
+    case rejectedBatch of
+      Left (RuntimeUnavailable _) -> pure ()
+      _ -> fail ("Invalid projection reply accepted: " ++ show rejectedBatch)
   let rejected = [errorDiagnostic "guest.compiler-rejected" "bad query"]
   rejection <- execute (Left rejected) descriptor args
   unless (rejection == Right (Left rejected)) (fail "Compiler rejection lost diagnostics")

@@ -5,7 +5,7 @@
 {-# LANGUAGE DataKinds, DeriveAnyClass, DerivingStrategies, DeriveGeneric, OverloadedStrings, TypeApplications, OverloadedRecordDot #-}
 module Main (main) where
 
-import Control.Monad (unless, forM_)
+import Control.Monad (unless, forM_, when)
 import qualified FlowObservationTests
 import qualified EventTests
 import qualified FlowWaitingTests
@@ -37,6 +37,7 @@ import System.Environment (getArgs, getExecutablePath)
 import System.Exit (ExitCode(..))
 import qualified System.Process.Typed as Process
 import Kyyn.Schema
+import qualified Kyyn.Runtime.AssertionQuery as Q
 import Kyyn.Runtime.AssertionQuery (Query, values, entities, CheckedHandle(..), CompiledRoot)
 import Kyyn.Runtime.Bindings (bind, descriptor)
 import Kyyn.Types.Vocabulary (checkVocabulary)
@@ -64,7 +65,11 @@ total () = do
 guest :: IO ()
 guest = runGuest [G.ModuleDescription "Fixture" "GuestProtocolTests.hs" Nothing []
   [G.ExportDescription "Root" "data Root" "Fixture.Root" (Just "Fixture documentation: café") G.ExportType]]
-  [validationEntry fixture (const (ValidationReport [])),
+  [projectedValidationEntry
+     [projectionEntry "total" "Fixture.flag" (Q.select Q.allEntities (Q.include (\key -> pure (entityKey key == "a")))),
+      projectionEntry "explode" "Fixture.explode" (Q.select Q.allEntities
+        ((\key -> if entityKey key == "b" then error "bad computation" else True) <$> Q.subject))]
+     fixture (const (ValidationReport [])),
    queryEntry "total" fixture
      (SchemaMetadata [] [],[]) (SchemaMetadata [] [],[]) total]
 
@@ -233,7 +238,7 @@ check executable = do
     (fail "Malformed projection result contract accepted")
   case (snd executable,selectedRoot) of
     ([],G.DescribedRoot _ _ [("inventory","Queries.inventory",_,_)]) -> pure ()
-    (["--guest"],G.DescribedRoot _ _ []) -> pure ()
+    (["--guest"],G.DescribedRoot _ _ [("total",_,_,_),("explode",_,_,_)]) -> pure ()
     _ -> fail "Missing registered projection"
   let malformed entry = object ["entries" .= [entry],"modules" .= ([] :: [Value])]
       rejects value = unless (isLeft (eitherDecodeStrict' (Lazy.toStrict (encode value)) :: Either String G.GuestDescription))
@@ -264,6 +269,13 @@ check executable = do
       fact ident amount = toJSON [String ident,String "items",toJSON [String "record",toJSON
         [[String "amount",toJSON [String "scalar",String "decimal",toJSON [String "100"],String amount]]]]]
       request name argument = object ["operation" .= ("invoke" :: String), "entry" .= (name :: String), "argument" .= argument]
+  when (snd executable == ["--guest"]) $ do
+    batch <- invoke executable (toJSON (G.Project "total" root ["a","b"]))
+    unless (batch == object ["result" .= [[String "a",Bool True],[String "b",Bool False]],"trace" .= ([] :: [Value])])
+      (fail "Projection batch lost subjects or dispatched the ordinary query")
+    (status,out,err) <- call executable (toJSON (G.Project "explode" root ["a","b"]))
+    unless (status /= ExitSuccess && Lazy.null out && Bytes.isInfixOf "b: bad computation" (Lazy.toStrict err))
+      (fail "Expected a subject-specific failure without partial output")
   report <- invoke executable (request "validate" root)
   unless (report == Array mempty) (fail "Validation did not run")
   result <- invoke executable (request "total" (object ["root" .= root,"arguments" .= object []]))

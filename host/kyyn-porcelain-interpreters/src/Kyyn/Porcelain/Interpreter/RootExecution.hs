@@ -4,7 +4,10 @@ module Kyyn.Porcelain.Interpreter.RootExecution (runRootExecution) where
 import Kyyn.Domain.Guest (ProjectionDescriptor(..))
 import Control.Monad (forM_, unless, forM)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
-import Data.Aeson (toJSON)
+import Data.Aeson (toJSON, encode, parseJSON)
+import Data.Aeson.Types (parseEither)
+import qualified Data.ByteString.Lazy as Lazy
+import qualified Kyyn.Types.Assertion as K
 import qualified Data.Text as Text
 import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret)
@@ -16,19 +19,19 @@ import Kyyn.Domain.Root (Root(..), SourceRoot(..), RootDefinition(..), CheckedVa
 import Kyyn.Domain.Recipe (RecipeDefinition(..), StoredRecipe(..), recipeDefinition)
 import Kyyn.Domain.Query (QueryDefinition(..), QueryDescriptor(..), QueryResult(..))
 import Kyyn.Domain.FileTree (files)
-import Kyyn.Domain.CompiledEntry (compiledEntries, entryDescription)
+import Kyyn.Domain.CompiledEntry (compiledEntries, entryDescription, entryProgram)
 import Kyyn.Domain.Guest (InspectedSchema(..), InspectedVocabulary(..))
 import qualified Kyyn.Types.Guest as G
 import Kyyn.Plumbing.Capability.Failure (Failure, raiseFailure)
 import Kyyn.Plumbing.Capability.GuestCompilation (GuestCompilation, compileGuest, guestSources, GuestSelection(..))
 import Kyyn.Plumbing.Capability.GuestInspection (GuestInspection, describeGuest)
-import Kyyn.Plumbing.Capability.GuestExecution (GuestExecution, executeEntry)
+import Kyyn.Plumbing.Capability.GuestExecution (GuestExecution, executeEntry, executeCompiledEntry)
 import Kyyn.Plumbing.Protocol.Validation (decodeReport)
 import Kyyn.Plumbing.Protocol.Query (decodeAssertionReply)
 import Kyyn.Types.KnowledgeBase (NamedRecipe(..), Lifetime(..), InteractionBindings(..))
 import qualified Kyyn.Plumbing.Capability.DhallHandling as Dhall
 import Kyyn.Porcelain.Capability.RootStore (RootStore, readRootDefinition, loadRootValueForChecking, checkRecipeValue)
-import Kyyn.Porcelain.Capability.RootExecution (RootExecution(..))
+import Kyyn.Porcelain.Capability.RootExecution (RootExecution(..), preparedProjections)
 import Kyyn.Porcelain.Capability.PluginPreparation (PluginPreparation, preparePluginsFromGuest, validatePlugins)
 import Kyyn.Porcelain.Protocol.EventBindings (checkEventBindings)
 import Kyyn.Porcelain.Protocol.ModelConfiguration (readModelConfiguration)
@@ -79,6 +82,23 @@ runRootExecution = interpret $ \_ -> \case
       Right (ValidationReport report) -> do
         ValidationReport pluginReport <- ExceptT (validatePlugins plugins)
         pure (ValidationReport (report ++ pluginReport))
+  ExecuteProjection prepared@(PreparedRoot root _ entry _ _ _) name keys -> runExceptT $ do
+    (binding,result) <- case [(b,c) | ProjectionDescriptor n b _ c <- preparedProjections prepared, n == name] of
+      [one] -> pure one
+      _ -> throwE [errorDiagnostic "projection.unknown" ("Unknown projection: " ++ Text.unpack name)]
+    let selected = Text.unpack (name <> " (" <> binding <> ")")
+        subjects = map K.entityKey keys
+    CheckedValue _ value <- ExceptT (loadRootValueForChecking root)
+    output <- ExceptT (Right <$> executeCompiledEntry selected (entryProgram entry)
+      (Lazy.toStrict (encode (G.Project name value subjects))))
+    (batch,_) <- either (protocolFailure selected) pure (decodeAssertionReply root.schema output)
+    rows <- either (protocolFailure selected) pure (parseEither parseJSON batch)
+    unless (map fst rows == subjects) (protocolFailure selected "Unexpected projection subjects or order")
+    forM (zip keys rows) $ \(key,(subject,raw)) -> do
+      encoded <- ExceptT (Right <$> Dhall.encodeValue (contractShape result) raw)
+      case encoded of
+        Left issues -> protocolFailure selected (Text.unpack subject ++ ": invalid projected value: " ++ show issues)
+        Right _ -> pure (key,CheckedValue (contractId result) raw)
   ExecuteQuery (PreparedRoot root _ _ queries _ _) (QueryDescriptor name _ expectedInput expectedResult) (CheckedValue identity arguments) -> runExceptT $ do
     PreparedQuery (QueryDescriptor _ _ input result) selected entry <- case
       [q | q@(PreparedQuery (QueryDescriptor n _ _ _) _ _) <- queries, n == name] of
