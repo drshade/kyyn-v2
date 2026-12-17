@@ -31,7 +31,7 @@ import Kyyn.Guide (guideResponse)
 import Kyyn.Build (guestTemplateDirectory)
 import qualified Kyyn.Plumbing.Capability.FileSystem as FS
 import Kyyn.Domain.Diagnostic (Diagnostic(..), CheckResult(..), ValidationReport(..), errorDiagnostic)
-import Kyyn.Domain.Evolution (EvolutionId, EvolutionWorkspace(..), EvolutionSummary(..), EvolutionName(..), evolutionIdName)
+import Kyyn.Domain.Evolution (Candidate(..), EvolutionContext(..), EvolutionId, EvolutionWorkspace(..), EvolutionSummary(..), EvolutionName(..), evolutionIdName)
 import Kyyn.Domain.Failure (OperationalFailure)
 import Kyyn.Domain.FileTree (FileTree)
 import Kyyn.Domain.Git (Repository(..), TreePath(..), revisionName)
@@ -363,16 +363,19 @@ dispatchEvolution governed host caller request (SelectedKb kb@(KnowledgeBase (Re
     Cli.ListEvolutions selection -> finish $ runMetadata host $
       either refusal summariesResult <$> Store.listEvolutions kb selection
     Cli.ShowEvolution identity -> finish $ runMetadata host . runRootPublication $ do
-      summary <- Store.readEvolutionSummary (workspace identity)
+      summary <- Store.readEvolutionDetails (workspace identity)
       case summary of
         Left diagnostics -> pure (refusal diagnostics)
-        Right value -> do
+        Right (value,manifest) -> do
           inspected <- Store.inspectEvolutionCandidate value
           case inspected of
             Left diagnostics -> pure (inspectionRefusal value diagnostics)
             Right (report, saved) -> do
               (planned, problems) <- maybe (pure (Nothing, [])) plannedCommit saved
-              pure (withWarnings problems (inspectionResult (value, report) planned))
+              let recorded = case saved of
+                    Just (Candidate (EvolutionContext _ _ _ (Workspace.WorkspaceSnapshot capture _ _ _)) _ _) -> capture
+                    Nothing -> manifest
+              pure (withWarnings problems (inspectionResult (value, recorded, report) planned))
     Cli.ReadyEvolution identity -> finish $ runMetadata host $
       either refusal (const (stateResult identity Workspace.Ready)) <$> Store.markReady (workspace identity)
     Cli.DraftEvolution identity -> finish $ runMetadata host $

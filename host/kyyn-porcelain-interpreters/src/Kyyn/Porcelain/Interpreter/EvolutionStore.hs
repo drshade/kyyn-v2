@@ -40,8 +40,9 @@ runEvolutionStore
       RootStore.RootStore :> es, DhallHandling.DhallHandling :> es, Failure :> es)
   => Eff (EvolutionStore : es) a -> Eff es a
 runEvolutionStore = interpret $ \_ -> \case
-  ReadEvolutionSummary (EvolutionWorkspace kb identity) ->
-    runExceptT (workspaceSummary kb identity >>= requireWorkspace)
+  ReadEvolutionDetails workspace -> runExceptT $ do
+    manifest <- localManifest workspace >>= requireWorkspace
+    pure (summaryOf workspace manifest,manifest)
   RetainedSource workspace@(EvolutionWorkspace (KnowledgeBase (Repository scope) _) _) deltas -> runExceptT $ do
     manifest <- localManifest workspace >>= requireWorkspace
     path <- checked (workspaceLocation workspace >>= \p -> relativePath (relativeName p ++ "/target"))
@@ -207,7 +208,10 @@ workspaceSummary :: (WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es, FileSy
 workspaceSummary kb identity = do
   let workspace = EvolutionWorkspace kb identity
   manifest <- localManifest workspace
-  pure (fmap (\(WorkspaceManifest _ _ _ name _ state _) -> EvolutionSummary workspace (EvolutionName name) state) manifest)
+  pure (summaryOf workspace <$> manifest)
+
+summaryOf :: EvolutionWorkspace -> WorkspaceManifest -> EvolutionSummary
+summaryOf workspace (WorkspaceManifest _ _ _ name _ state _) = EvolutionSummary workspace (EvolutionName name) state
 
 setState :: (WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es, FileSystem.FileSystem :> es)
   => EvolutionWorkspace -> Workspace.EvolutionState -> ExceptT [Diagnostic] (Eff es) ()

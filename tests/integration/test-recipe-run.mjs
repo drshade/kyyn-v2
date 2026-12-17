@@ -1,5 +1,5 @@
 // Installed closed recipe: generic current reads across two instances, typed
-// fact/state proposals, frozen replay, recording and acceptance. Model failures use no network.
+// fact/state proposals, operator provenance, frozen replay, recording and acceptance. Model failures use no network.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -156,7 +156,8 @@ evolution = prepare (pure ()) $ step (Rationale "Teach recipes" []) [Add (Module
   }
   assert.equal(state('sync'), initialState);
   console.log('Running generic current evidence reads and freezing fact/state output');
-  const proposal = run('sync', ['--input', '"sync"']).result;
+  const proposal = cli(['--operator','root','recipe','run','sync','--input','"sync"']).result;
+  assert.deepEqual(cli(['evolution','show',proposal.id]).result.proposedBy,{mode:'operator'});
   assert(proposal.runId);
   assert.equal(proposal.runUrl, `/runs/${proposal.runId}`);
   const recording = cli(['--nix', '/deliberately-absent-nix', 'run', 'show', proposal.runId]).result;
@@ -188,6 +189,9 @@ evolution = prepare (pure ()) $ step (Rationale "Teach recipes" []) [Add (Module
   assert.equal(fs.readFileSync(path.join(proposal.path, 'change/proposal.dhall'), 'utf8'), frozen);
   assert.equal(state('sync'), initialState, 'Checking advanced recipe state');
   accept(proposal.id);
+  const archived = cli(['evolution','show',proposal.id]).result;
+  assert.deepEqual(archived.proposedBy,{mode:'operator'});
+  assert(!('acceptedBy' in archived),'Operator authority carried into anonymous acceptance');
   const shown = JSON.stringify(cli(['root', 'show']));
   assert.match(shown, /Captured task/);
   assert.doesNotMatch(shown, /Newer source text/);

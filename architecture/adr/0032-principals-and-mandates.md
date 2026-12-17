@@ -33,8 +33,12 @@ roles nor any particular identity provider are built in.
 newtype Principal = Principal Text
 data Acting = Direct Principal | OnBehalfOf Principal Principal
 -- OnBehalfOf actor represented
-type Policy = Acting -> Knowledge -> Maybe Mandate
+type Policy = Acting -> Root -> Maybe Mandate
 ```
+
+Here `Root` is the guest query view over accepted knowledge. The local
+host supports direct simulation and operator mode. The algebra also models
+delegation, but no local invocation establishes delegated authority.
 
 The host supplies the acting context and any further restrictions. Bind it
 to the selected KB and operation. Only a trusted host can establish that
@@ -130,26 +134,36 @@ At the porcelain boundary, keep the full checked root and the read view
 distinct. A mandate interpreter owns evaluation and refusal.
 
 ```haskell
-authoriseRead :: MandateEvaluation :> es
-              => Caller -> Validated Root
-              -> Eff es (Either [Diagnostic] VisibleRoot)
-authoriseChange :: MandateEvaluation :> es
-                => Caller -> ChangePurpose -> Before -> CheckedProposal
-                -> Eff es (Either [Diagnostic] ())
-data ChangePurpose = Submit | Review | Accept
+data LocalCaller = Unspecified | Impersonate Principal | LocalOperator
+data Purpose = Submit | Review | Accept
+
+data MandateEvaluation :: Effect where
+  AuthoriseRead :: LocalCaller -> Validated Root
+                -> MandateEvaluation m (Either [Diagnostic] ReadDecision)
+  AuthoriseAssertions :: LocalCaller -> Validated Root -> Purpose -> [Changes]
+                      -> MandateEvaluation m (Either [Diagnostic] ())
+  AuthoriseSource :: LocalCaller -> Validated Root -> Purpose -> [Structure]
+                  -> MandateEvaluation m (Either [Diagnostic] ())
+
+openVisibleRoot :: (RootOpening :> es, RootExecution :> es,
+                    RootStore :> es, MandateEvaluation :> es)
+                => KnowledgeBase -> GitRevision -> LocalCaller
+                -> Eff es (Either [Diagnostic] VisibleRoot)
 ```
 
-These are logical operation boundaries. The host owns the opaque caller
-(including absent identity), base and proposal bindings. An unrestricted view
-contains every assertion. A read view carries only visible data and the
-checked bindings needed to read it.
-`CheckedProposal` binds the captured inputs, originator, saved step
-report and proposed result after structural checks and comparison with
-the base and captured files. It does not imply fresh semantic validation.
-Check the observed source differences and the step chain against the
-candidate as data before authorising a build. A supplied claim cannot
-substitute for the comparison. Keep constructors and interpreter plumbing
-private.
+The host binds a caller to a selected KB and revision. `openVisibleRoot`
+uses the read decision to construct an opaque view with selected knowledge
+and the checked bindings needed to read it. An unrestricted view contains
+every assertion in this accepted snapshot. Recheck that equality on each
+source operation.
+
+The host checks source authority and observed structural subjects before
+building a draft. The shared `checkedProposal` operation binds captured
+inputs, originator, saved step report and result to the accepted base.
+For assertion proposals it reconstructs the edits. For authored source it
+recomputes the source comparison and checks the step chain as data.
+A supplied claim cannot substitute for either check. Validate the candidate
+again at acceptance after the mandate checks.
 
 The native host selects the accepted policy entry and supplies the checked
 snapshot and acting context. The guest evaluates the predicates. Return
@@ -279,7 +293,9 @@ added assertion under accepted policy. If any value is hidden or the
 view cannot be constructed, refuse both review and acceptance. Never
 present a partial diff as complete. Require source authority to inspect
 source changes. Do not expose arbitrary notes, evidence, raw reports or
-candidate queries through this view. A review does not grant acceptance.
+candidate queries through this view. A source review lists the workspace paths to inspect and names the
+omitted content. Inspect those files before accepting. A review does
+not grant acceptance.
 
 ### Start locally and keep the boundary explicit
 

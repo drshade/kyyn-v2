@@ -1,6 +1,7 @@
 // Installed interactive flow lifecycle using only CLI operations and synthetic
 // authored flows. No providers, secrets or user KB. Proves pinned resumption with
 // current source deliberately broken and Nix unavailable to runtime operations.
+// An operator-started flow on a governed KB needs explicit operator resumption.
 import assert from 'node:assert/strict';
 import {newFlowProjection, addAttempt, reduceAttempt, finishAttempt} from '../../host/kyyn/web/flow-projection.mjs';
 import fs from 'node:fs';
@@ -254,6 +255,30 @@ evolution = prepare (pure ()) (step (Rationale "Declare interactive recipes" [])
  assert.deepEqual(runtime(['flow','list']).result.instances,[]);
  assert.equal(runtime(['run','show',completed.attempts[1].id]).result.status,'returned','Clearing flow hid its recording');
  assert.equal(invoke('git',['-C',kb,'rev-parse','HEAD']).trim(),brokenRevision,'Runtime changed accepted knowledge');
+ // Restore the source and register a policy on the disposable KB. Even a
+ // principal with every KB grant cannot take over an operator's worker.
+ invoke('git',['-C',kb,'restore','--source',accepted,'--','root/src/Conversations.hs']);
+ const definition=path.join(kb,'root/kb.dhall');
+ fs.writeFileSync(definition,'('+fs.readFileSync(definition,'utf8')+') // { mandates = Some "Access.policy" }');
+ fs.writeFileSync(path.join(kb,'root/src/Access.hs'),'module Access where\nimport Kyyn.Mandate\npolicy :: Policy\npolicy _ _ = Just fullAccess\n');
+ invoke('git',['-C',kb,'add','root']);
+ invoke('git',['-C',kb,'commit','-qm','Govern the interactive KB']);
+ const operator=args=>runtime(['--operator','flow',...args]).result;
+ const guarded=cli(['--operator','flow','start','conversation','--input','+1']).result.id;
+ operator(['worker','--once']);
+ assert.equal(operator(['show',guarded]).status,'waiting');
+ const answer=['fulfil',guarded,'--reply','9'];
+ const denied=args=>{
+  for(const caller of [[],['--as','admin']])
+   assert.equal(runtime([...caller,'flow',...args],1).diagnostics[0].code,'mandate.refused');
+ };
+ denied(answer);
+ operator(answer);
+ denied(['worker','--once']);
+ assert.equal(operator(['show',guarded]).attempts.length,1);
+ operator(['worker','--once']);
+ assert.equal(operator(['show',guarded]).status,'completed');
+ console.log('Governed flow required operator authority again at fulfilment and resumption.');
  console.log('Interactive CLI: idempotent start, foreground worker, manual replies, cancellation, pinned resume, await and independent clearing passed.');
 }finally{
  for(const child of children)if(child.exitCode===null&&child.signalCode===null){child.kill('SIGINT');await once(child,'exit');}

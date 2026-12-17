@@ -3,7 +3,7 @@ module Kyyn.Surfaces.Result
   ( Response(..), Outcome(..), exitStatus, responseJson, diagnosticText
   , success, refusal, operationalFailure, interruption, previewRefusal, evolutionCheckResult, withWarnings, operationalDiagnostic
   , changeJson, rootResult, workspaceResult, summariesResult, inspectionResult, inspectionRefusal, candidateResult
-  , proposalReview, validationResult, checkResult, inspectionCheckResult, acceptanceResult, stateResult, initializationResult, pluginResult
+  , provenanceText, proposalReview, validationResult, checkResult, inspectionCheckResult, acceptanceResult, stateResult, initializationResult, pluginResult
   ) where
 
 import Data.Aeson (Value(..), object, (.=), encode, toJSON)
@@ -32,7 +32,7 @@ import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..))
 import Kyyn.Domain.Path (relativeName, scopePath, scopedPath)
 import Kyyn.Domain.Publication
 import Kyyn.Domain.Root (Root(..), CheckedValue(..))
-import Kyyn.Domain.Workspace (EvolutionState(..))
+import Kyyn.Domain.Workspace (EvolutionState(..), WorkspaceManifest(..), originator)
 import Kyyn.Porcelain.Validated (Validated, validatedValue)
 import Kyyn.Types.Evolution (Rationale(..), EvolutionFailure(..), declarationValue)
 import Kyyn.Types.Evidence (EvidenceRef(..))
@@ -156,10 +156,25 @@ inspectionRefusal :: EvolutionSummary -> [Diagnostic] -> Response
 inspectionRefusal summary diagnostics = Response Refused
   (object ["evolution" .= summaryJson summary]) [summaryText summary] diagnostics Null
 
-inspectionResult :: (EvolutionSummary, Maybe EvolutionReport) -> Maybe [CommitPath] -> Response
-inspectionResult (summary, report) planned = withCommit planned $ success
-  (object ["evolution" .= summaryJson summary, "report" .= fmap reportJson report])
-  ([summaryText summary] ++ maybe ["No saved report."] reportText report)
+provenanceText :: WorkspaceManifest -> [String]
+provenanceText manifest@(WorkspaceManifest _ accepted _ _ _ _ _) =
+  ["Proposed by " ++ label who | Just who <- [originator manifest]] ++
+  ["Accepted by " ++ label who | Just who <- [accepted]]
+  where
+    label LocalOperator = "local operator"
+    label (Impersonate principal) = "principal " ++ show (principalKey principal)
+    label Unspecified = "anonymous"
+
+inspectionResult :: (EvolutionSummary, WorkspaceManifest, Maybe EvolutionReport) -> Maybe [CommitPath] -> Response
+inspectionResult (summary, manifest@(WorkspaceManifest _ accepted _ _ _ _ _), report) planned = withCommit planned $ success
+  (object (["evolution" .= summaryJson summary, "report" .= fmap reportJson report] ++
+    ["proposedBy" .= actor who | Just who <- [originator manifest]] ++
+    ["acceptedBy" .= actor who | Just who <- [accepted]]))
+  ([summaryText summary] ++ provenanceText manifest ++ maybe ["No saved report."] reportText report)
+  where
+    actor LocalOperator = object ["mode" .= String "operator"]
+    actor (Impersonate who) = object ["mode" .= String "principal","principal" .= principalKey who]
+    actor Unspecified = object ["mode" .= String "anonymous"]
 
 -- Add the paths acceptance would commit, when a saved candidate makes them known.
 withCommit :: Maybe [CommitPath] -> Response -> Response

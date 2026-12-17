@@ -3,7 +3,7 @@ module Kyyn.Porcelain.Capability.EvolutionStore
   ( EvolutionStore(..), StoredCandidate(..), readWorkspace, matchesCapturedInputs, saveCandidate, loadCandidate
   , saveCheckedCandidate, loadCheckedCandidate
   , listEvolutions, recordHistory, entityHistory, resolveEvolution, readEvolutionState, markReady, markDraft, exportAcceptedWorkspace, previewAcceptedWorkspace, workspaceLocation
-  , readEvolutionSummary, retainedSource, readArchivedReport, inspectEvolution, inspectEvolutionCandidate ) where
+  , readEvolutionDetails, readEvolutionSummary, retainedSource, readArchivedReport, inspectEvolution, inspectEvolutionCandidate ) where
 
 import qualified Data.Text as Text
 import qualified Kyyn.Types.Assertion as K
@@ -30,7 +30,7 @@ workspaceLocation (EvolutionWorkspace kb identity) =
 newtype StoredCandidate = StoredCandidate RelativePath deriving (Eq, Show)
 
 data EvolutionStore :: Effect where
-  ReadEvolutionSummary :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] EvolutionSummary)
+  ReadEvolutionDetails :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] (EvolutionSummary,WorkspaceManifest))
   RetainedSource :: EvolutionWorkspace -> [SourceDelta] -> EvolutionStore m (Either [Diagnostic] (WorkspaceManifest,Maybe [RelativePath]))
   ReadArchivedReport :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] EvolutionReport)
   ListEvolutionIds :: KnowledgeBase -> EvolutionStore m (Either [Diagnostic] [EvolutionId])
@@ -50,7 +50,11 @@ data EvolutionStore :: Effect where
 type instance DispatchOf EvolutionStore = Dynamic
 
 readEvolutionSummary :: EvolutionStore :> es => EvolutionWorkspace -> Eff es (Either [Diagnostic] EvolutionSummary)
-readEvolutionSummary = send . ReadEvolutionSummary
+readEvolutionSummary workspace = fmap fst <$> readEvolutionDetails workspace
+
+readEvolutionDetails :: EvolutionStore :> es => EvolutionWorkspace
+  -> Eff es (Either [Diagnostic] (EvolutionSummary,WorkspaceManifest))
+readEvolutionDetails = send . ReadEvolutionDetails
 
 retainedSource :: EvolutionStore :> es => EvolutionWorkspace -> [SourceDelta]
   -> Eff es (Either [Diagnostic] (WorkspaceManifest,Maybe [RelativePath]))
