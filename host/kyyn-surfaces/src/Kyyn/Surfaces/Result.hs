@@ -3,7 +3,7 @@ module Kyyn.Surfaces.Result
   ( Response(..), Outcome(..), exitStatus, responseJson, diagnosticText
   , success, refusal, operationalFailure, interruption, previewRefusal, evolutionCheckResult, withWarnings, operationalDiagnostic
   , changeJson, rootResult, workspaceResult, summariesResult, inspectionResult, inspectionRefusal, candidateResult
-  , validationResult, checkResult, inspectionCheckResult, acceptanceResult, stateResult, initializationResult, pluginResult
+  , proposalReview, validationResult, checkResult, inspectionCheckResult, acceptanceResult, stateResult, initializationResult, pluginResult
   ) where
 
 import Data.Aeson (Value(..), object, (.=), encode, toJSON)
@@ -11,6 +11,8 @@ import qualified Data.Aeson.KeyMap as Keys
 import qualified Data.ByteString.Lazy as Bytes
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text
+import Kyyn.Domain.AssertionProposal (AssertionEffects(..))
+import Kyyn.Types.Mandate (Principal, principalKey)
 import Kyyn.Domain.Vocabulary (vocabulary)
 import Kyyn.Domain.Diagnostic
 import Kyyn.Domain.Evolution
@@ -227,6 +229,23 @@ stateResult :: EvolutionId -> EvolutionState -> Response
 stateResult identity state = success
   (object ["id" .= evolutionIdName identity, "state" .= show state])
   [evolutionIdName identity ++ " " ++ show state]
+
+-- Do not render untrusted rationale, evidence, notes, or raw candidate material.
+proposalReview :: EvolutionId -> GitRevision -> (Principal,[AssertionEffects]) -> Response
+proposalReview identity revision (who,steps) = success
+  (object ["id" .= evolutionIdName identity,"base" .= revisionName revision,
+    "originator" .= principalKey who,"rationaleOmitted" .= True,"steps" .= map step steps])
+  (["Proposal " ++ evolutionIdName identity ++ " from " ++ show (principalKey who),
+    "Base " ++ revisionName revision, "Review omits archived rationale and evidence references."] ++ concat (zipWith display [1::Int ..] steps))
+  where
+    triple (K.Assertion entity key value) = object ["entity" .= K.entityKey entity,
+      "attribute" .= K.attributeKey key,"value" .= K.valueJSON value]
+    delta (K.Changes old new) = object ["withdrawals" .= map triple old,"additions" .= map triple new]
+    step (AssertionEffects edits net) = object ["requests" .= map delta edits,"net" .= delta net]
+    display index (AssertionEffects edits net) =
+      ["Step " ++ show index ++ " requests"] ++ concatMap rows edits ++ ["Net change"] ++ rows net
+    rows (K.Changes old new) = map (line "- ") old ++ map (line "+ ") new
+    line prefix = (prefix ++) . Text.unpack . Text.decodeUtf8 . K.rowBytes
 
 acceptanceResult :: AcceptanceResult -> Response
 acceptanceResult result = case result of

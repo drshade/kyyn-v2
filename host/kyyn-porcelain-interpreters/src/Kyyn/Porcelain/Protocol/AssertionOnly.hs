@@ -11,7 +11,7 @@ import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as T
 import Effectful (Eff, (:>))
-import Kyyn.Domain.AssertionProposal (AssertionProposalStep(..))
+import Kyyn.Domain.AssertionProposal (AssertionProposalStep(..), AssertionEffects(..))
 import Kyyn.Domain.Contract (descriptionOf)
 import Kyyn.Domain.DataType (Shape(Record))
 import Kyyn.Domain.Diagnostic (errorDiagnostic)
@@ -32,7 +32,7 @@ import Kyyn.Types.Evolution (Rationale(..))
 import Kyyn.Types.Vocabulary (bindingName)
 
 planAssertions :: DhallHandling :> es => Root -> Text
-  -> Eff es (Either ProposalProblem (Root, EvolutionReport, [K.Changes], FileTree))
+  -> Eff es (Either ProposalProblem (Root, EvolutionReport, [AssertionEffects], FileTree))
 planAssertions (Root schema facts code recipes) source = runExceptT $ do
   let invalid message = throwE (ProposalInput [errorDiagnostic "proposal.invalid" message])
       require = either (const (throwE ProposalDenied)) pure
@@ -51,9 +51,9 @@ planAssertions (Root schema facts code recipes) source = runExceptT $ do
   pure (Root schema target code recipes, report, reverse actions, change)
   where
     step (before,reports,actions) (AssertionProposalStep why edits) = do
-      (after,requested) <- foldM apply (before,actions) edits
+      (after,requested) <- foldM apply (before,[]) edits
       let report = SnapshotStep Authored why (assertionChanges before after)
-      pure (after,report:reports,K.difference before after:requested)
+      pure (after,report:reports,AssertionEffects (reverse requested) (K.difference before after):actions)
     apply (current,actions) edit = do
       (next,request) <- parseEither (applyEdit schema current) edit
       pure (next,request:actions)

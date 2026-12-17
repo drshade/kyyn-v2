@@ -204,8 +204,8 @@ runKnowledgeBaseInspection = interpret $ \_ -> \case
         -- A rejected scope has its own saved comparison. Only the review
         -- page reads it. Record links and queries still use the checked root.
         let saved origin (Candidate (EvolutionContext _ _ _ (WorkspaceSnapshot
-              (WorkspaceManifest base name explanation _ kind) _ _ _)) report@(EvolutionReport _ _ _ deltas) _) =
-              EvolutionInspection (WorkspaceManifest base name explanation state kind) origin (Just report) deltas
+              (WorkspaceManifest acceptedBy base name explanation _ kind) _ _ _)) report@(EvolutionReport _ _ _ deltas) _) =
+              EvolutionInspection (WorkspaceManifest acceptedBy base name explanation state kind) origin (Just report) deltas
         latest <- ExceptT (Right <$> Store.loadCandidate workspace)
         case latest of
           Left diagnostics -> pure (UnreadableReport summary diagnostics)
@@ -217,7 +217,7 @@ runKnowledgeBaseInspection = interpret $ \_ -> \case
               Left diagnostics -> pure (UnreadableReport summary diagnostics)
               Right (Just checkedCandidate) -> pure (saved SavedCapture checkedCandidate)
               Right Nothing -> do
-                WorkspaceSnapshot manifest@(WorkspaceManifest base _ _ _ _) target _ _ <- ExceptT (Store.readWorkspace workspace)
+                WorkspaceSnapshot manifest@(WorkspaceManifest _ base _ _ _ _) target _ _ <- ExceptT (Store.readWorkspace workspace)
                 path <- checked (rootLocation kb)
                 previous <- ExceptT (Git.readTreeAt repository base (Subtree path))
                 pure (EvolutionInspection manifest LiveWorkspace Nothing (sourceDeltas previous target))

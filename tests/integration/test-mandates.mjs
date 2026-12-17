@@ -83,6 +83,9 @@ policy (Direct who) _ = case principalKey who of
   "alice" -> Just (own "a")
   "bob" -> Just (own "b")
   "manager" -> Just mempty { knowledge = DataMandate universal none none }
+  "approver" -> Just mempty { knowledge = DataMandate universal universal universal, acceptEvolutions = True }
+  "limited" -> Just mempty { knowledge = DataMandate (forEntities ((== "b") . entityKey)) universal universal, acceptEvolutions = True }
+  "self" -> Just ((own "a") { acceptEvolutions = True })
   "blind" -> Just mempty { knowledge = DataMandate none universal universal, createEvolutions = True }
   "broken" -> error "private-policy-failure"
   _ -> Nothing
@@ -183,6 +186,7 @@ policy _ _ = Nothing
     submit(alice,proposal([item('Assert','b',3)]),1),
     submit(['--as','blind'],proposal([link('b','elsewhere')]),1),
     submit(['--as','manager'],proposal(own),1),
+    submit(['--as','approver'],proposal(own),1),
     submit(['--as','unknown'],proposal(own),1)
   ];
   for (const response of refusals) assert.deepEqual(response.diagnostics,[refusals[0].diagnostics[0]]);
@@ -200,10 +204,68 @@ policy _ _ = Nothing
   assert.deepEqual(fs.readdirSync(path.join(workspace,'change')),['proposal.dhall']);
   assert.match(fs.readFileSync(path.join(workspace,'manifest.dhall'),'utf8'),/alice/);
   assert.equal(Number(call([...alice,...query]).result),5);
-  assert.equal(call(['--operator','evolution','accept',offered.id]).result.accepted,true);
+  const review = (who,id,status=0) => call(['--as',who,'evolution','review',id],status);
+  const accept = (who,id,status=0) => call(['--as',who,'evolution','accept',id],status);
+  const refused = response => assert.deepEqual(response.diagnostics,refusals[0].diagnostics);
+  const inspection = review('manager',offered.id).result;
+  assert.equal(inspection.originator,'alice');
+  assert.equal(inspection.rationaleOmitted,true);
+  assert.equal(inspection.base,run('git',['rev-parse','HEAD']).trim());
+  assert.equal(inspection.steps.length,2);
+  assert.equal(inspection.steps[0].requests.length,2);
+  assert.equal(inspection.steps[1].net.withdrawals[0].entity,'a');
+  assert(!JSON.stringify(inspection).includes('private-target'));
+  assert(!JSON.stringify(inspection).includes('Update'));
+  refused(review('bob',offered.id,1));
+  for (const who of ['alice','limited','manager','unknown']) refused(accept(who,offered.id,1));
+  const captured = path.join(workspace,'change','proposal.dhall');
+  const sourceText = fs.readFileSync(captured,'utf8');
+  fs.writeFileSync(captured,sourceText+' ');
+  refused(review('manager',offered.id,1));
+  refused(accept('approver',offered.id,1));
+  fs.writeFileSync(captured,sourceText);
+  const extra = path.join(workspace,'change','Evolution.hs');
+  fs.writeFileSync(extra,'untrusted input');
+  refused(accept('approver',offered.id,1));
+  fs.unlinkSync(extra);
+  const cache = path.join(kb,'.kyyn','candidates');
+  const saved = path.join(cache,fs.readFileSync(path.join(cache,'checked',offered.id),'utf8'));
+  const material = path.join(saved,'root','assertions.jsonl');
+  const original = fs.readFileSync(material,'utf8');
+  assert(original.includes(row('a','7')));
+  fs.writeFileSync(material,original.replace(row('a','7'),row('a','9')));
+  refused(review('manager',offered.id,1));
+  refused(accept('approver',offered.id,1));
+  fs.writeFileSync(material,original);
+  // Even with matching capture and workspace, the named originator must
+  // have permission to submit. A read-only manager has no such grant.
+  const manifests = [path.join(workspace,'manifest.dhall'),path.join(saved,'capture','manifest.dhall')];
+  const originals = manifests.map(file => fs.readFileSync(file,'utf8'));
+  manifests.forEach((file,n) => fs.writeFileSync(file,originals[n].replace('alice','manager')));
+  assert.equal(review('manager',offered.id).result.originator,'manager');
+  refused(accept('approver',offered.id,1));
+  manifests.forEach((file,n) => fs.writeFileSync(file,originals[n]));
+  const late = path.join(workspace,'notes','late.md');
+  fs.mkdirSync(path.dirname(late),{recursive:true});
+  fs.writeFileSync(late,'not reviewed');
+  refused(accept('approver',offered.id,1));
+  assert.equal(run('git',['rev-parse','HEAD']).trim(),inspection.base);
+  fs.unlinkSync(late);
+  const stale = submit(alice,proposal(own),0).result.id;
+  assert.equal(accept('approver',offered.id).result.accepted,true);
+  const archived = id => run('git',['show','HEAD:evolutions/'+id+'/manifest.dhall']);
+  assert.match(archived(offered.id),/alice/);
+  assert.match(archived(offered.id),/approver/);
   assert.equal(Number(call([...alice,...query]).result),7);
   assert.equal(Number(call(['--as','bob',...query]).result),3);
-  console.log('Assertion proposal accepted by operator. Refused changes left no workspace.');
+  refused(accept('approver',stale,1));
+  const self = submit(['--as','self'],proposal(['RootEdit.WithdrawOne_links "a"']),0).result.id;
+  assert.equal(accept('self',self).result.accepted,true);
+  const operator = submit(alice,proposal([link('a','b')]),0).result.id;
+  assert.equal(call(['--operator','evolution','accept',operator]).result.accepted,true);
+  assert.match(archived(operator),/acceptedBy/);
+  assert.match(archived(operator),/\.Operator/);
+  console.log('Bounded review, separate grants, stale and changed captures, self and operator acceptance passed.');
   write('kb.dhall','('+manifest+') // { mandates = None Text }');
   commit();
   assert.equal(Number(call([...alice,...query]).result),10);

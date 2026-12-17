@@ -156,7 +156,7 @@ main = do
       identity = right (evolutionId "abc")
       workspace = EvolutionWorkspace kb identity
       captured = EvolutionContext kb identity (Before revision)
-        (WorkspaceSnapshot (WorkspaceManifest revision "Example" "" Draft AdHoc) empty empty empty)
+        (WorkspaceSnapshot (WorkspaceManifest Nothing revision "Example" "" Draft AdHoc) empty empty empty)
       candidate = Candidate captured (EvolutionReport [] [] (ScopeReport [] []) []) root
       citedCandidate = Candidate captured (EvolutionReport [] [SnapshotStep Authored (Rationale "Because" [citation]) []] (ScopeReport [[]] []) []) root
       assert label condition = unless condition (fail label)

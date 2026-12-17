@@ -93,7 +93,7 @@ rootExportTests original@(Root contract facts code _) = withSystemTempDirectory 
   workspaceId <- either fail pure (evolutionId "e001")
   let kb = KnowledgeBase repo (Subtree (path "kb"))
       changeSource = tree [(path "Evolution.hs","captured change source")]
-      captured = WorkspaceSnapshot (WorkspaceManifest parent "Export" "Fixed proposal" Ready AdHoc) completeCode changeSource (tree [])
+      captured = WorkspaceSnapshot (WorkspaceManifest Nothing parent "Export" "Fixed proposal" Ready AdHoc) completeCode changeSource (tree [])
       report = EvolutionReport [] [SnapshotStep TargetProjection (Rationale "Retain this explanation" []) []] (ScopeReport [[]] []) []
       candidate = Candidate (EvolutionContext kb workspaceId (Before parent) captured) report checked
   createDirectoryIfMissing True (directory </> "kb/evolutions/e001/notes")

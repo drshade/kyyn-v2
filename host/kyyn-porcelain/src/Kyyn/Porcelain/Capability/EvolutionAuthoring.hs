@@ -8,9 +8,8 @@ import Data.Text (Text)
 import Kyyn.Domain.Root (Root)
 import Kyyn.Domain.EvolutionReport (EvolutionReport)
 import Kyyn.Domain.FileTree (FileTree)
-import Kyyn.Types.Assertion (Changes)
 import Kyyn.Domain.Diagnostic (Diagnostic)
-import Kyyn.Domain.AssertionProposal (AssertionProposal)
+import Kyyn.Domain.AssertionProposal (AssertionProposal, AssertionEffects)
 import Kyyn.Domain.Evolution (EvolutionName, EvolutionWorkspace, CapturedEvolution)
 import Kyyn.Domain.Git (GitRevision)
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase)
@@ -22,7 +21,7 @@ import Kyyn.Types.KnowledgeBase (RecipeId)
 data ProposalProblem = ProposalInput [Diagnostic] | ProposalDenied
 
 data EvolutionAuthoring :: Effect where
-  PlanAssertions :: Root -> Text -> EvolutionAuthoring m (Either ProposalProblem (Root, EvolutionReport, [Changes], FileTree))
+  PlanAssertions :: Root -> Text -> EvolutionAuthoring m (Either ProposalProblem (Root, EvolutionReport, [AssertionEffects], FileTree))
   WriteProposal :: KnowledgeBase -> WorkspaceSnapshot -> EvolutionAuthoring m (Either [Diagnostic] EvolutionWorkspace)
   CreateEvolution :: KnowledgeBase -> EvolutionName -> GitRevision -> EvolutionKind -> Bool
     -> EvolutionAuthoring m (Either [Diagnostic] EvolutionWorkspace)

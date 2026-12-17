@@ -101,6 +101,7 @@ data EvolutionCommand
   | CheckEvolution EvolutionId
   | ReadyEvolution EvolutionId
   | DraftEvolution EvolutionId
+  | ReviewEvolution EvolutionId
   | AcceptEvolution EvolutionId
   deriving (Eq, Show)
 
@@ -126,6 +127,7 @@ progressMessage request = case request of
   Evolution (NewEvolution _ _ _ _) -> Just "Preparing an evolution workspace..."
   Evolution (ProposeAssertions _ _) -> Just "Checking proposed assertion edits..."
   Evolution (CheckEvolution selectedId) -> Just ("Evaluating and checking evolution " ++ evolutionIdName selectedId ++ "...")
+  Evolution (ReviewEvolution _) -> Just "Checking proposal visibility..."
   Evolution (AcceptEvolution selectedId) -> Just ("Checking and accepting evolution " ++ evolutionIdName selectedId ++ "...")
   _ -> Nothing
 
@@ -371,6 +373,7 @@ evolutionParser = hsubparser
   <> group "check" "Evaluate the current workspace, save its candidate and validate it" (CheckEvolution <$> identity)
   <> group "ready" "Mark a workspace ready for acceptance" (ReadyEvolution <$> identity)
   <> group "draft" "Return a workspace to draft" (DraftEvolution <$> identity)
+  <> group "review" "Review a checked assertion proposal" (ReviewEvolution <$> identity)
   <> group "accept" "Check and accept the saved candidate against its Before revision" (AcceptEvolution <$> identity))
 
 identity :: Parser EvolutionId
