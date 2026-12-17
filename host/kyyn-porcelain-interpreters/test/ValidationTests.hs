@@ -5,19 +5,21 @@ import GuestFixture (fixtureProgram)
 import Kyyn.Domain.Mandate
 import Kyyn.Domain.Guest (checkGuest)
 import qualified Kyyn.Types.Guest as G
-import Kyyn.Types.Mandate (principal)
+import Kyyn.Types.Mandate (principal, Purpose(..))
+import Kyyn.Plumbing.Protocol.Mandate (changeRequest)
+import qualified Data.ByteString.Lazy as Lazy
 import Kyyn.Plumbing.Capability.GuestExecution (GuestExecution(..))
 import Kyyn.Plumbing.Capability.GuestInspection (GuestInspection(..))
 import Kyyn.Plumbing.Capability.GuestCompilation (GuestCompilation(..))
 import Kyyn.Plumbing.Capability.ProcessExecution (ProcessExit(..))
-import Kyyn.Porcelain.Capability.MandateEvaluation (authoriseRead)
+import Kyyn.Porcelain.Capability.MandateEvaluation (authoriseRead, authoriseAssertions)
 import Kyyn.Porcelain.Interpreter.MandateEvaluation (runMandateEvaluation)
 import Kyyn.Domain.Vocabulary (CheckedVocabulary)
 import qualified Kyyn.Domain.Vocabulary as V
 import qualified Kyyn.Types.Vocabulary as TV
 import qualified Kyyn.Types.Assertion as K
 import Control.Monad (unless, forM_)
-import Data.Aeson (Value(..))
+import Data.Aeson (Value(..), encode)
 import qualified Data.Text as Text
 import Data.List (isPrefixOf, isSuffixOf)
 import Effectful (Eff, runPureEff, (:>))
@@ -130,7 +132,8 @@ validationTests contract facts = do
   -- Mint a validated fixture using the recording validator above. The real
   -- manifest admission path remains closed until ordinary readers are scoped.
   let path = either error id . relativePath
-      check source caller bindings status =
+      check source caller bindings status = runPolicy source caller bindings status Nothing
+      runPolicy source caller bindings status batch =
         let code = tree [(path "kb.dhall",source),(path "flake.nix",""),(path "flake.lock","")]
             selected = Root contract facts code []
             guest = either (error . show) id (checkGuest (G.GuestDescription
@@ -143,14 +146,18 @@ validationTests contract facts = do
             execute :: Eff (GuestExecution : es) a -> Eff es a
             execute = interpret $ \_ -> \case
               ExecuteCompiled _ _ -> pure
-                ("{\"assertions\":[],\"structure\":[],\"manageMandates\":false,\"createEvolutions\":true,\"acceptEvolutions\":false}",
+                (maybe "{\"assertions\":[],\"structure\":[],\"manageMandates\":false,\"createEvolutions\":true,\"acceptEvolutions\":false}" fst batch,
                  ProcessExit status "private salary")
               ExecuteGuest {} -> error "Policy requested a callback"
         in case run (Right ()) (ValidationReport []) True selected of
           Passed validated _ -> runPureEff . runFailure . compile . inspect . execute
-            . runDhallHandling . runMandateEvaluation $ authoriseRead caller validated
+            . runDhallHandling . runMandateEvaluation $ case batch of
+              Nothing -> authoriseRead caller validated
+              Just (_,actions) -> fmap (fmap (const permitted)) (authoriseAssertions caller validated Submit actions)
           Rejected _ -> error "Bad mandate test fixture"
-      alice = Impersonate (either (error . show) id (principal "alice"))
+      permitted = ReadDecision K.empty [] False False False
+      person = either (error . show) id (principal "alice")
+      alice = Impersonate person
       governed = "{ mandates = Some \"Access.policy\" }"
       policy = ["Access.policy"]
       refusal = Right (Left [errorDiagnostic "mandate.refused" "Cannot establish access to this knowledge base"])
@@ -170,6 +177,22 @@ validationTests contract facts = do
       check governed alice policy 1, check "{ mandates = None Bool }" alice [] 0,
       check "{ mandates = Some \"bad\" }" alice [] 0,check "not a definition" alice [] 0] $ \attempt ->
     unless (attempt == refusal) (fail ("Mandate error disclosed or bypassed: " ++ show attempt))
+  accepted <- case full of
+    Right (Right (ReadDecision rows _ _ _ _)) -> pure rows
+    _ -> fail "No accepted knowledge"
+  let actions = [K.difference accepted K.empty]
+      change source caller status bytes = runPolicy source caller policy status (Just (bytes,actions))
+      skipped source caller = change source caller (error "Invoked guest") (error "Read guest reply")
+      ok = Right (Right permitted)
+      verdict purpose allowed = Lazy.toStrict (encode (G.MandateVerdict
+        (either error id (changeRequest person accepted purpose actions)) allowed))
+  unless (skipped governed Unspecified == refusal && skipped governed LocalOperator == ok
+       && all ((== ok) . skipped "{=}") [Unspecified,alice,LocalOperator]
+       && change governed alice 0 (verdict Submit True) == ok)
+    (fail "Assertion check used the wrong caller or policy")
+  forM_ [change governed alice 0 (verdict Submit False),change governed alice 0 (verdict Accept True),
+         change governed alice 1 (verdict Submit True)] $ \attempt ->
+    unless (attempt == refusal) (fail "Assertion authority bypass or private diagnostic")
   let failure = RuntimeUnavailable (ProcessDiagnostic WaitForExit "validator exited")
       failed = runPureEff . runFailure . failingExecution failure
         . runDhallHandling . runRootStore $ checkRoot noExamples

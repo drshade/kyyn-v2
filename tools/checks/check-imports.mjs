@@ -154,7 +154,7 @@ const guestPackages = {
     'Kyyn.Types.LiveQuery', 'Kyyn.Types.Plugin', 'Kyyn.Types.Program', 'Kyyn.Types.SchemaMetadata',
     'Language.Haskell.TH', 'System.Directory', 'System.FilePath', 'System.Process'],
   'kyyn-types': [
-    'Kyyn.Types.Projection', 'Control.Applicative', 'Agentic.Aeson', 'Kyyn.Types.Assertion.Snapshot', 'Data.Map.Strict', 'Kyyn.Types.Vocabulary', 'Kyyn.Types.Assertion',
+    'Kyyn.Types.Mandate', 'Kyyn.Types.Projection', 'Control.Applicative', 'Agentic.Aeson', 'Kyyn.Types.Assertion.Snapshot', 'Data.Map.Strict', 'Kyyn.Types.Vocabulary', 'Kyyn.Types.Assertion',
     'Data.ByteString.Builder', 'Data.Set', 'Kyyn.Types.Assertion.Value', 'Kyyn.Types.Blob', 'Kyyn.Types.Wire',
     'Agentic.Codec', 'Agentic.Contract', 'Agentic.Journal', 'Agentic.Questions', 'Agentic.Schema', 'Agentic.Value',
     'Control.DeepSeq', 'Control.Monad', 'Crypto.Hash.SHA256', 'Data.Aeson', 'Data.Aeson.Key', 'Data.Aeson.KeyMap',
@@ -237,7 +237,7 @@ const guestModules = {
     'Kyyn.Runtime.ModelWire', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.Transport', 'Kyyn.Types.FlowJournal',
     'Kyyn.Types.Program'],
   'Kyyn.Runtime.Guest': [
-    'Kyyn.Mandate', 'Kyyn.Types.Mandate', 'Kyyn.AssertionQuery', 'Kyyn.Types.Assertion.Snapshot',
+    'Kyyn.Mandate', 'Kyyn.Types.Mandate', 'Kyyn.AssertionQuery', 'Kyyn.Types.Assertion', 'Kyyn.Types.Assertion.Snapshot',
     'Kyyn.Types.Projection',
     'Agentic.Aeson', 'Control.Monad', 'Data.Aeson', 'Data.Aeson.KeyMap', 'Data.Aeson.Types', 'Data.ByteString',
     'Data.ByteString.Lazy', 'Data.List', 'Data.Text', 'Data.Text.Encoding', 'Kyyn.Contract', 'Kyyn.Evolution',

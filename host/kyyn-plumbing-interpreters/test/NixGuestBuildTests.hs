@@ -3,7 +3,7 @@
 {-# LANGUAGE GHC2021, OverloadedStrings, OverloadedRecordDot #-}
 module Main (main) where
 
-import Control.Monad (unless)
+import Control.Monad (forM_, unless)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT)
 import Data.Aeson (object, (.=), encode, Value(..), toJSON)
 import qualified Data.ByteString as Bytes
@@ -20,7 +20,8 @@ import Kyyn.Domain.Guest (checkedEntries, checkedModules)
 import qualified Kyyn.Types.Guest as G
 import qualified Kyyn.Types.Assertion as K
 import Kyyn.Types.Assertion.Snapshot (parseSnapshot)
-import Kyyn.Plumbing.Protocol.Mandate (ReadDecision(..), decodeMandateReply)
+import Kyyn.Plumbing.Protocol.Mandate (ReadDecision(..), decodeMandateReply, changeRequest, checkVerdict)
+import Kyyn.Types.Mandate (principal, Purpose(..))
 import qualified Kyyn.Plumbing.Capability.FileSystem as FileSystem
 import Kyyn.Plumbing.Capability.GuestCompilation
 import Kyyn.Plumbing.Capability.GuestExecution
@@ -100,7 +101,7 @@ main = do
     policyPath <- right (relativePath "src/Access.hs")
     let policy = "module Access where\nimport Kyyn.Mandate\nimport Kyyn.Schema\nimport Kyyn.Root (items)\n\
           \policy :: Policy\n\
-          \policy (Direct who) _ | principalKey who == \"alice\" = Just (mempty { knowledge = DataMandate (intersection (forAttribute items) (forEntities ((== \"a\") . entityKey))) none none, createEvolutions = True })\n\
+          \policy (Direct who) _ | principalKey who == \"alice\" = Just (mempty { knowledge = DataMandate (intersection (forAttribute items) (forEntities ((== \"a\") . entityKey))) (forEntities ((== \"a\") . entityKey)) universal, createEvolutions = True })\n\
           \policy _ _ = Nothing\n"
         withPolicy binding = right (guestSources RootEntries ((policyPath,policy) :
           [(p,if relativeName p == "kb.dhall" then "(" <> bytes <> ") // { mandates = Some \"" <> binding <> "\" }"
@@ -128,6 +129,20 @@ main = do
     unless (alice == ReadDecision expected [] False True False
       && unknown == ReadDecision K.empty [] False False False)
       (fail "Policy returned unexpected facts or permissions")
+    who <- right (principal "alice")
+    let checked purpose changes = do
+          request <- right (changeRequest who accepted purpose changes)
+          bytes <- run (executeCompiledEntry "mandates" governedProgram
+            (Lazy.toStrict (encode (G.Invoke G.mandateEntryName (toJSON request))))) >>= right
+          pure (checkVerdict request bytes)
+        own = K.difference expected K.empty
+        other = K.difference accepted expected
+    right =<< checked Submit [own]
+    right =<< checked Review [own]
+    forM_ [(Accept,[]),(Accept,[own]),(Review,[other]),(Submit,[own,other,K.difference expected accepted])] $
+      \(purpose,changes) -> do
+        verdict <- checked purpose changes
+        unless (isLeft verdict) (fail "Policy approved an unauthorised action")
     pairPath <- right (relativePath "src/Pair.hs")
     let pair = "module Pair where\nimport Kyyn.Root\npair = select allEntities ((,) <$> subject <*> subject)\n"
     unsupported <- right (guestSources RootEntries ((pairPath,pair) :

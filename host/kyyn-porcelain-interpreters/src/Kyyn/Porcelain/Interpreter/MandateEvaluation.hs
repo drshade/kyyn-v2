@@ -25,14 +25,14 @@ import Kyyn.Plumbing.Capability.Failure (Failure)
 import Kyyn.Plumbing.Capability.GuestCompilation (GuestCompilation, GuestSelection(..), compileGuest, guestSources)
 import Kyyn.Plumbing.Capability.GuestExecution (GuestExecution, executeEntry)
 import Kyyn.Plumbing.Capability.GuestInspection (GuestInspection, describeGuest)
-import Kyyn.Plumbing.Protocol.Mandate (decodeMandateReply)
+import Kyyn.Plumbing.Protocol.Mandate (decodeMandateReply, changeRequest, checkVerdict)
 import Kyyn.Porcelain.Capability.MandateEvaluation (MandateEvaluation(..))
 import Kyyn.Porcelain.Protocol.AssertionStore (checkedKnowledge, loadChecked)
-import Kyyn.Porcelain.Validated (validatedValue)
+import Kyyn.Porcelain.Validated (Validated, validatedValue)
 import qualified Kyyn.Types.Assertion as K
 import Kyyn.Types.Assertion.Snapshot (snapshotValue)
 import qualified Kyyn.Types.Guest as G
-import Kyyn.Types.Mandate (principalKey)
+import Kyyn.Types.Mandate (principalKey, Purpose)
 
 refused :: [Diagnostic]
 refused = [errorDiagnostic "mandate.refused" "Cannot establish access to this knowledge base"]
@@ -64,39 +64,55 @@ runMandateEvaluation
   :: (DhallHandling :> es, GuestCompilation :> es, GuestInspection :> es, GuestExecution :> es, Failure :> es)
   => Eff (MandateEvaluation : es) a -> Eff es a
 runMandateEvaluation = interpret $ \_ -> \case
-  AuthoriseRead caller validated -> do
-    let Root schema assertions code _ = validatedValue validated
-        check result = either (const (throwE refused)) pure result
-        governed who accepted binding = do
-          captured <- check (guestSources RootEntries (files code))
-          program <- ExceptT (compileGuest captured)
-          description <- ExceptT (describeGuest program)
-          entry <- case [(e,b,v) | e <- compiledEntries program description,
-              G.MandateEntry _ b (InspectedVocabulary v _ _) <- [entryDescription e]] of
-            [(e,b,v)] | b == binding && v == schema -> pure e
-            _ -> throwE refused
-          case who of
-            Nothing -> pure (ReadDecision K.empty [] False False False)
-            Just principal -> do
-              raw <- check (snapshotValue accepted)
-              reply <- ExceptT (Right <$> executeEntry entry (toJSON (G.MandateRead (principalKey principal) raw)))
-              check (decodeMandateReply accepted reply)
-        evaluateRead = runExceptT $ do
-          accepted <- checkedKnowledge <$> check (loadChecked schema assertions)
-          let unrestricted = ReadDecision accepted [minBound..maxBound] True True True
-              ordinary who = do
-                source <- case [b | (p,b) <- files code, relativeName p == "kb.dhall"] of
-                  [bytes] -> check (Text.decodeUtf8' bytes)
-                  _ -> throwE refused
-                definition <- ExceptT (inferValue source)
-                policy <- check (registration definition)
-                case policy of
-                  Nothing -> pure unrestricted
-                  Just binding -> governed who accepted binding
-          case caller of
-            LocalOperator -> pure unrestricted
-            Unspecified -> ordinary Nothing
-            Impersonate principal -> ordinary (Just principal)
-    -- Exceptions, build diagnostics and malformed replies may contain hidden data.
-    catchError @OperationalFailure (either (const (Left refused)) Right <$> evaluateRead)
-      (\_ _ -> pure (Left refused))
+  AuthoriseRead caller validated -> evaluate caller validated ReadView
+  AuthoriseAssertions caller validated purpose changes -> evaluate caller validated (Check purpose changes)
+
+data Request a where
+  ReadView :: Request ReadDecision
+  Check :: Purpose -> [K.Changes] -> Request ()
+
+evaluate :: (DhallHandling :> es, GuestCompilation :> es, GuestInspection :> es, GuestExecution :> es, Failure :> es)
+  => LocalCaller -> Validated Root -> Request a -> Eff es (Either [Diagnostic] a)
+evaluate caller validated request = do
+  let Root schema assertions code _ = validatedValue validated
+      check result = either (const (throwE refused)) pure result
+      governed who accepted binding = do
+        captured <- check (guestSources RootEntries (files code))
+        program <- ExceptT (compileGuest captured)
+        description <- ExceptT (describeGuest program)
+        entry <- case [(e,b,v) | e <- compiledEntries program description,
+            G.MandateEntry _ b (InspectedVocabulary v _ _) <- [entryDescription e]] of
+          [(e,b,v)] | b == binding && v == schema -> pure e
+          _ -> throwE refused
+        case (request,who) of
+          (Check _ _,Nothing) -> throwE refused
+          (Check purpose changes,Just principal) -> do
+            batch <- check (changeRequest principal accepted purpose changes)
+            reply <- ExceptT (Right <$> executeEntry entry (toJSON batch))
+            check (checkVerdict batch reply)
+          (ReadView,Nothing) -> pure (ReadDecision K.empty [] False False False)
+          (ReadView,Just principal) -> do
+            raw <- check (snapshotValue accepted)
+            reply <- ExceptT (Right <$> executeEntry entry (toJSON (G.MandateRead (principalKey principal) raw)))
+            check (decodeMandateReply accepted reply)
+      evaluateRequest = runExceptT $ do
+        accepted <- checkedKnowledge <$> check (loadChecked schema assertions)
+        let unrestricted = case request of
+              ReadView -> ReadDecision accepted [minBound..maxBound] True True True
+              Check _ _ -> ()
+            ordinary who = do
+              source <- case [b | (p,b) <- files code, relativeName p == "kb.dhall"] of
+                [bytes] -> check (Text.decodeUtf8' bytes)
+                _ -> throwE refused
+              definition <- ExceptT (inferValue source)
+              policy <- check (registration definition)
+              case policy of
+                Nothing -> pure unrestricted
+                Just binding -> governed who accepted binding
+        case caller of
+          LocalOperator -> pure unrestricted
+          Unspecified -> ordinary Nothing
+          Impersonate principal -> ordinary (Just principal)
+  -- Exceptions, build diagnostics and malformed replies may contain hidden data.
+  catchError @OperationalFailure (either (const (Left refused)) Right <$> evaluateRequest)
+    (\_ _ -> pure (Left refused))

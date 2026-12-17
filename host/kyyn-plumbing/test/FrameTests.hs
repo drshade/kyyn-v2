@@ -15,8 +15,8 @@ import Data.Either (isLeft)
 import Kyyn.Types.Wire (parseWire)
 import qualified Kyyn.Types.Assertion as K
 import Kyyn.Types.Assertion.Snapshot (parseSnapshot)
-import Kyyn.Types.Guest (MandateReply(..))
-import Kyyn.Types.Mandate (Structure(..))
+import Kyyn.Types.Guest (MandateReply(..), MandateCheck(..), MandateVerdict(..))
+import Kyyn.Types.Mandate (Structure(..), Purpose(..), principal)
 import Kyyn.Plumbing.Protocol.Mandate
 import qualified Data.ByteString.Lazy as Lazy
 import Data.Aeson (encode)
@@ -87,6 +87,18 @@ mandateReplies = do
       snapshot rows = either (fail . T.unpack) pure (parseSnapshot (toJSON rows))
   accepted <- snapshot [a,b]
   selected <- snapshot [a]
+  who <- either (fail . T.unpack) pure (principal "alice")
+  let withdraw = K.difference selected K.empty
+      add = K.difference K.empty selected
+  request <- either fail pure (changeRequest who accepted Submit [withdraw,add])
+  let MandateCheck name base purpose changes = request
+      answer actual allowed = checkVerdict request (Lazy.toStrict (encode (MandateVerdict actual allowed)))
+  assert "exact affirmative decision" (answer request True == Right ())
+  assert "negative decision" (isLeft (answer request False))
+  forM_ [MandateCheck "bob" base purpose changes, MandateCheck name (toJSON [a]) purpose changes,
+         MandateCheck name base Accept changes, MandateCheck name base purpose (reverse changes),
+         MandateCheck name base purpose (drop 1 changes)] $ \other ->
+    assert "reject verdict for another invocation" (isLeft (answer other True))
   let readReply rows flags = decodeMandateReply accepted
         (Lazy.toStrict (encode (MandateReply (toJSON rows) flags False True False)))
   assert "exact subset and independent flags"

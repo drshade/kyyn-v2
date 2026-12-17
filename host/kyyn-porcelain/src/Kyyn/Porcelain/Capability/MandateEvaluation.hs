@@ -1,17 +1,28 @@
 {-# LANGUAGE DataKinds, TypeFamilies #-}
-module Kyyn.Porcelain.Capability.MandateEvaluation (MandateEvaluation(..), authoriseRead) where
+module Kyyn.Porcelain.Capability.MandateEvaluation (MandateEvaluation(..), authoriseRead, authoriseAssertions) where
 
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
 import Effectful.Dispatch.Dynamic (send)
 import Kyyn.Domain.Diagnostic (Diagnostic)
 import Kyyn.Domain.Mandate (LocalCaller, ReadDecision)
+import Kyyn.Types.Assertion (Changes)
+import Kyyn.Types.Mandate (Purpose)
 import Kyyn.Domain.Root (Root)
 import Kyyn.Porcelain.Validated (Validated)
 
 data MandateEvaluation :: Effect where
   AuthoriseRead :: LocalCaller -> Validated Root -> MandateEvaluation m (Either [Diagnostic] ReadDecision)
 
+  AuthoriseAssertions :: LocalCaller -> Validated Root -> Purpose -> [Changes]
+    -> MandateEvaluation m (Either [Diagnostic] ())
+
 type instance DispatchOf MandateEvaluation = Dynamic
 
 authoriseRead :: MandateEvaluation :> es => LocalCaller -> Validated Root -> Eff es (Either [Diagnostic] ReadDecision)
 authoriseRead caller = send . AuthoriseRead caller
+
+-- One necessary check only. The caller must also verify the captured
+-- inputs, derive the complete action list and check structural effects.
+authoriseAssertions :: MandateEvaluation :> es => LocalCaller -> Validated Root -> Purpose -> [Changes]
+  -> Eff es (Either [Diagnostic] ())
+authoriseAssertions caller base purpose = send . AuthoriseAssertions caller base purpose

@@ -5,11 +5,12 @@ module Kyyn.Types.Guest
   , AcquisitionInvocation(..), AcquisitionContext(..), ConnectorIdentity(..), AcquisitionContracts(..)
   , GuestRequest(..), CapturedInvocation(..), GuestDescription(..), DescribedContract(..), DescribedRoot(..), EntryDescription, GuestEntry(..)
   , QueryContracts(..), ToolContracts(..), CapturedContracts(..), CapturedMethodIdentity(..), ModuleDescription(..), ExportDescription(..), ExportKind(..)
-  , MandateRead(..), MandateReply(..), mandateEntryName, describeContract
+  , MandateRead(..), MandateReply(..), MandateCheck(..), MandateVerdict(..), mandateEntryName, describeContract
   ) where
 
 import Data.Aeson (ToJSON(..), FromJSON(..), Value(..), object, (.=), (.:), withObject, withText)
 import Data.Text (Text)
+import Kyyn.Types.Mandate (Purpose(..))
 import Kyyn.Types.Plugin (RepeatSafety, Seconds)
 import Kyyn.Types.Contract
 import Kyyn.Types.Json (exactObject, optionalValue, parseOptionalValue)
@@ -79,6 +80,29 @@ instance ToJSON MandateRead where
 instance FromJSON MandateRead where
   parseJSON = exactObject "mandate read" ["principal","root"] $ \fields ->
     MandateRead <$> fields .: "principal" <*> fields .: "root"
+
+-- Preserve action order and repeated requests. Additions may be in a
+-- different vocabulary, so only the accepted root uses the root codec.
+data MandateCheck = MandateCheck Text Value Purpose [([Value],[Value])] deriving (Eq, Show)
+instance ToJSON MandateCheck where
+  toJSON (MandateCheck principal root purpose steps) = object
+    ["principal" .= principal, "root" .= root, "purpose" .= show purpose, "steps" .= steps]
+instance FromJSON MandateCheck where
+  parseJSON = exactObject "mandate check" ["principal","root","purpose","steps"] $ \fields -> do
+    purpose <- fields .: "purpose" >>= withText "purpose" (\caseName -> case caseName of
+      "Submit" -> pure Submit
+      "Review" -> pure Review
+      "Accept" -> pure Accept
+      _ -> fail "Unknown mandate purpose")
+    MandateCheck <$> fields .: "principal" <*> fields .: "root" <*> pure purpose <*> fields .: "steps"
+
+-- One decision for the entire batch, bound to the exact invocation.
+data MandateVerdict = MandateVerdict MandateCheck Bool deriving (Eq, Show)
+instance ToJSON MandateVerdict where
+  toJSON (MandateVerdict request allowed) = object ["check" .= request,"allowed" .= allowed]
+instance FromJSON MandateVerdict where
+  parseJSON = exactObject "mandate verdict" ["check","allowed"] $ \fields ->
+    MandateVerdict <$> fields .: "check" <*> fields .: "allowed"
 
 data MandateReply = MandateReply
   { visibleAssertions :: Value, allowedStructure :: [Text]
