@@ -6,6 +6,7 @@ import qualified Data.Text as Text
 import Kyyn.Configuration (Host, SelectedKb(..))
 import Kyyn.Composition.Runtime
 import Kyyn.Domain.Contract (contractShape)
+import Kyyn.Domain.Guest (ProjectionDescriptor(..))
 import Kyyn.Domain.Vocabulary (CheckedAttribute(..))
 import Kyyn.Domain.DataType (shapeOf)
 import Kyyn.Domain.Diagnostic
@@ -89,7 +90,7 @@ dispatchAssertions host command (SelectedKb kb revision _) = withRuntime host $ 
       Cli.ShowEntity _ d -> d
       Cli.ListAssertions _ d -> d
       Cli.ShowAssertion _ _ d -> d
-    select name catalogue = case filter (\(n,_,_) -> n == Text.pack name) catalogue of
+    select name catalogue = case filter (\(ProjectionDescriptor n _ _ _) -> n == Text.pack name) catalogue of
       [one] -> pure one
       _ -> throwE [errorDiagnostic "projection.unknown" ("Unknown projection: " ++ name)]
     source requested = do
@@ -119,7 +120,7 @@ dispatchAssertions host command (SelectedKb kb revision _) = withRuntime host $ 
           if null pairs then throwE [errorDiagnostic "entity.unknown" ("Unknown entity: " ++ name)]
             else entityResult contract key pairs <$> snapshot <*> pure catalogue
         Cli.ProjectionCoverage name _ -> do
-          (n,_,plan) <- select name catalogue
+          ProjectionDescriptor n _ plan _ <- select name catalogue
           coverageResult n <$> snapshot <*> pure plan
         Cli.ListProjections _ -> source Nothing
         Cli.ShowProjection name _ -> source (Just name)

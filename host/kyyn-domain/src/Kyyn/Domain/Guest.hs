@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings, OverloadedRecordDot #-}
 module Kyyn.Domain.Guest
-  ( CheckedGuest, CheckedEntry, InspectedSchema(..), InspectedVocabulary(..), checkGuest, checkedEntries, checkedModules
+  ( CheckedGuest, CheckedEntry, InspectedSchema(..), InspectedVocabulary(..), ProjectionDescriptor(..), checkGuest, checkedEntries, checkedModules
   ) where
 
 import Control.Monad (unless, forM_, void)
@@ -9,7 +9,8 @@ import Data.Text (Text)
 import qualified Data.Text as Text
 import Kyyn.Domain.Vocabulary (CheckedVocabulary, checkElements)
 import Kyyn.Domain.Contract
-import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
+import Kyyn.Types.SchemaMetadata (SchemaMetadata(..))
+import Kyyn.Domain.Diagnostic (Diagnostic(..), errorDiagnostic)
 import qualified Kyyn.Domain.Plugin as Plugin
 import Kyyn.Domain.Path (RelativePath, relativePath)
 import Kyyn.Types.Plugin (Seconds(..))
@@ -21,8 +22,9 @@ import qualified Kyyn.Types.Projection as P
 data CheckedGuest = CheckedGuest [CheckedEntry] [G.ModuleDescription] deriving (Eq, Show)
 data InspectedSchema = InspectedSchema
   { contract :: CheckedContract, loadedSources :: [RelativePath] } deriving (Eq, Show)
+data ProjectionDescriptor = ProjectionDescriptor Text Text P.CheckedProjection CheckedContract deriving (Eq, Show)
 data InspectedVocabulary = InspectedVocabulary { checkedVocabulary :: CheckedVocabulary, rootSources :: [RelativePath]
-  , projectionCatalogue :: [(Text,Text,P.CheckedProjection)] } deriving (Eq, Show)
+  , projectionCatalogue :: [ProjectionDescriptor] } deriving (Eq, Show)
 type CheckedEntry = G.GuestEntry InspectedVocabulary InspectedSchema
 
 checkedEntries :: CheckedGuest -> [CheckedEntry]
@@ -79,10 +81,13 @@ checkEntry entry = case entry of
   G.ContractEntry name selected -> G.ContractEntry name <$> check selected
   where
     root (G.DescribedRoot v sources ps) = do
-      let names = [name | (name,_,_) <- ps]
-          inspect (name,binding,raw) = case P.checkProjection v raw of
+      let names = [name | (name,_,_,_) <- ps]
+          inspect (name,binding,raw,result) = case P.checkProjection v raw of
             Left problem -> Left [errorDiagnostic "guest.projection" (Text.unpack (name <> " (" <> binding <> "): " <> problem))]
-            Right checked -> Right (name,binding,checked)
+            Right checked -> case checkContract result (SchemaMetadata [] []) of
+              Left issues -> Left [Diagnostic severity code (name <> " (" <> binding <> "): " <> message) location
+                | Diagnostic severity code message location <- issues]
+              Right contract -> Right (ProjectionDescriptor name binding checked contract)
       unless (all (not . Text.null) names && length names == length (nub names))
         (Left [errorDiagnostic "guest.projection" "Invalid or duplicate projection name"])
       InspectedVocabulary <$> checkElements v <*> traverse source sources <*> traverse inspect ps

@@ -10,6 +10,7 @@ import qualified Kyyn.Types.Projection as P
 import qualified Data.Text.Encoding as Text
 import qualified Kyyn.Types.Assertion as K
 import qualified Kyyn.Types.Vocabulary as V
+import Kyyn.Domain.Guest (ProjectionDescriptor(..))
 import Kyyn.Domain.Vocabulary
 import qualified Data.Aeson.KeyMap as Keys
 import qualified Data.Text as Text
@@ -85,7 +86,7 @@ attributeResult result root selected@(CheckedAttribute _ key _ _) rendered = cas
       where
         (roles,roleLines) = roleInfo root selected
         uses = [(name,map (map K.attributeKey) paths) |
-          (name,_,plan) <- catalogue, let paths = filter ((== key) . last) (inputPaths plan), not (null paths)]
+          ProjectionDescriptor name _ plan _ <- catalogue, let paths = filter ((== key) . last) (inputPaths plan), not (null paths)]
 
 entityTitle :: CheckedVocabulary -> [(K.AttributeId,K.Value)] -> Maybe Text.Text
 entityTitle root pairs = do
@@ -115,7 +116,7 @@ assertionResult :: CheckedVocabulary -> CheckedAttribute -> [K.Assertion] -> Res
 assertionResult root attr rows = success (object ["kind" .= String "assertions","attribute" .= summary attr,
   "assertions" .= map (rowJson root) rows]) (label attr : snd (roleInfo root attr) ++ map (Text.unpack . Text.decodeUtf8 . K.rowBytes) rows)
 
-type Catalogue = [(Text.Text,Text.Text,P.CheckedProjection)]
+type Catalogue = [ProjectionDescriptor]
 
 -- Every path includes its final attribute, even an intermediate reference.
 inputPaths :: P.CheckedProjection -> [[K.AttributeId]]
@@ -138,10 +139,10 @@ projectionsResult root catalogue = success
   (object ["kind" .= String "projections","projections" .= map entry catalogue])
   (if null catalogue then ["No projections."] else map line catalogue)
   where
-    entry (name,binding,plan) = object ["name" .= name,"implementation" .= binding,
-      "description" .= descriptionJson (P.description plan),"opaqueInputs" .= P.opaqueCount plan,
+    entry (ProjectionDescriptor name binding plan result) = object ["name" .= name,"implementation" .= binding,
+      "resultContract" .= descriptionOf result,"description" .= descriptionJson (P.description plan),"opaqueInputs" .= P.opaqueCount plan,
       "attributes" .= [summary attr | key <- nub (concat (inputPaths plan)), Just attr <- [lookupAttribute key root]]]
-    line (name,binding,plan) = Text.unpack (name <> " — " <> binding) ++ "\n" ++ describeInputs (P.description plan)
+    line (ProjectionDescriptor name binding plan result) = Text.unpack (name <> " — " <> binding) ++ " :: " ++ haskellType (rootType result) ++ "\n" ++ describeInputs (P.description plan)
 
 coverageEntry :: K.EntityId -> P.Coverage -> Value
 coverageEntry key (P.Coverage status count) = object
@@ -184,7 +185,7 @@ entityResult root key pairs facts catalogue = success
   where
     title = entityTitle root pairs
     rows = [K.Assertion key a v | (a,v) <- pairs]
-    memberships = [(name,c) | (name,_,plan) <- catalogue, let c = P.coverage facts plan key, P.availability c /= P.Outside]
+    memberships = [(name,c) | ProjectionDescriptor name _ plan _ <- catalogue, let c = P.coverage facts plan key, P.availability c /= P.Outside]
     links = [(row,path,t) | row@(K.Assertion e _ v) <- K.assertions facts,
       (path,t) <- K.referencePaths v, e == key || t == key]
     incoming = [edge row path t | (row,path,t) <- links, t == key]

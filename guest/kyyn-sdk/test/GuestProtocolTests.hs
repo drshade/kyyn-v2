@@ -42,6 +42,8 @@ import Kyyn.Runtime.Bindings (bind, descriptor)
 import Kyyn.Types.Vocabulary (checkVocabulary)
 import Kyyn.Types.Diagnostic (ValidationReport(..))
 import qualified Kyyn.Types.Guest as G
+import qualified Kyyn.Types.Contract as ResultContract
+import qualified Kyyn.Types.Projection as Projection
 import Kyyn.Runtime.Guest
 import qualified Kyyn.Plumbing.Protocol.Frame as Frame
 
@@ -224,8 +226,13 @@ check executable = do
   selectedRoot <- case [root | G.ValidatorEntry _ root <- description.entries] of
     [root] -> pure root
     _ -> fail "Missing validator contract"
+  let G.DescribedRoot vocabulary sources _ = selectedRoot
+      plan = Projection.ProjectionDescription Projection.AllSubjects [Projection.Subject]
+      broken = G.DescribedRoot vocabulary sources [("bad","Fixture.bad",plan,ResultContract.SumDescription [])]
+  unless (isLeft (Host.checkGuest description { G.entries = [G.ValidatorEntry "validate" broken] }))
+    (fail "Malformed projection result contract accepted")
   case (snd executable,selectedRoot) of
-    ([],G.DescribedRoot _ _ [("inventory","Queries.inventory",_)]) -> pure ()
+    ([],G.DescribedRoot _ _ [("inventory","Queries.inventory",_,_)]) -> pure ()
     (["--guest"],G.DescribedRoot _ _ []) -> pure ()
     _ -> fail "Missing registered projection"
   let malformed entry = object ["entries" .= [entry],"modules" .= ([] :: [Value])]

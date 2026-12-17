@@ -18,7 +18,7 @@ import Kyyn.Domain.CompiledEntry (CompiledConnector(..), compiledEntries, compil
 import Kyyn.Domain.Contract (descriptionOf, metadataOf, contractId)
 import Kyyn.Domain.FlowClosure (FlowDeclaration(..), flowClosure)
 import Kyyn.Domain.Git (gitRevision, revisionName)
-import Kyyn.Domain.Guest (checkGuest, checkedEntries, checkedModules, InspectedSchema(..), InspectedVocabulary(..))
+import Kyyn.Domain.Guest (ProjectionDescriptor(..), checkGuest, checkedEntries, checkedModules, InspectedSchema(..), InspectedVocabulary(..))
 import Kyyn.Domain.Vocabulary (vocabulary)
 import Kyyn.Domain.Model (ModelConfiguration(..))
 import Kyyn.Domain.Path (relativeName, directoryScope)
@@ -45,7 +45,7 @@ bundleValue bundle = object
   , "model" .= fmap modelValue bundle.model ]
   where
     describeRoot (InspectedVocabulary v sources ps) = G.DescribedRoot (vocabulary v) (map (Text.pack . relativeName) sources)
-      [(n,b,P.description plan) | (n,b,plan) <- ps]
+      [(n,b,P.description plan,descriptionOf result) | ProjectionDescriptor n b plan result <- ps]
     describe (InspectedSchema contract sources) = G.describeContract (descriptionOf contract) (metadataOf contract)
       (map (Text.pack . relativeName) sources)
     flowValue flow = case flow.declaration of

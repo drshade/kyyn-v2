@@ -234,7 +234,11 @@ to check for any assertion about a key. Within a projection, `subject` reads the
 and `collectMany` returns all values (possibly none).
 
 ```haskell
-contact = (,) <$> require name <*> optionalOne email
+data Contact = Contact { fullName :: Text, emailAddress :: Maybe Text }
+  deriving stock Generic
+  deriving anyclass Contract
+
+contact = Contact <$> require name <*> optionalOne email
 supplierContact = select (both (whereValue roles Supplier) (with name)) contact
 ```
 
@@ -248,12 +252,15 @@ add this optional field to `kb.dhall`.
 Names must be nonempty and unique. Declare `Add (ProjectionBinding "supplierContact")`
 when introducing the registration in an evolution. Use `Modify` to change the
 binding and `Remove` to retire it. The implementation must be an
-`EntityProjection a`. Inspecting it describes its inputs without running
+`EntityProjection a` with a `Contract a` instance. Use a named record in place of a
+registered multi-element tuple. Unregistered projections remain unrestricted.
+Inspecting it describes its inputs without running
 the result constructor or any computed reads.
 
 **Guest protocol change.** Rebuild KB guests with this version of Kyyn.
 Prepared flow bundles from before the projection catalogue lack the required
 `projections` field and fail with `described root: unexpected or missing fields`.
+Bundles with older nonempty catalogues also lack result contracts.
 Prepare a new run from current source.
 
 **Migrating projections.** Replace `project (person key)` with
@@ -300,7 +307,7 @@ kyyn-v2 root assertion list todos
 kyyn-v2 root assertion show todos todo-001
 ```
 
-Use `root projection show NAME` to see the selection and ordered inputs.
+Use `root projection show NAME` to see the selection, ordered inputs and result contract.
 Use `root projection coverage NAME` to see which selected entities have all
 declared inputs and which pairs are missing. Computed reads are counted
 as opaque. Complete coverage does not guarantee a computed result.

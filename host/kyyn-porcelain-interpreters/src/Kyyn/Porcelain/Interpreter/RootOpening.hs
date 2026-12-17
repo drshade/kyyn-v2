@@ -1,6 +1,7 @@
 {-# LANGUAGE GADTs, LambdaCase #-}
 module Kyyn.Porcelain.Interpreter.RootOpening (runRootOpening) where
 
+import Kyyn.Domain.Guest (ProjectionDescriptor(..))
 import Control.Monad (unless)
 import qualified Data.Text as Text
 import Kyyn.Domain.Vocabulary (vocabularyId)
@@ -36,7 +37,7 @@ runRootOpening = interpret $ \_ -> \case
         source <- either (throwE . pure . errorDiagnostic "projection.source") pure (Schema.projectionSource (files code))
         Schema.InspectedVocabulary actual _ entries <- ExceptT (Schema.inspectSchema source)
         unless (vocabularyId actual == vocabularyId contract &&
-                [(Text.unpack n,Text.unpack b) | (n,b,_) <- entries] == registrations)
+                [(Text.unpack n,Text.unpack b) | ProjectionDescriptor n b _ _ <- entries] == registrations)
           (throwE [errorDiagnostic "projection.description" "Projection catalogue disagrees with the selected source"])
         pure entries
 
