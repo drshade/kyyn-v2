@@ -83,10 +83,11 @@ registry or duplicate base field:
 
 ```haskell
 type CheckedEvolution = Candidate (Validated Root)
+data AcceptanceMode = Ungoverned (Maybe LocalCaller) | Governed LocalCaller
 
 data RootPublication :: Effect where
   AcceptEvolution
-    :: LocalBranch -> CommitMetadata -> AcceptanceActor -> CheckedEvolution
+    :: AcceptanceMode -> LocalBranch -> CommitMetadata -> CheckedEvolution
     -> RootPublication m AcceptanceResult
 
 runRootPublication
@@ -148,11 +149,20 @@ The application operation lives with the semantic evolution operations, not in
 CLI/MCP/Web adapters:
 
 ```haskell
-acceptStoredEvolution
+-- Local ungoverned or explicit operator path
+acceptStoredEvolutionAs
   :: (RootPublication :> es, EvolutionStore :> es,
-      RootExecution :> es, RootStore :> es, MandateEvaluation :> es)
-  => Caller -> LocalBranch -> CommitMetadata -> EvolutionWorkspace
+      RootExecution :> es, RootStore :> es)
+  => AcceptanceMode -> LocalBranch -> CommitMetadata -> EvolutionWorkspace
   -> Eff es AcceptanceResult
+
+-- Governed principal path
+acceptProposal
+  :: (RootOpening :> es, RootExecution :> es, RootStore :> es,
+      MandateEvaluation :> es, EvolutionAuthoring :> es,
+      EvolutionStore :> es, RootPublication :> es)
+  => EvolutionWorkspace -> GitRevision -> LocalCaller -> LocalBranch -> CommitMetadata
+  -> Eff es (Either [Diagnostic] AcceptanceResult)
 ```
 
 For a governed principal, check `acceptEvolutions` before disclosing
@@ -165,12 +175,14 @@ acceptance grant, including the underlying change permissions, under
 Explicit local operator use bypasses the KB grants only.
 Then run `checkCandidate` on that same candidate. Only a passing
 result may reach `AcceptEvolution`. Pass the host's
-`AcceptanceActor` (acting context, explicit local operator or unrestricted
-local use without identity) to that publication and its workspace export.
+`AcceptanceMode` (governed caller, including an explicit operator, or
+ungoverned use with an optional identity) to that publication and its workspace export.
 Store originator and acceptor, including
 explicit operator use, in the retained workspace manifest in that commit.
-Do not infer either from Git author metadata. Missing, stale or rejected
-material is `NotAccepted (InvalidMaterial diagnostics)`. The application has no
+Do not infer either from Git author metadata. A governed proposal missing its originator requires resubmission even for
+an operator. The governed principal path refuses unavailable or unauthorised
+material without disclosing diagnostics. The local path reports invalid
+material as `NotAccepted (InvalidMaterial diagnostics)`. The application has no
 Git or filesystem dependency; publication owns branch resolution and the
 Before/head check.
 

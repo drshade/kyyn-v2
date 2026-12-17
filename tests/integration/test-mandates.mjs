@@ -1,5 +1,6 @@
 // Disposable committed KB and real locked guest. Direct trusted-local reads
-// and assertion, source and policy proposals with bounded review. No authentication or external providers.
+// and assertion, source and policy proposals with bounded review. A second KB
+// verifies self-service skills and live Web refresh. No authentication or external providers.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,8 +10,10 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const cli = fs.realpathSync(process.argv[2]);
-const kb = fs.mkdtempSync(path.join(os.tmpdir(), 'kyyn-mandates-'));
-const root = path.join(kb, 'root');
+const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'kyyn-mandates-'));
+let kb = path.join(temporary,'sales');
+fs.mkdirSync(kb);
+let root = path.join(kb, 'root');
 const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
   GIT_AUTHOR_NAME: 'Fixture', GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
   GIT_COMMITTER_NAME: 'Fixture', GIT_COMMITTER_EMAIL: 'fixture@example.invalid' };
@@ -130,7 +133,14 @@ evolution = prepare (pure ()) $ step (Rationale "Policy" []) [${action} MandateB
     assert.match(retained,/proposedBy/);
     assert.match(retained,/acceptedBy/);
     assert.equal(retained.match(/\.Operator/g)?.length,2);
-    assert.match(JSON.stringify(op(['show',id]).result),/MandateBinding/);
+    const shown = op(['show',id]).result;
+    assert.match(JSON.stringify(shown),/MandateBinding/);
+    assert.deepEqual(shown.proposedBy,{mode:'operator'});
+    assert.deepEqual(shown.acceptedBy,{mode:'operator'});
+    const output = run(cli,['--operator','evolution','show',id]);
+    assert.match(output,/Proposed by local operator/);
+    assert.match(output,/Accepted by local operator/);
+    return id;
   }
   const webTotal = async read => Number(JSON.parse(await read(queryPath,200,true)).result);
   await serve(alice,async read => {
@@ -160,6 +170,14 @@ evolution = prepare (pure ()) $ step (Rationale "Policy" []) [${action} MandateB
     assert.equal(call([...alice,...args],1).diagnostics[0].code,'mandate.refused');
   }
   assert.equal(call(['--operator','web','serve'],1).diagnostics[0].code,'mandate.refused');
+  for (const command of [['root','recipe','list'],['root','recipe','run','private'],
+      ['evidence','list','private','source'],['flow','worker','--once']]) {
+    for (const options of [[],alice,['--as','author']])
+      assert.equal(call([...options,...command],1).diagnostics[0].code,'mandate.refused');
+  }
+  call(['--operator','root','recipe','list']);
+  const evidence = call(['--operator','evidence','list','private','source'],1);
+  assert.notEqual(evidence.diagnostics[0].code,'mandate.refused');
   const bad = call(['--as','broken',...query],1);
   assert.equal(bad.diagnostics[0].code,'mandate.refused');
   assert(!JSON.stringify(bad).includes('private-policy-failure'));
@@ -306,6 +324,10 @@ evolution = prepare (pure ()) $ step (Rationale "Policy" []) [${action} MandateB
   assert.equal(accept('self',self).result.accepted,true);
   const operator = submit(alice,proposal([link('a','b')]),0).result.id;
   assert.equal(call(['--operator','evolution','accept',operator]).result.accepted,true);
+  const mixed = op(['show',operator]).result;
+  assert.deepEqual(mixed.proposedBy,{mode:'principal',principal:'alice'});
+  assert.deepEqual(mixed.acceptedBy,{mode:'operator'});
+  await serve(alice,async read => { await read('/evolutions/'+operator,403); });
   assert.match(archived(operator),/acceptedBy/);
   assert.match(archived(operator),/\.Operator/);
   console.log('Bounded review, separate grants, stale and changed captures, self and operator acceptance passed.');
@@ -400,10 +422,76 @@ evolution = prepare (pure ()) $ step (Rationale "private reasoning" []) [Modify 
     assert.equal(call([...alice,...query],1).diagnostics[0].code,'mandate.refused');
     changePolicy('Modify','Access.policy');
     assert.equal(await webTotal(read),7);
-    changePolicy('Remove',null);
+    const removal = changePolicy('Remove',null);
     assert.equal(await webTotal(read),10);
+    const page = await read('/evolutions/'+removal);
+    assert.match(page,/Proposed by local operator/);
+    assert.match(page,/Accepted by local operator/);
+    const mixed = await read('/evolutions/'+operator);
+    assert.match(mixed,/Proposed by principal [^<]*alice/);
+    assert.match(mixed,/Accepted by local operator/);
   });
   console.log('Invalid target refused, policy replaced, broken base repaired and policy removed on a live server.');
   assert.equal(Number(call([...alice,...query]).result),10);
   console.log('CLI mandate selection, visible queries, entity and projection reads, refusals and policy removal passed.');
-} finally { fs.rmSync(kb,{recursive:true,force:true}); }
+
+  // An independent directory KB uses the same guest toolchain. Everyone
+  // can read titles and skills. Only the owner may change their skills.
+  const sales = root;
+  kb = path.join(temporary,'people');
+  root = path.join(kb,'root');
+  fs.mkdirSync(kb);
+  run('git',['init','-q']);
+  fs.cpSync(sales,root,{recursive:true});
+  write('kb.dhall','('+manifest.replace('"Main.items", "Links.links"','"People.skills", "People.titles"')
+    .replace('"inventory"','"directory"')+') // { mandates = Some "Access.policy" }');
+  write('src/People.hs',`{-# LANGUAGE DataKinds #-}
+module People where
+import Data.Text (Text)
+import Kyyn.Schema
+skills, titles :: AttributeDecl 'Many Text
+skills = attribute "skills"
+titles = attribute "titles"
+`);
+  write('src/Queries.hs',`module Queries where
+import Data.Text (Text)
+import Kyyn.Root
+type Args = ()
+type Total = Integer
+total :: Args -> Query Total
+total () = fromIntegral . length <$> entities skills
+inventory :: EntityProjection [Text]
+inventory = select (with skills) (collectMany skills)
+`);
+  write('src/Access.hs',`module Access where
+import Kyyn.Mandate
+import Kyyn.Root (skills)
+import Kyyn.Schema (entityKey)
+policy :: Policy
+policy (Direct who) _ | principalKey who \`elem\` ["alice","bob"] =
+  let own = intersection (forAttribute skills) (forEntities ((== principalKey who) . entityKey))
+  in Just mempty { knowledge = DataMandate universal own own, createEvolutions = True, acceptEvolutions = True }
+policy _ _ = Nothing
+`);
+  write('assertions.jsonl','["alice","skills","SQL"]\n["alice","titles","Engineer"]\n["bob","skills","Design"]\n');
+  commit();
+  const skill = (action,entity,value,field='skills') =>
+    'RootEdit.Edit_'+field+' ((Edit Text).'+action+' { entity = "'+entity+'", value = "'+value+'" })';
+  const update = (...edits) => proposal(edits).replace(/let RootEdit = .*\n/,
+    'let RootEdit = < Edit_skills : Edit Text | Edit_titles : Edit Text >\n');
+  const learn = skill('Assert','alice','Haskell');
+  await serve(alice,async read => {
+    assert(!(await read('/entities/alice')).includes('Haskell'));
+    refused(submit(alice,update(learn,skill('Assert','bob','Testing')),1));
+    refused(submit(alice,update(skill('Assert','alice','Director','titles')),1));
+    refused(submit(alice,update(skill('Withdraw','bob','Design')),1));
+    const change = submit(alice,update(learn,skill('Withdraw','alice','SQL')),0).result.id;
+    refused(accept('bob',change,1));
+    assert.equal(accept('alice',change).result.accepted,true);
+    const profile = await read('/entities/alice');
+    assert(profile.includes('Haskell') && profile.includes('Engineer') && !profile.includes('SQL'));
+    assert((await read('/entities/bob')).includes('Design'));
+    assert((await read('/projections/directory')).includes('Haskell'));
+  });
+  console.log('People KB self-service skills, protected titles and live profiles passed.');
+} finally { fs.rmSync(temporary,{recursive:true,force:true}); }

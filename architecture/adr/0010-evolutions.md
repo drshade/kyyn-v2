@@ -383,21 +383,14 @@ recipe representation change caused by target decoding and encoding.
 ```haskell
 data StepOrigin = Authored | TargetProjection
 
-data StepReport = StepReport
-  { origin :: StepOrigin, rationale :: Rationale
-  , changes :: [Change] }
-data AssertionChange = Asserted Assertion | Withdrawn Assertion
-data Change
+data SnapshotStep = SnapshotStep StepOrigin Rationale [SnapshotChange]
+data AssertionChange = Withdrawn Assertion | Asserted Assertion
+data SnapshotChange
   = KnowledgeChange AssertionChange
-  | RecipeChange RecipeId (Maybe RecordedRecipe) (Maybe RecordedRecipe)
-data RecordedRecipe -- method, state storage shape and exact state value
+  | SnapshotRecipeChange RecipeId (Maybe RecordedRecipe) (Maybe RecordedRecipe)
+data RecordedRecipe = RecordedRecipe RecipeDefinition RecordedValue
 
-data EvolutionReport = EvolutionReport
-  { steps :: [StepReport]
-  , plugins :: [PluginChange], scope :: ScopeReport
-  , sourceDiff :: [SourceDelta]
-  , targetContract :: RootContract
-  }
+data EvolutionReport = EvolutionReport [PluginChange] [SnapshotStep] ScopeReport [SourceDelta]
 
 data SourceDelta
   = Added RelativePath ByteString
@@ -445,18 +438,21 @@ rationale; it does not prove that a rationale or evidence citation is true.
 ### Host capture, workspace and candidate
 
 ```haskell
-newtype Before = Before { revision :: GitRevision } -- Git-backed draft context
-data WorkspaceSnapshot -- base, originator, metadata, exact target/change files, kind
-
-data EvolutionContext -- KB/base selection and captured workspace inputs
-data PreparedEvolution -- context, immutable stored input, inspected target build
+newtype Before = Before GitRevision
+data WorkspaceManifest = WorkspaceManifest
+  { proposedBy, acceptedBy :: Maybe LocalCaller
+  , beforeRevision :: GitRevision, name, explanation :: String
+  , state :: EvolutionState, kind :: EvolutionKind }
+data WorkspaceSnapshot = WorkspaceSnapshot WorkspaceManifest FileTree FileTree FileTree
+data EvolutionContext = EvolutionContext KnowledgeBase EvolutionId Before WorkspaceSnapshot
+data CapturedEvolution = CapturedEvolution EvolutionContext StoredSnapshot FileTree
 data Candidate result = Candidate
-  { context :: EvolutionContext, result :: result, report :: EvolutionReport }
+  { context :: EvolutionContext, report :: EvolutionReport, value :: result }
 
 data EvolutionExecution :: Effect where
   EvaluateEvolution
-    :: EvolutionWorkspace
-    -> EvolutionExecution m (Either [Diagnostic] (Candidate Root))
+    :: CapturedEvolution
+    -> EvolutionExecution m (Either PreviewRejection EvaluatedEvolution)
 ```
 
 Preparation captures the workspace, reads its base revision's data through the
@@ -486,6 +482,13 @@ archived, not installed into the accepted root.
 For a governed principal, check `createEvolutions` before opening a
 workspace or resubmitting a revision. Acceptance of an unchanged proposal
 uses the separate grant in [ADR 0012](0012-acceptance.md).
+
+The local host records the assertion-only principal in `AssertionOnly`
+and an explicit caller on other proposals in `proposedBy`. Use `originator`
+to read either form. An accepted workspace records the explicit acceptor
+in `acceptedBy`. Inspection uses the saved capture for a saved report and
+the retained manifest for accepted history. These identities describe the
+proposal and carry no authority on a later invocation.
 
 Capture the governed originator (acting context and delegation reference)
 or explicit local operator mode with the proposal inputs in the workspace

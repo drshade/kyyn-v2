@@ -145,7 +145,10 @@ Kyyn rechecks the submitter’s permissions even when the same person is
 accepting. Edits to the proposal or a different accepted revision require
 a fresh submission. Successful acceptance records the accepting identity
 in the archived manifest. A local operator can accept with `--operator`
-and that choice is recorded too.
+and that choice is recorded too. Where history is available, open the
+evolution page or run `evolution show ID` to see who proposed and accepted
+a change. JSON reports `proposedBy` and `acceptedBy` when recorded. A
+governed principal uses `evolution review ID` for bounded review instead.
 
 ### Propose changes to the KB itself
 
