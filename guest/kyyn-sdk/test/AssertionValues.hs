@@ -2,6 +2,7 @@
 {-# LANGUAGE TypeApplications, DataKinds, DeriveAnyClass, DerivingStrategies, OverloadedStrings #-}
 module Main (main) where
 
+import MandateTests (mandateTests)
 import Control.Monad (unless, forM_)
 import qualified Data.Aeson as JSON
 import Data.Either (isLeft)
@@ -57,6 +58,7 @@ roundTrip x = do
 
 main :: IO ()
 main = do
+  mandateTests
   e <- right (parseEntityId "acme")
   other <- right (parseEntityId "alice")
   K.Assertion _ _ nested <- right (K.parseRow

@@ -167,6 +167,7 @@ const guestPackages = {
     'Kyyn.Types.SchemaMetadata', 'Kyyn.Types.StoredShape', 'Numeric', 'Numeric.Natural', 'Text.Read',
     'Type.Reflection'],
   'kyyn-sdk': [
+    'Kyyn.Types.Mandate',
     'Kyyn.AssertionEdit', 'Kyyn.AssertionQuery', 'Kyyn.Types.Projection', 'Data.Map.Strict', 'Data.List.NonEmpty', 'Kyyn.Types.Vocabulary', 'Kyyn.Types.Assertion.Snapshot', 'Kyyn.Attribute', 'Kyyn.Types.Assertion', 'Kyyn.Types.Assertion.Value',
     'Agentic', 'Agentic.Aeson', 'Agentic.Codec', 'Agentic.Contract', 'Agentic.Questions', 'Agentic.Schema',
     'Agentic.Value', 'Control.Lens', 'Control.Monad', 'Control.Monad.Trans.Class', 'Control.Monad.Trans.Except',
