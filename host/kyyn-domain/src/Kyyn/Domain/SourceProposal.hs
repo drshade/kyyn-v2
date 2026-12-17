@@ -1,4 +1,4 @@
-module Kyyn.Domain.SourceProposal (SourceStep(..), sourceSteps, coversSource) where
+module Kyyn.Domain.SourceProposal (SourceStep(..), sourceSteps, coversSource, requiredStructure, stepStructure) where
 
 import Control.Monad (foldM, guard)
 import Data.List (nub)
@@ -21,7 +21,9 @@ data SourceStep = SourceStep AssertionEffects [Claim] [RecipeId] deriving (Eq, S
 sourceSteps :: StoredSnapshot -> StoredSnapshot -> EvolutionReport -> Maybe [SourceStep]
 sourceSteps initial target (EvolutionReport _ steps scope@(ScopeReport claims _) _) = do
   guard (null (scopeProblems scope) && length steps == length claims)
-  (final,review) <- foldM advance (initial,[]) (zip steps claims)
+  let (reviewed,_) = reviewScope scope
+      observed = [map effectClaim effects | (effects,_) <- reviewed]
+  (final,review) <- foldM advance (initial,[]) (zip steps observed)
   guard (null (snapshotChanges final target))
   pure (reverse review)
   where
@@ -44,16 +46,22 @@ sourceSteps initial target (EvolutionReport _ steps scope@(ScopeReport claims _)
 
 -- Every ad hoc workspace carries executable change code. This check also
 -- applies when the target tree is identical to the accepted tree.
-coversSource :: Purpose -> ReadDecision -> [SourceStep] -> Bool
-coversSource purpose (ReadDecision _ grants manage create accept) steps =
+coversSource :: Purpose -> ReadDecision -> [Structure] -> Bool
+coversSource purpose (ReadDecision _ grants manage create accept) required =
   Source `elem` grants && case purpose of
     Review -> True
     Submit -> create && authorised
     Accept -> accept && authorised
   where
-    authorised = manage && all covered steps
-    covered (SourceStep _ ds recipes) = (null recipes || Recipes `elem` grants)
-      && all ((`elem` grants) . permission . subjectOf) ds
+    authorised = manage && all (`elem` grants) required
+
+stepStructure :: [SourceStep] -> [Structure]
+stepStructure steps = requiredStructure (concat [ds | SourceStep _ ds _ <- steps])
+  ++ [Recipes | any (\(SourceStep _ _ recipes) -> not (null recipes)) steps]
+
+requiredStructure :: [Claim] -> [Structure]
+requiredStructure = nub . map (permission . subjectOf)
+  where
     permission subject = case subject of
       Query _ -> Queries
       Tool _ -> Tools

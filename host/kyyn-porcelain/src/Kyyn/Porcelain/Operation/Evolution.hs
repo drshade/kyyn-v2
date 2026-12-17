@@ -4,7 +4,7 @@ import Control.Monad (unless, when)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE, withExceptT)
 import qualified Data.Text.Encoding as Text
 import Kyyn.Domain.Path (relativeName)
-import Kyyn.Domain.SourceProposal (SourceStep(..))
+import Kyyn.Domain.SourceProposal (SourceStep(..), stepStructure, requiredStructure)
 import Kyyn.Domain.AssertionProposal (allActions)
 import Data.Text (Text)
 import Effectful (Eff, (:>))
@@ -19,7 +19,7 @@ import Kyyn.Porcelain.Operation.Root (checkRootAt)
 import Kyyn.Domain.Evolution
 import Kyyn.Domain.Git (GitRevision, LocalBranch, CommitMetadata)
 import Kyyn.Domain.Diagnostic (Diagnostic, CheckResult(..), ValidationReport(..), errorDiagnostic)
-import Kyyn.Domain.Publication (AcceptanceResult(..), AcceptanceProblem(..))
+import Kyyn.Domain.Publication (AcceptanceMode(..), AcceptanceResult(..), AcceptanceProblem(..))
 import Kyyn.Domain.Root (Root(..))
 import Kyyn.Domain.Workspace (WorkspaceSnapshot(..), WorkspaceManifest(..), EvolutionKind(..), EvolutionState(..))
 import Kyyn.Porcelain.Capability.EvolutionExecution (EvolutionExecution, evaluateEvolution)
@@ -87,6 +87,8 @@ checkSource workspace@(EvolutionWorkspace kb _) revision caller = runExceptT $ d
     WorkspaceManifest (Just author) Nothing origin _ _ status AdHoc
       | author == caller && origin == revision && before == revision && status /= Accepted -> pure status
     _ -> denied
+  observed <- ExceptT (send (ObserveSource captured))
+  ExceptT (send (AuthoriseSource caller base Submit (requiredStructure observed)))
   result <- ExceptT (Right <$> applyStoredEvolution captured)
   (stored,candidate) <- either (const denied) pure result
   actions <- verifySource base candidate
@@ -106,7 +108,7 @@ verifySource base (Candidate _ report target) = do
 authoriseSource :: MandateEvaluation :> es => LocalCaller -> Validated Root -> Purpose -> [SourceStep]
   -> ExceptT [Diagnostic] (Eff es) ()
 authoriseSource caller base purpose steps = do
-  ExceptT (send (AuthoriseSource caller base purpose steps))
+  ExceptT (send (AuthoriseSource caller base purpose (stepStructure steps)))
   ExceptT (authoriseAssertions caller base purpose (allActions [actions | SourceStep actions _ _ <- steps]))
 
 readySource :: (RootOpening :> es, RootExecution :> es, RootStore :> es, MandateEvaluation :> es,
@@ -134,7 +136,7 @@ acceptProposal workspace revision caller branch metadata = runExceptT $ do
   checked <- ExceptT (Right <$> checkCandidate candidate)
   case checked of
     Rejected (ValidationReport ds) -> throwE ds
-    Passed validated _ -> ExceptT (Right <$> send (AcceptEvolution (Just caller) branch metadata validated))
+    Passed validated _ -> ExceptT (Right <$> send (AcceptEvolution (Governed caller) branch metadata validated))
 
 checkedProposal :: (RootOpening :> es, RootExecution :> es, RootStore :> es, MandateEvaluation :> es,
     EvolutionAuthoring :> es, EvolutionStore :> es)
@@ -233,11 +235,11 @@ applyStoredEvolution captured = do
 
 acceptStoredEvolution :: (RootPublication :> es, EvolutionStore :> es, RootExecution :> es, RootStore :> es)
   => LocalBranch -> CommitMetadata -> EvolutionWorkspace -> Eff es AcceptanceResult
-acceptStoredEvolution = acceptStoredEvolutionAs False Nothing
+acceptStoredEvolution = acceptStoredEvolutionAs (Ungoverned Nothing)
 
 acceptStoredEvolutionAs :: (RootPublication :> es, EvolutionStore :> es, RootExecution :> es, RootStore :> es)
-  => Bool -> Maybe LocalCaller -> LocalBranch -> CommitMetadata -> EvolutionWorkspace -> Eff es AcceptanceResult
-acceptStoredEvolutionAs governed actor branch metadata workspace = do
+  => AcceptanceMode -> LocalBranch -> CommitMetadata -> EvolutionWorkspace -> Eff es AcceptanceResult
+acceptStoredEvolutionAs mode branch metadata workspace = do
   state <- readEvolutionState workspace
   case state of
     Left diagnostics -> pure (NotAccepted (InvalidMaterial diagnostics))
@@ -247,9 +249,9 @@ acceptStoredEvolutionAs governed actor branch metadata workspace = do
       case checked of
         Rejected (ValidationReport diagnostics) -> pure (NotAccepted (InvalidMaterial diagnostics))
         Passed value@(Candidate (EvolutionContext _ _ _ (WorkspaceSnapshot manifest _ _ _)) _ _) _
-          | governed && missingOrigin manifest -> pure (NotAccepted (InvalidMaterial
+          | Governed _ <- mode, missingOrigin manifest -> pure (NotAccepted (InvalidMaterial
               [errorDiagnostic "mandate.originator" "Resubmit this governed proposal with an originator"]))
-          | otherwise -> send (AcceptEvolution actor branch metadata value)
+          | otherwise -> send (AcceptEvolution mode branch metadata value)
   where
     missingOrigin (WorkspaceManifest _ _ _ _ _ _ (AssertionOnly _)) = False
     missingOrigin (WorkspaceManifest author _ _ _ _ _ _) = author == Nothing

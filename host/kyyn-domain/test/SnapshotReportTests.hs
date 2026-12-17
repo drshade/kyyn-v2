@@ -1,6 +1,12 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Main (main) where
-import Control.Monad (unless)
+import Control.Monad (unless, forM_)
+import Kyyn.Domain.AssertionProposal (AssertionEffects(..))
+import Kyyn.Domain.EvolutionReport (EvolutionReport(..))
+import Kyyn.Domain.EvolutionScope (ScopeReport(..))
+import Kyyn.Domain.Mandate (ReadDecision(..))
+import Kyyn.Domain.SourceProposal
+import Kyyn.Types.Mandate (Structure(..), Purpose(..))
 import Data.Aeson (object, (.=))
 import Kyyn.Domain.DataType
 import Kyyn.Domain.StoredSnapshot
@@ -27,6 +33,34 @@ main = do
         (RecordedValue (Optional (Scalar shape)) empty))
       one = recipe "one" TextScalar
       two = recipe "two" BoolScalar
+  let report observations = EvolutionReport [] observations (ScopeReport (map (const []) observations) []) []
+      initial = StoredSnapshot before []
+      end = StoredSnapshot after []
+      reverseStep = SnapshotStep Authored reason (assertionChanges after before)
+      observed = sourceSteps initial initial (report (steps ++ [reverseStep]))
+      definition = StoredSnapshot before [one]
+      recipeReport x y = report [SnapshotStep Authored reason (snapshotChanges x y)]
+      grant flags = ReadDecision before flags True True True
+      covers flags claims = coversSource Submit (grant flags) (requiredStructure claims)
+  assert "reversed effects retained" (case observed of
+    Just [_,SourceStep (AssertionEffects [] (K.Changes [x] [y])) _ _,
+            SourceStep (AssertionEffects [] (K.Changes [z] [w])) _ _] -> [x,y,z,w] == [old,new,new,old]
+    _ -> False)
+  assert "altered endpoint" (sourceSteps initial end (report []) == Nothing)
+  assert "unmatched withdrawal" (sourceSteps end end (report steps) == Nothing)
+  let mutated = StoredSnapshot before [recipe "one" BoolScalar]
+  assert "recipe state is separate" (sourceSteps definition mutated (recipeReport definition mutated) == Nothing)
+  case sourceSteps initial definition (recipeReport initial definition) of
+    Nothing -> fail "recipe creation"
+    Just change -> assert "recipe grant" (coversSource Submit (grant [Source,Recipes]) (stepStructure change) &&
+      not (coversSource Submit (grant [Source]) (stepStructure change)))
+  forM_ [(MetadataBinding,Attributes),(ProjectionBinding "p",Projections),(Query "q",Queries),
+         (PluginPackage "p",Plugins),(PluginConfiguration "p",Configuration),(ModelConfiguration,Configuration),
+         (Tool "t",Tools),(Output "o",Outputs),(View "v",Views),(ValidatorBinding,Validators)] $ \(subject,flag) ->
+    forM_ [Add,Modify,Remove] $ \operation -> do
+      let claims = [operation subject,Modify (Module "Shared")]
+      assert "requires both flags" (covers [Source,flag] claims && not (covers [Source] claims || covers [flag] claims))
+  assert "source needs governance" (not (coversSource Accept (ReadDecision before [Source] False False True) []))
   assert "recipe order" (null (recipeChanges [one,two] [two,one]))
   assert "equal values with different types" (case recipeChanges [one] [recipe "one" BoolScalar] of
     [SnapshotRecipeChange (RecipeId "one") (Just _) (Just _)] -> True

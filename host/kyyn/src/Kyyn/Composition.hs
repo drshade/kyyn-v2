@@ -46,7 +46,7 @@ import Kyyn.Plumbing.Interpreter.BlobStorage (runBlobStorageIO)
 import Kyyn.Plumbing.Capability.BlobStorage (BlobStorage)
 import Kyyn.Domain.Path (DirectoryScope, directoryScope, scopedPath, relativePath)
 import Kyyn.Domain.Plugin (PluginSource(..), pluginSource)
-import Kyyn.Domain.Publication (InitializationTarget(..), AcceptanceResult(..), AcceptanceProblem(..))
+import Kyyn.Domain.Publication (AcceptanceMode(..), InitializationTarget(..), AcceptanceResult(..), AcceptanceProblem(..))
 import qualified Kyyn.Domain.Workspace as Workspace
 import Kyyn.Plumbing.Interpreter.GuestCompilation (GuestBuildEnvironment)
 import qualified Kyyn.Plumbing.Capability.Git as Git
@@ -408,8 +408,9 @@ dispatchEvolution governed host caller request (SelectedKb kb@(KnowledgeBase (Re
                   Left response -> pure response
                   Right commit -> withRuntime host $ \settings -> finish $
                     runChecking host settings . runRootPublication $
-                      acceptanceResult <$> acceptStoredEvolutionAs governed (if caller == Unspecified then Nothing else Just caller) selected commit (workspace identity)
+                      acceptanceResult <$> acceptStoredEvolutionAs mode selected commit (workspace identity)
   where
+    mode = if governed then Governed caller else Ungoverned (if caller == Unspecified then Nothing else Just caller)
     workspace = EvolutionWorkspace kb
     -- The preview is advisory: a refusal or an operational failure while computing it becomes
     -- warnings and must not change the inspection or check it accompanies.

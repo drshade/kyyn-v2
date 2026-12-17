@@ -10,6 +10,7 @@ import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret)
 import Kyyn.Domain.Diagnostic (Diagnostic(Diagnostic), errorDiagnostic)
 import Kyyn.Domain.Vocabulary (CheckedVocabulary)
+import Kyyn.Domain.Publication (AcceptanceMode(..))
 import Kyyn.Domain.Mandate (LocalCaller(..))
 import Kyyn.Domain.Evolution
 import Kyyn.Domain.SnapshotReport
@@ -78,7 +79,7 @@ runEvolutionStore = interpret $ \_ -> \case
   MarkReady workspace -> runExceptT (setState workspace Ready)
   MarkDraft workspace -> runExceptT (setState workspace Draft)
   ExportAcceptedWorkspace actor candidate -> runExceptT (acceptedWorkspace actor (fmap validatedValue candidate))
-  PreviewAcceptedWorkspace candidate -> runExceptT (acceptedWorkspace Nothing candidate)
+  PreviewAcceptedWorkspace candidate -> runExceptT (acceptedWorkspace (Ungoverned Nothing) candidate)
   ReadWorkspace location -> runExceptT (readWorkspace location)
   MatchesCapturedInputs (EvolutionContext kb identity _ captured) -> runExceptT $ do
     current <- readWorkspace (EvolutionWorkspace kb identity)
@@ -94,10 +95,13 @@ runEvolutionStore = interpret $ \_ -> \case
 
 -- The retained workspace an accepting commit stores, with the report archived as result.dhall.
 acceptedWorkspace :: (FileSystem.FileSystem :> es, WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es, DhallHandling.DhallHandling :> es)
-  => Maybe LocalCaller -> Candidate Root -> ExceptT [Diagnostic] (Eff es) (TreePath, FileTree)
-acceptedWorkspace acceptor (Candidate (EvolutionContext kb@(KnowledgeBase (Repository scope) _) identity selectedBefore
+  => AcceptanceMode -> Candidate Root -> ExceptT [Diagnostic] (Eff es) (TreePath, FileTree)
+acceptedWorkspace mode (Candidate (EvolutionContext kb@(KnowledgeBase (Repository scope) _) identity selectedBefore
     (WorkspaceSnapshot (WorkspaceManifest author _ selected name explanation _ kind) target change _)) report root) = do
-  let Root after _ code _ = root
+  let acceptor = case mode of
+        Governed actor -> Just actor
+        Ungoverned actor -> actor
+      Root after _ code _ = root
       revision = beforeRevision selectedBefore
   unless (revision == selected && target == code) (throwE [errorDiagnostic "evolution.archive-context"
     "Checked root or Before revision disagrees with captured workspace inputs"])
@@ -109,8 +113,8 @@ acceptedWorkspace acceptor (Candidate (EvolutionContext kb@(KnowledgeBase (Repos
     Just _ -> ExceptT (Right <$> FileSystem.readTree notesScope)
   -- Notes are deliberately outside capture. A direct principal reviewing
   -- a proposal must not endorse additional, unseen archive files.
-  case acceptor of
-    Just (Impersonate _) -> unless (null (files notes)) $
+  case mode of
+    Governed (Impersonate _) -> unless (null (files notes)) $
       throwE [errorDiagnostic "proposal.notes" "Principal acceptance requires a proposal without notes"]
     _ -> pure ()
   encoded <- ExceptT (WorkspaceSnapshotCodec.encodeWorkspaceSnapshot

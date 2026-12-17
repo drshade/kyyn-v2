@@ -5,6 +5,7 @@ module Kyyn.Porcelain.Capability.EvolutionAuthoring
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
 import Effectful.Dispatch.Dynamic (send)
 import Data.Text (Text)
+import Kyyn.Domain.EvolutionScope (Claim)
 import Kyyn.Domain.SourceProposal (SourceStep)
 import Kyyn.Domain.Mandate (LocalCaller)
 import Kyyn.Domain.Root (Root)
@@ -23,6 +24,7 @@ import Kyyn.Types.KnowledgeBase (RecipeId)
 data ProposalProblem = ProposalInput [Diagnostic] | ProposalDenied
 
 data EvolutionAuthoring :: Effect where
+  ObserveSource :: CapturedEvolution -> EvolutionAuthoring m (Either [Diagnostic] [Claim])
   VerifySource :: FileTree -> FileTree -> EvolutionReport -> EvolutionAuthoring m (Either [Diagnostic] [SourceStep])
   PlanAssertions :: Root -> Text -> EvolutionAuthoring m (Either ProposalProblem (Root, EvolutionReport, [AssertionEffects], FileTree))
   WriteProposal :: KnowledgeBase -> WorkspaceSnapshot -> EvolutionAuthoring m (Either [Diagnostic] EvolutionWorkspace)

@@ -72,7 +72,7 @@ import Kyyn.Schema
 links :: AttributeDecl 'One EntityId
 links = attribute "links"
 `);
-  const manifest = fs.readFileSync(path.join(root,'kb.dhall'),'utf8')
+  let manifest = fs.readFileSync(path.join(root,'kb.dhall'),'utf8')
     .replace('"Main.items"','"Main.items", "Links.links"');
   write('kb.dhall',manifest);
   write('src/Access.hs',`module Access where
@@ -327,6 +327,7 @@ evolution = prepare (pure ()) $ step (Rationale "private reasoning" []) [Modify 
   const rejected = queryDraft('no-query');
   refused(sourceCommand('no-query',['check',rejected.id],1));
   refused(sourceCommand('author',['check',rejected.id],1));
+  assert(!fs.existsSync(path.join(cache,'latest',rejected.id)));
   // An operator validating the same capture cannot lend its originator a grant.
   op(['check',rejected.id]);
   op(['ready',rejected.id]);
@@ -351,6 +352,7 @@ evolution = prepare (pure ()) $ step (Rationale "private reasoning" []) [Modify 
   refused(accept('publisher',id,1));
   fs.writeFileSync(rows,correct);
   assert.equal(accept('publisher',id).result.accepted,true);
+  manifest = manifest.replace('Sum exact amounts','Sum amounts visible to this caller');
   assert.match(archived(id),/author/);
   assert.match(archived(id),/publisher/);
   // A governed capture with no originator requires a fresh submission.

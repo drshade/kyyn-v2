@@ -66,11 +66,11 @@ runMandateEvaluation
   :: (DhallHandling :> es, GuestCompilation :> es, GuestInspection :> es, GuestExecution :> es, Failure :> es)
   => Eff (MandateEvaluation : es) a -> Eff es a
 runMandateEvaluation = interpret $ \_ -> \case
-  AuthoriseSource caller validated purpose steps -> runExceptT $ do
+  AuthoriseSource caller validated purpose required -> runExceptT $ do
     let Root schema assertions _ _ = validatedValue validated
     full <- ExceptT (pure (checkedKnowledge <$> loadChecked schema assertions))
     decision@(ReadDecision visible _ _ _ _) <- ExceptT (evaluate caller validated ReadView)
-    unless (visible == full && coversSource purpose decision steps) (throwE refused)
+    unless (visible == full && coversSource purpose decision required) (throwE refused)
   AuthoriseRead caller validated -> evaluate caller validated ReadView
   AuthoriseAssertions caller validated purpose changes -> evaluate caller validated (Check purpose changes)
 

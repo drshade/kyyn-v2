@@ -5,7 +5,7 @@ import Control.Monad (unless, forM_)
 import Kyyn.Porcelain.Interpreter.EvolutionScope (checkScope)
 import Kyyn.Domain.SourceProposal (sourceSteps)
 import Kyyn.Domain.EvolutionReport (EvolutionReport(..))
-import Kyyn.Domain.EvolutionScope (ScopeReport(..))
+import Kyyn.Domain.EvolutionScope (ScopeReport(..), effectClaim)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import qualified Data.ByteString.Char8 as Bytes
 import Kyyn.Porcelain.Protocol.AssertionOnly (planAssertions)
@@ -44,6 +44,9 @@ runEvolutionAuthoring
       WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es, FileSystem.FileSystem :> es, DhallHandling :> es)
   => Eff (EvolutionAuthoring : es) a -> Eff es a
 runEvolutionAuthoring = interpret $ \_ -> \case
+  ObserveSource (CapturedEvolution (EvolutionContext _ _ _ (WorkspaceSnapshot _ target _ _)) _ before) -> runExceptT $ do
+    (ScopeReport _ effects,_,_) <- ExceptT (checkScope before target [])
+    pure (map effectClaim effects)
   VerifySource before after report@(EvolutionReport plugins _ scope@(ScopeReport claims _) deltas) -> runExceptT $ do
     let refused = [errorDiagnostic "proposal.invalid" "Source report differs from the checked proposal"]
     observed <- ExceptT (checkScope before after claims)

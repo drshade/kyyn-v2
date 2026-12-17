@@ -1,8 +1,9 @@
 module Kyyn.Domain.Publication
-  ( AcceptanceResult(..), AcceptanceProblem(..), WorkingTreeOutcome(..)
+  ( AcceptanceMode(..), AcceptanceResult(..), AcceptanceProblem(..), WorkingTreeOutcome(..)
   , InitializationTarget(..), InitializationResult(..)
   , CommitPath(..), PathChange(..), PathReason(..) ) where
 
+import Kyyn.Domain.Mandate (LocalCaller)
 import Kyyn.Domain.Diagnostic (Diagnostic)
 import Kyyn.Domain.Evolution (EvolutionId)
 import Kyyn.Domain.Git (GitRevision, LocalBranch)
@@ -15,6 +16,9 @@ data InitializationTarget = InitializationTarget
   deriving (Eq, Show)
 
 data InitializationResult = InitializedRoot GitRevision LocalBranch KnowledgeBase WorkingTreeOutcome
+  deriving (Eq, Show)
+
+data AcceptanceMode = Ungoverned (Maybe LocalCaller) | Governed LocalCaller
   deriving (Eq, Show)
 
 data AcceptanceResult
