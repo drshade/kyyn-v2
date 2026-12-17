@@ -129,6 +129,9 @@ data RootExecution :: Effect where
   ExecuteQuery
     :: PreparedRoot -> QueryDescriptor -> CheckedValue
     -> RootExecution m (Either [Diagnostic] QueryResult)
+  ExecuteProjection
+    :: PreparedRoot -> Text
+    -> RootExecution m (Either [Diagnostic] [(EntityId, CheckedValue)])
   PrepareOutput
     :: Root -> OutputDescriptor -> CheckedValue -> RootExecution m PreparedOutput
 
@@ -141,7 +144,8 @@ runRootExecution
 ```
 
 `PreparedRoot` is an opaque capability value containing the selected Root, its
-compiled validator, and registered query descriptors with their compiled entries.
+compiled validator, registered query descriptors and named projections
+with their checked descriptions, result contracts and compiled entries.
 Preparation reads the captured definition once, inspects query contracts and
 compiles every registered entry without executing validators or queries. It does
 not load examples or mint Validated. Constructor access belongs to the porcelain
@@ -188,6 +192,29 @@ the logical read trace from ADR 0009. Unknown names, changed contracts, invalid
 arguments return diagnostics; compilation rejection belongs to preparation. Process failure, malformed
 replies and a returned value violating its contract remain operational Failure.
 Examples compare the checked result, not the trace.
+
+`ExecuteProjection` resolves a public projection name from that prepared
+snapshot. Call it only after successful validation of that same root.
+Use the [structural coverage](0031-typed-assertions.md#inspectable-products-on-read)
+of its checked assertions to obtain the complete subject keys in canonical
+order. Return an empty batch immediately if none qualify.
+
+Invoke one retained guest entry for the requested projection and snapshot,
+using the [snapshot query interpreter](0009-capabilities.md) and its read
+trace rules. The guest applies the registered product to each requested
+complete subject using `project`, evaluates the authored constructor and
+computed reads, and encodes each result with the registered codec. Skip
+incomplete subjects before running computations. Do not generate separate
+authored queries or run a guest per row. Keep projection dispatch separate
+from ordinary query names, even for equal text.
+
+Check the entire reply against the requested ordered keys and the result
+contract. Preserve keys independently of the result, including when two
+subjects produce identical values. Unknown names are diagnostics. A missing,
+extra, reordered or duplicate key, a missing input reported for a complete
+key, an invalid value or a guest failure fails the batch under the query
+failure rules. Never return partial success or reinterpret a failed
+computation as missing data. No result or trace is persisted as KB data.
 
 Effectful entry evaluation belongs to [EvolutionExecution](0010-evolutions.md),
 not this snapshot-checking/query effect. It derives `After`, generates bindings,

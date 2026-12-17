@@ -423,6 +423,12 @@ place of projection information. Explicit projection commands report the
 failure. Never bypass snapshot validation or substitute a different
 revision when the snapshot itself is unavailable.
 
+[Web projection details](0023-interaction.md) additionally request
+[executed results](0011-validation.md) on the same validated snapshot.
+Keep this a separate operation. Catalogue, reverse uses, entity inspection
+and CLI coverage remain structural. Do not run projection bodies while
+answering those requests.
+
 Query commands accept `--evolution ID` and then use the draft's latest saved
 successfully checked candidate under the same rule as
 [draft queries in Web](#kb-owned-domain-views): captured evaluation inputs must
