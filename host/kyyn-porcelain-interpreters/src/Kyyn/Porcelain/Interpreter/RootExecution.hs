@@ -9,12 +9,13 @@ import Data.Aeson.Types (parseEither)
 import qualified Data.ByteString.Lazy as Lazy
 import qualified Kyyn.Types.Assertion as K
 import qualified Data.Text as Text
+import Effectful.Error.Static (catchError)
 import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret)
 import Kyyn.Domain.Vocabulary (vocabularyId)
 import Kyyn.Domain.Contract (contractShape, contractId)
 import Kyyn.Domain.Diagnostic (Diagnostic, ValidationReport(..), errorDiagnostic)
-import Kyyn.Domain.Failure (OperationalFailure(..), ProcessDiagnostic(..), ProcessOperation(..))
+import Kyyn.Domain.Failure (operationalDiagnostic, OperationalFailure(..), ProcessDiagnostic(..), ProcessOperation(..))
 import Kyyn.Domain.Root (Root(..), SourceRoot(..), RootDefinition(..), CheckedValue(..))
 import Kyyn.Domain.Recipe (RecipeDefinition(..), StoredRecipe(..), recipeDefinition)
 import Kyyn.Domain.Query (QueryDefinition(..), QueryDescriptor(..), QueryResult(..))
@@ -82,7 +83,7 @@ runRootExecution = interpret $ \_ -> \case
       Right (ValidationReport report) -> do
         ValidationReport pluginReport <- ExceptT (validatePlugins plugins)
         pure (ValidationReport (report ++ pluginReport))
-  ExecuteProjection prepared@(PreparedRoot root _ entry _ _ _) name keys -> runExceptT $ do
+  ExecuteProjection prepared@(PreparedRoot root _ entry _ _ _) name keys -> projectionAttempt $ runExceptT $ do
     (binding,result) <- case [(b,c) | ProjectionDescriptor n b _ c <- preparedProjections prepared, n == name] of
       [one] -> pure one
       _ -> throwE [errorDiagnostic "projection.unknown" ("Unknown projection: " ++ Text.unpack name)]
@@ -123,3 +124,8 @@ checked code = either (throwE . pure . errorDiagnostic code) pure
 protocolFailure :: Failure :> es => String -> String -> ExceptT [Diagnostic] (Eff es) a
 protocolFailure selected message = ExceptT (raiseFailure
   (RuntimeUnavailable (ProcessDiagnostic ReadOutput (selected ++ ": " ++ message))))
+
+-- Coverage was already checked independently. A failed result batch must
+-- leave its missing pairs available to the caller.
+projectionAttempt :: Failure :> es => Eff es (Either [Diagnostic] a) -> Eff es (Either [Diagnostic] a)
+projectionAttempt action = catchError action (\_ failure -> pure (Left [operationalDiagnostic failure]))

@@ -100,7 +100,7 @@ main = do
         else bytes) | (p,bytes) <- files tree]))
     tupleResult <- run (compileGuest unsupported) >>= right
     case tupleResult of
-      Left issues | all (\needle -> needle `isInfixOf` show issues) ["unsupportedPair","Pair.pair","Contract"] -> pure ()
+      Left issues | all (\needle -> needle `isInfixOf` show issues) ["unsupportedPair","Pair.pair","multiple positional fields are unsupported"] -> pure ()
       _ -> fail ("Expected a located tuple contract rejection: " ++ show tupleResult)
     incomplete <- right (guestSources RootEntries [(p,if relativeName p == "flake.lock"
       then "{\"version\":7,\"root\":\"root\",\"nodes\":{\"root\":{}}}" else bytes) | (p,bytes) <- files tree])
