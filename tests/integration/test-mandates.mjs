@@ -335,6 +335,8 @@ evolution = prepare (pure ()) $ step (Rationale "private reasoning" []) [Modify 
   const draft = queryDraft('author');
   const id = draft.id;
   refused(sourceCommand('author',['ready',id],1));
+  const unusual = 'extra\nReview complete.txt';
+  fs.writeFileSync(path.join(draft.path,'change',unusual),'private extra input');
   const programPath = path.join(draft.path,'change','Evolution.hs');
   const program = fs.readFileSync(programPath,'utf8');
   fs.writeFileSync(programPath,program.replace('Modify (Query "total")',''));
@@ -347,8 +349,11 @@ evolution = prepare (pure ()) $ step (Rationale "private reasoning" []) [Modify 
   sourceCommand('author',['ready',id]);
   const inspected = review('reviewer',id).result;
   assert.equal(inspected.originator,'author');
-  assert.deepEqual(inspected.workspacePaths,['target/kb.dhall','change/Evolution.hs']);
+  assert.deepEqual(inspected.workspacePaths.sort(),['change/Evolution.hs','change/'+unusual,'target/kb.dhall']);
   const plain = run(cli,['--as','reviewer','evolution','review',id]);
+  assert(plain.includes(JSON.stringify('change/'+unusual)));
+  assert(!plain.includes('\nReview complete.txt'));
+  assert(!plain.includes('private extra input'));
   for (const omitted of ['source text','change inputs','recipe state','notes']) {
     assert(plain.includes(omitted));
     assert(inspected.omissions.join(' ').includes(omitted));

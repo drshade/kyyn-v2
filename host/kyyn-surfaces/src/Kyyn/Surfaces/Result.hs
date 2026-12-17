@@ -239,8 +239,8 @@ proposalReview identity revision (who,steps,paths) = success
   (object ["id" .= evolutionIdName identity,"base" .= revisionName revision,
     "originator" .= origin,"operator" .= (who == LocalOperator),"rationaleOmitted" .= True,
     "omissions" .= omissions,"workspacePaths" .= paths,"steps" .= map step steps])
-  (["Proposal " ++ evolutionIdName identity ++ " from " ++ Text.unpack origin,
-    "Base " ++ revisionName revision] ++ omissions ++ map ("  " ++) paths ++ concat (zipWith display [1::Int ..] steps))
+  (["Proposal " ++ evolutionIdName identity ++ " from " ++ show origin,
+    "Base " ++ revisionName revision] ++ omissions ++ map (("  " ++) . show) paths ++ concat (zipWith display [1::Int ..] steps))
   where
     omissions = ["Review omits archived rationale, evidence references and notes."] ++
       ["Review omits source text, change inputs and recipe state. Inspect the workspace files before accepting." | not (null paths)]
@@ -256,7 +256,7 @@ proposalReview identity revision (who,steps,paths) = success
        "recipes" .= [key | RecipeId key <- recipes]]
     display index (SourceStep (AssertionEffects edits net) claims recipes) =
       ["Step " ++ show index ++ " " ++ show (fmap relativeName claim) | claim <- claims] ++
-      ["Recipe definition " ++ Text.unpack key | RecipeId key <- recipes] ++
+      ["Recipe definition " ++ show key | RecipeId key <- recipes] ++
       ["Step " ++ show index ++ " requests"] ++ concatMap rows edits ++ ["Net change"] ++ rows net
     rows (K.Changes old new) = map (line "- ") old ++ map (line "+ ") new
     line prefix = (prefix ++) . Text.unpack . Text.decodeUtf8 . K.rowBytes
