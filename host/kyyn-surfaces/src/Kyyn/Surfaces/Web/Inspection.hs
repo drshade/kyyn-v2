@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedRecordDot, OverloadedStrings #-}
 module Kyyn.Surfaces.Web.Inspection
-  ( InspectionRoute(..), renderInspection, renderInspectionError, pageDocument, inspectionLink, connectorFor, localRoute ) where
+  ( InspectionRoute(..), renderVisible, renderInspection, renderInspectionError, pageDocument, inspectionLink, connectorFor, localRoute ) where
 
 import qualified Data.Map.Strict as Map
 import Kyyn.Domain.Evidence (Evidence(..), EvidencePayload(..), EvidenceId(..), EvidenceFingerprint(..), FetchSummary(..), FetchId(..), FetchReport(..))
@@ -68,90 +68,16 @@ type ProjectionRead = Maybe (Either [Diagnostic] ([Diagnostic],ProjectionReport)
 renderInspection :: Maybe EvolutionId -> Either [Diagnostic] SnapshotInspection -> Either [Diagnostic] (V.CheckedVocabulary,Either [Diagnostic] Catalogue) -> ProjectionRead -> InspectionRoute
   -> ([RecordHistoryEntry],[Diagnostic]) -> [EvolutionSummary] -> Maybe EvolutionInspection -> Maybe DeclarationInspection -> LocalInspection -> CatalogueInspection -> Either [Diagnostic] (Html ())
 renderInspection selected snapshot model records route history summaries evolution declaration local@(LocalInspection _ _ references) catalogue = do
+  let facts = case snapshot of
+        Right (SnapshotInspection _ _ _ raw _) -> either (const Nothing) Just (parseSnapshot raw)
+        Left _ -> Nothing
   (title,body) <- case route of
     IndexPage -> Right ("Knowledge base", indexBody selected snapshot summaries >> catalogueIndex selected snapshot catalogue >> localIndex local)
     EvolutionPage identity -> case evolution of
       Just details -> Right ("Evolution " <> Text.pack (evolutionIdName identity), evolutionBody selected snapshot details references)
       Nothing -> missing "evolution" (evolutionIdName identity)
-    ProjectionsPage -> do
-      (root,entries) <- model
-      pure ("Projections",either diagnosticsBody (projectionIndex selected root facts) entries)
-    ProjectionPage name -> do
-      (root,entries) <- model
-      case entries of
-        Left issues -> pure (name,diagnosticsBody issues)
-        Right ps -> case [(binding,plan,output) | ProjectionDescriptor n binding plan output <- ps,n == name] of
-          [(binding,plan,output)] -> pure (name,projectionBody selected root binding plan output records)
-          _ -> missing "projection" (Text.unpack name)
-    AttributePage key -> do
-      (root,entries) <- model
-      contract@(V.CheckedAttribute binding _ card c) <- maybe (missing "attribute" (Text.unpack (K.attributeKey key))) Right (V.lookupAttribute key root)
-      pure (K.attributeKey key,do
-        p_ (toHtml (Text.unpack binding ++ " · " ++ show card ++ " " ++ haskellType (rootType c)))
-        h2_ "Participating projections"
-        either diagnosticsBody (attributeUses selected key) entries
-        h2_ "Current assertions"
-        forM_ facts (attributeBody selected contract . K.assertions))
-    RecordPage key identity -> do
-      (root,rows) <- snapshot >>= assertionRows
-      let name = K.attributeKey key
-          entityKeyText = K.entityKey identity
-          matching = [v | K.Assertion e a v <- rows,e == identity,a == key]
-      when (null matching) (missing "record" (Text.unpack entityKeyText))
-      pure (name <> " / " <> entityKeyText,do
-        p_ $ entityLink selected entityKeyText
-        case V.lookupAttribute key root of
-          Just (V.CheckedAttribute _ _ _ c) | not (null matching) -> do
-            p_ $ a_ [href_ (inspectionLink selected ["attributes",name])] (toHtml name)
-            forM_ matching (renderValue selected (contractShape c) . K.valueJSON)
-          _ -> p_ "No current assertions for this pair."
-        p_ $ a_ [href_ (inspectionLink selected ["records",name,entityKeyText,"history"])] "View retained history")
-    EntitiesPage | Left _ <- snapshot -> unavailable "Entities"
-    EntityGraphPage _ | Left _ <- snapshot -> unavailable "Relationships"
-    EntityPage _ | Left _ <- snapshot -> unavailable "Entity"
-    EntitiesPage -> do
-      (root,rows) <- snapshot >>= assertionRows
-      pure ("Entities",entityDirectory selected root rows)
-    AttributesPage -> do
-      (root,_) <- model
-      pure ("Attributes",case facts of
-        Just k -> attributeDirectory selected root (K.assertions k)
-        Nothing -> ul_ $ forM_ (V.rootSchema root) $ \(V.CheckedAttribute _ key card c) -> li_ $ do
-          attributeLink selected key
-          toHtml (" · " ++ show card ++ " " ++ haskellType (rootType c)))
-    EntityGraphPage identity -> do
-      (_,rows) <- snapshot >>= assertionRows
-      pure ("Relationships",relationships True selected identity rows)
-    EntityPage identity -> do
-      (root,rows) <- snapshot >>= assertionRows
-      let pairs = [(a,v) | K.Assertion e a v <- rows,e == identity]
-          entityKeyText = K.entityKey identity
-          title = entityKeyText <> maybe "" (" — " <>) (entityTitle root pairs)
-      pure (title,do
-        when (null pairs) (p_ "This entity has no current assertions.")
-        dl_ $ forM_ pairs $ \(key,v) -> forM_ (V.lookupAttribute key root) $ \(V.CheckedAttribute _ _ _ c) -> do
-          let name = K.attributeKey key
-          dt_ $ a_ [href_ (inspectionLink selected ["records",name,entityKeyText])] (toHtml name)
-          dd_ $ renderValue selected (contractShape c) (K.valueJSON v)
-        unless (null pairs) $ forM_ facts $ \k -> do
-          h2_ "Projections"
-          either diagnosticsBody (entityUses selected k identity) (model >>= snd)
-        relationships False selected identity rows
-        p_ $ a_ [href_ (inspectionLink selected ["entities",entityKeyText,"history"])] "View retained history")
     EntityHistoryPage identity -> Right (K.entityKey identity,historyBody selected history)
     HistoryPage name identity -> Right (K.attributeKey name <> " / " <> K.entityKey identity, historyBody selected history)
-    TypePage name -> do
-      SnapshotInspection _ _ (Root root _ _ _) _ _ <- snapshot
-      (target,c) <- case [(t,contract) | V.CheckedAttribute _ _ _ contract <- V.rootSchema root,
-          t@(Algebraic _ _ _) <- reachableTypes (rootType contract), haskellType t == name] of
-        t:_ -> Right t
-        _ -> missing "type" name
-      pure (Text.pack name,do
-        typeBody (inspectionLink selected . ("types":) . pure . Text.pack) c target
-        h2_ "Used by attributes"
-        ul_ $ forM_ (V.rootSchema root) $ \(V.CheckedAttribute _ key _ contract) ->
-          when (name `elem` map haskellType (reachableTypes (rootType contract))) $
-            li_ (attributeLink selected key))
     RecipeTypePage recipeName name -> do
       SnapshotInspection _ _ (Root _ _ _ recipes) _ _ <- snapshot
       contract <- case [contract | NamedRecipe (RecipeId actual) (StoredRecipe _ _ contract _) <- recipes, actual == recipeName] of
@@ -210,6 +136,7 @@ renderInspection selected snapshot model records route history summaries evoluti
     RecipePage name -> do
       (title,content) <- declared (Text.unpack name)
       pure (title, p_ (a_ [href_ ("/runs?recipe=" <> Text.decodeUtf8 (urlEncode True (Text.encodeUtf8 name)))] "Recorded runs") >> content)
+    _ -> modelBody True selected (snapshot >>= assertionRows) model facts records route
   pure $ document selected snapshot title $ do
     case (snapshot,model) of
       (Left problems,Right _) -> do
@@ -219,12 +146,6 @@ renderInspection selected snapshot model records route history summaries evoluti
       _ -> mempty
     body
   where
-    unavailable heading = do
-      _ <- model
-      pure (heading,when (selected /= Nothing) (p_ "Run evolution check before browsing draft entities."))
-    facts = case snapshot of
-      Right (SnapshotInspection _ _ _ raw _) -> either (const Nothing) Just (parseSnapshot raw)
-      Left _ -> Nothing
     scopedType contract link name = case [t | t <- reachableTypes (rootType contract), haskellType t == name] of
       t:_ -> Right (Text.pack name,typeBody link contract t)
       _ -> missing "type" name
@@ -233,6 +154,123 @@ renderInspection selected snapshot model records route history summaries evoluti
       case declaration of
         Just value -> Right (Text.pack name,declarationBody selected current value)
         Nothing -> missing "declaration" name
+    missing kind name = Left [errorDiagnostic "inspection.unknown" ("Unknown " ++ kind ++ ": " ++ name)]
+
+-- This renderer receives only public descriptors and the caller's read view.
+-- It has no snapshot, source files, recipe state or historical reports.
+renderVisible :: Text -> V.CheckedVocabulary -> K.Knowledge -> Catalogue -> [QueryDescriptor]
+  -> InspectionRoute -> Maybe ProjectionReport -> Maybe Value -> Either [Diagnostic] (Html ())
+renderVisible context schema knowledge projections queries route report result = do
+  (title,body) <- case route of
+    IndexPage -> Right ("Knowledge base",do
+      h2_ "Business model"
+      ul_ $ forM_ ["Entities","Attributes","Projections"] $ \label -> li_ $
+        a_ [href_ (inspectionLink Nothing [Text.toLower label])] (toHtml label)
+      h2_ "Queries"
+      ul_ $ forM_ queries $ \(QueryDescriptor name description _ _) -> li_ $ do
+        a_ [href_ (inspectionLink Nothing ["queries",Text.pack name])] (toHtml name)
+        toHtml (" · " ++ description))
+    QueryPage name supplied -> case [q | q@(QueryDescriptor n _ _ _) <- queries,n == name] of
+      [QueryDescriptor _ description input output] -> Right (Text.pack name,do
+        p_ (toHtml description)
+        dl_ $ do
+          dt_ "Input"; dd_ (toHtml (haskellType (rootType input)))
+          dt_ "Result"; dd_ (toHtml (haskellType (rootType output)))
+        form_ [method_ "get"] $ do
+          input_ [name_ "input",value_ (fromMaybe "{=}" supplied), placeholder_ "Dhall input"]
+          button_ [type_ "submit"] "Run query"
+        forM_ result $ \value -> h2_ "Result" >> renderValue Nothing (contractShape output) value)
+      _ -> Left [errorDiagnostic "inspection.unknown" "Unknown query"]
+    _ -> modelBody False Nothing (Right (schema,K.assertions knowledge)) (Right (schema,Right projections))
+      (Just knowledge) (fmap (Right . ([],)) report) route
+  pure (pageWithNavigation False Nothing (Just (p_ [class_ "context"] (toHtml context))) title mempty body)
+
+modelBody :: Bool -> Maybe EvolutionId -> Either [Diagnostic] (V.CheckedVocabulary,[K.Assertion])
+  -> Either [Diagnostic] (V.CheckedVocabulary,Either [Diagnostic] Catalogue) -> Maybe K.Knowledge
+  -> ProjectionRead -> InspectionRoute -> Either [Diagnostic] (Text,Html ())
+modelBody showHistory selected snapshot model facts records route = case route of
+    ProjectionsPage -> do
+      (root,entries) <- model
+      pure ("Projections",either diagnosticsBody (projectionIndex selected root facts) entries)
+    ProjectionPage name -> do
+      (root,entries) <- model
+      case entries of
+        Left issues -> pure (name,diagnosticsBody issues)
+        Right ps -> case [(binding,plan,output) | ProjectionDescriptor n binding plan output <- ps,n == name] of
+          [(binding,plan,output)] -> pure (name,projectionBody selected root binding plan output records)
+          _ -> missing "projection" (Text.unpack name)
+    AttributePage key -> do
+      (root,entries) <- model
+      contract@(V.CheckedAttribute binding _ card c) <- maybe (missing "attribute" (Text.unpack (K.attributeKey key))) Right (V.lookupAttribute key root)
+      pure (K.attributeKey key,do
+        p_ (toHtml (Text.unpack binding ++ " · " ++ show card ++ " " ++ haskellType (rootType c)))
+        h2_ "Participating projections"
+        either diagnosticsBody (attributeUses selected key) entries
+        h2_ "Current assertions"
+        forM_ facts (attributeBody selected contract . K.assertions))
+    RecordPage key identity -> do
+      (root,rows) <- snapshot
+      let name = K.attributeKey key
+          entityKeyText = K.entityKey identity
+          matching = [v | K.Assertion e a v <- rows,e == identity,a == key]
+      when (null matching) (missing "record" (Text.unpack entityKeyText))
+      pure (name <> " / " <> entityKeyText,do
+        p_ $ entityLink selected entityKeyText
+        case V.lookupAttribute key root of
+          Just (V.CheckedAttribute _ _ _ c) | not (null matching) -> do
+            p_ $ a_ [href_ (inspectionLink selected ["attributes",name])] (toHtml name)
+            forM_ matching (renderValue selected (contractShape c) . K.valueJSON)
+          _ -> p_ "No current assertions for this pair."
+        when showHistory $ p_ $ a_ [href_ (inspectionLink selected ["records",name,entityKeyText,"history"])] "View retained history")
+    EntitiesPage | Left _ <- snapshot -> unavailable "Entities"
+    EntityGraphPage _ | Left _ <- snapshot -> unavailable "Relationships"
+    EntityPage _ | Left _ <- snapshot -> unavailable "Entity"
+    EntitiesPage -> do
+      (root,rows) <- snapshot
+      pure ("Entities",entityDirectory selected root rows)
+    AttributesPage -> do
+      (root,_) <- model
+      pure ("Attributes",case facts of
+        Just k -> attributeDirectory selected root (K.assertions k)
+        Nothing -> ul_ $ forM_ (V.rootSchema root) $ \(V.CheckedAttribute _ key card c) -> li_ $ do
+          attributeLink selected key
+          toHtml (" · " ++ show card ++ " " ++ haskellType (rootType c)))
+    EntityGraphPage identity -> do
+      (_,rows) <- snapshot
+      pure ("Relationships",relationships True selected identity rows)
+    EntityPage identity -> do
+      (root,rows) <- snapshot
+      let pairs = [(a,v) | K.Assertion e a v <- rows,e == identity]
+          entityKeyText = K.entityKey identity
+          title = entityKeyText <> maybe "" (" — " <>) (entityTitle root pairs)
+      pure (title,do
+        when (null pairs) (p_ "This entity has no current assertions.")
+        dl_ $ forM_ pairs $ \(key,v) -> forM_ (V.lookupAttribute key root) $ \(V.CheckedAttribute _ _ _ c) -> do
+          let name = K.attributeKey key
+          dt_ $ a_ [href_ (inspectionLink selected ["records",name,entityKeyText])] (toHtml name)
+          dd_ $ renderValue selected (contractShape c) (K.valueJSON v)
+        unless (null pairs) $ forM_ facts $ \k -> do
+          h2_ "Projections"
+          either diagnosticsBody (entityUses selected k identity) (model >>= snd)
+        relationships False selected identity rows
+        when showHistory $ p_ $ a_ [href_ (inspectionLink selected ["entities",entityKeyText,"history"])] "View retained history")
+    TypePage name -> do
+      (root,_) <- snapshot
+      (target,c) <- case [(t,contract) | V.CheckedAttribute _ _ _ contract <- V.rootSchema root,
+          t@(Algebraic _ _ _) <- reachableTypes (rootType contract), haskellType t == name] of
+        t:_ -> Right t
+        _ -> missing "type" name
+      pure (Text.pack name,do
+        typeBody (inspectionLink selected . ("types":) . pure . Text.pack) c target
+        h2_ "Used by attributes"
+        ul_ $ forM_ (V.rootSchema root) $ \(V.CheckedAttribute _ key _ contract) ->
+          when (name `elem` map haskellType (reachableTypes (rootType contract))) $
+            li_ (attributeLink selected key))
+    _ -> Left [errorDiagnostic "mandate.refused" "Unavailable in this read view"]
+  where
+    unavailable heading = do
+      _ <- model
+      pure (heading,when (selected /= Nothing) (p_ "Run evolution check before browsing draft entities."))
     missing kind name = Left [errorDiagnostic "inspection.unknown" ("Unknown " ++ kind ++ ": " ++ name)]
 
 renderInspectionError :: Maybe EvolutionId -> [Diagnostic] -> Html ()
@@ -274,7 +312,10 @@ document selected snapshot title content = pageDocument selected (Just banner) t
       Left _ -> maybe "Accepted KB" (\i -> "Draft " <> Text.pack (evolutionIdName i)) selected
 
 pageDocument :: Maybe EvolutionId -> Maybe (Html ()) -> Text -> Html () -> Html () -> Html ()
-pageDocument selected banner title extraHead content = doctypehtml_ $ do
+pageDocument = pageWithNavigation True
+
+pageWithNavigation :: Bool -> Maybe EvolutionId -> Maybe (Html ()) -> Text -> Html () -> Html () -> Html ()
+pageWithNavigation full selected banner title extraHead content = doctypehtml_ $ do
   head_ $ do
     meta_ [charset_ "utf-8"]
     meta_ [name_ "viewport", content_ "width=device-width, initial-scale=1"]
@@ -290,9 +331,10 @@ pageDocument selected banner title extraHead content = doctypehtml_ $ do
       a_ [href_ (inspectionLink selected ["entities"])] "Entities"
       a_ [href_ (inspectionLink selected ["attributes"])] "Attributes"
       a_ [href_ (inspectionLink selected ["projections"])] "Projections"
-      a_ [href_ "/kb/"] "Views"
-      a_ [href_ "/runs"] "Runs"
-      a_ [href_ "/flows"] "Flows"
+      when full $ do
+        a_ [href_ "/kb/"] "Views"
+        a_ [href_ "/runs"] "Runs"
+        a_ [href_ "/flows"] "Flows"
       case selected of Nothing -> mempty; Just _ -> a_ [href_ "/"] "Accepted KB"
     maybe mempty id banner
     h1_ (toHtml title)

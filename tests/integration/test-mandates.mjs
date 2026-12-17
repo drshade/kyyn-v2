@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const cli = fs.realpathSync(process.argv[2]);
@@ -22,6 +23,34 @@ const call = (args, expected) => JSON.parse(run(cli, ['--json', ...args], expect
 const commit = () => { run('git', ['add', 'root']); run('git', ['commit','-qm','Snapshot']); };
 const write = (p, value) => fs.writeFileSync(path.join(root,p),value);
 const query = ['root','query','execute','total'];
+async function serve(options, test) {
+  const child = spawn(cli,[...options,'web','serve','--port','0'],{cwd:kb,env});
+  const exit = once(child,'exit');
+  let log = '';
+  child.stderr.on('data', x => log += x);
+  try {
+    const url = await new Promise((resolve,reject) => {
+      const timer = setTimeout(() => reject(new Error('Web startup timeout: '+log)),30000);
+      child.stdout.on('data', x => {
+        log += x;
+        const match = log.match(/Serving (http:\/\/127\.0\.0\.1:\d+)\//);
+        if (match) { clearTimeout(timer); resolve(match[1]); }
+      });
+      exit.then(() => { clearTimeout(timer); reject(new Error(log)); });
+    });
+    async function read(route,status=200,post=false) {
+      const response = await fetch(url+route,post ? {
+        method:'POST',headers:{'Content-Type':'application/json'},body:'{}'
+      } : {});
+      const text = await response.text();
+      assert.equal(response.status,status,route+' '+text.slice(-500));
+      assert.match(response.headers.get('cache-control'),/no-store/);
+      assert(!text.includes('private-policy-failure'));
+      return text;
+    }
+    await test(read);
+  } finally { child.kill(); await exit; }
+}
 const alice = ['--as','alice'];
 try {
   run('git', ['init','-q']);
@@ -34,8 +63,18 @@ try {
   run('git',['add','root']);
   nix(['flake','lock'],root);
   const row = (key,amount) => JSON.stringify([key,'items',['record',[['amount',['scalar','decimal',['100'],amount]]]]]);
-  write('assertions.jsonl',row('a','5')+'\n'+row('b','3')+'\n');
-  const manifest = fs.readFileSync(path.join(root,'kb.dhall'),'utf8');
+  const facts = amount => [row('a',amount),'["a","links",["ref","b"]]',row('b','3'),
+    '["b","links",["ref","private-target"]]',''].join('\n');
+  write('assertions.jsonl',facts('5'));
+  write('src/Links.hs',`{-# LANGUAGE DataKinds #-}
+module Links where
+import Kyyn.Schema
+links :: AttributeDecl 'Many EntityId
+links = attribute "links"
+`);
+  const manifest = fs.readFileSync(path.join(root,'kb.dhall'),'utf8')
+    .replace('"Main.items"','"Main.items", "Links.links"');
+  write('kb.dhall',manifest);
   write('src/Access.hs',`module Access where
 import Kyyn.Mandate
 import Kyyn.Schema
@@ -70,13 +109,61 @@ policy _ _ = Nothing
   call([...alice,'root','schema','list']);
   for (const args of [['root','entity','show','b'],['root','assertion','show','items','b'],
     ['root','show'],['evolution','list'],['guest','module','list','--evolution','draft'],
-    [...query,'--evolution','draft'],['secret','list'],['web','serve','--port','0']]) {
+    [...query,'--evolution','draft'],['secret','list'],['web','serve','--port','0','--evolution','draft']]) {
     assert.equal(call([...alice,...args],1).diagnostics[0].code,'mandate.refused');
   }
   assert.equal(call(['--operator','web','serve'],1).diagnostics[0].code,'mandate.refused');
   const bad = call(['--as','broken',...query],1);
   assert.equal(bad.diagnostics[0].code,'mandate.refused');
   assert(!JSON.stringify(bad).includes('private-policy-failure'));
+  const queryPath = '/kb/queries/total';
+  for (const [options,amount,count] of [[alice,5,1],[['--as','bob'],3,1],[['--as','manager'],8,2],[[],0,0]]) {
+    await serve(options,async read => {
+      const reply = JSON.parse(await read(queryPath+'?as=manager&operator=true',200,true));
+      assert.equal(Number(reply.result),amount);
+      assert.equal(reply.context.principal,options[1] ?? null);
+      const html = await read('/queries/total?input=%7B%3D%7D');
+      assert.match(html,/<h2>Result<\/h2>/);
+      assert(!html.includes('module Queries'));
+      const projection = await read('/projections/inventory');
+      assert(projection.includes('Projected records ('+count+')'));
+      const graph = await read('/entities/a/graph');
+      assert.equal(graph.includes('private-target'),options[1] === 'manager' || options[1] === 'bob');
+      if (options !== alice) return;
+      await read(queryPath+'?evolution=draft',403,true);
+      const home = await read('/');
+      assert(home.includes('Visible to principal alice'));
+      assert(!home.includes('href="/runs"'));
+      assert(!(await read('/entities?as=manager')).includes('href="/entities/b"'));
+      assert(!(await read('/entities/a')).includes('retained history'));
+      assert((await read('/entities/b')).includes('no current assertions'));
+      assert(!(await read('/attributes/links')).includes('private-target'));
+      assert(!(await read('/records/links/a')).includes('private-target'));
+      for (const route of ['/entities/a/history','/records/items/a/history','/records/items/b',
+          '/entities?evolution=draft','/evolutions/draft','/tools/secret','/kb/views/private/',
+          '/kb/kyyn.js','/runs','/flows','/outputs/private','/recipes/private','/plugins/private']) {
+        await read(route,403);
+      }
+      write('kb.dhall','('+manifest+') // { mandates = Some "Access.policy" }');
+      write('assertions.jsonl',facts('7'));
+      commit();
+      const refreshed = JSON.parse(await read(queryPath,200,true));
+      assert.equal(Number(refreshed.result),7);
+      assert.notEqual(refreshed.context.revision,reply.context.revision);
+      write('kb.dhall','('+manifest+') // { mandates = True }');
+      commit();
+      await read('/entities',403);
+      await read(queryPath,403,true);
+      write('kb.dhall','('+manifest+') // { mandates = Some "Access.policy" }');
+      write('assertions.jsonl',facts('5'));
+      commit();
+    });
+  }
+  await serve(['--as','broken'],async read => {
+    await read('/entities',403);
+    await read(queryPath,403,true);
+  });
+  console.log('Web principal binding, filtered graphs, projections, queries, refusals and accepted refresh passed.');
   write('kb.dhall','('+manifest+') // { mandates = None Text }');
   commit();
   assert.equal(Number(call([...alice,...query]).result),8);

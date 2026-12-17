@@ -6,6 +6,8 @@ import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import Data.Aeson (Value(Null), object, (.=))
 import Data.List (stripPrefix)
 import Kyyn.Configuration
+import qualified Kyyn.Composition.Mandate as Mandate
+import Kyyn.Domain.Mandate (LocalCaller(..))
 import Kyyn.Composition.RunViewing (viewRun)
 import Kyyn.Composition.Inspection (inspectPage)
 import Kyyn.Composition.Runtime
@@ -37,14 +39,17 @@ import Kyyn.Surfaces.Result
 import Kyyn.Composition.FlowViewing (viewFlow)
 import Kyyn.Web (runServer, ViewSource(..))
 
-serveWeb :: Host -> DirectoryScope -> Int -> Maybe EvolutionId -> IO Response
-serveWeb host scope port draft
+serveWeb :: Host -> DirectoryScope -> LocalCaller -> Int -> Maybe EvolutionId -> IO Response
+serveWeb host scope caller port draft
+  | caller == LocalOperator = pure mandateRefusal
   | port < 0 || port > 65535 = pure (refusal [errorDiagnostic "web.port" "Port must be between 0 and 65535"])
   | otherwise = do
-      selected <- selectKnowledgeBase host scope
+      selected <- selectForCommand host scope
       case selected of
         Left failure -> pure failure
-        Right _ -> runServer port pages invoke (inspectPage host scope) (viewRun host scope) (viewFlow host scope)
+        Right (_,Left _) -> pure mandateRefusal
+        Right (_,Right True) | draft /= Nothing -> pure mandateRefusal
+        Right (_,Right governed) -> runServer port governed pages invoke (inspectPage host scope caller draft) (viewRun host scope) (viewFlow host scope)
   where
     pages = do
       selected <- selectKnowledgeBase host scope
@@ -91,11 +96,20 @@ serveWeb host scope port draft
       key <- checked (relativePath "kb.dhall")
       checked (fileTree (maybe entries (\bytes -> (key,bytes):entries) manifest))
     context revision = object ["revision" .= revisionName revision, "evolution" .= fmap evolutionIdName draft]
-    invoke name args = do
-      selected <- selectKnowledgeBase host scope
+    invoke parameters name args = do
+      selected <- selectForCommand host scope
       case selected of
         Left failure -> pure (Null,failure)
-        Right (SelectedKb kb revision _) -> do
+        Right (_,Left _) -> pure (Null,mandateRefusal)
+        Right (kb@(SelectedKb _ revision _),Right True)
+          | draft /= Nothing || any ((== "evolution") . fst) parameters -> pure (Null,mandateRefusal)
+          | otherwise -> do
+              result <- Mandate.withVisible host kb caller $ \view -> Mandate.visibleQuery view name (Right args)
+              let (mode,principal) = Mandate.identity caller
+                  label = object ["revision" .= revisionName revision,"evolution" .= Null,
+                    "mode" .= mode,"principal" .= principal,"governed" .= True]
+              pure (label,either id (\value -> success value []) result)
+        Right (SelectedKb kb revision _,Right False) -> do
           result <- withRuntimeResult host $ \settings -> runRuntime host settings . runPluginPreparation . runToolPreparation
             . runRootOpening . runWorkspaceSnapshotCodec . runEvolutionStore . runRootExecution $ runExceptT $ do
               (base,prepared) <- case draft of
