@@ -43,6 +43,7 @@ runEvolutionExecution = interpret $ \_ -> \case
           Value.ClosedRecipe lifetime (FlowEntryRef name) -> case lifetime of Ordinary -> ClosedFlow name; Interactive _ -> InteractiveFlow name
         references = [reference recipe | NamedRecipe _ recipe <- recipes]
     selected <- case kind of
+      AssertionOnly _ -> reject "proposal.source" "Use evolution propose to submit assertion data"
       AdHoc -> pure Nothing
       RecipeBased identity@(RecipeId name) -> case [(reference recipe,state) | NamedRecipe (RecipeId actual) recipe@(Stored.RecordedRecipe _ state) <- recipes, name == actual] of
         [value] -> pure (Just (identity,value))

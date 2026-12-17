@@ -1,20 +1,56 @@
-module Kyyn.Porcelain.Operation.Evolution (applyEvolution, evaluateWorkspace, checkEvolution, checkSavedCandidate, acceptStoredEvolution) where
+module Kyyn.Porcelain.Operation.Evolution (proposeAssertions, applyEvolution, evaluateWorkspace, checkEvolution, checkSavedCandidate, acceptStoredEvolution) where
 
+import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
+import Data.Text (Text)
 import Effectful (Eff, (:>))
+import Effectful.Dispatch.Dynamic (send)
+import Kyyn.Domain.KnowledgeBase (KnowledgeBase)
+import Kyyn.Domain.Mandate (LocalCaller(..))
+import Kyyn.Domain.FileTree (fileTree)
+import Kyyn.Types.Mandate (Principal, Purpose(..))
+import Kyyn.Porcelain.Capability.MandateEvaluation (MandateEvaluation, authoriseAssertions)
+import Kyyn.Porcelain.Capability.RootOpening (RootOpening)
+import Kyyn.Porcelain.Operation.Root (checkRootAt)
 import Kyyn.Domain.Evolution
-import Kyyn.Domain.Git (LocalBranch, CommitMetadata)
+import Kyyn.Domain.Git (GitRevision, LocalBranch, CommitMetadata)
 import Kyyn.Domain.Diagnostic (CheckResult(..), ValidationReport(..), errorDiagnostic)
 import Kyyn.Domain.Publication (AcceptanceResult(..), AcceptanceProblem(..))
 import Kyyn.Domain.Root (Root(..))
-import Kyyn.Domain.Workspace (WorkspaceSnapshot(..), EvolutionState(..))
+import Kyyn.Domain.Workspace (WorkspaceSnapshot(..), WorkspaceManifest(..), EvolutionKind(..), EvolutionState(..))
 import Kyyn.Porcelain.Capability.EvolutionExecution (EvolutionExecution, evaluateEvolution)
-import Kyyn.Porcelain.Capability.EvolutionStore (EvolutionStore, StoredCandidate, saveCandidate, saveCheckedCandidate, loadCandidate, readEvolutionState)
-import Kyyn.Porcelain.Capability.EvolutionAuthoring (EvolutionAuthoring, captureEvolution)
+import Kyyn.Porcelain.Capability.EvolutionStore (EvolutionStore, StoredCandidate, saveCandidate, saveCheckedCandidate, loadCandidate, markReady, readEvolutionState)
+import Kyyn.Porcelain.Capability.EvolutionAuthoring (EvolutionAuthoring(..), ProposalProblem(..), captureEvolution)
 import Kyyn.Porcelain.Capability.RootPublication (RootPublication, acceptEvolution)
 import Kyyn.Porcelain.Capability.RootExecution (RootExecution)
-import Kyyn.Porcelain.Operation.Validation (checkCandidate)
+import Kyyn.Porcelain.Operation.Validation (checkCandidate, checkRoot)
 import Kyyn.Porcelain.Capability.RootStore (RootStore, materializeRoot)
-import Kyyn.Porcelain.Validated (Validated)
+import Kyyn.Porcelain.Validated (Validated, validatedValue)
+
+-- A principal submits data only. Derive the entire plan against the full
+-- accepted base and authorise it before allocating any workspace.
+proposeAssertions :: (RootOpening :> es, RootExecution :> es, RootStore :> es, MandateEvaluation :> es,
+    EvolutionAuthoring :> es, EvolutionStore :> es)
+  => KnowledgeBase -> GitRevision -> Principal -> EvolutionName -> Text -> Eff es (Either ProposalProblem EvolutionId)
+proposeAssertions kb revision who (EvolutionName name) source = runExceptT $ do
+  let private action = ExceptT (either (const (Left ProposalDenied)) Right <$> action)
+      checked action = ExceptT $ do
+        result <- action
+        pure $ case result of
+          Rejected _ -> Left ProposalDenied
+          Passed value _ -> Right value
+  base <- checked (checkRootAt kb revision)
+  let root@(Root _ _ code _) = validatedValue base
+  (target,report,actions,change) <- ExceptT (send (PlanAssertions root source))
+  private (authoriseAssertions (Impersonate who) base Submit actions)
+  valid <- checked (checkRoot target)
+  notes <- either (const (throwE ProposalDenied)) pure (fileTree [])
+  let snapshot = WorkspaceSnapshot (WorkspaceManifest revision name "" Draft (AssertionOnly who)) code change notes
+  workspace@(EvolutionWorkspace _ identity) <- private (send (WriteProposal kb snapshot))
+  let candidate = Candidate (EvolutionContext kb identity (Before revision) snapshot) report valid
+  stored <- ExceptT (Right <$> saveCandidate (fmap validatedValue candidate))
+  ExceptT (Right <$> saveCheckedCandidate stored candidate)
+  private (markReady workspace)
+  pure identity
 
 evaluateWorkspace :: (EvolutionAuthoring :> es, EvolutionExecution :> es, EvolutionStore :> es, RootStore :> es)
   => EvolutionWorkspace -> Eff es (Either PreviewRejection (Candidate Root))

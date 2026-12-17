@@ -88,9 +88,40 @@ Governed principal reads currently cover schema and attribute metadata,
 accepted entities, assertions, projection descriptions and coverage, and
 registered snapshot queries. Web inspection also supports these reads.
 Kyyn refuses draft reads and other operations outside that scope.
-The flags in `mandate show` describe the policy. Governed evolution changes
-are still pending. If a policy read fails, use `--operator root check`
-to inspect compilation and validation diagnostics.
+The flags in `mandate show` describe the policy. If a policy read fails,
+use `--operator root check` to inspect compilation and validation diagnostics.
+
+### Propose assertion changes
+
+With `createEvolutions` and the relevant write permissions, submit an
+ordered list of edits as a self-contained Dhall expression. For example,
+in a KB whose only attribute is a many-valued Text binding named `skills`,
+Sarah could propose adding a skill.
+
+```sh
+kyyn-v2 --as sarah evolution propose add-skill --input '
+  let Row = { entity : Text, value : Text }
+  let Edit = < Assert : Row | Withdraw : Row >
+  let RootEdit = < Edit_skills : Edit >
+  let evidence = [] : List { producer : Text, connector : Text, source : Text, externalReferences : List Text }
+  in { steps = [
+    { rationale = { explanation = "Completed training", evidence = evidence }
+    , edits = [ RootEdit.Edit_skills (Edit.Assert { entity = "sarah", value = "Haskell" }) ]
+    } ] }'
+```
+
+The `RootEdit` union must match the accepted vocabulary. Include one
+`Edit_BINDING` alternative per attribute, with the attribute’s value type,
+and a `WithdrawOne_BINDING : Text` alternative for each single-valued
+attribute. Supply at least one step and one edit per step. Imports, code
+and recipe state are excluded.
+
+Kyyn checks every request, including edits that cancel out. Replacing a
+single value requires permission to see and withdraw its previous value.
+The accepted base determines permissions throughout. A valid submission
+returns a Ready evolution ID and leaves the accepted KB unchanged.
+The proposal records the submitting principal in the manifest and the
+input in `change/proposal.dhall`. To revise, submit a fresh proposal.
 
 ## Understand what you are changing
 

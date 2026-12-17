@@ -4,6 +4,7 @@ module Kyyn.Porcelain.Interpreter.EvolutionAuthoring (runEvolutionAuthoring) whe
 import Control.Monad (unless, forM_)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import qualified Data.ByteString.Char8 as Bytes
+import Kyyn.Porcelain.Protocol.AssertionOnly (planAssertions)
 import Kyyn.Porcelain.Protocol.InputTypes (scaffoldInputTypes)
 import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret)
@@ -38,6 +39,8 @@ runEvolutionAuthoring
       WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es, FileSystem.FileSystem :> es, DhallHandling :> es)
   => Eff (EvolutionAuthoring : es) a -> Eff es a
 runEvolutionAuthoring = interpret $ \_ -> \case
+  PlanAssertions base source -> planAssertions base source
+  WriteProposal kb snapshot -> runExceptT (allocate kb snapshot)
   CreateEvolution kb name revision kind inputTypes -> create kb name revision kind Nothing inputTypes
   CreateAssertionProposal kb name revision recipe proposal -> create kb name revision (RecipeBased recipe) (Just proposal) False
   CaptureEvolution location@(EvolutionWorkspace kb@(KnowledgeBase repository _) identity) -> runExceptT $ do
@@ -47,6 +50,7 @@ runEvolutionAuthoring = interpret $ \_ -> \case
     stored <- ExceptT (readStoredSnapshot material)
     code <- checked (fileTree [(path,bytes) | (path,bytes) <- files material, not (isRootMaterial path)])
     case kind of
+      AssertionOnly _ -> throwE [errorDiagnostic "proposal.source" "Assertion-only proposals carry no executable change"]
       AdHoc -> pure ()
       RecipeBased _ -> unless (target == code) (throwE [errorDiagnostic "recipe.artifacts-changed"
         "Recipe-based evolutions preserve source and configuration; use an ad hoc evolution to change them"])
@@ -56,11 +60,12 @@ create :: (RootOpening.RootOpening :> es, RootStore :> es, Git :> es, WorkspaceS
     FileSystem.FileSystem :> es, DhallHandling :> es)
   => KnowledgeBase -> EvolutionName -> GitRevision -> EvolutionKind -> Maybe AssertionProposal -> Bool
   -> Eff es (Either [Diagnostic] EvolutionWorkspace)
-create kb@(KnowledgeBase repository@(Repository scope) _) (EvolutionName name) revision kind proposal inputTypes = runExceptT $ do
+create kb@(KnowledgeBase repository _) (EvolutionName name) revision kind proposal inputTypes = runExceptT $ do
     rootPath <- checked (rootLocation kb)
     empty <- checked (fileTree [])
     entryPath <- checked (relativePath "Evolution.hs")
     (code,change) <- case kind of
+      AssertionOnly _ -> throwE [errorDiagnostic "proposal.required" "Use evolution propose to supply assertion data"]
       AdHoc -> do
         material <- ExceptT (Git.readTreeAt repository revision (Subtree rootPath))
         stored <- ExceptT (readStoredSnapshot material)
@@ -83,8 +88,12 @@ create kb@(KnowledgeBase repository@(Repository scope) _) (EvolutionName name) r
           Nothing -> checked (fileTree [(entryPath,identityRecipeEvolutionSource)])
           Just value -> ExceptT (proposalChange contract state value)
         pure (code,change)
-    tree <- ExceptT (WorkspaceSnapshotCodec.encodeWorkspaceSnapshot
-      (WorkspaceSnapshot (WorkspaceManifest revision name "" Draft kind) code change empty))
+    allocate kb (WorkspaceSnapshot (WorkspaceManifest revision name "" Draft kind) code change empty)
+
+allocate :: (WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es, FileSystem.FileSystem :> es)
+  => KnowledgeBase -> WorkspaceSnapshot -> ExceptT [Diagnostic] (Eff es) EvolutionWorkspace
+allocate kb@(KnowledgeBase (Repository scope) _) snapshot@(WorkspaceSnapshot (WorkspaceManifest _ name _ _ _) _ _ _) = do
+    tree <- ExceptT (WorkspaceSnapshotCodec.encodeWorkspaceSnapshot snapshot)
     parentPath <- checked (relativePath "evolutions" >>= knowledgeBasePath kb)
     parent <- checked (directoryScope (scopedPath scope parentPath))
     entries <- ExceptT (Right <$> FileSystem.listDirectory parent)

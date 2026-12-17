@@ -8,10 +8,11 @@ import Kyyn.Domain.FileTree (FileTree, files, fileTree)
 import Kyyn.Domain.Git (GitRevision)
 import Kyyn.Domain.Path (relativeName, relativePath)
 import Kyyn.Domain.Root (assertionsLocation, recipesLocation)
+import Kyyn.Types.Mandate (Principal)
 import Kyyn.Types.KnowledgeBase (RecipeId)
 
 data EvolutionState = Draft | Ready | Accepted deriving (Eq, Show)
-data EvolutionKind = AdHoc | RecipeBased RecipeId deriving (Eq, Show)
+data EvolutionKind = AdHoc | AssertionOnly Principal | RecipeBased RecipeId deriving (Eq, Show)
 
 data WorkspaceManifest = WorkspaceManifest
   { beforeRevision :: GitRevision

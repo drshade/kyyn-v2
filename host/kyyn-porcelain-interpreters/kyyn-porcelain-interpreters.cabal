@@ -8,6 +8,7 @@ build-type: Simple
 library
   hs-source-dirs: src
   other-modules: Kyyn.Porcelain.Protocol.ModelConfiguration
+    Kyyn.Porcelain.Protocol.AssertionOnly
     Kyyn.Porcelain.Protocol.CapturedBlobs
     Kyyn.Porcelain.Protocol.EventBindings Kyyn.Porcelain.Protocol.PluginDescription
   exposed-modules: Kyyn.Porcelain.Protocol.PluginEvent

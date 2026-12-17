@@ -1,5 +1,5 @@
 module Kyyn.Plumbing.Protocol.AssertionProposal
-  ( proposalShape, proposalValue, parseProposal, proposalChange, lowerProposal ) where
+  ( stepsShape, parseSteps, proposalShape, proposalValue, parseProposal, proposalChange, lowerProposal ) where
 
 import Control.Monad (unless)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
@@ -25,8 +25,12 @@ import Kyyn.Plumbing.Protocol.AssertionEdits (assertionEditShape)
 proposalShape :: CheckedVocabulary -> CheckedContract -> Either String Shape
 proposalShape contract state
   | null (rootSchema contract) = Right (Record [("state",contractShape state)])
-  | otherwise = Right (Record [("steps",List (Record [("rationale",rationale),("edits",List (assertionEditShape contract))])),
+  | otherwise = Right (Record [("steps",stepsShape contract),
       ("state",contractShape state)])
+
+
+stepsShape :: CheckedVocabulary -> Shape
+stepsShape contract = List (Record [("rationale",rationale),("edits",List (assertionEditShape contract))])
   where
     text = Scalar TextScalar
     rationale = Record [("explanation",text),("evidence",List (Record
@@ -47,13 +51,16 @@ parseProposal contract state | null (rootSchema contract) = withObject "State pr
   unless (length fields == 1) (fail "An empty vocabulary permits only state changes")
   AssertionProposal [] . CheckedValue (contractId state) <$> fields .: "state"
 parseProposal _ state = withObject "Assertion proposal" $ \fields -> do
-  steps <- fields .: "steps" >>= traverse (withObject "Proposed step" $ \step -> do
+  steps <- fields .: "steps" >>= parseSteps
+  AssertionProposal steps . CheckedValue (contractId state) <$> fields .: "state"
+
+parseSteps :: [Value] -> Parser [AssertionProposalStep]
+parseSteps = traverse (withObject "Proposed step" $ \step -> do
     why <- step .: "rationale" >>= withObject "Rationale" (\rationale ->
       Rationale <$> rationale .: "explanation" <*> (rationale .: "evidence" >>= traverse
         (withObject "Evidence reference" $ \evidence -> EvidenceRef
           <$> evidence .: "producer" <*> evidence .: "connector" <*> evidence .: "source" <*> evidence .: "externalReferences")))
     AssertionProposalStep why <$> step .: "edits")
-  AssertionProposal steps . CheckedValue (contractId state) <$> fields .: "state"
 
 proposalChange :: DhallHandling :> es => CheckedVocabulary -> CheckedContract -> AssertionProposal -> Eff es (Either [Diagnostic] FileTree)
 proposalChange contract state proposal@(AssertionProposal _ (CheckedValue identity _)) = runExceptT $ do

@@ -50,6 +50,7 @@ runWorkspaceApi = interpret $ \_ operation -> case operation of
     let reference (OpenRecipe _ _ name) = OpenState (Text.pack name)
         reference (ClosedRecipe lifetime (FlowEntryRef name)) = case lifetime of Ordinary -> ClosedFlow name; Interactive _ -> InteractiveFlow name
     selected <- case kind of
+      AssertionOnly _ -> throwE [errorDiagnostic "proposal.source" "Assertion-only proposals have no workspace API"]
       AdHoc -> pure Nothing
       RecipeBased (RecipeId name) -> case [reference recipe | NamedRecipe (RecipeId identity) recipe <- definitions, name == identity] of
         [value] -> pure (Just value)

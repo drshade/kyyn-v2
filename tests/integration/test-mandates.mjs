@@ -1,5 +1,5 @@
 // Disposable committed KB and real locked guest. Direct trusted-local reads
-// only. No authentication, evolution authoring or external providers.
+// and assertion proposals. No authentication or external providers.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -69,7 +69,7 @@ try {
   write('src/Links.hs',`{-# LANGUAGE DataKinds #-}
 module Links where
 import Kyyn.Schema
-links :: AttributeDecl 'Many EntityId
+links :: AttributeDecl 'One EntityId
 links = attribute "links"
 `);
   const manifest = fs.readFileSync(path.join(root,'kb.dhall'),'utf8')
@@ -83,9 +83,10 @@ policy (Direct who) _ = case principalKey who of
   "alice" -> Just (own "a")
   "bob" -> Just (own "b")
   "manager" -> Just mempty { knowledge = DataMandate universal none none }
+  "blind" -> Just mempty { knowledge = DataMandate none universal universal, createEvolutions = True }
   "broken" -> error "private-policy-failure"
   _ -> Nothing
-  where own key = mempty { knowledge = DataMandate (forEntities ((== key) . entityKey)) none none, createEvolutions = True }
+  where own key = let scope = forEntities ((== key) . entityKey) in mempty { knowledge = DataMandate scope scope scope, createEvolutions = True }
 policy _ _ = Nothing
 `);
   commit();
@@ -164,8 +165,47 @@ policy _ _ = Nothing
     await read(queryPath,403,true);
   });
   console.log('Web principal binding, filtered graphs, projections, queries, refusals and accepted refresh passed.');
+  const proposal = (...steps) => `let Edit = \\(t : Type) -> < Assert : { entity : Text, value : t } | Withdraw : { entity : Text, value : t } >
+    let Item = { amount : Text }
+    let RootEdit = < Edit_items : Edit Item | Edit_links : Edit Text | WithdrawOne_links : Text >
+    let why = { explanation = "Update", evidence = [] : List { producer : Text, connector : Text, source : Text, externalReferences : List Text } }
+    in { steps = [ ${steps.map(edits => '{ rationale = why, edits = [ '+edits.join(', ')+' ] }').join(', ')} ] }`;
+  const link = (entity,target) => `RootEdit.Edit_links ((Edit Text).Assert { entity = "${entity}", value = "${target}" })`;
+  const item = (action,entity,amount) => `RootEdit.Edit_items ((Edit Item).${action} { entity = "${entity}", value = { amount = "${amount}" } })`;
+  const submit = (options,input,status) => call([...options,'evolution','propose','update','--input',input],status);
+  const own = [item('Withdraw','a',5),item('Assert','a',7)];
+  const other = [item('Withdraw','b',3),item('Assert','b',3)];
+  const refusals = [
+    submit(alice,proposal([item('Withdraw','a',9)]),1),
+    submit(alice,proposal(other),1),
+    submit(alice,proposal(own,other),1),
+    submit(alice,proposal([...own,...other]),1),
+    submit(alice,proposal([item('Assert','b',3)]),1),
+    submit(['--as','blind'],proposal([link('b','elsewhere')]),1),
+    submit(['--as','manager'],proposal(own),1),
+    submit(['--as','unknown'],proposal(own),1)
+  ];
+  for (const response of refusals) assert.deepEqual(response.diagnostics,[refusals[0].diagnostics[0]]);
+  assert.equal(refusals[0].diagnostics[0].code,'mandate.refused');
+  for (const options of [[],['--operator']])
+    assert.equal(submit(options,proposal(own),1).diagnostics[0].code,'proposal.principal');
+  assert.equal(submit(alice,'./private.dhall',1).diagnostics[0].code,'dhall.import');
+  assert.equal(submit(alice,'{ steps = [ ',1).diagnostics[0].code,'dhall.parse');
+  assert.equal(submit(alice,'{ steps = True }',1).diagnostics[0].code,'dhall.type');
+  const directory = path.join(kb,'evolutions');
+  assert(!fs.existsSync(directory) || !fs.readdirSync(directory).length);
+  const offered = submit(alice,proposal(own,[link('a','new-target')]),0).result;
+  assert.equal(offered.state,'Ready');
+  const workspace = path.join(directory,offered.id);
+  assert.deepEqual(fs.readdirSync(path.join(workspace,'change')),['proposal.dhall']);
+  assert.match(fs.readFileSync(path.join(workspace,'manifest.dhall'),'utf8'),/alice/);
+  assert.equal(Number(call([...alice,...query]).result),5);
+  assert.equal(call(['--operator','evolution','accept',offered.id]).result.accepted,true);
+  assert.equal(Number(call([...alice,...query]).result),7);
+  assert.equal(Number(call(['--as','bob',...query]).result),3);
+  console.log('Assertion proposal accepted by operator. Refused changes left no workspace.');
   write('kb.dhall','('+manifest+') // { mandates = None Text }');
   commit();
-  assert.equal(Number(call([...alice,...query]).result),8);
+  assert.equal(Number(call([...alice,...query]).result),10);
   console.log('CLI mandate selection, visible queries, entity and projection reads, refusals and policy removal passed.');
 } finally { fs.rmSync(kb,{recursive:true,force:true}); }
