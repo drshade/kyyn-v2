@@ -10,7 +10,7 @@ import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret)
 import Kyyn.Domain.Diagnostic (Diagnostic(Diagnostic), errorDiagnostic)
 import Kyyn.Domain.Vocabulary (CheckedVocabulary)
-import Kyyn.Domain.Mandate (LocalCaller)
+import Kyyn.Domain.Mandate (LocalCaller(..))
 import Kyyn.Domain.Evolution
 import Kyyn.Domain.SnapshotReport
 import Kyyn.Domain.EvolutionReport (EvolutionReport(..), SourceDelta(..), deltaPath)
@@ -107,6 +107,12 @@ acceptedWorkspace acceptor (Candidate (EvolutionContext kb@(KnowledgeBase (Repos
   notes <- case present of
     Nothing -> checked (fileTree [])
     Just _ -> ExceptT (Right <$> FileSystem.readTree notesScope)
+  -- Notes are deliberately outside capture. A direct principal reviewing
+  -- assertion data must not endorse additional, unseen archive files.
+  case (acceptor,kind) of
+    (Just (Impersonate _),Workspace.AssertionOnly _) -> unless (null (files notes)) $
+      throwE [errorDiagnostic "proposal.notes" "Principal acceptance requires an assertion proposal without notes"]
+    _ -> pure ()
   encoded <- ExceptT (WorkspaceSnapshotCodec.encodeWorkspaceSnapshot
     (WorkspaceSnapshot (WorkspaceManifest acceptor revision name explanation Accepted kind) target change notes))
   resultPath <- checked (relativePath "result.dhall")

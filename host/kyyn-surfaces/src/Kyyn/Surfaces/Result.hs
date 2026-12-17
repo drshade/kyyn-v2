@@ -234,9 +234,9 @@ stateResult identity state = success
 proposalReview :: EvolutionId -> GitRevision -> (Principal,[AssertionEffects]) -> Response
 proposalReview identity revision (who,steps) = success
   (object ["id" .= evolutionIdName identity,"base" .= revisionName revision,
-    "originator" .= principalKey who,"steps" .= map step steps])
+    "originator" .= principalKey who,"rationaleOmitted" .= True,"steps" .= map step steps])
   (["Proposal " ++ evolutionIdName identity ++ " from " ++ show (principalKey who),
-    "Base " ++ revisionName revision] ++ concat (zipWith display [1::Int ..] steps))
+    "Base " ++ revisionName revision, "Review omits archived rationale and evidence references."] ++ concat (zipWith display [1::Int ..] steps))
   where
     triple (K.Assertion entity key value) = object ["entity" .= K.entityKey entity,
       "attribute" .= K.attributeKey key,"value" .= K.valueJSON value]

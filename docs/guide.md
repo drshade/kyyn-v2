@@ -134,8 +134,10 @@ kyyn-v2 --as mike evolution accept 000001-add-skill
 ```
 
 Review shows the submitting principal, base revision, ordered edits and
-each step’s net changes. It excludes free text, notes and evidence. If
-any affected assertion is hidden, the entire review is refused.
+each step’s net changes. It omits free text and evidence references from
+the archived rationale. If any affected assertion is hidden, the entire
+review is refused. Principals cannot accept assertion proposals with
+extra files in `notes/`, since those files are outside the reviewed edits.
 
 Acceptance requires `acceptEvolutions`, visibility of all changes and
 permission to make each change. The acceptor can lack `createEvolutions`.

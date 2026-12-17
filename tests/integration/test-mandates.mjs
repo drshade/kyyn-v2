@@ -209,6 +209,7 @@ policy _ _ = Nothing
   const refused = response => assert.deepEqual(response.diagnostics,refusals[0].diagnostics);
   const inspection = review('manager',offered.id).result;
   assert.equal(inspection.originator,'alice');
+  assert.equal(inspection.rationaleOmitted,true);
   assert.equal(inspection.base,run('git',['rev-parse','HEAD']).trim());
   assert.equal(inspection.steps.length,2);
   assert.equal(inspection.steps[0].requests.length,2);
@@ -244,6 +245,12 @@ policy _ _ = Nothing
   assert.equal(review('manager',offered.id).result.originator,'manager');
   refused(accept('approver',offered.id,1));
   manifests.forEach((file,n) => fs.writeFileSync(file,originals[n]));
+  const late = path.join(workspace,'notes','late.md');
+  fs.mkdirSync(path.dirname(late),{recursive:true});
+  fs.writeFileSync(late,'not reviewed');
+  refused(accept('approver',offered.id,1));
+  assert.equal(run('git',['rev-parse','HEAD']).trim(),inspection.base);
+  fs.unlinkSync(late);
   const stale = submit(alice,proposal(own),0).result.id;
   assert.equal(accept('approver',offered.id).result.accepted,true);
   const archived = id => run('git',['show','HEAD:evolutions/'+id+'/manifest.dhall']);
