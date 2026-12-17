@@ -228,7 +228,7 @@ ${recipeEdits}
   assert(cards.includes('1 computed input') && cards.split('/entities/one'+selected).length >= 3);
   const failedProjection=await page('/projections/broken'+selected);
   assert(failedProjection.includes('Report.broken') && failedProjection.includes('Projected records unavailable.') && !failedProjection.includes('Projected records ('));
-  assert(failedProjection.includes('2 computed inputs') && failedProjection.includes('bad card'));
+  assert(failedProjection.includes('2 computed inputs') && failedProjection.includes('one: bad card'));
   assert((await page('/entities/one'+selected)).includes('/projections/tasks'+selected));
   assert((await page('/attributes/todos'+selected)).includes('/projections/tasks'+selected));
   await page('/projections/missing'+selected,404);
