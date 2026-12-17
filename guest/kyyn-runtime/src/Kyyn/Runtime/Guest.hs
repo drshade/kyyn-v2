@@ -3,6 +3,7 @@ module Kyyn.Runtime.Guest (Entry, liveConnectorEntry, liveQueryEntry, eventConne
 
 import Control.Monad (unless)
 import Kyyn.Mandate (Policy)
+import qualified Kyyn.Types.Assertion as K
 import qualified Kyyn.Types.Mandate as M
 import qualified Kyyn.AssertionQuery as AQ
 import Kyyn.Types.Assertion.Snapshot (snapshotValue)
@@ -79,16 +80,29 @@ validationEntry selected validate = do
 mandateEntry :: Text -> CompiledRoot -> Policy -> Either ProjectionError Entry
 mandateEntry binding selected policy = do
   (description@(DescribedRoot v _ _),handles) <- selected
-  pure $ pureEntry (MandateEntry mandateEntryName binding description) $ \argument -> do
-    MandateRead name raw <- Json.parseEither Json.parseJSON argument
-    principal <- either (Left . Text.unpack) Right (M.principal name)
-    root@(AQ.Root _ facts) <- Q.snapshot v handles raw
-    let grant = M.resolve (M.As principal) M.fullAccess (Just (\acting -> policy acting root))
-        flags = [Text.pack (show flag) | flag <- [minBound..maxBound], M.structure grant flag]
-    visible <- either (Left . show) Right (M.visible grant facts)
-    rows <- snapshotValue visible
-    pure (Json.toJSON (MandateReply rows flags (M.manageMandates grant)
-      (M.createEvolutions grant) (M.acceptEvolutions grant)))
+  let resolve name raw = do
+        principal <- either (Left . Text.unpack) Right (M.principal name)
+        root@(AQ.Root _ facts) <- Q.snapshot v handles raw
+        pure (M.resolve (M.As principal) M.fullAccess (Just (\acting -> policy acting root)), facts)
+      triples = traverse (either (Left . Text.unpack) Right . K.parseTriple)
+      step (old,new) = K.Changes <$> triples old <*> triples new
+  pure $ pureEntry (MandateEntry mandateEntryName binding description) $ \argument ->
+    case Json.parseEither Json.parseJSON argument of
+      Right (MandateRead name raw) -> do
+        (grant,facts) <- resolve name raw
+        let flags = [Text.pack (show flag) | flag <- [minBound..maxBound], M.structure grant flag]
+        visible <- either (Left . show) Right (M.visible grant facts)
+        rows <- snapshotValue visible
+        pure (Json.toJSON (MandateReply rows flags (M.manageMandates grant)
+          (M.createEvolutions grant) (M.acceptEvolutions grant)))
+      Left _ -> do
+        request@(MandateCheck name raw purpose steps) <- Json.parseEither Json.parseJSON argument
+        (grant,_) <- resolve name raw
+        changes <- traverse step steps
+        -- Even a no-op must pass the independent create or accept flag.
+        checks <- either (Left . show) Right (traverse (M.permitsChanges grant purpose)
+          (K.Changes [] [] : changes))
+        pure (Json.toJSON (MandateVerdict request (and checks)))
 
 queryEntry :: forall args result. (Contract args, Contract result)
   => Text -> CompiledRoot -> (SchemaMetadata,[Text]) -> (SchemaMetadata,[Text])
