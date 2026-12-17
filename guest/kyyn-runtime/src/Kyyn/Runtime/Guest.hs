@@ -1,5 +1,5 @@
 {-# LANGUAGE AllowAmbiguousTypes, ScopedTypeVariables, TypeApplications, OverloadedStrings, OverloadedRecordDot #-}
-module Kyyn.Runtime.Guest (Entry, liveConnectorEntry, liveQueryEntry, eventConnectorEntry, eventPollEntry, eventDispatchEntry, targetEvolutionEntry, recipeStateEntry, recipeEntry, interactiveEntry, sourceConnectorEntry, sinkConnectorEntry, toolEntry, configurationEntry, loginEntry, sinkEntry, sinkDefaultsEntry, acquisitionEntry, capturedReadEntry, rootEntry, compiledRoot, withProjections, projectionEntry, validationEntry, queryEntry, describeEntry, checkEntries, runGuest) where
+module Kyyn.Runtime.Guest (Entry, liveConnectorEntry, liveQueryEntry, eventConnectorEntry, eventPollEntry, eventDispatchEntry, targetEvolutionEntry, recipeStateEntry, recipeEntry, interactiveEntry, sourceConnectorEntry, sinkConnectorEntry, toolEntry, configurationEntry, loginEntry, sinkEntry, sinkDefaultsEntry, acquisitionEntry, capturedReadEntry, rootEntry, compiledRoot, withProjections, projectionEntry, projectedValidationEntry, validationEntry, queryEntry, describeEntry, checkEntries, runGuest) where
 
 import Control.Monad (unless)
 import Kyyn.Types.Wire (decodeWire)
@@ -33,18 +33,34 @@ import Kyyn.Runtime.AcquisitionEntry (acquisitionEntry)
 import Kyyn.Runtime.Entry (Entry(..), Adapter(..), CapturedAdapter(..), entryActions, entryDescriptor, pureEntry, writeReply)
 import Kyyn.Runtime.Transport
 
-projectionEntry :: forall a. Contract a => Text -> Text -> Q.EntityProjection a -> Either ProjectionError (Text,Text,P.ProjectionDescription,Description)
+data ProjectionAdapter = ProjectionAdapter (Text,Text,P.ProjectionDescription,Description)
+  (Root -> [Text] -> IO Json.Value)
+
+projectionEntry :: forall a. Contract a => Text -> Text -> Q.EntityProjection a -> Either ProjectionError ProjectionAdapter
 projectionEntry name binding value = case Q.describe value of
   Left message -> Left (ProjectionError [] (name <> " (" <> binding <> "): " <> message))
   Right result -> case compileContract (contract @a) of
     Left (ProjectionError path message) -> Left (ProjectionError path (name <> " (" <> binding <> "): " <> message))
-    Right compiled -> Right (name,binding,result,compiled.description)
+    Right compiled -> Right (ProjectionAdapter (name,binding,result,compiled.description)
+      (Q.executeProjection (runtimeCodec compiled.codec) value))
 
-withProjections :: [Either ProjectionError (Text,Text,P.ProjectionDescription,Description)] -> CompiledRoot -> CompiledRoot
+withProjections :: [Either ProjectionError ProjectionAdapter] -> CompiledRoot -> CompiledRoot
 withProjections entries selected = do
   (DescribedRoot v sources _,handles) <- selected
   ps <- sequence entries
-  pure (DescribedRoot v sources ps,handles)
+  pure (DescribedRoot v sources [p | ProjectionAdapter p _ <- ps],handles)
+
+projectedValidationEntry :: [Either ProjectionError ProjectionAdapter] -> CompiledRoot
+  -> (Root -> ValidationReport) -> Either ProjectionError Entry
+projectedValidationEntry entries selected validate = do
+  let described = withProjections entries selected
+  entry <- validationEntry described validate
+  (DescribedRoot v _ _,handles) <- described
+  adapters <- sequence entries
+  let invoke run raw keys = do
+        root <- either fail pure (Q.snapshot v handles raw)
+        run root keys
+  pure (ProjectedEntry entry [(name,invoke run) | ProjectionAdapter (name,_,_,_) run <- adapters])
 
 rootEntry :: Text -> CompiledRoot -> Either ProjectionError Entry
 rootEntry name selected = do
@@ -183,6 +199,9 @@ runGuest exports selected = do
     request <- either fail pure (decodeWire metadata)
     case request of
       Describe -> writeReply transport (Json.toJSON (GuestDescription descriptions exports))
+      Project name raw keys -> case [run | ProjectedEntry _ ps <- built,(n,run) <- ps,n == name] of
+        [run] -> run raw keys >>= writeReply transport
+        _ -> fail "Unknown or ambiguous projection"
       Invoke name argument -> case [run | (selectedName,run) <- concatMap entryActions built, selectedName == name] of
         [run] -> run transport argument
         _ -> fail "Unknown guest entry"

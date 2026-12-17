@@ -198,12 +198,12 @@ buildRoot compiler libdir generated basePackages destination selection = do
     resultSources <- sourceDependencies libdir (roots ++ [generated]) packages [moduleName result]
     pure ("toolEntry @" ++ name input ++ " @" ++ name result ++ " " ++ show selectedName ++ " " ++ show description ++
       " " ++ show inputSources ++ " " ++ show resultSources ++ " KyynGuestDispatch.dispatch " ++ name implementation)
-  let described = "(withProjections [" ++ intercalate ","
+  let adapters = "[" ++ intercalate ","
         ["projectionEntry " ++ show n ++ " " ++ show (referenceName ref) ++ " " ++ name ref | (n,ref) <- projections] ++
-        "] " ++ compiledRoot rootSources ++ ")"
+        "] " ++ compiledRoot rootSources
       rootEntry = if selection == RootEntries
-        then "validationEntry " ++ described ++ " " ++ name manifest.validator
-        else "rootEntry \"root\" " ++ described
+        then "projectedValidationEntry " ++ adapters ++ " " ++ name manifest.validator
+        else "rootEntry \"root\" (withProjections " ++ adapters ++ ")"
   writeGuest generated exports ("KyynGuestVocabulary" : selectedModules ++ ["KyynGuestDispatch" | not (null selectedTools)]) (rootEntry : map snd pluginEntries ++ toolEntries ++
          ["queryEntry @" ++ name q.inputType ++ " @" ++ name q.resultType ++
           " " ++ show (Text.unpack q.queryName) ++ " " ++ compiledRoot rootSources ++

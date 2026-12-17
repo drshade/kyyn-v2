@@ -66,7 +66,7 @@ library runtime
   other-modules: Kyyn.Runtime.EventEntry Kyyn.Runtime.Entry Kyyn.Runtime.AcquisitionEntry Kyyn.Runtime.PluginEntry Kyyn.Runtime.RecipeEntry Kyyn.Runtime.InteractiveEntry
   default-language: GHC2021
   ghc-options: -Wall -Werror
-  build-depends: transformers, base >=4.22 && <4.23, kyyn-sdk:internal, kyyn-types,
+  build-depends: deepseq, transformers, base >=4.22 && <4.23, kyyn-sdk:internal, kyyn-types,
     agentic ==0.2.1.0, agentic-aeson ==0.2.1.0, aeson >=2.2.4 && <2.3, text, bytestring
 
 test-suite evolution-core

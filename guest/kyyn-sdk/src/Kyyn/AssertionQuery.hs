@@ -3,7 +3,7 @@
 module Kyyn.AssertionQuery
   ( Query, Projection, Missing(..), project, require, include, entityExists
   , lookupOne, values, entities, having, referencing, runQueryOn, attributeId
-  , describe, Root(..), openRoot, runLocally, CheckedHandle(..)
+  , projectSelected, describe, Root(..), openRoot, runLocally, CheckedHandle(..)
   , subject, optionalOne, collectMany, through
   , Population, allEntities, with, whereValue, both
   , EntityProjection, select, selectedEntities, atEntity
@@ -161,6 +161,10 @@ selectedEntities (Selection population _) = members population
       EQ -> x : intersectSorted xt yt
       GT -> intersectSorted xs yt
     intersectSorted _ _ = []
+
+-- Internal batch adapter. The checked host already selected the population.
+projectSelected :: EntityProjection a -> EntityId -> Query (Either (NonEmpty Missing) a)
+projectSelected (Selection _ p) e = project e p
 
 atEntity :: EntityProjection a -> EntityId -> Query (Maybe (Either (NonEmpty Missing) a))
 atEntity selection@(Selection _ p) e = do

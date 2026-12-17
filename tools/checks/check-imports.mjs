@@ -185,6 +185,7 @@ const guestPackages = {
     'Kyyn.Types.Program', 'Kyyn.Types.Query', 'Kyyn.Types.Scalar', 'Kyyn.Types.SchemaMetadata', 'Kyyn.Types.Sink',
     'Kyyn.Types.StoredShape', 'Numeric.Natural', 'Text.Read', 'Type.Reflection'],
   'kyyn-runtime': [
+    'Control.DeepSeq', 'Control.Exception',
     'Kyyn.AssertionEdit', 'Kyyn.AssertionQuery', 'Kyyn.Types.Vocabulary', 'Kyyn.Types.Assertion.Snapshot', 'Kyyn.Types.Assertion',
     'Kyyn.Attribute',
     'Agentic.Aeson', 'Agentic.Contract', 'Agentic.Describe', 'Agentic.Journal', 'Agentic.Runtime', 'Agentic.Value',
