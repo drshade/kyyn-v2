@@ -2,7 +2,7 @@
 -- for relationships. Combine complete grants with (<>) starting at mempty.
 module Kyyn.Mandate
   ( Principal, principalKey, Acting(..), Policy, Mandate(..), DataMandate(..)
-  , Structure(..), Scope, none, universal, union, intersection, complement
+  , Structure(..), Assertion, Scope, none, universal, union, intersection, complement
   , fullAccess, restrict, forEntities, forAttribute, forValues
   ) where
 
