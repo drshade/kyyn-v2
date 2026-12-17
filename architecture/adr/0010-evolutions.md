@@ -170,7 +170,7 @@ data Subject
   | PluginPackage Text | PluginConfiguration Text
   | Module Text | Page RelativePath | Example Text
   | BuildDefinition | DependencyLock | SupportingFile RelativePath
-  | DefinitionSource
+  | DefinitionSource | MandateBinding
 
 checkScope :: DhallHandling :> es
            => FileTree -> FileTree -> [[Declaration]]
@@ -200,6 +200,9 @@ is a condition of checking, independent of the advisory commit preview.
   checking never evaluates the old module to infer semantic changes.
   Compare projection registrations by public name (`ProjectionBinding`).
   Changing the implementation export under that name is a modification.
+  Compare the optional [policy](0032-principals-and-mandates.md) as
+  `MandateBinding`. Claim installation with `Add`, a change of export with
+  `Modify` and removal with `Remove`. Claim module edits separately.
   Compare other decoded `kb.dhall` registrations by kind and name and singleton
   settings by role, including views and model settings. For example, adding a
   query and changing the model in the same file requires both declarations.
@@ -225,8 +228,10 @@ is a condition of checking, independent of the advisory commit preview.
 Compare definitions using host-readable data, without compiling the old
 application. If a definition cannot be decoded, report the side and path;
 never substitute an empty definition. An unreadable base definition requires
-correction on disk by the author or agent before it can serve as a base. No build of the
-base is required.
+correction on disk and a commit by the trusted local operator before it
+can serve as a base. Scope comparison and migration require no base build.
+[Governed authorisation](0032-principals-and-mandates.md) separately builds
+the accepted policy. Explicit local recovery skips that policy build.
 If the proposed program cannot compile, the live diff still exists but its
 declarations are unavailable. This check verifies the scope claimed by a
 proposal; it cannot protect the build or certify the author's motivation.
@@ -441,7 +446,7 @@ rationale; it does not prove that a rationale or evidence citation is true.
 
 ```haskell
 newtype Before = Before { revision :: GitRevision } -- Git-backed draft context
-data WorkspaceSnapshot -- base, authored metadata, exact target/change files, kind
+data WorkspaceSnapshot -- base, originator, metadata, exact target/change files, kind
 
 data EvolutionContext -- KB/base selection and captured workspace inputs
 data PreparedEvolution -- context, immutable stored input, inspected target build
@@ -463,9 +468,9 @@ the porcelain boundary in ADR 0003.
 
 ```text
 evolutions/<id>/
-  manifest.dhall   base revision, name, explanation, kind and lifecycle state
+  manifest.dhall   base, name, explanation, kind, lifecycle, originator and acceptor when applicable
   target/          complete proposed code/configuration/examples for root/
-  change/          Evolution.hs and optional Input/ migration helpers
+  change/          Evolution.hs and optional Input/ helpers, or frozen assertion data
   notes/           the author's working notes, excluded from evaluation inputs
   result.dhall     accepted report, including scope and source differences
 ```
@@ -478,13 +483,30 @@ recipe material is produced through the evolution, not through parallel editable
 preservation is not an overlay rule for source publication. Change helpers are
 archived, not installed into the accepted root.
 
+For a governed principal, check `createEvolutions` before opening a
+workspace or resubmitting a revision. Acceptance of an unchanged proposal
+uses the separate grant in [ADR 0012](0012-acceptance.md).
+
+Capture the governed originator (acting context and delegation reference)
+or explicit local operator mode with the proposal inputs in the workspace
+manifest. Copy this provenance into the checked candidate. A changed input
+or rebase invalidates the capture. The principal submitting the revised
+proposal becomes its originator and must cover the entire revision.
+Unchanged rechecking and review preserve the original capture. The host
+supplies provenance independently of user-editable rationale. Re-establish
+delegated authority at acceptance. Stored identity is never a credential.
+Omit provenance for ordinary ungoverned use without an identity. A
+governed proposal missing its capture must be resubmitted.
+
 A candidate owns one explicit KB/base context, the captured target/change inputs,
 the fixed report and the validated target result. It is a snapshot, not a live
 worktree or executable closure. Checking, examples and acceptance use this same
 result. Evaluation returns `Candidate Root`; normal checking produces
 `Candidate (Validated Root)` for ADR 0012. Acceptance does not silently rerun the migration. Capture comparison
-includes base, kind, name/explanation and exact evaluation-source paths/bytes;
-lifecycle readiness and notes are excluded. Actual edits invalidate the
+includes base, kind, captured originator and delegation reference,
+name/explanation and exact evaluation-input paths and bytes including
+any frozen data. The accepting actor is added only at publication.
+Lifecycle readiness and notes are excluded. Actual edits invalidate the
 saved result even if an external editor left the Ready label unchanged.
 
 Domain-view authoring preview under [ADR 0018](0018-surfaces.md#accepted-snapshots-and-live-draft-pages)
@@ -516,10 +538,10 @@ remains available. Never overwrite authored helpers on rebase. Regeneration is
 explicit and writes only with the author's requested replacement; the base
 revision identifies what the scaffold was derived from.
 
-### Ad hoc and recipe-based authoring
+### Ad hoc, assertion-only and recipe-based authoring
 
 ```haskell
-data EvolutionKind = AdHoc | RecipeBased RecipeId
+data EvolutionKind = AdHoc | AssertionOnly | RecipeBased RecipeId
 
 data RecipeEvolution root state
 data RecipeEdit root state a
@@ -531,6 +553,16 @@ modifyRecipeState :: (state -> state) -> RecipeEdit root state ()
 instance Semigroup (RecipeEvolution root state)
 instance Monoid (RecipeEvolution root state)
 ```
+
+`AssertionOnly` carries a nonempty sequence of steps with rationale and
+[generated RootEdit data](0028-agentic-workflows.md#describe-assertion-edits-as-data)
+in `change/proposal.dhall`. No recipe or authored transformation is
+required. Reject any other change input or changed target. Use the fixed
+generated adapter for the accepted vocabulary to apply these edits in
+order. Preserve all code, configuration, examples, recipe definitions
+and state. Emit ordinary assertion step differences, empty claims and
+an empty source diff. Check the original requested edits as well as
+their effects under [ADR 0032](0032-principals-and-mandates.md).
 
 Like `TargetEdits`, `RecipeEvolution` composes ordered steps with `(<>)` and uses
 `mempty` for an empty sequence, preserving each step's rationale.

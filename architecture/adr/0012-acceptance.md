@@ -12,6 +12,11 @@ all users, processes, working-directory edits or upstream repositories.
 
 ## Decision
 
+For a governed KB, apply the [mandate checks](0032-principals-and-mandates.md)
+to the complete proposal before publication. The accepted policy runs
+separately from migration. Authorisation does not change the local head
+condition or make a failed validation acceptable.
+
 The rule is **`Before.revision == current local accepted head`**. Require equality,
 not an ancestry or timestamp comparison: a divergent base is also unsuitable.
 The revision identifies the complete source root, not merely its schema version.
@@ -81,7 +86,7 @@ type CheckedEvolution = Candidate (Validated Root)
 
 data RootPublication :: Effect where
   AcceptEvolution
-    :: LocalBranch -> CommitMetadata -> CheckedEvolution
+    :: LocalBranch -> CommitMetadata -> AcceptanceActor -> CheckedEvolution
     -> RootPublication m AcceptanceResult
 
 runRootPublication
@@ -131,7 +136,7 @@ the two replacements for one commit, not two publication steps.
 
 Keep evaluation, validation and diff inspection available before acceptance.
 For a new CLI/Web process, require Ready in the local manifest,
-then use EvolutionStore's `LoadCandidate` and `checkCandidate` on that stored
+then use EvolutionStore’s `LoadCandidate`, authorise and run `checkCandidate` on that stored
 result, and only pass a successful checked value
 to `AcceptEvolution`. Missing saved material is an actionable request to evaluate,
 not an implicit evaluation during acceptance. A saved passing report does not
@@ -145,13 +150,26 @@ CLI/MCP/Web adapters:
 ```haskell
 acceptStoredEvolution
   :: (RootPublication :> es, EvolutionStore :> es,
-      RootExecution :> es, RootStore :> es)
-  => LocalBranch -> CommitMetadata -> EvolutionWorkspace -> Eff es AcceptanceResult
+      RootExecution :> es, RootStore :> es, MandateEvaluation :> es)
+  => Caller -> LocalBranch -> CommitMetadata -> EvolutionWorkspace
+  -> Eff es AcceptanceResult
 ```
 
-It reads the local lifecycle state first, refusing non-Ready workspaces without
-candidate access. Otherwise it loads the saved candidate, runs `checkCandidate`,
-and calls `AcceptEvolution` only for a passing result. Missing, stale or rejected
+For a governed principal, check `acceptEvolutions` before disclosing
+lifecycle state.
+Refuse non-Ready workspaces without candidate access. Load the saved
+candidate, its source and report as data. Check capture correspondence
+and recheck the originator's submission grant and the caller's independent
+acceptance grant, including the underlying change permissions, under
+[ADR 0032](0032-principals-and-mandates.md) before building candidate code.
+Explicit local operator use bypasses the KB grants only.
+Then run `checkCandidate` on that same candidate. Only a passing
+result may reach `AcceptEvolution`. Pass the host's
+`AcceptanceActor` (acting context, explicit local operator or unrestricted
+local use without identity) to that publication and its workspace export.
+Store originator and acceptor, including
+explicit operator use, in the retained workspace manifest in that commit.
+Do not infer either from Git author metadata. Missing, stale or rejected
 material is `NotAccepted (InvalidMaterial diagnostics)`. The application has no
 Git or filesystem dependency; publication owns branch resolution and the
 Before/head check.
@@ -275,12 +293,15 @@ data AcceptanceProblem
   | WorkspaceChanged EvolutionId
   | OverlappingEdits [RelativePath]
   | InvalidMaterial [Diagnostic]
+  | AuthorityRefused
 
 data WorkingTreeOutcome
   = WorkingTreeUpdated
   | WorkingTreeUpdateIncomplete [Diagnostic]
 ```
 
+`AuthorityRefused` discloses no hidden assertion, path or policy input.
+Check access before disclosing lifecycle state or building supplied source.
 `NotReady` reports the observed lifecycle state; the CLI exits non-zero rather
 than marking it Ready on the caller's behalf. This is the same check for scripted
 and interactive acceptance, not an automation permission system.

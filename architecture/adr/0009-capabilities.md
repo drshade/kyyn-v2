@@ -12,6 +12,12 @@ the prototype's boundary problems on the other side of the pipe.
 
 ## Decision
 
+[Mandates](0032-principals-and-mandates.md) constrain who may use an
+application operation. A policy entry is pure over accepted knowledge and
+the host's decision inputs. It has no host callbacks. The host gives a
+governed snapshot reader only the authorised subset. A principal's grant
+cannot expand a program's effect row.
+
 The capability row is the contract; role names are useful descriptions, not a
 separate product permission taxonomy. Retain these explicit boundaries:
 

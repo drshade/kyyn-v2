@@ -53,6 +53,15 @@ output modes, explicit KB selection, input/output file support and useful exit
 codes. Keep stdout results separate from progress/errors. CLI use needs no daemon.
 ADR 0025 describes agent-driven setup and per-KB Web/MCP/headless lifecycles.
 
+### Acting as a principal
+
+Use mutually exclusive local KB options `--as PRINCIPAL` for simulation
+and `--operator` for trusted operation. Inspect the selected mode with
+`mandate show` under [ADR 0032](0032-principals-and-mandates.md).
+Bind the host-selected context before dispatch to shared operations. The
+same restrictions apply to human and JSON output. A remote request cannot
+choose a local principal or enter operator mode.
+
 ### CLI navigation and KB selection
 
 The CLI is a user interface, not an inventory of kernel functions. Use
@@ -375,14 +384,14 @@ bindings, cardinalities and element contracts. These operations use source
 loading and schema inspection without loading fact material or executing validators
 or model calls. Draft browsing checks the target source without running its evolution.
 
-Assertion browsing uses the selected validated root. Use
+Assertion browsing uses the authorised view of the selected validated root. Use
 `ReadAttribute` from [ADR 0006](0006-storage.md) to list all entity/value
 pairs, or select all values for one exact entity. Show the stable keys
 and complete structural values, including reference links and available
 presentation roles. Diagnose unknown attributes and absent requested
 pairs. A declared attribute can list zero assertions.
 
-`root entity show ENTITY` uses `ReadEntity` on the same validated snapshot.
+`root entity show ENTITY` uses `ReadEntity` on that same view.
 Show the exact key, optional [title](0005-contracts.md), and every current
 attribute and value in canonical order. An empty assertion set here means the entity
 is absent, even when other entities refer to it. Return a not-found
@@ -430,6 +439,13 @@ revision when the snapshot itself is unavailable.
 Keep this a separate operation. Catalogue, reverse uses, entity inspection
 and CLI coverage remain structural. Do not run projection bodies while
 answering those requests.
+
+For governed principals only the accepted root supports query execution.
+Refuse draft selection, including a checked candidate. Use the bounded
+proposal review in [ADR 0032](0032-principals-and-mandates.md) separately.
+Suppress open-workspace and changed-path warnings for those callers.
+
+For unrestricted local use, the following draft rules apply.
 
 Query commands accept `--evolution ID` and then use the draft's latest saved
 successfully checked candidate under the same rule as

@@ -44,6 +44,7 @@ and reconciliation follow [the SDLC](../docs/SDLC.md#5-significant-decisions-are
 | [0029](adr/0029-evidence-blobs-sync.md) | Evidence blobs and connector-owned sync positions |
 | [0030](adr/0030-interactive-agentic-workflows.md) | Interactive agentic workflows, waiting and child lifetimes |
 | [0031](adr/0031-typed-assertions.md) | Entities, attributes and projections over typed assertions |
+| [0032](adr/0032-principals-and-mandates.md) | Opt-in mandates for people and agents |
 
 ## Reading and changing decisions
 

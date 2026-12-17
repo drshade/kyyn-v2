@@ -19,6 +19,13 @@ the KB starts `kyyn-v2 web serve` and opens or shares a link, for example an AI
 agent showing a proposed change to the person it works with. Web has no mutation
 endpoints, forms that change a KB, accept control, review notes or inbox.
 
+In a [governed view](0032-principals-and-mandates.md) keep the server's
+principal fixed. Use the same visible assertions for every page, link,
+count and query response. Omit inaccessible navigation and refuse direct
+requests for unsupported pages and assets. A shared local link lets its
+recipient see the server principal's view. It does not authenticate the
+recipient.
+
 Web has two kinds of page:
 
 - **Inspection pages** are host-owned and generated. They render what Kyyn
