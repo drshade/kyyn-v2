@@ -8,6 +8,7 @@ import Kyyn.Domain.FileTree (FileTree, files, fileTree)
 import Kyyn.Domain.Git (GitRevision)
 import Kyyn.Domain.Path (relativeName, relativePath)
 import Kyyn.Domain.Root (assertionsLocation, recipesLocation)
+import Kyyn.Domain.Mandate (LocalCaller)
 import Kyyn.Types.Mandate (Principal)
 import Kyyn.Types.KnowledgeBase (RecipeId)
 
@@ -15,7 +16,8 @@ data EvolutionState = Draft | Ready | Accepted deriving (Eq, Show)
 data EvolutionKind = AdHoc | AssertionOnly Principal | RecipeBased RecipeId deriving (Eq, Show)
 
 data WorkspaceManifest = WorkspaceManifest
-  { beforeRevision :: GitRevision
+  { acceptedBy :: Maybe LocalCaller
+  , beforeRevision :: GitRevision
   , name :: String
   , explanation :: String
   , state :: EvolutionState
@@ -49,12 +51,12 @@ projectWorkspace manifest tree
 matchesCapturedInputs :: WorkspaceSnapshot -> WorkspaceSnapshot -> Bool
 matchesCapturedInputs left right = inputs left == inputs right
   where
-    inputs (WorkspaceSnapshot (WorkspaceManifest revision name explanation _ kind) target change _) =
+    inputs (WorkspaceSnapshot (WorkspaceManifest _ revision name explanation _ kind) target change _) =
       (revision, name, explanation, kind, target, change)
 
 -- Draft query execution ignores domain view files: they are served live, not evaluated (ADR 0018).
 matchesQueryInputs :: WorkspaceSnapshot -> WorkspaceSnapshot -> Bool
 matchesQueryInputs left right = inputs left == inputs right
   where
-    inputs (WorkspaceSnapshot (WorkspaceManifest revision name explanation _ kind) target change _) =
+    inputs (WorkspaceSnapshot (WorkspaceManifest _ revision name explanation _ kind) target change _) =
       (revision, name, explanation, kind, [file | file@(path,_) <- files target, not ("views/" `isPrefixOf` relativeName path)], change)

@@ -28,7 +28,7 @@ workspaceTests = do
   target <- tree [("kb.dhall", "unfinished target manifest"), ("src/SchemaV2.hs", "unfinished target source")]
   change <- tree [("Evolution.hs", "unfinished transformation"), ("inputs.csv", "a,b")]
   notes <- tree [("review.md", "please review")]
-  unless (snapshot == WorkspaceSnapshot (WorkspaceManifest revision "September" "Import sales" Draft AdHoc) target change notes)
+  unless (snapshot == WorkspaceSnapshot (WorkspaceManifest Nothing revision "September" "Import sales" Draft AdHoc) target change notes)
     (fail "Workspace projection changed manifest, bytes or relative paths")
   let compareWith entries' expected = do
         changed <- tree entries' >>= right . readSnapshot

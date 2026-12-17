@@ -5,7 +5,7 @@ import Control.Monad (unless)
 import Data.List (sortOn)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import Effectful (Eff, (:>))
-import Effectful.Dispatch.Dynamic (interpret)
+import Effectful.Dispatch.Dynamic (interpret, send)
 import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Domain.Evolution
 import Kyyn.Domain.FileTree (FileChange(..), fileTree, files, treeChanges)
@@ -24,7 +24,7 @@ runRootPublication
   :: (RootStore.RootStore :> es, EvolutionStore.EvolutionStore :> es, Git.Git :> es)
   => Eff (RootPublication : es) a -> Eff es a
 runRootPublication = interpret $ \_ -> \case
-  AcceptEvolution branch metadata candidate@(Candidate context@(EvolutionContext kb@(KnowledgeBase repository _)
+  AcceptEvolution actor branch metadata candidate@(Candidate context@(EvolutionContext kb@(KnowledgeBase repository _)
       identity selectedBefore _) _ root) -> fmap (either id id) . runExceptT $ do
     let expected = beforeRevision selectedBefore
     state <- material (EvolutionStore.readEvolutionState (EvolutionWorkspace kb identity))
@@ -38,7 +38,7 @@ runRootPublication = interpret $ \_ -> \case
     matches <- material (EvolutionStore.matchesCapturedInputs context)
     unless matches (refuse (WorkspaceChanged identity))
     rootFiles <- material (RootStore.exportRootFiles root)
-    archive@(archiveLocation, _) <- material (EvolutionStore.exportAcceptedWorkspace candidate)
+    archive@(archiveLocation, _) <- material (send (EvolutionStore.ExportAcceptedWorkspace actor candidate))
     archivePath <- case archiveLocation of
       Subtree path -> pure path
       WholeTree -> refuse (InvalidMaterial [errorDiagnostic "acceptance.archive-path" "Archive must occupy a subtree"])

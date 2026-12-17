@@ -609,7 +609,7 @@ evolutionBody _ _ (UnreadableReport (EvolutionSummary _ (EvolutionName name) sta
   p_ (toHtml (stateLabel state))
   h3_ (if state == Accepted then "Archived report unavailable" else "Saved candidate unavailable")
   diagnosticsBody diagnostics
-evolutionBody selected snapshot (EvolutionInspection (WorkspaceManifest base _ explanation state _) source report changes) references = do
+evolutionBody selected snapshot (EvolutionInspection (WorkspaceManifest _ base _ explanation state _) source report changes) references = do
   p_ (toHtml explanation)
   p_ (toHtml (stateLabel state <> " · base " <> Text.pack (revisionName base)))
   p_ $ case source of

@@ -123,6 +123,31 @@ returns a Ready evolution ID and leaves the accepted KB unchanged.
 The proposal records the submitting principal in the manifest and the
 input in `change/proposal.dhall`. To revise, submit a fresh proposal.
 
+### Review and accept a proposal
+
+Use the ID returned by `evolution propose`. A reviewer may have permission
+to inspect the changes without permission to accept them.
+
+```sh
+kyyn-v2 --as mike evolution review 000001-add-skill
+kyyn-v2 --as mike evolution accept 000001-add-skill
+```
+
+Review shows the submitting principal, base revision, ordered edits and
+each step’s net changes. It excludes free text, notes and evidence. If
+any affected assertion is hidden, the entire review is refused.
+
+Acceptance requires `acceptEvolutions`, visibility of all changes and
+permission to make each change. The acceptor can lack `createEvolutions`.
+Kyyn rechecks the submitter’s permissions even when the same person is
+accepting. Edits to the proposal or a different accepted revision require
+a fresh submission. Successful acceptance records the accepting identity
+in the archived manifest. A local operator can accept with `--operator`
+and that choice is recorded too.
+
+Governed review and acceptance currently cover assertion-only proposals.
+Changing code, policy or configuration remains separate.
+
 ## Understand what you are changing
 
 The accepted `root/` contains Haskell source, declarations in `kb.dhall`,

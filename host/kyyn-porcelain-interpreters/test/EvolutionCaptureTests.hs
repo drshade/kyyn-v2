@@ -113,7 +113,7 @@ evolutionCaptureTests contract = withSystemTempDirectory "kyyn-evolution-capture
     unless (createdKb == kb && evolutionIdName createdId == "000001-sales-september")
       (fail "Creation returned an invalid KB or directory ID")
     CapturedEvolution (EvolutionContext _ _ (Before createdBase) (WorkspaceSnapshot
-      (WorkspaceManifest _ actualName explanation state _) createdTarget createdChange createdNotes)) _ _ <-
+      (WorkspaceManifest Nothing _ actualName explanation state _) createdTarget createdChange createdNotes)) _ _ <-
         success (captureEvolution created) >>= right >>= right
     empty <- tree []
     identityEntry <- tree [("Evolution.hs",identityEvolutionSource)]
@@ -137,7 +137,7 @@ evolutionCaptureTests contract = withSystemTempDirectory "kyyn-evolution-capture
     write "change/Evolution.hs" "unfinished entry"
     write "notes/review.md" "original note"
     captured@(CapturedEvolution context@(EvolutionContext actualKb actualId (Before base)
-      (WorkspaceSnapshot (WorkspaceManifest manifestBase _ _ _ _) target _ _)) _ capturedCode) <-
+      (WorkspaceSnapshot (WorkspaceManifest Nothing manifestBase _ _ _ _) target _ _)) _ capturedCode) <-
       success (captureEvolution location) >>= right >>= right
     unless (actualKb == kb && actualId == identity && base == revision && manifestBase == revision)
       (fail "Capture did not retain its selected KB, workspace, Before revision/contract/source")

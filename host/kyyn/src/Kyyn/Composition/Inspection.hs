@@ -91,7 +91,7 @@ inspectPage host scope caller draft path parameters = case selection of
               -- A draft evolution owns its record context, even when reached from
               -- the accepted index or a link carrying another draft's selector.
               let shown = if localRoute route then Nothing else case (route,details) of
-                    (EvolutionPage identity,Just (EvolutionInspection (WorkspaceManifest _ _ _ state _) _ _ _))
+                    (EvolutionPage identity,Just (EvolutionInspection (WorkspaceManifest _ _ _ _ state _) _ _ _))
                       | state /= Accepted -> Just identity
                     _ -> selected
               let modelPage = case route of

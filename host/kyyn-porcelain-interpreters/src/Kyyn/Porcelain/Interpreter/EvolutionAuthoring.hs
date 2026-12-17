@@ -44,7 +44,7 @@ runEvolutionAuthoring = interpret $ \_ -> \case
   CreateEvolution kb name revision kind inputTypes -> create kb name revision kind Nothing inputTypes
   CreateAssertionProposal kb name revision recipe proposal -> create kb name revision (RecipeBased recipe) (Just proposal) False
   CaptureEvolution location@(EvolutionWorkspace kb@(KnowledgeBase repository _) identity) -> runExceptT $ do
-    snapshot@(WorkspaceSnapshot (WorkspaceManifest revision _ _ _ kind) target _ _) <- ExceptT (EvolutionStore.readWorkspace location)
+    snapshot@(WorkspaceSnapshot (WorkspaceManifest _ revision _ _ _ kind) target _ _) <- ExceptT (EvolutionStore.readWorkspace location)
     rootPath <- checked (rootLocation kb)
     material <- ExceptT (Git.readTreeAt repository revision (Subtree rootPath))
     stored <- ExceptT (readStoredSnapshot material)
@@ -88,11 +88,11 @@ create kb@(KnowledgeBase repository _) (EvolutionName name) revision kind propos
           Nothing -> checked (fileTree [(entryPath,identityRecipeEvolutionSource)])
           Just value -> ExceptT (proposalChange contract state value)
         pure (code,change)
-    allocate kb (WorkspaceSnapshot (WorkspaceManifest revision name "" Draft kind) code change empty)
+    allocate kb (WorkspaceSnapshot (WorkspaceManifest Nothing revision name "" Draft kind) code change empty)
 
 allocate :: (WorkspaceSnapshotCodec.WorkspaceSnapshotCodec :> es, FileSystem.FileSystem :> es)
   => KnowledgeBase -> WorkspaceSnapshot -> ExceptT [Diagnostic] (Eff es) EvolutionWorkspace
-allocate kb@(KnowledgeBase (Repository scope) _) snapshot@(WorkspaceSnapshot (WorkspaceManifest _ name _ _ _) _ _ _) = do
+allocate kb@(KnowledgeBase (Repository scope) _) snapshot@(WorkspaceSnapshot (WorkspaceManifest _ _ name _ _ _) _ _ _) = do
     tree <- ExceptT (WorkspaceSnapshotCodec.encodeWorkspaceSnapshot snapshot)
     parentPath <- checked (relativePath "evolutions" >>= knowledgeBasePath kb)
     parent <- checked (directoryScope (scopedPath scope parentPath))

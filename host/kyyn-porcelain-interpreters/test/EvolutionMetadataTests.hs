@@ -89,7 +89,7 @@ evolutionMetadataTests contract = withSystemTempDirectory "kyyn-evolution-metada
   _ <- process ["commit","--allow-empty","-qm","Initial"]
   base <- process ["rev-parse","HEAD"] >>= right . gitRevision . Bytes.unpack . Bytes.strip
   let initialSnapshot = WorkspaceSnapshot
-        (WorkspaceManifest base "Same label λ" "Keep this explanation" Draft AdHoc)
+        (WorkspaceManifest Nothing base "Same label λ" "Keep this explanation" Draft AdHoc)
         (tree [(path "src/Schema.hs","broken Haskell")])
         (tree [(path "Evolution.hs","not compilable")])
         (tree [(path "review.md","unchanged notes")])
@@ -124,7 +124,7 @@ evolutionMetadataTests contract = withSystemTempDirectory "kyyn-evolution-metada
   afterFailure <- Bytes.readFile livePath
   assert "Failed replacement changed metadata" (failed == Left failure && beforeFailure == afterFailure)
   runLifecycle (markDraft workspace) >>= right
-  writeWorkspace "e001" (WorkspaceSnapshot (WorkspaceManifest base "Accepted locally" "Reason" Accepted AdHoc) t c ns)
+  writeWorkspace "e001" (WorkspaceSnapshot (WorkspaceManifest Nothing base "Accepted locally" "Reason" Accepted AdHoc) t c ns)
   repaired <- Bytes.readFile livePath
   let old = Bytes.concat ["(",repaired,").{before, name, explanation, state}"]
       report = EvolutionReport [] [] (ScopeReport [] []) []
