@@ -10,7 +10,7 @@ import qualified Data.Text.Encoding as Text
 import Kyyn.Plumbing.Interpreter.DhallHandling (runDhallHandling)
 import Kyyn.Plumbing.Capability.DhallHandling (inferValue)
 import Kyyn.Porcelain.Interpreter.MandateEvaluation (registration)
-import Kyyn.Domain.Diagnostic (errorDiagnostic)
+import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Composition.Timings (Timings, newTimings)
 import Kyyn.Domain.Git
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..))
@@ -58,22 +58,22 @@ selectKnowledgeBase :: Host -> DirectoryScope -> IO (Either Response SelectedKb)
 selectKnowledgeBase host scope = do
   selected <- selectForCommand host scope
   pure $ case selected of
-    Right (_,True) -> Left mandateRefusal
-    Right (kb,False) -> Right kb
+    Right (kb,Right False) -> Right kb
+    Right _ -> Left mandateRefusal
     Left failure -> Left failure
 
 mandateRefusal :: Response
-mandateRefusal = refusal [errorDiagnostic "mandate.refused" "Cannot establish access to this knowledge base"]
+mandateRefusal = refusal [errorDiagnostic "mandate.refused" "Cannot establish access to this knowledge base. A trusted local operator can diagnose the root with --operator root check."]
 
 -- Resolve HEAD once. An uncommitted edit or draft cannot turn off the
 -- policy for this command. Web requests use selectKnowledgeBase above.
-selectForCommand :: Host -> DirectoryScope -> IO (Either Response (SelectedKb,Bool))
+selectForCommand :: Host -> DirectoryScope -> IO (Either Response (SelectedKb,Either [Diagnostic] Bool))
 selectForCommand host scope = do
   exists <- doesDirectoryExist (scopePath scope)
   if exists then selectExistingKnowledgeBase host scope
   else pure (Left (refusal [errorDiagnostic "kb.directory" ("No KB directory exists at " ++ scopePath scope)]))
 
-selectExistingKnowledgeBase :: Host -> DirectoryScope -> IO (Either Response (SelectedKb,Bool))
+selectExistingKnowledgeBase :: Host -> DirectoryScope -> IO (Either Response (SelectedKb,Either [Diagnostic] Bool))
 selectExistingKnowledgeBase host scope = do
   result <- runGitIO host $ runExceptT $ do
     (repository,prefix) <- ExceptT (Git.discoverRepository scope)
@@ -89,10 +89,12 @@ selectExistingKnowledgeBase host scope = do
         pure (SelectedKb (KnowledgeBase repository prefix) revision branch,bytes)
   pure $ do
     (selected,bytes) <- either (Left . operationalFailure) (either (Left . refusal) Right) result
-    source <- either (const (Left mandateRefusal)) Right (Text.decodeUtf8' bytes)
-    case runPureEff (runDhallHandling (inferValue source)) >>= registration of
-      Left _ -> Left mandateRefusal
-      Right policy -> Right (selected,maybe False (const True) policy)
+    let admission = do
+          source <- either (const (Left [errorDiagnostic "root.storage" "kb.dhall must contain UTF-8 text"]))
+            Right (Text.decodeUtf8' bytes)
+          policy <- runPureEff (runDhallHandling (inferValue source)) >>= registration
+          pure (maybe False (const True) policy)
+    pure (selected,admission)
 
 commitMetadata :: Host -> Repository -> String -> IO (Either Response CommitMetadata)
 commitMetadata host repository message = do

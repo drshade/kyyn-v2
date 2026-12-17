@@ -99,11 +99,6 @@ decodeDefinition allowPolicy code = do
       policy <- ExceptT (pure (registration inferred))
       ensure (allowPolicy || policy == Nothing) "Governed evolution changes are not yet supported"
       fields <- record value
-      ensure (not (Keys.member "schemaType" fields))
-        "kb.dhall contains schemaType from before typed assertions. Convert this KB by hand. See ‘Convert an existing KB’ in kyyn-v2 guide."
-      let unexpected = [Key.toString key | key <- Keys.keys fields, key `notElem`
-            ["attributes","projections","mandates","schemaMetadata","validator","queries","tools","outputs","views","model"]]
-      ensure (null unexpected) ("Unexpected kb.dhall fields: " ++ unwords unexpected)
       ensure (Keys.member "tools" fields)
         "Missing kb.dhall field tools. If this KB has no tools, include tools = [] : List { name : Text, description : Text, implementation : Text, inputType : Text, resultType : Text }"
       _ <- ExceptT (Dhall.decodeValue (Record ([("attributes",List (Scalar TextScalar))] ++ [(name, Scalar TextScalar) | name <- ["schemaMetadata", "validator"]] ++

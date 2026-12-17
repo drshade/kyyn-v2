@@ -5,7 +5,7 @@ import Effectful (Eff, runEff)
 import Effectful.Error.Static (catchError)
 import qualified Data.Text as Text
 import Kyyn.Domain.Mandate (LocalCaller(..))
-import Kyyn.Composition.Mandate (dispatchVisible, labelCaller, mandateSummary)
+import Kyyn.Composition.Mandate (dispatchVisible, labelCaller, labelInvalidOperator, mandateSummary)
 import Kyyn.Composition.Web (serveWeb)
 import Kyyn.Composition.Runtime
 import Kyyn.Composition.Connectors (dispatchConnectors, dispatchEvidence)
@@ -124,10 +124,16 @@ execute (Cli.Invocation selection@(Cli.Selection path _ _ caller) _ command) = d
         case selected of
           -- A local secret store can be bootstrapped before the first commit.
           Left (Response Refused _ _ [Diagnostic _ code _ _] _)
-            | Cli.Secret request <- command, code `elem` ["git.no-working-tree","git.unknown-revision"] ->
+            | Cli.Secret request <- command, code `elem` ["git.no-working-tree","git.unknown-revision","kb.not-found"] ->
                 executeSecrets path request
           Left failure -> pure failure
-          Right (kb,governed) -> labelCaller caller governed <$> case (governed,caller,command) of
+          Right (kb,Left diagnostics)
+            | caller /= LocalOperator -> pure mandateRefusal
+            | otherwise -> labelInvalidOperator <$> case command of
+                Cli.ShowMandate -> pure (refusal diagnostics)
+                Cli.Root Cli.CheckRoot -> pure (refusal diagnostics)
+                _ -> ordinary host kb
+          Right (kb,Right governed) -> labelCaller caller governed <$> case (governed,caller,command) of
             (True,LocalOperator,Cli.ShowMandate) -> pure (mandateSummary caller True Nothing)
             (True,LocalOperator,_) -> ordinary host kb
             (True,_,_) -> dispatchVisible host kb caller command

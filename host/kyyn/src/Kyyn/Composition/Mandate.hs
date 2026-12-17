@@ -1,4 +1,4 @@
-module Kyyn.Composition.Mandate (dispatchVisible, labelCaller, mandateSummary) where
+module Kyyn.Composition.Mandate (dispatchVisible, labelCaller, labelInvalidOperator, mandateSummary) where
 
 import Control.Exception (IOException, catch)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT)
@@ -75,6 +75,12 @@ identity Unspecified = ("anonymous",Nothing)
 identity LocalOperator = ("operator",Nothing)
 identity (Impersonate who) = ("principal",Just (principalKey who))
 
+labelInvalidOperator :: Response -> Response
+labelInvalidOperator (Response outcome value messages diagnostics context) =
+  Response outcome value ("Local operator (unreadable policy registration)" : messages) diagnostics
+    (Object (Keys.insert "mode" (String "operator") (Keys.insert "governed" Null fields)))
+  where fields = case context of Object original -> original; _ -> Keys.empty
+
 labelCaller :: LocalCaller -> Bool -> Response -> Response
 labelCaller Unspecified False response = response
 labelCaller caller governed (Response outcome value messages diagnostics context) =
@@ -90,7 +96,8 @@ mandateSummary :: LocalCaller -> Bool -> Maybe ReadDecision -> Response
 mandateSummary caller governed decision = success
   (object ["mode" .= mode,"principal" .= name,"governed" .= governed,"dataScope" .= scope,
     "structure" .= map show flags,"manageMandates" .= manage,"createEvolutions" .= create,"acceptEvolutions" .= accept])
-  ((["Local anonymous (no policy)" | caller == Unspecified && not governed]) ++ ["Data scope: " ++ scope,"Structure: " ++ unwords (map show flags),
+  (["Local anonymous (no policy)" | caller == Unspecified && not governed] ++
+    ["Data scope: " ++ scope,"Structure: " ++ if null flags then "none" else unwords (map show flags),
     "Manage mandates: " ++ show manage,"Create evolutions: " ++ show create,"Accept evolutions: " ++ show accept])
   where
     (mode,name) = identity caller

@@ -43,12 +43,12 @@ dispatchSchema host command (SelectedKb kb revision _) = withRuntime host $ \set
 
 schemaAnswer :: DhallHandling :> es => Cli.SchemaCommand -> CheckedVocabulary -> ExceptT [Diagnostic] (Eff es) Response
 schemaAnswer command contract = case command of
-        Cli.ListSchemas _ -> pure (schemaListResult contract)
-        Cli.ShowSchema name _ -> do
-          selected <- ExceptT (pure (Root.selectSchemaType contract name))
-          shape <- ExceptT (pure (either (Left . pure . errorDiagnostic "schema.shape") Right (shapeOf selected)))
-          rendered <- ExceptT (Right <$> renderType shape)
-          pure (schemaResult contract selected rendered)
+  Cli.ListSchemas _ -> pure (schemaListResult contract)
+  Cli.ShowSchema name _ -> do
+    selected <- ExceptT (pure (Root.selectSchemaType contract name))
+    shape <- ExceptT (pure (either (Left . pure . errorDiagnostic "schema.shape") Right (shapeOf selected)))
+    rendered <- ExceptT (Right <$> renderType shape)
+    pure (schemaResult contract selected rendered)
 
 dispatchAttribute :: Host -> Cli.AttributeCommand -> SelectedKb -> IO Response
 dispatchAttribute host command (SelectedKb kb revision _) = withRuntime host $ \settings -> finish $
@@ -62,12 +62,12 @@ dispatchAttribute host command (SelectedKb kb revision _) = withRuntime host $ \
 attributeAnswer :: DhallHandling :> es => Cli.AttributeCommand -> CheckedVocabulary
   -> Eff es (Either [Diagnostic] [ProjectionDescriptor]) -> ExceptT [Diagnostic] (Eff es) Response
 attributeAnswer command contract inspect = case command of
-        Cli.ListAttributes _ -> pure (attributeListResult contract)
-        Cli.ShowAttribute name _ -> do
-          selected@(CheckedAttribute _ _ _ elementContract) <- ExceptT (pure (Root.selectAttribute contract name))
-          rendered <- ExceptT (Right <$> renderType (contractShape elementContract))
-          catalogue <- ExceptT (Right <$> inspect)
-          pure (attributeResult catalogue contract selected rendered)
+  Cli.ListAttributes _ -> pure (attributeListResult contract)
+  Cli.ShowAttribute name _ -> do
+    selected@(CheckedAttribute _ _ _ elementContract) <- ExceptT (pure (Root.selectAttribute contract name))
+    rendered <- ExceptT (Right <$> renderType (contractShape elementContract))
+    catalogue <- ExceptT (Right <$> inspect)
+    pure (attributeResult catalogue contract selected rendered)
 
 dispatchAssertions :: Host -> Cli.AssertionCommand -> SelectedKb -> IO Response
 dispatchAssertions host command (SelectedKb kb revision _) = withRuntime host $ \settings -> finish $

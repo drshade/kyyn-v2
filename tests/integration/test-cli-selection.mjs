@@ -50,9 +50,22 @@ try {
     git(['add',manifest]);
     git(['-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','Registration']);
   };
-  for (const invalid of ['unfinished', '{ mandates = None Bool }', '{ mandates = Some "bad" }']) {
+  const newKb = path.join(repo,'new');
+  fs.mkdirSync(path.join(newKb,'root'),{recursive:true});
+  fs.writeFileSync(path.join(newKb,'root/kb.dhall'),'{=}');
+  assert.deepEqual(cli(['--kb',newKb,'--json','secret','list'],0).result.names,[]);
+  for (const invalid of ['unfinished =', '{ mandate = Some "Access.policy" }', '{ mandates = None Bool }', '{ mandates = Some "bad" }']) {
     setPolicy(invalid);
-    assert.equal(cli(select('evolution','list'),1).diagnostics[0].code,'mandate.refused');
+    const denied = cli(select('evolution','list'),1).diagnostics[0];
+    assert.equal(denied.code,'mandate.refused');
+    assert.match(denied.message,/--operator root check/);
+    for (const request of [['root','check'],['mandate','show']]) {
+      const diagnosis = cli(select('--operator',...request),1);
+      assert.equal(diagnosis.context.governed,null);
+      assert.equal(diagnosis.context.mode,'operator');
+      assert.notEqual(diagnosis.diagnostics[0].code,'mandate.refused');
+      assert.notEqual(diagnosis.diagnostics[0].code,'setup.nix');
+    }
   }
   setPolicy('let name = "Access.policy" in { mandates = Some name }');
   fs.writeFileSync(manifest,'{=}');

@@ -37,19 +37,28 @@ import Kyyn.Types.Mandate (principalKey)
 refused :: [Diagnostic]
 refused = [errorDiagnostic "mandate.refused" "Cannot establish access to this knowledge base"]
 
--- Only absence and a correctly typed None disable policy. This reads the
--- registration from an already validated definition, never a draft.
+-- Check the accepted record before choosing a route. Unknown keys include
+-- misspellings of mandates, so they cannot silently grant universal access.
 registration :: (Shape,Value) -> Either [Diagnostic] (Maybe Text)
-registration (Record types,Object fields) = case (lookup "mandates" types, Keys.lookup "mandates" fields) of
-  (Nothing,Nothing) -> Right Nothing
-  (Just (Optional (Scalar TextScalar)),Just (Object choice)) ->
-    case (Keys.lookup "tag" choice, Keys.lookup "value" choice) of
-      (Just (String "None"),Nothing) -> Right Nothing
-      (Just (String "Some"),Just (String binding))
-        | Right _ <- bindingModule (Text.unpack binding) -> Right (Just binding)
-      _ -> Left refused
-  _ -> Left refused
-registration _ = Left refused
+registration (Record types,Object fields)
+  | Keys.member "schemaType" fields = Left [errorDiagnostic "root.storage"
+      "kb.dhall contains schemaType from before typed assertions. Convert this KB by hand. See ‘Convert an existing KB’ in kyyn-v2 guide."]
+  | not (null unexpected) = Left [errorDiagnostic "root.storage" ("Unexpected kb.dhall fields: " ++ unwords unexpected)]
+  | otherwise = case (lookup "mandates" types, Keys.lookup "mandates" fields) of
+      (Nothing,Nothing) -> Right Nothing
+      (Just (Optional (Scalar TextScalar)),Just (Object choice)) ->
+        case (Keys.lookup "tag" choice, Keys.lookup "value" choice) of
+          (Just (String "None"),Nothing) -> Right Nothing
+          (Just (String "Some"),Just (String binding))
+            | Right _ <- bindingModule (Text.unpack binding) -> Right (Just binding)
+          _ -> invalid
+      _ -> invalid
+  where
+    unexpected = [key | (key,_) <- types, key `notElem`
+      ["attributes","projections","mandates","schemaMetadata","validator","queries","tools","outputs","views","model"]]
+    invalid = Left [errorDiagnostic "mandate.registration"
+      "Expected mandates = None Text or Some with a qualified policy binding such as Access.policy"]
+registration _ = Left [errorDiagnostic "root.storage" "Expected a kb.dhall record"]
 
 runMandateEvaluation
   :: (DhallHandling :> es, GuestCompilation :> es, GuestInspection :> es, GuestExecution :> es, Failure :> es)
