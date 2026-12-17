@@ -129,6 +129,9 @@ data RootExecution :: Effect where
   ExecuteQuery
     :: PreparedRoot -> QueryDescriptor -> CheckedValue
     -> RootExecution m (Either [Diagnostic] QueryResult)
+  ExecuteProjection
+    :: PreparedRoot -> Text -> [EntityId]
+    -> RootExecution m (Either [Diagnostic] [(EntityId, CheckedValue)])
   PrepareOutput
     :: Root -> OutputDescriptor -> CheckedValue -> RootExecution m PreparedOutput
 
@@ -141,7 +144,8 @@ runRootExecution
 ```
 
 `PreparedRoot` is an opaque capability value containing the selected Root, its
-compiled validator, and registered query descriptors with their compiled entries.
+compiled validator, registered query descriptors and named projections
+with their checked descriptions, result contracts and compiled entries.
 Preparation reads the captured definition once, inspects query contracts and
 compiles every registered entry without executing validators or queries. It does
 not load examples or mint Validated. Constructor access belongs to the porcelain
@@ -189,6 +193,56 @@ arguments return diagnostics; compilation rejection belongs to preparation. Proc
 replies and a returned value violating its contract remain operational Failure.
 Examples compare the checked result, not the trace.
 
+The porcelain operation owns the split between result rows and incomplete
+subjects. The raw effect gives surfaces no authority to skip validation.
+
+```haskell
+data ProjectionReport = ProjectionReport
+  { results :: Either [Diagnostic] [(EntityId, CheckedValue)]
+  , incomplete :: [(EntityId, NonEmpty Missing)]
+  , opaqueInputs :: Natural
+  }
+
+projectionRecords
+  :: (RootExecution :> es, RootStore :> es, Failure :> es)
+  => PreparedRoot -> Validated Root -> Text
+  -> Eff es (Either [Diagnostic] ProjectionReport)
+```
+
+Check that the validated root is the prepared root. Resolve the name against
+its retained catalogue. Obtain `CheckedKnowledge` from that root through
+`LoadRootValueForChecking` as in `inspectRootAt`. Reject mismatched roots,
+unknown names and invalid snapshots before execution. Compute
+[structural coverage](0031-typed-assertions.md#inspectable-products-on-read)
+once. Partition the ordered selection into complete keys and incomplete
+subjects with their missing pairs. Only the complete keys go to
+`ExecuteProjection`. Return both tables together, preserving the opaque
+count even when empty. With no complete keys return `Right []` for results
+and skip guest invocation. A batch diagnostic occupies `results` and keeps
+independent missing pairs available. Operational failures retain their
+failure channel.
+
+Invoke one retained guest entry for the requested projection and snapshot,
+using the [snapshot query interpreter](0009-capabilities.md) and its read
+trace rules. The guest applies the registered product to each requested
+complete subject using `project`. Membership relies on the equivalence in
+ADR 0031 and is not rescanned per subject. The guest evaluates the authored constructor and
+computed reads, and encodes each result with the registered codec. Skip
+incomplete subjects before running computations. Do not generate separate
+authored queries or run a guest per row. Keep projection dispatch separate
+from ordinary query names, even for equal text.
+
+Check the entire reply against the requested ordered keys and the result
+contract. Preserve keys independently of the result, including when two
+subjects produce identical values. Unknown names are diagnostics. A missing,
+extra, reordered or duplicate key, a missing input reported for a complete
+key, an invalid value or a guest failure fails the batch under the query
+failure rules. Never return partial success or reinterpret a failed
+computation as missing data. Identify the projection name and export in batch failures.
+Include the subject key whenever the failure can be attributed to a row.
+Validate the ordered read trace under the query rules and discard it after
+the call. No result or trace is persisted as KB data.
+
 Effectful entry evaluation belongs to [EvolutionExecution](0010-evolutions.md),
 not this snapshot-checking/query effect. It derives `After`, generates bindings,
 compiles the proposed program and returns the target contract with its structurally
@@ -207,7 +261,7 @@ candidate. Before contributes schema/decoding definitions, not its unrelated
 validators. ADR 0010 owns the evaluation/materialization boundary.
 
 The root checker calls PrepareRoot before semantic/example evaluation.
-It compiles the validator and every registered query entry using generated typed
+It compiles the validator and every registered query and projection entry using generated typed
 adapters, including queries no example invokes, without executing those entries.
 Only entries selected by this root's declarations and their imports participate;
 unrelated source files, drafts and archives do not. Registered plugin methods, tools, closed recipes and output renderers also belong

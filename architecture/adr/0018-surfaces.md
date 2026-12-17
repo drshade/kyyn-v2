@@ -394,7 +394,9 @@ failure rules as query execution below. Include revision and evolution
 context in every response. Never combine target definitions with base data.
 
 Projection list and show follow the source-only rules of schema browsing.
-Show the public name, export, selector and ordered inputs from
+Show the public name, export, selector and ordered inputs. Include the
+checked result contract in `root projection show` and its JSON response.
+Use the structural description from
 [ADR 0031](0031-typed-assertions.md#inspectable-products-on-read).
 Link attribute IDs to their contracts and expose reverse uses, including
 selectors. An unknown name is a diagnostic. Coverage lists selected entity
@@ -422,6 +424,12 @@ otherwise available assertions and links with a located diagnostic in
 place of projection information. Explicit projection commands report the
 failure. Never bypass snapshot validation or substitute a different
 revision when the snapshot itself is unavailable.
+
+[Web projection details](0023-interaction.md) additionally request
+[executed results](0011-validation.md) on the same validated snapshot.
+Keep this a separate operation. Catalogue, reverse uses, entity inspection
+and CLI coverage remain structural. Do not run projection bodies while
+answering those requests.
 
 Query commands accept `--evolution ID` and then use the draft's latest saved
 successfully checked candidate under the same rule as

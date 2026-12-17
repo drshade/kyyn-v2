@@ -37,7 +37,7 @@ Web has two kinds of page:
 | `GET /attributes` | Declared attributes including unused ones, cardinalities and element types |
 | `GET /attributes/<attribute>` | Contract, participating projections, current subjects and values |
 | `GET /projections` | Registered products on read and their populations |
-| `GET /projections/<name>` | Selection, input requirements, complete and incomplete selected entities and missing inputs |
+| `GET /projections/<name>` | Executed records, missing inputs and a collapsible definition |
 | `GET /entities/<id>/graph` | Expandable local graph of typed references |
 | `GET /records/<attribute>/<id>` | All values of one attribute on this entity, links to references and history |
 | `GET /records/<attribute>/<id>/history` | Retained changes to this pair, even after withdrawal |
@@ -79,7 +79,9 @@ descriptions labelled as live target source. Mark values, usage counts,
 graph and coverage unavailable with the draft diagnostic. Never show
 base values or stale coverage alongside them. If projection discovery
 fails, retain independent attribute information and show its diagnostic.
-Every coverage display includes the opaque input count, including zero.
+In Web coverage summaries, label the opaque input count “1 computed input”
+or “2 computed inputs” as appropriate. Omit the label and count when zero.
+Use “Computed” for individual inputs. Keep the underlying count unchanged.
 
 Otherwise draft facts, types, declarations and query results come from the evolution's
 last successfully checked candidate, not from live target source, so the pages
@@ -226,6 +228,40 @@ as parts of a value. From an attribute distinguish observed usage,
 selection, required and optional inputs and many-valued reads. A declared
 attribute with no assertions remains discoverable. A KB without registered
 projections still has an entity browser.
+
+Opening a projection requests its [actual results](0011-validation.md).
+Show the name and export, then **Projected records** with a count. Link
+each subject by key in the first column. Use the checked output record's
+field names and declaration order for the remaining columns. Render nested
+values in their cells using existing contract-aware rendering, including
+links for typed references. Give a non-record one Value column. A zero-field
+record still has its subject. Never infer output columns from input paths.
+
+Below the results show **Incomplete** only when selected entities lack
+required inputs. Link each subject and each ordered missing entity and
+attribute pair, including missing inputs on related entities. Do not repeat
+successful rows or list entities outside selection. When no rows succeed,
+distinguish an empty selection from an entirely incomplete population.
+Apply the computed input label rule above to the summary. Place Selection and Inputs
+in a collapsed native disclosure that can be opened without JavaScript.
+
+Render both tables from one `ProjectionReport`. Recompute it per request.
+Reuse compiled artifacts under the ordinary build rules. Do not cache
+executed results between requests. Both tables show the entire selected
+population partitioned in canonical order, with no row limit, pagination
+or silent truncation. This buffers a whole batch like a query and costs
+time and space proportional at least to the rows displayed.
+Apply the draft freshness rules above. If execution fails, keep the
+definition visible with a diagnostic and mark results unavailable. Show
+independently checked missing pairs only if coverage is available. Never
+display an empty success table for a failed or unavailable read. Visiting
+a directory, entity or attribute never executes a projected result.
+
+Exercise a named record with a computed field and a linked parent. Verify
+that a subject lacking a parent appears only under Incomplete. With an
+optional parent it appears in the results and the empty section disappears.
+Check empty selections, identical results under distinct keys, a scalar,
+a failing computation and stale draft navigation.
 
 On an entity show its participating projections and missing inputs alongside
 assertions, incoming references and outgoing references. Offer the same

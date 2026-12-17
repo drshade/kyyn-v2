@@ -223,13 +223,19 @@ example `[{ name = "supplierPayment", implementation = "Payments.supplierPayment
 Absence means an empty catalogue. Names follow query naming rules and
 must be unique within projections. The selected export has type
 `EntityProjection a` from [ADR 0031](0031-typed-assertions.md#inspectable-products-on-read).
-The generated query facade exposes the subject-relative `Projection` combinators.
+At registration the generated adapter requires `Contract a`. Derive the
+result description and codec from that same export, using
+[ADR 0005](0005-contracts.md) with empty role metadata. Keep the two-field
+manifest entry. No extra result type, field list or query registration
+is needed. The generated query facade exposes the subject-relative `Projection` combinators.
 The author can use the export in queries and validators directly.
 
 During source inspection the guest derives a description for each
 registration from the exported value using the generated handles. Return
-only the name, export and structural description across the checked guest
-boundary. The host checks identifiers against the selected vocabulary,
+the name, export, structural description and result contract across the
+checked guest boundary. Check the result contract even for empty populations.
+A registration that cannot expose its result must identify the offending
+name and export at build or inspection time. The host checks identifiers against the selected vocabulary,
 input cardinalities and equality literals against the element contracts.
 Reject malformed descriptions and duplicate or unresolved registrations
 with diagnostics identifying the binding. These are check failures in
@@ -237,10 +243,18 @@ with diagnostics identifying the binding. These are check failures in
 source inspection pass for the check and retain them with the checked
 candidate. For accepted or live source discovery reuse the same result
 when the complete inspection inputs match, deriving it on a cache miss.
-Never build a guest per subject or per projection. No assertion data, result codec,
-execution of a projected business function or second field declaration is
-required. Descriptions belong to the selected source. They are never
+Never build a guest per subject or per projection. Discovery needs no
+assertion data and never evaluates a result or a computed input. Descriptions belong to the selected source. They are never
 recovered from stored data or persisted as business assertions.
+
+Only registration adds this constraint. Keep `Projection a`, `select`,
+`atEntity` and direct query use unrestricted. To migrate a registered
+multi-element tuple, give the result a named record deriving `Contract`
+and use its constructor in the projection. Unregistered intermediate
+tuples remain ordinary Haskell. Rebuild guests against the new protocol.
+A prepared flow bundle with an old nonempty projection catalogue lacks
+result contracts and fails decoding. Prepare a new run from current
+source. An empty catalogue has no changed entries and stays decodable.
 
 ### Composed KB investigation tools
 

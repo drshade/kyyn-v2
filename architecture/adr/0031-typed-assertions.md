@@ -319,7 +319,10 @@ the following equivalences hold in both directions.
 | `Incomplete m` | `Just (Left m)`, identical pairs in identical order |
 | `Complete` | `Just (Right value)` |
 
-The host does not construct the result, run computations or apply arbitrary functions.
+Structural coverage never executes a projection. When results are requested,
+[the guest evaluates](0011-validation.md) the same registered product for
+the complete subjects. The host cannot reconstruct the result from its inputs.
+For example, the constructor can reorder fields or combine two inputs into one.
 Complete means the declared inputs are available. It promises neither
 successful computation nor business validity. Mark every computed input
 opaque. Never infer additional requirements from an execution trace,
