@@ -12,7 +12,9 @@ import qualified Data.ByteString.Lazy as Bytes
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text
 import Kyyn.Domain.AssertionProposal (AssertionEffects(..))
-import Kyyn.Types.Mandate (Principal, principalKey)
+import Kyyn.Types.Mandate (principalKey)
+import Kyyn.Domain.SourceProposal (SourceStep(..))
+import Kyyn.Domain.Mandate (LocalCaller(..))
 import Kyyn.Domain.Vocabulary (vocabulary)
 import Kyyn.Domain.Diagnostic
 import Kyyn.Domain.Evolution
@@ -115,6 +117,7 @@ interruption identity = Response Interrupted Null [] [errorDiagnostic "execution
     "; inspect git status and restore the checkout from Git if acceptance already committed.") identity)] Null
 
 previewRefusal :: PreviewRejection -> Response
+previewRefusal (CompilationRejected diagnostics) = refusal diagnostics
 previewRefusal (ProposedCodeRejected diagnostics) = refusal diagnostics
 previewRefusal (EvolutionRejected (EvolutionFailure diagnostics)) = refusal diagnostics
 
@@ -231,18 +234,29 @@ stateResult identity state = success
   [evolutionIdName identity ++ " " ++ show state]
 
 -- Do not render untrusted rationale, evidence, notes, or raw candidate material.
-proposalReview :: EvolutionId -> GitRevision -> (Principal,[AssertionEffects]) -> Response
-proposalReview identity revision (who,steps) = success
+proposalReview :: EvolutionId -> GitRevision -> (LocalCaller,[SourceStep],[FilePath]) -> Response
+proposalReview identity revision (who,steps,paths) = success
   (object ["id" .= evolutionIdName identity,"base" .= revisionName revision,
-    "originator" .= principalKey who,"rationaleOmitted" .= True,"steps" .= map step steps])
-  (["Proposal " ++ evolutionIdName identity ++ " from " ++ show (principalKey who),
-    "Base " ++ revisionName revision, "Review omits archived rationale and evidence references."] ++ concat (zipWith display [1::Int ..] steps))
+    "originator" .= origin,"operator" .= (who == LocalOperator),"rationaleOmitted" .= True,
+    "omissions" .= omissions,"workspacePaths" .= paths,"steps" .= map step steps])
+  (["Proposal " ++ evolutionIdName identity ++ " from " ++ show origin,
+    "Base " ++ revisionName revision] ++ omissions ++ map (("  " ++) . show) paths ++ concat (zipWith display [1::Int ..] steps))
   where
+    omissions = ["Review omits archived rationale, evidence references and notes."] ++
+      ["Review omits source text, change inputs and recipe state. Inspect the workspace files before accepting." | not (null paths)]
     triple (K.Assertion entity key value) = object ["entity" .= K.entityKey entity,
       "attribute" .= K.attributeKey key,"value" .= K.valueJSON value]
     delta (K.Changes old new) = object ["withdrawals" .= map triple old,"additions" .= map triple new]
-    step (AssertionEffects edits net) = object ["requests" .= map delta edits,"net" .= delta net]
-    display index (AssertionEffects edits net) =
+    origin = case who of
+      Impersonate principal -> principalKey principal
+      LocalOperator -> "operator"
+      Unspecified -> "anonymous"
+    step (SourceStep (AssertionEffects edits net) claims recipes) = object
+      ["requests" .= map delta edits,"net" .= delta net,"subjects" .= map claimJson claims,
+       "recipes" .= [key | RecipeId key <- recipes]]
+    display index (SourceStep (AssertionEffects edits net) claims recipes) =
+      ["Step " ++ show index ++ " " ++ show (fmap relativeName claim) | claim <- claims] ++
+      ["Recipe definition " ++ show key | RecipeId key <- recipes] ++
       ["Step " ++ show index ++ " requests"] ++ concatMap rows edits ++ ["Net change"] ++ rows net
     rows (K.Changes old new) = map (line "- ") old ++ map (line "+ ") new
     line prefix = (prefix ++) . Text.unpack . Text.decodeUtf8 . K.rowBytes

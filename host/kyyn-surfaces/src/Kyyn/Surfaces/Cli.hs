@@ -373,7 +373,7 @@ evolutionParser = hsubparser
   <> group "check" "Evaluate the current workspace, save its candidate and validate it" (CheckEvolution <$> identity)
   <> group "ready" "Mark a workspace ready for acceptance" (ReadyEvolution <$> identity)
   <> group "draft" "Return a workspace to draft" (DraftEvolution <$> identity)
-  <> group "review" "Review a checked assertion proposal" (ReviewEvolution <$> identity)
+  <> group "review" "Review a checked assertion or source proposal" (ReviewEvolution <$> identity)
   <> group "accept" "Check and accept the saved candidate against its Before revision" (AcceptEvolution <$> identity))
 
 identity :: Parser EvolutionId

@@ -65,7 +65,7 @@ runEvolutionExecution = interpret $ \_ -> \case
         previous <- proposed (checkRecipeValue stateContract state)
         proposed (lowerProposal schema (Just (stateContract,previous)) change)
     source <- checked "evolution.capture" (captureEvolutionSources (selection Nothing) target lowered)
-    compiled <- proposed (compileGuest source)
+    compiled <- ExceptT (either (Left . CompilationRejected) Right <$> compileGuest source)
     described <- proposed (describeGuest compiled)
     (root@(Root schema _ _ states),steps,claims) <- proposed
       (executeStoredEvolution compiled described target (Rationale (Text.pack explanation) []) (fst <$> selected) stored)

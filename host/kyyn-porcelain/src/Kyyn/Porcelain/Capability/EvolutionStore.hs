@@ -11,7 +11,7 @@ import Kyyn.Domain.Inspection (RecordHistoryEntry(..))
 import Kyyn.Domain.SnapshotReport (SnapshotStep(..), SnapshotChange(..), AssertionChange(..))
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
 import Effectful.Dispatch.Dynamic (send)
-import Kyyn.Domain.Mandate (LocalCaller)
+import Kyyn.Domain.Publication (AcceptanceMode(..))
 import Kyyn.Domain.Diagnostic (Diagnostic(..))
 import Kyyn.Domain.Evolution (EvolutionId, evolutionIdName, EvolutionWorkspace(..), EvolutionContext, Candidate(..), EvolutionFilter(..), EvolutionSummary(..))
 import Kyyn.Domain.EvolutionReport (EvolutionReport(..), SourceDelta)
@@ -38,7 +38,7 @@ data EvolutionStore :: Effect where
   ReadEvolutionState :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] EvolutionState)
   MarkReady :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] ())
   MarkDraft :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] ())
-  ExportAcceptedWorkspace :: Maybe LocalCaller -> Candidate (Validated Root) -> EvolutionStore m (Either [Diagnostic] (TreePath, FileTree))
+  ExportAcceptedWorkspace :: AcceptanceMode -> Candidate (Validated Root) -> EvolutionStore m (Either [Diagnostic] (TreePath, FileTree))
   PreviewAcceptedWorkspace :: Candidate Root -> EvolutionStore m (Either [Diagnostic] (TreePath, FileTree))
   ReadWorkspace :: EvolutionWorkspace -> EvolutionStore m (Either [Diagnostic] WorkspaceSnapshot)
   MatchesCapturedInputs :: EvolutionContext -> EvolutionStore m (Either [Diagnostic] Bool)
@@ -146,7 +146,7 @@ markDraft :: EvolutionStore :> es => EvolutionWorkspace -> Eff es (Either [Diagn
 markDraft = send . MarkDraft
 
 exportAcceptedWorkspace :: EvolutionStore :> es => Candidate (Validated Root) -> Eff es (Either [Diagnostic] (TreePath, FileTree))
-exportAcceptedWorkspace = send . ExportAcceptedWorkspace Nothing
+exportAcceptedWorkspace = send . ExportAcceptedWorkspace (Ungoverned Nothing)
 
 -- The archive exportAcceptedWorkspace would produce, for a candidate that has not been validated.
 previewAcceptedWorkspace :: EvolutionStore :> es => Candidate Root -> Eff es (Either [Diagnostic] (TreePath, FileTree))

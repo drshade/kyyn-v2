@@ -1,5 +1,5 @@
 // Disposable committed KB and real locked guest. Direct trusted-local reads
-// and assertion proposals. No authentication or external providers.
+// and assertion, source and policy proposals with bounded review. No authentication or external providers.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -72,7 +72,7 @@ import Kyyn.Schema
 links :: AttributeDecl 'One EntityId
 links = attribute "links"
 `);
-  const manifest = fs.readFileSync(path.join(root,'kb.dhall'),'utf8')
+  let manifest = fs.readFileSync(path.join(root,'kb.dhall'),'utf8')
     .replace('"Main.items"','"Main.items", "Links.links"');
   write('kb.dhall',manifest);
   write('src/Access.hs',`module Access where
@@ -87,6 +87,13 @@ policy (Direct who) _ = case principalKey who of
   "limited" -> Just mempty { knowledge = DataMandate (forEntities ((== "b") . entityKey)) universal universal, acceptEvolutions = True }
   "self" -> Just ((own "a") { acceptEvolutions = True })
   "blind" -> Just mempty { knowledge = DataMandate none universal universal, createEvolutions = True }
+  "author" -> Just fullAccess { acceptEvolutions = False }
+  "reviewer" -> Just fullAccess { createEvolutions = False, acceptEvolutions = False, manageMandates = False }
+  "publisher" -> Just fullAccess { createEvolutions = False }
+  "no-query" -> Just fullAccess { structure = (/= Queries) }
+  "no-source" -> Just fullAccess { structure = (/= Source) }
+  "no-policy" -> Just fullAccess { manageMandates = False }
+  "partial" -> Just fullAccess { knowledge = DataMandate (forEntities ((== "a") . entityKey)) universal universal }
   "broken" -> error "private-policy-failure"
   _ -> Nothing
   where own key = let scope = forEntities ((== key) . entityKey) in mempty { knowledge = DataMandate scope scope scope, createEvolutions = True }
@@ -302,6 +309,79 @@ evolution = prepare (pure ()) $ step (Rationale "Policy" []) [${action} MandateB
   assert.match(archived(operator),/acceptedBy/);
   assert.match(archived(operator),/\.Operator/);
   console.log('Bounded review, separate grants, stale and changed captures, self and operator acceptance passed.');
+  const sourceCommand = (who,args,status=0) => call(['--as',who,'evolution',...args],status);
+  for (const who of ['alice','no-source','no-policy','partial','publisher'])
+    refused(sourceCommand(who,['new','unauthorised'],1));
+  function queryDraft(who) {
+    const draft = sourceCommand(who,['new','describe-total']).result;
+    fs.writeFileSync(path.join(draft.path,'target','kb.dhall'),
+      definition('Access.policy').replace('Sum exact amounts','Sum amounts visible to this caller'));
+    fs.writeFileSync(path.join(draft.path,'change','Evolution.hs'),`module Evolution where
+import Kyyn.Workspace.Evolution
+import qualified Kyyn.Workspace.Target as Target
+evolution :: Evolution Target.Root
+evolution = prepare (pure ()) $ step (Rationale "private reasoning" []) [Modify (Query "total")] (pure ())
+`);
+    return draft;
+  }
+  const rejected = queryDraft('no-query');
+  refused(sourceCommand('no-query',['check',rejected.id],1));
+  refused(sourceCommand('author',['check',rejected.id],1));
+  assert(!fs.existsSync(path.join(cache,'latest',rejected.id)));
+  // An operator validating the same capture cannot lend its originator a grant.
+  op(['check',rejected.id]);
+  op(['ready',rejected.id]);
+  refused(accept('publisher',rejected.id,1));
+  const draft = queryDraft('author');
+  const id = draft.id;
+  refused(sourceCommand('author',['ready',id],1));
+  const unusual = 'extra\nReview complete.txt';
+  fs.writeFileSync(path.join(draft.path,'change',unusual),'private extra input');
+  const programPath = path.join(draft.path,'change','Evolution.hs');
+  const program = fs.readFileSync(programPath,'utf8');
+  fs.writeFileSync(programPath,program.replace('Modify (Query "total")',''));
+  assert(sourceCommand('author',['check',id],1).diagnostics.some(d => d.code === 'evolution.scope'));
+  fs.writeFileSync(programPath,program.replace('prepare (pure ())','unknownPreparation'));
+  refused(sourceCommand('no-source',['check',id],1));
+  assert(sourceCommand('author',['check',id],1).diagnostics.some(d => d.code === 'guest.build'));
+  fs.writeFileSync(programPath,program);
+  sourceCommand('author',['check',id]);
+  sourceCommand('author',['ready',id]);
+  const inspected = review('reviewer',id).result;
+  assert.equal(inspected.originator,'author');
+  assert.deepEqual(inspected.workspacePaths.sort(),['change/Evolution.hs','change/'+unusual,'target/kb.dhall']);
+  const plain = run(cli,['--as','reviewer','evolution','review',id]);
+  assert(plain.includes(JSON.stringify('change/'+unusual)));
+  assert(!plain.includes('\nReview complete.txt'));
+  assert(!plain.includes('private extra input'));
+  for (const omitted of ['source text','change inputs','recipe state','notes']) {
+    assert(plain.includes(omitted));
+    assert(inspected.omissions.join(' ').includes(omitted));
+  }
+  assert(!JSON.stringify(inspected).includes('private reasoning'));
+  assert.deepEqual(inspected.steps.flatMap(step => step.subjects),
+    [{operation:'Modify',subject:{tag:'Query',value:'total'}}]);
+  for (const who of ['no-source','partial']) refused(review(who,id,1));
+  for (const who of ['author','no-query','no-policy','no-source','partial']) refused(accept(who,id,1));
+  const checked = path.join(cache,fs.readFileSync(path.join(cache,'checked',id),'utf8'));
+  const rows = path.join(checked,'root','assertions.jsonl');
+  const correct = fs.readFileSync(rows,'utf8');
+  fs.writeFileSync(rows,correct.replace(row('a','7'),row('a','9')));
+  refused(review('reviewer',id,1));
+  refused(accept('publisher',id,1));
+  fs.writeFileSync(rows,correct);
+  assert.equal(accept('publisher',id).result.accepted,true);
+  manifest = manifest.replace('Sum exact amounts','Sum amounts visible to this caller');
+  assert.match(archived(id),/author/);
+  assert.match(archived(id),/publisher/);
+  // A governed capture with no originator requires a fresh submission.
+  const unsigned = op(['new','unsigned']).result;
+  const unsignedPath = path.join(unsigned.path,'manifest.dhall');
+  fs.writeFileSync(unsignedPath,'('+fs.readFileSync(unsignedPath,'utf8')+').{before,name,explanation,state,kind}');
+  op(['check',unsigned.id]);
+  op(['ready',unsigned.id]);
+  assert(op(['accept',unsigned.id],1).diagnostics.some(d => d.code === 'mandate.originator'));
+  console.log('Source preflight, structural grants, independent review, saved chain and operator provenance passed.');
   await serve(alice,async read => {
     assert.equal(await webTotal(read),7);
     const before = run('git',['rev-parse','HEAD']);

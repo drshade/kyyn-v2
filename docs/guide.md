@@ -147,8 +147,49 @@ a fresh submission. Successful acceptance records the accepting identity
 in the archived manifest. A local operator can accept with `--operator`
 and that choice is recorded too.
 
-Governed review and acceptance currently cover assertion-only proposals.
-Changing code, policy or configuration remains separate.
+### Propose changes to the KB itself
+
+A trusted author can change a query, add a projection or evolve the
+schema. For example, to revise the description of a registered query
+called `total`, start a workspace as the author.
+
+```sh
+kyyn-v2 --as dana evolution new describe-total
+```
+
+Edit the description in `target/kb.dhall` and declare
+`Modify (Query "total")` in a step of `change/Evolution.hs`. Use the
+workspace ID printed by `new` for the remaining commands.
+
+```sh
+kyyn-v2 --as dana evolution check ID
+kyyn-v2 --as dana evolution ready ID
+kyyn-v2 --as mike evolution review ID
+kyyn-v2 --as mike evolution accept ID
+```
+
+Only grant `Source` to trusted authors. Their Haskell runs over the
+complete KB. Before compiling a draft, Kyyn requires `Source`,
+`manageMandates`, `createEvolutions` and visibility of every assertion
+in the accepted snapshot. Even a supporting module can change policy
+behaviour. Kyyn checks visibility again on each operation.
+
+Both Dana and Mike need `Queries` for this change. A new projection in
+a new module needs `Projections` and `Source`. A vendored package needs
+`Plugins` and `Source`. All these changes require `manageMandates`.
+Mike needs `acceptEvolutions` to accept and can lack `createEvolutions`.
+Kyyn checks both people against the accepted policy, including every
+step’s additions and withdrawals. A draft cannot grant itself access.
+
+A reviewer with `Source` and full visibility can inspect the ordered
+changes and affected subjects without permission to accept. This view
+omits raw source, notes, rationale, evidence and recipe state. Leave
+`notes/` empty for principal acceptance. `Recipes` covers recipe definitions.
+Use operator mode for changes to existing recipe state and recipe runs.
+
+A governed proposal needs a captured originator even when an operator
+accepts it. Resubmit a proposal that lacks one. An operator starting a
+recipe run is recorded on the resulting proposal.
 
 ### Install, change or recover a policy
 

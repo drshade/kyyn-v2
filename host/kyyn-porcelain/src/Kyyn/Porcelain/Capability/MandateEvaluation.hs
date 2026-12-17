@@ -6,11 +6,13 @@ import Effectful.Dispatch.Dynamic (send)
 import Kyyn.Domain.Diagnostic (Diagnostic)
 import Kyyn.Domain.Mandate (LocalCaller, ReadDecision)
 import Kyyn.Types.Assertion (Changes)
-import Kyyn.Types.Mandate (Purpose)
+import Kyyn.Types.Mandate (Purpose, Structure)
 import Kyyn.Domain.Root (Root)
 import Kyyn.Porcelain.Validated (Validated)
 
 data MandateEvaluation :: Effect where
+  AuthoriseSource :: LocalCaller -> Validated Root -> Purpose -> [Structure]
+    -> MandateEvaluation m (Either [Diagnostic] ())
   AuthoriseRead :: LocalCaller -> Validated Root -> MandateEvaluation m (Either [Diagnostic] ReadDecision)
 
   AuthoriseAssertions :: LocalCaller -> Validated Root -> Purpose -> [Changes]
