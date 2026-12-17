@@ -86,7 +86,8 @@ inspectRootAt
 
 Both open and check the explicitly selected revision. Inspection obtains the
 structural browsing value only after checking succeeds, retaining warnings.
-Surfaces render the returned values; they do not implement this checking order.
+This pair is internal to porcelain. Authorise the read before exposing
+any data to a surface. Render only diagnostics safe for that caller.
 
 The authored validator consumes the **guest's complete knowledge snapshot**, with no capability
 row. The native host's execution capability invokes that code on decoded data:
@@ -133,10 +134,10 @@ data RootExecution :: Effect where
   ValidateRoot
     :: PreparedRoot -> RootExecution m (Either [Diagnostic] ValidationReport)
   ExecuteQuery
-    :: PreparedRoot -> QueryDescriptor -> CheckedValue
+    :: PreparedRoot -> QueryInput -> QueryDescriptor -> CheckedValue
     -> RootExecution m (Either [Diagnostic] QueryResult)
   ExecuteProjection
-    :: PreparedRoot -> Text -> [EntityId]
+    :: PreparedRoot -> VisibleRoot -> Text -> [EntityId]
     -> RootExecution m (Either [Diagnostic] [(EntityId, CheckedValue)])
   PrepareOutput
     :: Root -> OutputDescriptor -> CheckedValue -> RootExecution m PreparedOutput
@@ -191,6 +192,12 @@ uses that boundary under ADR 0017.
 Query contracts are selected through the named declarations in ADR 0008.
 PrepareRoot inspects input/result contracts without executing the query;
 preparedQueries exposes those descriptors without effectful rediscovery.
+Use `QueryInput = ExampleInput | ReaderInput VisibleRoot` internally.
+Only example checking selects the full prepared data via `ExampleInput`.
+Both reader execution constructors check the view belongs to the prepared
+snapshot and pass its visible assertions to the guest. The full prepared
+snapshot supplies the bindings, never a fallback for missing assertions.
+
 ExecuteQuery resolves the root-local name in the prepared snapshot, compares those
 contracts with the supplied descriptor, checks the arguments and invokes the retained
 entry. The result is checked against its declared contract and accompanied by
@@ -211,14 +218,14 @@ data ProjectionReport = ProjectionReport
 
 projectionRecords
   :: (RootExecution :> es, RootStore :> es, Failure :> es)
-  => PreparedRoot -> Validated Root -> Text
+  => PreparedRoot -> VisibleRoot -> Text
   -> Eff es (Either [Diagnostic] ProjectionReport)
 ```
 
-Check that the validated root is the prepared root. Resolve the name against
-its retained catalogue. Obtain `CheckedKnowledge` from that root through
-`LoadRootValueForChecking` as in `inspectRootAt`. Reject mismatched roots,
-unknown names and invalid snapshots before execution. Compute
+Resolve the name against the retained catalogue of the prepared root.
+Require a view derived from that exact validated root. Reject mismatched
+roots, unknown names and invalid snapshots before execution. Use the same
+visible assertions for the partition and the guest batch. Compute
 [structural coverage](0031-typed-assertions.md#inspectable-products-on-read)
 once. Partition the ordered selection into complete keys and incomplete
 subjects with their missing pairs. Only the complete keys go to

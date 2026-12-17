@@ -128,8 +128,9 @@ data ChangePurpose = Submit | Accept
 ```
 
 These are logical operation boundaries. The host owns the opaque caller
-(including absent identity), base and proposal bindings. The read view
-contains only visible data and the checked bindings needed to read it.
+(including absent identity), base and proposal bindings. An unrestricted view
+contains every assertion. A read view carries only visible data and the
+checked bindings needed to read it.
 Keep constructors and effect interpreter plumbing private.
 
 The native host selects the accepted policy entry and supplies the checked
@@ -170,8 +171,15 @@ as well. A value hidden from the writer still requires withdrawal
 authority when replaced. Restricted writers submit typed edits against
 existing attributes. The trusted host applies them to the complete base
 through the ordinary evolution machinery. Do not hand restricted writers
-a copy of that base or compile arbitrary code on their behalf. Refuse the whole operation on any uncovered
-change. Return a safe refusal without disclosing the old value.
+a copy of that base or compile arbitrary code on their behalf.
+Refuse the whole operation on any uncovered change. Return a safe refusal without disclosing the old value.
+
+For migration, compare canonical triples in their respective vocabularies.
+Pass proposed additions to the accepted policy as structural values. A
+typed predicate matches only if its handle and codec admit that value.
+Universal can grant new attributes without importing the target schema.
+The accepted policy build is independent of the target evolution build.
+Never compile a historical application to interpret old reports.
 
 Check observed structural effects under [ADR 0010](0010-evolutions.md),
 including removals. Check recipe definition changes separately from recipe

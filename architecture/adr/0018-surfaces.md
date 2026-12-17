@@ -383,14 +383,14 @@ bindings, cardinalities and element contracts. These operations use source
 loading and schema inspection without loading fact material or executing validators
 or model calls. Draft browsing checks the target source without running its evolution.
 
-Assertion browsing uses the selected validated root. Use
+Assertion browsing uses the authorised view of the selected validated root. Use
 `ReadAttribute` from [ADR 0006](0006-storage.md) to list all entity/value
 pairs, or select all values for one exact entity. Show the stable keys
 and complete structural values, including reference links and available
 presentation roles. Diagnose unknown attributes and absent requested
 pairs. A declared attribute can list zero assertions.
 
-`root entity show ENTITY` uses `ReadEntity` on the same validated snapshot.
+`root entity show ENTITY` uses `ReadEntity` on that same view.
 Show the exact key, optional [title](0005-contracts.md), and every current
 attribute and value in canonical order. An empty assertion set here means the entity
 is absent, even when other entities refer to it. Return a not-found

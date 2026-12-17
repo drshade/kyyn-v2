@@ -132,10 +132,10 @@ data RootStore :: Effect where
   LoadRootValueForChecking
     :: Root -> RootStore m (Either [Diagnostic] CheckedKnowledge)
   ReadAttribute
-    :: Validated Root -> AttributeId
+    :: VisibleRoot -> AttributeId
     -> RootStore m (Either [Diagnostic] [(EntityId, Value)])
   ReadEntity
-    :: Validated Root -> EntityId
+    :: VisibleRoot -> EntityId
     -> RootStore m (Either [Diagnostic] [(AttributeId, Value)])
   ReadExamples
     :: Root -> [QueryDescriptor] -> RootStore m (Either [Diagnostic] [Example])
@@ -325,6 +325,10 @@ files; FileTree does not retain mode bits. Missing selectors/subtrees are diagno
 not empty snapshots. Nonzero infrastructure outcomes remain GitUnavailable; the
 interpreter does not classify errors by parsing human-readable stderr. Commit
 construction and publication are described in [ADR 0012](0012-acceptance.md).
+
+These two reads take [the authorised view](0032-principals-and-mandates.md)
+of a validated snapshot. They cannot reopen the full assertion file to
+answer a miss. With no restrictions the view contains every assertion.
 
 `ReadAttribute` enumerates checked entity/value pairs in canonical
 order, returning an empty list for a declared attribute with no values.
