@@ -155,12 +155,15 @@ acceptStoredEvolution
   -> Eff es AcceptanceResult
 ```
 
-Check the caller's acceptance flag before disclosing lifecycle state.
+For a governed principal, check `acceptEvolutions` before disclosing
+lifecycle state.
 Refuse non-Ready workspaces without candidate access. Load the saved
 candidate, its source and report as data. Check capture correspondence
-and authorise both the captured originator and the accepting caller under
+and recheck the originator's submission grant and the caller's independent
+acceptance grant, including the underlying change permissions, under
 [ADR 0032](0032-principals-and-mandates.md) before building candidate code.
-Only then run `checkCandidate` on that same candidate. Only a passing
+Explicit local operator use bypasses the KB grants only.
+Then run `checkCandidate` on that same candidate. Only a passing
 result may reach `AcceptEvolution`. Pass the host's
 `AcceptanceActor` (acting context, explicit local operator or unrestricted
 local use without identity) to that publication and its workspace export.

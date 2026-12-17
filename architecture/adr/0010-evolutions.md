@@ -483,6 +483,10 @@ recipe material is produced through the evolution, not through parallel editable
 preservation is not an overlay rule for source publication. Change helpers are
 archived, not installed into the accepted root.
 
+For a governed principal, check `createEvolutions` before opening a
+workspace or resubmitting a revision. Acceptance of an unchanged proposal
+uses the separate grant in [ADR 0012](0012-acceptance.md).
+
 Capture the governed originator (acting context and delegation reference)
 or explicit local operator mode with the proposal inputs in the workspace
 manifest. Copy this provenance into the checked candidate. A changed input

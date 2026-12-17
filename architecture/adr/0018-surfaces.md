@@ -55,11 +55,12 @@ ADR 0025 describes agent-driven setup and per-KB Web/MCP/headless lifecycles.
 
 ### Acting as a principal
 
-Use the common KB option `--as PRINCIPAL` for local simulation and
+Use mutually exclusive local KB options `--as PRINCIPAL` for simulation
+and `--operator` for trusted operation. Inspect the selected mode with
 `mandate show` for inspection under [ADR 0032](0032-principals-and-mandates.md).
 Bind the host-selected context before dispatch to shared operations. The
 same restrictions apply to human and JSON output. A remote request cannot
-choose a local principal or enter maintenance mode.
+choose a local principal or enter operator mode.
 
 ### CLI navigation and KB selection
 

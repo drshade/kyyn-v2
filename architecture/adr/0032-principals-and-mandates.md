@@ -9,7 +9,8 @@ title: 'Opt-in mandates for people and agents'
 
 Sarah owns a deal worth 5m and James owns one worth 3m. Both report to Mike.
 One pipeline query should return 5m for Sarah, 3m for James and 8m for Mike.
-Mike may see both deals without being able to change either. An assistant
+Mike may see both deals without being able to change either. In that case
+he cannot accept Sarah's edits either. An assistant
 working for Sarah may update her contact details without inheriting every
 permission she has.
 
@@ -76,6 +77,7 @@ data Mandate = Mandate
   { knowledge        :: DataMandate
   , structure        :: Structure -> Bool
   , manageMandates   :: Bool
+  , createEvolutions :: Bool
   , acceptEvolutions :: Bool }
 ```
 
@@ -238,10 +240,29 @@ reporting lines in their write predicates. Kyyn cannot infer which business
 facts confer authority from arbitrary Haskell. A candidate cannot use a
 new relationship, policy or removed registration to authorise itself.
 
-A principal may submit covered changes for review without acceptance
-authority. The accepting principal must independently cover the changes
-and have `acceptEvolutions`. Recheck the proposal's originator and the
-acceptor against the current accepted base and the exact checked proposal.
+### Grant creation and acceptance independently
+
+`createEvolutions` permits opening a draft and submitting or revising
+a proposal. Require it before creating the workspace. Check the
+originator's authority over every change at submission. Editing or
+rebasing for resubmission requires the same creation grant.
+
+`acceptEvolutions` permits accepting an existing proposal. The acceptor
+must be able to review the entire proposal and independently have the
+data, structural and governance permissions needed for every change.
+Acceptance does not require the creation grant. Neither flag implies
+the other or grants any underlying write permission.
+
+| Create | Accept | Permitted when all other checks pass |
+| --- | --- | --- |
+| No | No | Neither create nor accept |
+| Yes | No | Submit a proposal for another principal to accept |
+| No | Yes | Accept an existing proposal without creating or revising it |
+| Yes | Yes | Create and accept, including one's own proposal |
+
+At acceptance, recheck the originator for submission and the acceptor
+for acceptance against the current accepted base and exact checked
+proposal. Apply both checks even when they are the same principal.
 Keep [the existing acceptance conditions](0012-acceptance.md), including
 freshness. Readiness, validation and successful workflow execution grant
 no authority. Never publish a filtered snapshot in place of the full root.
@@ -263,7 +284,12 @@ candidate queries through this view. A review does not grant acceptance.
 kyyn-v2 --as sarah root entity list
 kyyn-v2 --as mike web serve
 kyyn-v2 --as sarah mandate show
+kyyn-v2 --operator evolution check 000001-repair-policy
 ```
+
+The local CLI accepts either `--as PRINCIPAL` or `--operator`. Reject
+both together. With neither, retain the defaults in the registration
+table. Never infer operator mode from missing identity or policy failure.
 
 `--as` selects a direct principal for trusted local simulation. Fix it for
 the lifetime of a Web server. A URL cannot change it. `mandate show`
@@ -284,15 +310,23 @@ asset or background worker. Keep the existing behaviour for ungoverned
 local KBs. A restricted host must never give its callers a shell, direct
 Git access or control over local impersonation.
 
-Trusted local maintenance is separate from ordinary principal selection.
+`--operator` is an explicit choice by a trusted local operator for one
+invocation. It bypasses KB mandate checks for ordinary local work,
+including recipes, evidence sync, plugins and administration. Keep host
+limits, credential requirements, validation, readiness, capture checks
+and conditional acceptance. Display operator use and record it in
+proposal and acceptance provenance. A stored operator marker never
+elevates a later caller. Never offer this mode to remote or delegated
+callers or let them select it through a tool or request.
+
+Use the same mode for recovery.
 If the accepted `kb.dhall` cannot be decoded, the trusted operator must
 correct it on disk and commit the repair before using it as a base.
 If the manifest is readable but policy compilation or evaluation fails,
 or a healthy policy leaves nobody able to govern or accept, use an
-explicit local maintenance evolution. Bypass the accepted policy build
-and grant check only. Validate the target including its policy binding,
-and preserve the ordinary acceptance conditions. Record maintenance
-use, never expose it to delegated callers and never select it implicitly.
+operator-created recovery evolution. Skip the broken accepted policy
+build for authorisation. Validate the target including its policy binding
+and preserve the ordinary acceptance conditions.
 
 ## Consequences and verification
 
@@ -302,6 +336,11 @@ use, never expose it to delegated callers and never select it implicitly.
 - Run the same pipeline query, projection and Web graph for Sarah, James
   and Mike. Verify 5m, 3m and 8m, then reassign a deal. Check a second
   domain where self-service changes are limited to one's own skills.
+- Exercise all four creation and acceptance combinations, including
+  self-acceptance, an acceptor who cannot submit, a read-only manager
+  and an originator whose creation grant was withdrawn. Reject both CLI
+  options together. Verify operator-only recipe and evidence operations
+  and refusal of remote or delegated operator selection.
 - Check empty and universal identities, complement, independent unions,
   delegation intersections and future values. Test hidden references,
   computed inputs, counts, errors and attempts to bypass through other routes.
