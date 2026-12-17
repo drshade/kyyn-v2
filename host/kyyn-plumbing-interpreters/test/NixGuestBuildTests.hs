@@ -5,7 +5,7 @@ module Main (main) where
 
 import Control.Monad (unless)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT)
-import Data.Aeson (object, (.=), encode, Value(..), toJSON, eitherDecodeStrict')
+import Data.Aeson (object, (.=), encode, Value(..), toJSON)
 import qualified Data.ByteString as Bytes
 import qualified Data.ByteString.Lazy as Lazy
 import Data.List (isInfixOf)
@@ -18,6 +18,9 @@ import Kyyn.Domain.Path
 import Kyyn.Domain.FileTree (files, fileTree)
 import Kyyn.Domain.Guest (checkedEntries, checkedModules)
 import qualified Kyyn.Types.Guest as G
+import qualified Kyyn.Types.Assertion as K
+import Kyyn.Types.Assertion.Snapshot (parseSnapshot)
+import Kyyn.Plumbing.Protocol.Mandate (ReadDecision(..), decodeMandateReply)
 import qualified Kyyn.Plumbing.Capability.FileSystem as FileSystem
 import Kyyn.Plumbing.Capability.GuestCompilation
 import Kyyn.Plumbing.Capability.GuestExecution
@@ -112,15 +115,18 @@ main = do
       (fail "Policy binding missing from checked catalogue")
     let item key = toJSON [String key,String "items",toJSON [String "record",toJSON
           [[String "amount",toJSON [String "scalar",String "decimal",toJSON [String "100"],String "12.34"]]]]]
-        readFor name = do
-          let request = G.MandateRead name (toJSON [item "a",item "b"])
+        raw = toJSON [item "a",item "b"]
+    accepted <- right (parseSnapshot raw)
+    expected <- right (parseSnapshot (toJSON [item "a"]))
+    let readFor name = do
+          let request = G.MandateRead name raw
           bytes <- run (executeCompiledEntry "mandates" governedProgram
             (Lazy.toStrict (encode (G.Invoke G.mandateEntryName (toJSON request))))) >>= right
-          right (eitherDecodeStrict' bytes)
+          right (decodeMandateReply accepted bytes)
     alice <- readFor "alice"
     unknown <- readFor "unknown"
-    unless (alice == G.MandateReply (toJSON [item "a"]) [] False True False
-      && unknown == G.MandateReply (Array mempty) [] False False False)
+    unless (alice == ReadDecision expected [] False True False
+      && unknown == ReadDecision K.empty [] False False False)
       (fail "Policy returned unexpected facts or permissions")
     pairPath <- right (relativePath "src/Pair.hs")
     let pair = "module Pair where\nimport Kyyn.Root\npair = select allEntities ((,) <$> subject <*> subject)\n"
