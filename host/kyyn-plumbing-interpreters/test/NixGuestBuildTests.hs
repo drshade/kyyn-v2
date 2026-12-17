@@ -8,6 +8,7 @@ import Control.Monad.Trans.Except (ExceptT(..), runExceptT)
 import Data.Aeson (object, (.=), encode, Value)
 import qualified Data.ByteString as Bytes
 import qualified Data.ByteString.Lazy as Lazy
+import Data.List (isInfixOf)
 import Data.Either (isLeft)
 import Effectful (runEff)
 import System.Environment (getArgs, getEnvironment)
@@ -91,6 +92,16 @@ main = do
       else bytes) | (p,bytes) <- files tree])
     wrongType <- run (compileGuest invalid) >>= right
     unless (isLeft wrongType) (fail "Query accepted as an EntityProjection")
+    pairPath <- right (relativePath "src/Pair.hs")
+    let pair = "module Pair where\nimport Kyyn.Root\npair = select allEntities ((,) <$> subject <*> subject)\n"
+    unsupported <- right (guestSources RootEntries ((pairPath,pair) :
+      [(p,if relativeName p == "kb.dhall"
+        then "(" <> bytes <> ") // { projections = [{ name = \"unsupportedPair\", implementation = \"Pair.pair\" }] }"
+        else bytes) | (p,bytes) <- files tree]))
+    tupleResult <- run (compileGuest unsupported) >>= right
+    case tupleResult of
+      Left issues | all (\needle -> needle `isInfixOf` show issues) ["unsupportedPair","Pair.pair","Contract"] -> pure ()
+      _ -> fail ("Expected a located tuple contract rejection: " ++ show tupleResult)
     incomplete <- right (guestSources RootEntries [(p,if relativeName p == "flake.lock"
       then "{\"version\":7,\"root\":\"root\",\"nodes\":{\"root\":{}}}" else bytes) | (p,bytes) <- files tree])
     rejected <- run (compileGuest incomplete) >>= right
