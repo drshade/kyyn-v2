@@ -1,6 +1,17 @@
 {-# LANGUAGE GADTs, LambdaCase, OverloadedStrings #-}
 module ValidationTests (validationTests) where
 
+import GuestFixture (fixtureProgram)
+import Kyyn.Domain.Mandate
+import Kyyn.Domain.Guest (checkGuest)
+import qualified Kyyn.Types.Guest as G
+import Kyyn.Types.Mandate (principal)
+import Kyyn.Plumbing.Capability.GuestExecution (GuestExecution(..))
+import Kyyn.Plumbing.Capability.GuestInspection (GuestInspection(..))
+import Kyyn.Plumbing.Capability.GuestCompilation (GuestCompilation(..))
+import Kyyn.Plumbing.Capability.ProcessExecution (ProcessExit(..))
+import Kyyn.Porcelain.Capability.MandateEvaluation (authoriseRead)
+import Kyyn.Porcelain.Interpreter.MandateEvaluation (runMandateEvaluation)
 import Kyyn.Domain.Vocabulary (CheckedVocabulary)
 import qualified Kyyn.Domain.Vocabulary as V
 import qualified Kyyn.Types.Vocabulary as TV
@@ -116,6 +127,49 @@ validationTests contract facts = do
   case run (Right ()) (ValidationReport []) True noExamples of
     Passed checked _ | validatedValue checked == noExamples -> pure ()
     _ -> fail "Root without examples could not validate"
+  -- Mint a validated fixture using the recording validator above. The real
+  -- manifest admission path remains closed until ordinary readers are scoped.
+  let path = either error id . relativePath
+      check source caller bindings status =
+        let code = tree [(path "kb.dhall",source),(path "flake.nix",""),(path "flake.lock","")]
+            selected = Root contract facts code []
+            guest = either (error . show) id (checkGuest (G.GuestDescription
+              [G.MandateEntry G.mandateEntryName binding (G.DescribedRoot (V.vocabulary contract) [] [])
+                | binding <- bindings] []))
+            compile :: Eff (GuestCompilation : es) a -> Eff es a
+            compile = interpret $ \_ (CompileGuest _) -> pure (Right (fixtureProgram "unused"))
+            inspect :: Eff (GuestInspection : es) a -> Eff es a
+            inspect = interpret $ \_ (DescribeGuest _) -> pure (Right guest)
+            execute :: Eff (GuestExecution : es) a -> Eff es a
+            execute = interpret $ \_ -> \case
+              ExecuteCompiled _ _ -> pure
+                ("{\"assertions\":[],\"structure\":[],\"manageMandates\":false,\"createEvolutions\":true,\"acceptEvolutions\":false}",
+                 ProcessExit status "private salary")
+              ExecuteGuest {} -> error "Policy requested a callback"
+        in case run (Right ()) (ValidationReport []) True selected of
+          Passed validated _ -> runPureEff . runFailure . compile . inspect . execute
+            . runDhallHandling . runMandateEvaluation $ authoriseRead caller validated
+          Rejected _ -> error "Bad mandate test fixture"
+      alice = Impersonate (either (error . show) id (principal "alice"))
+      governed = "{ mandates = Some \"Access.policy\" }"
+      policy = ["Access.policy"]
+      refusal = Right (Left [errorDiagnostic "mandate.refused" "Cannot establish access to this knowledge base"])
+      full = check "{=}" Unspecified [] 0
+  case full of
+    Right (Right (ReadDecision rows flags True True True))
+      | rows /= K.empty && flags == [minBound..maxBound] -> pure ()
+    _ -> fail ("Ungoverned read lost access: " ++ show full)
+  unless (check "{ mandates = None Text }" alice [] 0 == full
+    && check governed LocalOperator (error "Operator built policy") 1 == full)
+    (fail "Operator or ungoverned read consulted the policy")
+  unless (check governed Unspecified policy (error "Missing principal invoked guest")
+    == Right (Right (ReadDecision K.empty [] False False False))) (fail "Anonymous grant")
+  unless (check governed alice policy 0 == Right (Right (ReadDecision K.empty [] False True False)))
+    (fail "Principal read did not use the registered guest")
+  forM_ [check governed alice [] 0,check governed alice ["Other.policy"] 0,
+      check governed alice policy 1, check "{ mandates = None Bool }" alice [] 0,
+      check "{ mandates = Some \"bad\" }" alice [] 0,check "not a definition" alice [] 0] $ \attempt ->
+    unless (attempt == refusal) (fail ("Mandate error disclosed or bypassed: " ++ show attempt))
   let failure = RuntimeUnavailable (ProcessDiagnostic WaitForExit "validator exited")
       failed = runPureEff . runFailure . failingExecution failure
         . runDhallHandling . runRootStore $ checkRoot noExamples
