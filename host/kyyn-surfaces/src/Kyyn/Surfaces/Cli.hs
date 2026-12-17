@@ -97,6 +97,7 @@ data EvolutionCommand
   = NewEvolution EvolutionName (Maybe GitRevision) (Maybe RecipeId) Bool
   | ListEvolutions EvolutionFilter
   | ShowEvolution EvolutionId
+  | ProposeAssertions EvolutionName String
   | CheckEvolution EvolutionId
   | ReadyEvolution EvolutionId
   | DraftEvolution EvolutionId
@@ -123,6 +124,7 @@ progressMessage request = case request of
   Root ShowRoot -> Just "Checking and reading the root..."
   Root CheckRoot -> Just "Checking the root..."
   Evolution (NewEvolution _ _ _ _) -> Just "Preparing an evolution workspace..."
+  Evolution (ProposeAssertions _ _) -> Just "Checking proposed assertion edits..."
   Evolution (CheckEvolution selectedId) -> Just ("Evaluating and checking evolution " ++ evolutionIdName selectedId ++ "...")
   Evolution (AcceptEvolution selectedId) -> Just ("Checking and accepting evolution " ++ evolutionIdName selectedId ++ "...")
   _ -> Nothing
@@ -363,6 +365,9 @@ evolutionParser = hsubparser
       (ListEvolutions <$> flag AllEvolutions ExcludeDrafts
         (long "exclude-drafts" <> help "Omit work-in-progress drafts"))
   <> group "show" "Inspect lifecycle state and the available evolution report" (ShowEvolution <$> identity)
+  <> group "propose" "Submit assertion-only changes as a principal"
+      (ProposeAssertions <$> (EvolutionName <$> argument nonempty (metavar "NAME"))
+        <*> strOption (long "input" <> metavar "DHALL" <> help "Self-contained assertion proposal with ordered steps"))
   <> group "check" "Evaluate the current workspace, save its candidate and validate it" (CheckEvolution <$> identity)
   <> group "ready" "Mark a workspace ready for acceptance" (ReadyEvolution <$> identity)
   <> group "draft" "Return a workspace to draft" (DraftEvolution <$> identity)

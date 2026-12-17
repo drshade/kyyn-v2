@@ -13,6 +13,7 @@ import Kyyn.Domain.Diagnostic (Diagnostic, errorDiagnostic)
 import Kyyn.Domain.FileTree (files, fileTree)
 import Kyyn.Domain.Git (gitRevision, revisionName)
 import Kyyn.Domain.Path (relativePath, relativeName)
+import Kyyn.Types.Mandate (principal, principalKey)
 import Kyyn.Domain.Workspace
 import Kyyn.Domain.Recipe (recipeId, RecipeId(..))
 import qualified Kyyn.Plumbing.Capability.DhallHandling as Dhall
@@ -24,16 +25,21 @@ runWorkspaceSnapshotCodec = interpret $ \_ -> \case
     path <- checked (relativePath "manifest.dhall")
     bytes <- checked (maybe (Left "Missing manifest.dhall") Right (lookup path (files tree)))
     source <- checked (either (Left . show) Right (Text.decodeUtf8' bytes))
+    -- Keep the original kind type for ordinary workspaces. An assertion
+    -- proposal carries its own originator and has no recipe or code variant.
+    (_,raw) <- ExceptT (Dhall.inferValue source)
+    WorkspaceManifest _ _ _ _ selected <- checked (parseManifest raw)
     decoded <- ExceptT (fmap (either (Left . (errorDiagnostic "workspace.manifest"
       "manifest.dhall must contain exactly before, name, explanation, state and kind." :)) Right)
-      (Dhall.decodeValue manifestShape source))
+      (Dhall.decodeValue (manifestShape selected) source))
     manifest <- checked (parseManifest decoded)
     checked (projectWorkspace manifest tree)
   EncodeWorkspaceSnapshot (WorkspaceSnapshot manifest@(WorkspaceManifest revision name explanation state kind) target change notes) -> runExceptT $ do
-    encoded <- ExceptT (Dhall.encodeValue manifestShape (object
+    encoded <- ExceptT (Dhall.encodeValue (manifestShape kind) (object
       [ "before" .= object ["revision" .= revisionName revision]
       , "name" .= name, "explanation" .= explanation, "state" .= object ["tag" .= show state]
       , "kind" .= case kind of
+          AssertionOnly who -> object ["tag" .= ("AssertionOnly" :: String), "value" .= principalKey who]
           AdHoc -> object ["tag" .= ("AdHoc" :: String)]
           RecipeBased (RecipeId ident) -> object ["tag" .= ("RecipeBased" :: String), "value" .= ident]
       ]))
@@ -45,13 +51,15 @@ runWorkspaceSnapshotCodec = interpret $ \_ -> \case
     _ <- checked (projectWorkspace manifest tree)
     pure tree
 
-manifestShape :: Shape
-manifestShape = Record
+manifestShape :: EvolutionKind -> Shape
+manifestShape kind = Record
   [ ("before", Record [("revision", Scalar TextScalar)])
   , ("name", Scalar TextScalar)
   , ("explanation", Scalar TextScalar)
   , ("state", Union [("Draft", Nothing), ("Ready", Nothing), ("Accepted", Nothing)])
-  , ("kind", Union [("AdHoc", Nothing), ("RecipeBased", Just (Scalar TextScalar))])
+  , ("kind", Union (case kind of
+      AssertionOnly _ -> [("AssertionOnly", Just (Scalar TextScalar))]
+      _ -> [("AdHoc", Nothing), ("RecipeBased", Just (Scalar TextScalar))]))
   ]
 
 parseManifest :: Value -> Either String WorkspaceManifest
@@ -68,6 +76,7 @@ parseManifest value = do
   selected <- field "kind" value
   kind <- field "tag" selected >>= string >>= \tag -> case tag of
     "AdHoc" -> Right AdHoc
+    "AssertionOnly" -> AssertionOnly <$> (field "value" selected >>= string >>= either (Left . Text.unpack) Right . principal . Text.pack)
     "RecipeBased" -> RecipeBased <$> (field "value" selected >>= string >>= recipeId)
     _ -> Left "Unknown evolution kind"
   pure (WorkspaceManifest revision name explanation state kind)

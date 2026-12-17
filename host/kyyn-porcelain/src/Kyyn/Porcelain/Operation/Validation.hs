@@ -25,6 +25,8 @@ checkCandidate (Candidate context report root) = do
       EvolutionContext _ _ _ (WorkspaceSnapshot (WorkspaceManifest _ _ _ _ kind) _ _ _) = context
       problems = scopeProblems scope ++ case kind of
         AdHoc -> []
+        AssertionOnly _ -> [errorDiagnostic "evolution.assertion-scope" "Assertion proposals preserve all target sources" |
+          not (null deltas && all null claims)]
         RecipeBased _ -> [errorDiagnostic "evolution.recipe-scope" "A recipe cannot change target sources" |
           not (null deltas && all null claims)]
   pure $ case result of

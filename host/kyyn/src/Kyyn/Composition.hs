@@ -1,7 +1,9 @@
 {-# LANGUAGE DataKinds, TypeApplications, TypeOperators #-}
 module Kyyn.Composition (execute) where
 
+import Control.Exception (IOException, catch)
 import Effectful (Eff, runEff)
+import Kyyn.Porcelain.Interpreter.MandateEvaluation (runMandateEvaluation)
 import Effectful.Error.Static (catchError)
 import qualified Data.Text as Text
 import Kyyn.Domain.Mandate (LocalCaller(..))
@@ -53,7 +55,7 @@ import Kyyn.Plumbing.Interpreter.Failure (runFailure)
 import Kyyn.Plumbing.Interpreter.FileSystem (runFileSystemIO)
 import Kyyn.Plumbing.Interpreter.Git (runGit)
 import Kyyn.Plumbing.Interpreter.ProcessExecution (runProcessExecutionIO)
-import Kyyn.Porcelain.Operation.Evolution (acceptStoredEvolution, checkEvolution)
+import Kyyn.Porcelain.Operation.Evolution (proposeAssertions, acceptStoredEvolution, checkEvolution)
 import qualified Kyyn.Porcelain.Operation.Root as Root
 import qualified Kyyn.Porcelain.Capability.KnowledgeBaseInitialization as Initialization
 import Kyyn.Porcelain.Interpreter.KnowledgeBaseInitialization (runKnowledgeBaseInitialization)
@@ -133,6 +135,15 @@ execute (Cli.Invocation selection@(Cli.Selection path _ _ caller) _ command) = d
                 Cli.Root Cli.CheckRoot -> pure (refusal diagnostics)
                 _ -> ordinary host kb
           Right (kb,Right governed) -> labelCaller caller governed <$> case (governed,caller,command) of
+            (_,Impersonate who,Cli.Evolution (Cli.ProposeAssertions name input)) -> do
+              let SelectedKb baseKb revision _ = kb
+              outcome <- catch (withRuntimeResult host $ \settings ->
+                runAuthoring host settings . runRootExecution . runMandateEvaluation $
+                  proposeAssertions baseKb revision who name (Text.pack input))
+                (\(_ :: IOException) -> pure (Left mandateRefusal))
+              pure $ case outcome of
+                Right (Right (Right identity)) -> stateResult identity Workspace.Ready
+                _ -> mandateRefusal
             (True,LocalOperator,Cli.ShowMandate) -> pure (mandateSummary caller True Nothing)
             (True,LocalOperator,_) -> ordinary host kb
             (True,_,_) -> dispatchVisible host kb caller command
@@ -312,6 +323,7 @@ dispatchEvolution host request (SelectedKb kb@(KnowledgeBase (Repository scope) 
         Right value -> case Store.workspaceLocation value of
           Left message -> refusal [errorDiagnostic "kb.path" message]
           Right path -> workspaceResult value (maybe revision id before) (scopedPath scope path)
+    Cli.ProposeAssertions _ _ -> pure mandateRefusal
     Cli.CheckEvolution identity -> case knowledgeBaseScope kb of
       Left message -> pure (refusal [errorDiagnostic "kb.path" message])
       Right kbScope -> withRuntime host $ \settings -> finish $
