@@ -4,6 +4,8 @@ import Control.Monad (unless, when)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE, withExceptT)
 import qualified Data.Text.Encoding as Text
 import Kyyn.Domain.Path (relativeName)
+import Kyyn.Domain.EvolutionReport (EvolutionReport(..), deltaPath)
+import Kyyn.Domain.EvolutionScope (scopeProblems)
 import Kyyn.Domain.SourceProposal (SourceStep(..), stepStructure, requiredStructure)
 import Kyyn.Domain.AssertionProposal (allActions)
 import Data.Text (Text)
@@ -77,7 +79,7 @@ sourceBase kb revision caller = do
 -- this exact capture. A failed check never becomes a checked proposal.
 checkSource :: (RootOpening :> es, RootExecution :> es, RootStore :> es, MandateEvaluation :> es,
     EvolutionAuthoring :> es, EvolutionExecution :> es, EvolutionStore :> es)
-  => EvolutionWorkspace -> GitRevision -> LocalCaller -> Eff es (Either [Diagnostic] EvolutionState)
+  => EvolutionWorkspace -> GitRevision -> LocalCaller -> Eff es (Either [Diagnostic] (CheckResult EvolutionState))
 checkSource workspace@(EvolutionWorkspace kb _) revision caller = runExceptT $ do
   base <- sourceBase kb revision caller
   captured@(CapturedEvolution (EvolutionContext _ _ (Before before) (WorkspaceSnapshot manifest _ _ _)) _ _) <-
@@ -90,13 +92,22 @@ checkSource workspace@(EvolutionWorkspace kb _) revision caller = runExceptT $ d
   observed <- ExceptT (send (ObserveSource captured))
   ExceptT (send (AuthoriseSource caller base Submit (requiredStructure observed)))
   result <- ExceptT (Right <$> applyStoredEvolution captured)
-  (stored,candidate) <- either (const denied) pure result
-  actions <- verifySource base candidate
-  authoriseSource caller base Submit actions
-  checked <- ExceptT (Right <$> checkCandidate candidate)
-  case checked of
-    Rejected _ -> denied
-    Passed value _ -> ExceptT (Right <$> saveCheckedCandidate stored value) >> pure state
+  -- Only return errors from the compiler or the host's scope comparison.
+  -- Guest failures, validation and policy diagnostics may expose private state.
+  case result of
+    Left (CompilationRejected ds) -> pure (Rejected (ValidationReport ds))
+    Left _ -> denied
+    Right (stored,candidate@(Candidate _ (EvolutionReport _ _ scope _) _))
+      | problems@(_:_) <- scopeProblems scope -> pure (Rejected (ValidationReport problems))
+      | otherwise -> do
+          actions <- verifySource base candidate
+          authoriseSource caller base Submit actions
+          checked <- ExceptT (Right <$> checkCandidate candidate)
+          case checked of
+            Rejected _ -> denied
+            Passed value _ -> do
+              ExceptT (Right <$> saveCheckedCandidate stored value)
+              pure (Passed state (ValidationReport []))
 
 verifySource :: (RootStore :> es, EvolutionAuthoring :> es)
   => Validated Root -> Candidate Root -> ExceptT [Diagnostic] (Eff es) [SourceStep]
@@ -122,10 +133,15 @@ readySource workspace revision caller = runExceptT $ do
 -- root nor a candidate supplied by a caller can stand in for the capture.
 reviewProposal :: (RootOpening :> es, RootExecution :> es, RootStore :> es, MandateEvaluation :> es,
     EvolutionAuthoring :> es, EvolutionStore :> es)
-  => EvolutionWorkspace -> GitRevision -> LocalCaller -> Eff es (Either [Diagnostic] (LocalCaller,[SourceStep]))
+  => EvolutionWorkspace -> GitRevision -> LocalCaller -> Eff es (Either [Diagnostic] (LocalCaller,[SourceStep],[FilePath]))
 reviewProposal workspace revision caller = runExceptT $ do
-  (_,who,actions) <- checkedProposal workspace revision caller Review
-  pure (who,actions)
+  (Candidate context (EvolutionReport _ _ _ deltas) _,who,actions) <- checkedProposal workspace revision caller Review
+  let EvolutionContext _ _ _ (WorkspaceSnapshot (WorkspaceManifest _ _ _ _ _ _ kind) _ change _) = context
+      paths = case kind of
+        AdHoc -> ["target/" ++ relativeName (deltaPath delta) | delta <- deltas] ++
+          ["change/" ++ relativeName path | (path,_) <- files change]
+        _ -> []
+  pure (who,actions,paths)
 
 acceptProposal :: (RootOpening :> es, RootExecution :> es, RootStore :> es, MandateEvaluation :> es,
     EvolutionAuthoring :> es, EvolutionStore :> es, RootPublication :> es)

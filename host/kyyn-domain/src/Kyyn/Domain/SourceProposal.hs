@@ -27,6 +27,7 @@ sourceSteps initial target (EvolutionReport _ steps scope@(ScopeReport claims _)
   guard (null (snapshotChanges final target))
   pure (reverse review)
   where
+    StoredSnapshot _ originalRecipes = initial
     advance (before@(StoredSnapshot rows recipes),acc) (SnapshotStep _ _ changes,ds) = do
       let old = [x | KnowledgeChange (Withdrawn x) <- changes]
           new = [x | KnowledgeChange (Asserted x) <- changes]
@@ -36,9 +37,14 @@ sourceSteps initial target (EvolutionReport _ steps scope@(ScopeReport claims _)
           retained = [item | item@(NamedRecipe key _) <- recipes, key `notElem` keys]
       remaining <- either (const Nothing) Just (foldM (flip K.withdraw) rows old)
       let after = StoredSnapshot (foldr (K.assert K.Many) remaining new) (changed ++ retained)
-      guard (keys == nub keys && all definitionEdit edits)
+      -- Compare each recreation with the accepted state too. A temporary
+      -- removal must not allow replacing that state in the next step.
+      guard (keys == nub keys && all definitionEdit edits && all preservesOriginal edits)
       guard (snapshotChanges before after == changes)
       pure (after, SourceStep (AssertionEffects [] (K.Changes old new)) ds keys : acc)
+    preservesOriginal (key,_,Just (RecordedRecipe _ value)) =
+      and [value == original | NamedRecipe ident (RecordedRecipe _ original) <- originalRecipes, key == ident]
+    preservesOriginal _ = True
     -- Recipes grants definition changes. Existing state has no independent
     -- write grant, even when accompanied by a change of definition.
     definitionEdit (_,Just (RecordedRecipe a x),Just (RecordedRecipe b y)) = a /= b && x == y

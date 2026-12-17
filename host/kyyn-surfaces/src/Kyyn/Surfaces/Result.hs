@@ -117,6 +117,7 @@ interruption identity = Response Interrupted Null [] [errorDiagnostic "execution
     "; inspect git status and restore the checkout from Git if acceptance already committed.") identity)] Null
 
 previewRefusal :: PreviewRejection -> Response
+previewRefusal (CompilationRejected diagnostics) = refusal diagnostics
 previewRefusal (ProposedCodeRejected diagnostics) = refusal diagnostics
 previewRefusal (EvolutionRejected (EvolutionFailure diagnostics)) = refusal diagnostics
 
@@ -233,13 +234,16 @@ stateResult identity state = success
   [evolutionIdName identity ++ " " ++ show state]
 
 -- Do not render untrusted rationale, evidence, notes, or raw candidate material.
-proposalReview :: EvolutionId -> GitRevision -> (LocalCaller,[SourceStep]) -> Response
-proposalReview identity revision (who,steps) = success
+proposalReview :: EvolutionId -> GitRevision -> (LocalCaller,[SourceStep],[FilePath]) -> Response
+proposalReview identity revision (who,steps,paths) = success
   (object ["id" .= evolutionIdName identity,"base" .= revisionName revision,
-    "originator" .= origin,"operator" .= (who == LocalOperator),"rationaleOmitted" .= True,"steps" .= map step steps])
+    "originator" .= origin,"operator" .= (who == LocalOperator),"rationaleOmitted" .= True,
+    "omissions" .= omissions,"workspacePaths" .= paths,"steps" .= map step steps])
   (["Proposal " ++ evolutionIdName identity ++ " from " ++ Text.unpack origin,
-    "Base " ++ revisionName revision, "Review omits archived rationale and evidence references."] ++ concat (zipWith display [1::Int ..] steps))
+    "Base " ++ revisionName revision] ++ omissions ++ map ("  " ++) paths ++ concat (zipWith display [1::Int ..] steps))
   where
+    omissions = ["Review omits archived rationale, evidence references and notes."] ++
+      ["Review omits source text, change inputs and recipe state. Inspect the workspace files before accepting." | not (null paths)]
     triple (K.Assertion entity key value) = object ["entity" .= K.entityKey entity,
       "attribute" .= K.attributeKey key,"value" .= K.valueJSON value]
     delta (K.Changes old new) = object ["withdrawals" .= map triple old,"additions" .= map triple new]

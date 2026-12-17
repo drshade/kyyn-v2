@@ -335,10 +335,24 @@ evolution = prepare (pure ()) $ step (Rationale "private reasoning" []) [Modify 
   const draft = queryDraft('author');
   const id = draft.id;
   refused(sourceCommand('author',['ready',id],1));
+  const programPath = path.join(draft.path,'change','Evolution.hs');
+  const program = fs.readFileSync(programPath,'utf8');
+  fs.writeFileSync(programPath,program.replace('Modify (Query "total")',''));
+  assert(sourceCommand('author',['check',id],1).diagnostics.some(d => d.code === 'evolution.scope'));
+  fs.writeFileSync(programPath,program.replace('prepare (pure ())','unknownPreparation'));
+  refused(sourceCommand('no-source',['check',id],1));
+  assert(sourceCommand('author',['check',id],1).diagnostics.some(d => d.code === 'guest.build'));
+  fs.writeFileSync(programPath,program);
   sourceCommand('author',['check',id]);
   sourceCommand('author',['ready',id]);
   const inspected = review('reviewer',id).result;
   assert.equal(inspected.originator,'author');
+  assert.deepEqual(inspected.workspacePaths,['target/kb.dhall','change/Evolution.hs']);
+  const plain = run(cli,['--as','reviewer','evolution','review',id]);
+  for (const omitted of ['source text','change inputs','recipe state','notes']) {
+    assert(plain.includes(omitted));
+    assert(inspected.omissions.join(' ').includes(omitted));
+  }
   assert(!JSON.stringify(inspected).includes('private reasoning'));
   assert.deepEqual(inspected.steps.flatMap(step => step.subjects),
     [{operation:'Modify',subject:{tag:'Query',value:'total'}}]);

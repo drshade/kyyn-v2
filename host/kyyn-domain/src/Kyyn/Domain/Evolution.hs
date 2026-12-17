@@ -84,6 +84,7 @@ data EvaluatedEvolution = EvaluatedEvolution
   { captured :: CapturedEvolution, after :: After, value :: Value.KnowledgeBase CheckedValue Value.StoredRecipe, report :: EvolutionReport }
   deriving (Eq, Show)
 data PreviewRejection
-  = ProposedCodeRejected [Diagnostic]
+  = CompilationRejected [Diagnostic]
+  | ProposedCodeRejected [Diagnostic]
   | EvolutionRejected EvolutionFailure
   deriving (Eq, Show)

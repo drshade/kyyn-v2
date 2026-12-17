@@ -30,7 +30,7 @@ import Kyyn.Configuration
 import Kyyn.Guide (guideResponse)
 import Kyyn.Build (guestTemplateDirectory)
 import qualified Kyyn.Plumbing.Capability.FileSystem as FS
-import Kyyn.Domain.Diagnostic (Diagnostic(..), CheckResult(..), errorDiagnostic)
+import Kyyn.Domain.Diagnostic (Diagnostic(..), CheckResult(..), ValidationReport(..), errorDiagnostic)
 import Kyyn.Domain.Evolution (EvolutionId, EvolutionWorkspace(..), EvolutionSummary(..), EvolutionName(..), evolutionIdName)
 import Kyyn.Domain.Failure (OperationalFailure)
 import Kyyn.Domain.FileTree (FileTree)
@@ -172,7 +172,7 @@ execute (Cli.Invocation selection@(Cli.Selection path _ _ caller) _ command) = d
                 Left _ -> pure mandateRefusal
                 Right kbScope -> bounded $ withRuntimeResult host $ \settings ->
                   runEvaluation host settings kbScope . runRootExecution . runMandateEvaluation $
-                    fmap (stateResult identity) <$> checkSource (EvolutionWorkspace baseKb identity) revision caller
+                    fmap (sourceResult identity) <$> checkSource (EvolutionWorkspace baseKb identity) revision caller
             (True,Impersonate _,Cli.Evolution (Cli.ReadyEvolution identity)) -> do
               let SelectedKb baseKb revision _ = kb
               bounded $ withRuntimeResult host $ \settings ->
@@ -186,6 +186,8 @@ execute (Cli.Invocation selection@(Cli.Selection path _ _ caller) _ command) = d
             (False,_,Cli.ShowMandate) -> pure (mandateSummary caller False Nothing)
             (False,_,_) -> ordinary False host kb
   where
+    sourceResult identity (Passed state _) = stateResult identity state
+    sourceResult _ (Rejected (ValidationReport ds)) = refusal ds
     bounded action = catch (do
       outcome <- action
       pure $ case outcome of

@@ -50,6 +50,10 @@ main = do
   assert "unmatched withdrawal" (sourceSteps end end (report steps) == Nothing)
   let mutated = StoredSnapshot before [recipe "one" BoolScalar]
   assert "recipe state is separate" (sourceSteps definition mutated (recipeReport definition mutated) == Nothing)
+  let recreate result = report [SnapshotStep Authored reason (snapshotChanges definition initial),
+                                SnapshotStep Authored reason (snapshotChanges initial result)]
+  assert "removal cannot launder a state change" (sourceSteps definition mutated (recreate mutated) == Nothing)
+  assert "unchanged recreation" (sourceSteps definition definition (recreate definition) /= Nothing)
   case sourceSteps initial definition (recipeReport initial definition) of
     Nothing -> fail "recipe creation"
     Just change -> assert "recipe grant" (coversSource Submit (grant [Source,Recipes]) (stepStructure change) &&
