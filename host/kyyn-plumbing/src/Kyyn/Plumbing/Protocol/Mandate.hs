@@ -9,13 +9,8 @@ import qualified Data.Text as Text
 import qualified Kyyn.Types.Assertion as K
 import Kyyn.Types.Assertion.Snapshot (parseSnapshot)
 import Kyyn.Types.Guest (MandateReply(..))
-import Kyyn.Types.Mandate (Structure)
+import Kyyn.Domain.Mandate (ReadDecision(..))
 import Kyyn.Types.Wire (decodeWire)
-
-data ReadDecision = ReadDecision
-  { visibleKnowledge :: K.Knowledge, permittedStructure :: [Structure]
-  , mayManage :: Bool, mayCreate :: Bool, mayAccept :: Bool }
-  deriving (Eq, Show)
 
 decodeMandateReply :: K.Knowledge -> Bytes.ByteString -> Either String ReadDecision
 decodeMandateReply accepted bytes = do

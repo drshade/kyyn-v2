@@ -13,6 +13,7 @@ library
   exposed-modules: Kyyn.Porcelain.Protocol.PluginEvent
     Kyyn.Porcelain.Interpreter.KnowledgeBaseInspection
     Kyyn.Porcelain.Interpreter.RootStore
+    Kyyn.Porcelain.Interpreter.MandateEvaluation
     Kyyn.Porcelain.Interpreter.PluginInstallation
     Kyyn.Porcelain.Interpreter.InstalledPlugins
     Kyyn.Porcelain.Interpreter.AvailablePlugins
