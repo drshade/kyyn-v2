@@ -243,7 +243,12 @@ distinguish an empty selection from an entirely incomplete population.
 Show the opaque input count with the summary. Place Selection and Inputs
 in a collapsed native disclosure that can be opened without JavaScript.
 
-Use one validated snapshot and its prepared projection for both tables.
+Render both tables from one `ProjectionReport`. Recompute it per request.
+Reuse compiled artifacts under the ordinary build rules. Do not cache
+executed results between requests. Both tables show the entire selected
+population partitioned in canonical order, with no row limit, pagination
+or silent truncation. This buffers a whole batch like a query and costs
+time and space proportional at least to the rows displayed.
 Apply the draft freshness rules above. If execution fails, keep the
 definition visible with a diagnostic and mark results unavailable. Show
 independently checked missing pairs only if coverage is available. Never

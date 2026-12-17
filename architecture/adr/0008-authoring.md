@@ -252,6 +252,9 @@ Only registration adds this constraint. Keep `Projection a`, `select`,
 multi-element tuple, give the result a named record deriving `Contract`
 and use its constructor in the projection. Unregistered intermediate
 tuples remain ordinary Haskell. Rebuild guests against the new protocol.
+A prepared flow bundle with an old nonempty projection catalogue lacks
+result contracts and fails decoding. Prepare a new run from current
+source. An empty catalogue has no changed entries and stays decodable.
 
 ### Composed KB investigation tools
 

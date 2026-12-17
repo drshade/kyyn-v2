@@ -394,7 +394,9 @@ failure rules as query execution below. Include revision and evolution
 context in every response. Never combine target definitions with base data.
 
 Projection list and show follow the source-only rules of schema browsing.
-Show the public name, export, selector and ordered inputs from
+Show the public name, export, selector and ordered inputs. Include the
+checked result contract in `root projection show` and its JSON response.
+Use the structural description from
 [ADR 0031](0031-typed-assertions.md#inspectable-products-on-read).
 Link attribute IDs to their contracts and expose reverse uses, including
 selectors. An unknown name is a diagnostic. Coverage lists selected entity
