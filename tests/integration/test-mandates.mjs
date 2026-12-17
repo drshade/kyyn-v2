@@ -42,9 +42,12 @@ async function serve(options, test) {
       exit.then(() => { clearTimeout(timer); reject(new Error(log)); });
     });
     async function read(route,status=200,post=false) {
+      // Synchronous CLI builds can outlast the server's idle timeout
+      // while Node cannot process a pooled socket's close event.
+      const headers = {Connection:'close'};
       const response = await fetch(url+route,post ? {
-        method:'POST',headers:{'Content-Type':'application/json'},body:'{}'
-      } : {});
+        method:'POST',headers:{...headers,'Content-Type':'application/json'},body:'{}'
+      } : {headers});
       const text = await response.text();
       assert.equal(response.status,status,route+' '+text.slice(-500));
       assert.match(response.headers.get('cache-control'),/no-store/);
