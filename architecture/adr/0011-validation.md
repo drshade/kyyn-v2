@@ -219,7 +219,9 @@ subjects with their missing pairs. Only the complete keys go to
 `ExecuteProjection`. Return both tables together, preserving the opaque
 count even when empty. With no complete keys return `Right []` for results
 and skip guest invocation. A batch diagnostic occupies `results` and keeps
-independent missing pairs available. Operational failures retain their
+independent missing pairs available. The execution interpreter converts a failed
+batch to its operational diagnostic in `results`. Failures before the
+partition is available retain their
 failure channel.
 
 Invoke one retained guest entry for the requested projection and snapshot,

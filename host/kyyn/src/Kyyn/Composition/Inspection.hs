@@ -8,7 +8,11 @@ import qualified Data.Text.Encoding as Text
 import Lucid (Html)
 import Kyyn.Configuration (Host, SelectedKb(..), selectKnowledgeBase)
 import Kyyn.Composition.Runtime
-import Kyyn.Domain.Diagnostic (Diagnostic(..),errorDiagnostic)
+import Kyyn.Domain.Diagnostic (Diagnostic(..),errorDiagnostic,CheckResult(..),ValidationReport(..))
+import Effectful.Error.Static (catchError)
+import Kyyn.Domain.Failure (OperationalFailure)
+import Kyyn.Porcelain.Capability.RootExecution (prepareRoot,preparedProjections)
+import Kyyn.Porcelain.Operation.Validation (checkPreparedRoot)
 import Kyyn.Domain.Evolution
 import Kyyn.Domain.Root (Root(Root), SourceRoot(SourceRoot), CheckedValue(CheckedValue))
 import Kyyn.Porcelain.Capability.RootStore (loadRootValueForChecking,readRootDefinition)
@@ -79,7 +83,25 @@ inspectPage host scope path parameters = case selection of
                   definition <- ExceptT (readRootDefinition code)
                   pure (SnapshotInspection base shown root raw definition)
                 _ -> inspectSnapshot kb revision shown
-              let discover schema code definition = ExceptT (Right <$> inspectProjections schema code definition)
+              let protect action = catchError @OperationalFailure action $ \_ failure ->
+                    let Response _ _ _ issues _ = operationalFailure failure in pure (Left issues)
+                  discover schema code definition = ExceptT (Right <$> protect (inspectProjections schema code definition))
+              -- Only a detail request with a fresh snapshot may execute. Keep
+              -- discovery independent when preparation or validation fails.
+              (catalogue,records) <- case (route,snapshot) of
+                (ProjectionPage name,Right (SnapshotInspection _ _ root _ _)) -> do
+                  prepared <- ExceptT (Right <$> protect (prepareRoot root))
+                  case prepared of
+                    Left issues -> pure (Nothing,Just (Left issues))
+                    Right current -> do
+                      report <- ExceptT $ fmap Right $ protect $ do
+                        checked <- checkPreparedRoot current
+                        case checked of
+                          Rejected (ValidationReport issues) -> pure (Left issues)
+                          Passed validated (ValidationReport warnings) ->
+                            fmap ((warnings,) <$>) (Root.projectionRecords current validated name)
+                      pure (Just (preparedProjections current),Just report)
+                _ -> pure (Nothing,Nothing)
               model <- ExceptT $ fmap Right $ runExceptT $ do
                 (schema,code,definition) <- case snapshot of
                   Right (SnapshotInspection _ _ (Root schema _ code _) _ definition) -> pure (schema,code,definition)
@@ -93,7 +115,7 @@ inspectPage host scope path parameters = case selection of
                   AttributePage _ -> discover schema code definition
                   EntityPage _ -> discover schema code definition
                   ProjectionsPage -> discover schema code definition
-                  ProjectionPage _ -> discover schema code definition
+                  ProjectionPage _ -> maybe (discover schema code definition) (pure . Right) catalogue
                   _ -> pure (Right [])
                 pure (schema,entries)
               summaries <- case route of
@@ -131,7 +153,7 @@ inspectPage host scope path parameters = case selection of
                       concat [refs | SnapshotStep _ (Rationale _ refs) _ <- steps]
                     _ -> []
               references <- ExceptT (Right <$> inspectEvidenceReferences kb revision evidence)
-              ExceptT (pure (renderInspection shown snapshot model route history summaries details declaration (LocalInspection connectors item references) (CatalogueInspection configuration)))
+              ExceptT (pure (renderInspection shown snapshot model records route history summaries details declaration (LocalInspection connectors item references) (CatalogueInspection configuration)))
           pure $ case result of
             Left response -> failed selected response
             Right (Left failure) -> failed selected (operationalFailure failure)

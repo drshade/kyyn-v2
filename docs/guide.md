@@ -590,7 +590,7 @@ back to the index and related pages.
 | `/attributes` | Declared attributes, cardinalities, value types and assertion counts |
 | `/attributes/NAME` | Participating projections and current assertions |
 | `/projections` | Registered products on read, selections and populations |
-| `/projections/NAME` | Ordered inputs, traversal paths, availability and missing pairs |
+| `/projections/NAME` | Projected records, missing inputs and the projection definition |
 | `/entities/ID` | Assertions and typed references in both directions |
 | `/entities/ID/graph` | Expand the neighbourhood of an entity within one snapshot |
 | `/entities/ID/history` | Retained changes for one entity |
@@ -621,8 +621,13 @@ secret store and reference them by name; inspection never reads secret values.
 Haskell highlighting and recipe diagrams use locally served assets. Full Mermaid
 source remains readable without JavaScript.
 
-A projection describes what a reader asks for. Open it to follow the selector
-and inputs back to their attribute contracts. Follow an entity to see which
+Open a projection to run it against the current checked snapshot. **Projected
+records** shows the values its Haskell code returned, with a link to each
+subject. **Incomplete** appears only when selected entities lack required
+inputs. Follow each missing pair to the entity and attribute involved.
+Expand **Selection and inputs** to see how the projection chooses subjects
+and reads attributes. A computed input runs custom query code whose reads
+cannot be listed in advance. Follow an entity to see which
 other projections select it. In a draft with no fresh checked candidate,
 the model catalogue can still display live target definitions. It leaves out
 counts, values and coverage until `evolution check` succeeds.
