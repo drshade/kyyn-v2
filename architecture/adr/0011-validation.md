@@ -11,6 +11,12 @@ are central to the working KBs. Types alone cannot verify business meaning.
 
 ## Decision
 
+Validation and examples use the complete snapshot. After validation,
+[mandated reads](0032-principals-and-mandates.md) restrict the assertions
+supplied to the query, coverage calculation and projection batch together.
+Bind this read view to the validated source and caller. A view cannot serve
+as a validated candidate or replace the full root for export or acceptance.
+
 Keep three distinct results: structural decoding/contract errors, KB-authored
 semantic diagnostics, and executable example expectations. A diagnostic has
 severity, stable code, readable message, and optional assertion/field/source location.

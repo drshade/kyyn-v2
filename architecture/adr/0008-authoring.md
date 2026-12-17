@@ -216,6 +216,15 @@ to the selected root. The assertion edit bindings specialise `assert` and
 declaration as the preparation handles. No second registration, lens
 into a root record or writable projection is needed.
 
+### Registering a mandate policy
+
+The optional singleton `mandates` in `kb.dhall` selects the qualified
+`Policy` export specified in [ADR 0032](0032-principals-and-mandates.md).
+Check its signature and registration even when no principal is selected.
+Use typed handles for predicates over existing and proposed values. Policy
+derivation can consult accepted knowledge without requiring that the caller
+can read every relationship used to establish a grant.
+
 ### Registering a projection
 
 The optional `projections` list in `kb.dhall` selects named exports, for

@@ -45,6 +45,11 @@ recipe definitions and execution state under their own contracts.
 [ADR 0006](0006-storage.md) owns the physical representation. There is
 one set for all business data. A projected record has no independently writable copy.
 
+For [mandated reads](0032-principals-and-mandates.md), the assertion set
+seen by all readers below is the visible subset. References carry their
+stored key without granting additional access. Validation and evolution
+continue to operate on the complete authoritative knowledge.
+
 ### Entities and business roles
 
 Use the parsers for external input. The convenience function `entityLiteral`

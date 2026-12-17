@@ -12,6 +12,11 @@ all users, processes, working-directory edits or upstream repositories.
 
 ## Decision
 
+For a governed KB, apply the [mandate checks](0032-principals-and-mandates.md)
+to the complete proposal before publication. The accepted policy runs
+separately from migration. Authorisation does not change the local head
+condition or make a failed validation acceptable.
+
 The rule is **`Before.revision == current local accepted head`**. Require equality,
 not an ancestry or timestamp comparison: a divergent base is also unsuitable.
 The revision identifies the complete source root, not merely its schema version.
