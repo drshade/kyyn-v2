@@ -23,7 +23,7 @@ import Kyyn.Domain.Git (GitRevision, LocalBranch, CommitMetadata)
 import Kyyn.Domain.Diagnostic (Diagnostic, CheckResult(..), ValidationReport(..), errorDiagnostic)
 import Kyyn.Domain.Publication (AcceptanceMode(..), AcceptanceResult(..), AcceptanceProblem(..))
 import Kyyn.Domain.Root (Root(..))
-import Kyyn.Domain.Workspace (WorkspaceSnapshot(..), WorkspaceManifest(..), EvolutionKind(..), EvolutionState(..))
+import Kyyn.Domain.Workspace (WorkspaceSnapshot(..), WorkspaceManifest(..), EvolutionKind(..), EvolutionState(..), originator)
 import Kyyn.Porcelain.Capability.EvolutionExecution (EvolutionExecution, evaluateEvolution)
 import Kyyn.Porcelain.Capability.EvolutionStore (EvolutionStore, StoredCandidate, saveCandidate, saveCheckedCandidate, loadCandidate, loadCheckedCandidate, matchesCapturedInputs, markReady, readEvolutionState)
 import Kyyn.Porcelain.Capability.EvolutionAuthoring (EvolutionAuthoring(..), ProposalProblem(..), captureEvolution)
@@ -265,9 +265,6 @@ acceptStoredEvolutionAs mode branch metadata workspace = do
       case checked of
         Rejected (ValidationReport diagnostics) -> pure (NotAccepted (InvalidMaterial diagnostics))
         Passed value@(Candidate (EvolutionContext _ _ _ (WorkspaceSnapshot manifest _ _ _)) _ _) _
-          | Governed _ <- mode, missingOrigin manifest -> pure (NotAccepted (InvalidMaterial
+          | Governed _ <- mode, originator manifest == Nothing -> pure (NotAccepted (InvalidMaterial
               [errorDiagnostic "mandate.originator" "Resubmit this governed proposal with an originator"]))
           | otherwise -> send (AcceptEvolution mode branch metadata value)
-  where
-    missingOrigin (WorkspaceManifest _ _ _ _ _ _ (AssertionOnly _)) = False
-    missingOrigin (WorkspaceManifest author _ _ _ _ _ _) = author == Nothing

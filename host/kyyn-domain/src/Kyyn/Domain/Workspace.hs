@@ -1,6 +1,6 @@
 module Kyyn.Domain.Workspace
   ( EvolutionState(..), EvolutionKind(..), WorkspaceManifest(..), WorkspaceSnapshot(..)
-  , projectWorkspace, matchesCapturedInputs, matchesQueryInputs
+  , originator, projectWorkspace, matchesCapturedInputs, matchesQueryInputs
   ) where
 
 import Data.List (isPrefixOf, stripPrefix)
@@ -8,7 +8,7 @@ import Kyyn.Domain.FileTree (FileTree, files, fileTree)
 import Kyyn.Domain.Git (GitRevision)
 import Kyyn.Domain.Path (relativeName, relativePath)
 import Kyyn.Domain.Root (assertionsLocation, recipesLocation)
-import Kyyn.Domain.Mandate (LocalCaller)
+import Kyyn.Domain.Mandate (LocalCaller(..))
 import Kyyn.Types.Mandate (Principal)
 import Kyyn.Types.KnowledgeBase (RecipeId)
 
@@ -24,6 +24,11 @@ data WorkspaceManifest = WorkspaceManifest
   , state :: EvolutionState
   , kind :: EvolutionKind
   } deriving (Eq, Show)
+
+-- Assertion-only proposals carry the submitting principal in their kind.
+originator :: WorkspaceManifest -> Maybe LocalCaller
+originator (WorkspaceManifest _ _ _ _ _ _ (AssertionOnly who)) = Just (Impersonate who)
+originator (WorkspaceManifest author _ _ _ _ _ _) = author
 
 data WorkspaceSnapshot = WorkspaceSnapshot
   { manifest :: WorkspaceManifest

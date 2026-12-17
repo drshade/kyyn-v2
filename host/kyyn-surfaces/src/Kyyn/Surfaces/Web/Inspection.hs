@@ -51,6 +51,7 @@ import Kyyn.Domain.Path (relativeName, scopePath)
 import qualified Kyyn.Types.Assertion as K
 import Kyyn.Domain.SnapshotReport
 import Kyyn.Domain.StoredSnapshot (RecordedValue(..), RecordedRecipe(..))
+import Kyyn.Surfaces.Result (provenanceText)
 import Kyyn.Domain.Workspace (WorkspaceManifest(..), EvolutionState(..))
 import qualified Kyyn.Types.Contract as Contract
 import Kyyn.Types.Evolution (Rationale(..))
@@ -609,9 +610,10 @@ evolutionBody _ _ (UnreadableReport (EvolutionSummary _ (EvolutionName name) sta
   p_ (toHtml (stateLabel state))
   h3_ (if state == Accepted then "Archived report unavailable" else "Saved candidate unavailable")
   diagnosticsBody diagnostics
-evolutionBody selected snapshot (EvolutionInspection (WorkspaceManifest _ _ base _ explanation state _) source report changes) references = do
+evolutionBody selected snapshot (EvolutionInspection manifest@(WorkspaceManifest _ _ base _ explanation state _) source report changes) references = do
   p_ (toHtml explanation)
   p_ (toHtml (stateLabel state <> " · base " <> Text.pack (revisionName base)))
+  forM_ (provenanceText manifest) (p_ . toHtml)
   p_ $ case source of
     RejectedScope -> "Saved proposal failed scope validation. Record links use the last successful check when available."
     SavedCapture -> "Source and report: saved capture."
