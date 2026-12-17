@@ -32,7 +32,7 @@ roles nor any particular identity provider are built in.
 newtype Principal = Principal Text
 data Acting = Direct Principal | OnBehalfOf Principal Principal
 -- OnBehalfOf actor represented
-type Policy = Principal -> Knowledge -> Maybe Mandate
+type Policy = Acting -> Knowledge -> Maybe Mandate
 ```
 
 The host supplies the acting context and any further restrictions. Bind it
@@ -60,7 +60,7 @@ admit a KB with no policy. Removing a policy restores universal local access.
 ### Compose complete permissions
 
 ```haskell
-newtype Scope a = Scope (a -> Bool)
+newtype Scope a = Scope (a -> Either PolicyError Bool)
 none, universal :: Scope a
 union, intersection :: Scope a -> Scope a -> Scope a
 complement :: Scope a -> Scope a
@@ -86,13 +86,23 @@ relationships. A scope tests a complete triple. It can admit future values.
 Universal includes future attributes, so prefer explicit grants for a
 limited audience. An entire nested product is one assertion.
 
-Empty and universal are constant false and true. Union, intersection and
-complement act pointwise on predicates and Booleans. Union independently
-granted mandates. Intersect the result with every applicable limit. For
-delegation intersect the actor's and represented principal's grants with
-the delegated scope and host limits. Empty grants nothing. An omitted
-limit contributes universal. Only trusted policy construction may use
-complement. Never invert a refusal or a failed policy lookup into a grant.
+Empty and universal return false and true. On successful decisions union,
+intersection and complement act pointwise as OR, AND and NOT. Evaluate
+both operands. Errors propagate through every combinator, even union with
+universal. A different attribute ID is a non-match. If a predicate uses a
+typed value for its own attribute ID and cannot decode it, refuse the
+operation. In particular, negating a salary-band test cannot grant a write
+after a change of representation breaks its codec. Keep errors outside
+the Boolean algebra. Only trusted policy construction may use complement.
+
+Union independently granted permissions within one mandate. For direct
+action evaluate `Direct actor`. For delegated action intersect the policy
+results for `OnBehalfOf actor represented` and `Direct represented`, the
+explicit delegation limit and all host limits. Either missing policy
+result yields empty. Require a host-verified delegation and its limit even
+when that limit explicitly grants everything. Refuse missing, expired or
+unverifiable delegation. An assistant can have an empty direct grant and
+a different ceiling for each user. Never union its users' grants.
 
 Union the predicates for complete actions. Granting reads of all names and
 writes to one's own skills must never produce writes to everyone's names.
@@ -110,7 +120,7 @@ operation, including each Web request. Do not retain a grant across a
 change of head or caller.
 
 ```haskell
-visible :: Mandate -> Knowledge -> Knowledge
+visible :: Mandate -> Knowledge -> Either PolicyError Knowledge
 visible m = filterAssertions (readable (knowledge m))
 ```
 
@@ -124,7 +134,7 @@ authoriseRead :: MandateEvaluation :> es
 authoriseChange :: MandateEvaluation :> es
                 => Caller -> ChangePurpose -> Before -> CheckedProposal
                 -> Eff es (Either [Diagnostic] ())
-data ChangePurpose = Submit | Accept
+data ChangePurpose = Submit | Review | Accept
 ```
 
 These are logical operation boundaries. The host owns the opaque caller
@@ -165,14 +175,28 @@ crossing authority boundaries.
 
 Use accepted policy and accepted knowledge **before** the proposal. Each
 withdrawal must satisfy `withdrawable` and each addition `assertable`.
-Check both sides of replacement, implicit changes, migrations and every
-step, including intermediate edits that cancel. Check the final difference
-as well. A value hidden from the writer still requires withdrawal
-authority when replaced. Restricted writers submit typed edits against
-existing attributes. The trusted host applies them to the complete base
-through the ordinary evolution machinery. Do not hand restricted writers
-a copy of that base or compile arbitrary code on their behalf.
-Refuse the whole operation on any uncovered change. Return a safe refusal without disclosing the old value.
+Check both sides of replacement, implicit changes and migrations. Check
+the verified sequence of step differences, including changes reversed
+in later steps. A step reports its net difference. For restricted input
+also check every requested edit in order before applying it, including
+edits that would cancel within a step.
+
+Restricted writers submit only [generated RootEdit data](0028-agentic-workflows.md#describe-assertion-edits-as-data)
+for existing attributes. Exclude `queryEdit`, arbitrary Haskell, recipe
+state and callbacks. The trusted host applies the data to the complete
+base through the ordinary evolution machinery. Authorise any implicit
+withdrawal against the actual displaced value. Refuse the whole operation
+on any uncovered change. Require visibility of the value being withdrawn.
+Return the same outward refusal for an absent, hidden or unauthorised
+withdrawal. Never return the old value in a refusal.
+
+For example, an ownership rule grants Sarah writes to deals she already
+owns. It grants no right to create a deal. A separate creation rule can
+allow an owner assertion for a fresh deal key in Sarah's allocated range,
+only with Sarah as owner. Accept that first, then add a value under the
+ordinary ownership rule in a later evolution. A KB requiring both facts
+together needs explicit grants for both on new keys and a validator
+requiring the owner and value together. Never infer ownership from a draft.
 
 For migration, compare canonical triples in their respective vocabularies.
 Pass proposed additions to the accepted policy as structural values. A
@@ -189,14 +213,17 @@ Require `Source` for executable modules, build inputs, locks, examples,
 supporting files and definition-only rewrites. Require all applicable
 permissions. A new projection in a new module needs both `Projections`
 and `Source`. Shared Haskell can change behaviour without changing a
-registration. Source authority requires a trusted author and review.
-A scope report cannot make arbitrary compilation safe.
+registration. Running author-supplied Haskell over the complete base
+implies full read access. Reserve `Source` for trusted authors with
+unrestricted reads. Do not execute their changes as restricted edits.
 
 Policy installation, replacement and removal require `manageMandates`.
-Treat changes to the policy implementation and its dependencies as
-governance changes too. Where source impact cannot be separated, require
-governance authority for that source change. KB authors must protect
-authority-bearing assertions such as identity bindings, deal ownership and
+Require it alongside `Source` for every governed source change, including
+build inputs and locks. This conservative rule avoids guessing a policy's
+transitive dependencies. Check source authority before building supplied
+code.
+
+KB authors must protect authority-bearing assertions such as identity bindings, deal ownership and
 reporting lines in their write predicates. Kyyn cannot infer which business
 facts confer authority from arbitrary Haskell. A candidate cannot use a
 new relationship, policy or removed registration to authorise itself.
@@ -208,6 +235,17 @@ acceptor against the current accepted base and the exact checked proposal.
 Keep [the existing acceptance conditions](0012-acceptance.md), including
 freshness. Readiness, validation and successful workflow execution grant
 no authority. Never publish a filtered snapshot in place of the full root.
+
+### Review the checked proposal
+
+Render a bounded review from the exact checked proposal. Include the
+originating context, base, ordered changes and affected structural
+subjects. Require the reviewer's read scope to admit every removed and
+added assertion under accepted policy. If any value is hidden or the
+view cannot be constructed, refuse both review and acceptance. Never
+present a partial diff as complete. Require source authority to inspect
+source changes. Do not expose arbitrary notes, evidence, raw reports or
+candidate queries through this view. A review does not grant acceptance.
 
 ### Start locally and keep the boundary explicit
 
@@ -226,8 +264,9 @@ not reveal hidden facts or prove that a private entity exists.
 
 Enforce mandates at shared application operations. For governed requests
 support accepted assertion reads, registered snapshot queries and
-projections, and changes whose effects can be checked as above. Refuse
-paths without a defined permission and safe result, including unfiltered
+projections, checked proposal review and changes covered above. Refuse
+draft reads including `query execute --evolution ID` even for a fresh
+candidate. Refuse paths without a defined permission and safe result, including unfiltered
 exports, arbitrary source execution, historical reports, raw draft views,
 recipe state, evidence, plugin effects and configuration inspection.
 Do not expose an unrestricted fallback through a CLI alias, MCP, Web
@@ -235,12 +274,15 @@ asset or background worker. Keep the existing behaviour for ungoverned
 local KBs. A restricted host must never give its callers a shell, direct
 Git access or control over local impersonation.
 
-An explicit trusted local maintenance operation is separate from ordinary
-principal selection. It can repair an unreadable accepted policy using the
-existing evolution path without first executing broken policy code.
-Require deliberate local operator selection, display and record maintenance
-use, preserve validation and acceptance checks, and never expose it to
-delegated callers. Missing identity and policy failure never select it.
+Trusted local maintenance is separate from ordinary principal selection.
+If the accepted `kb.dhall` cannot be decoded, the trusted operator must
+correct it on disk and commit the repair before using it as a base.
+If the manifest is readable but policy compilation or evaluation fails,
+or a healthy policy leaves nobody able to govern or accept, use an
+explicit local maintenance evolution. Bypass the accepted policy build
+and grant check only. Validate the target including its policy binding,
+and preserve the ordinary acceptance conditions. Record maintenance
+use, never expose it to delegated callers and never select it implicitly.
 
 ## Consequences and verification
 
@@ -257,6 +299,11 @@ delegated callers. Missing identity and policy failure never select it.
   shared source edit, unapproved policy removal, stale proposal and acceptance
   by a reviewer lacking scope. Verify unrelated hidden data survives a
   permitted edit. Run through a real guest and the installed CLI and Web.
+- Check that a complemented predicate refuses an incompatible value,
+  delegated grants cannot be used directly, missing delegation fails,
+  and a restricted edit cannot query the full base. Refuse blind review
+  and hidden withdrawals. Check recapture after edits and rebase, locks,
+  direct operator repair and recorded acceptance identities.
 - Host authentication, delegated credential exchange, distributed storage,
   revocation of disclosed copies and isolation of untrusted code require
   separate decisions. Local impersonation makes no such guarantees.

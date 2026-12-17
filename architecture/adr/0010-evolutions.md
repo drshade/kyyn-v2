@@ -228,8 +228,10 @@ is a condition of checking, independent of the advisory commit preview.
 Compare definitions using host-readable data, without compiling the old
 application. If a definition cannot be decoded, report the side and path;
 never substitute an empty definition. An unreadable base definition requires
-correction on disk by the author or agent before it can serve as a base. No build of the
-base is required.
+correction on disk and a commit by the trusted local operator before it
+can serve as a base. Scope comparison and migration require no base build.
+[Governed authorisation](0032-principals-and-mandates.md) separately builds
+the accepted policy. Explicit local recovery skips that policy build.
 If the proposed program cannot compile, the live diff still exists but its
 declarations are unavailable. This check verifies the scope claimed by a
 proposal; it cannot protect the build or certify the author's motivation.
@@ -590,6 +592,17 @@ acceptance. An inability to construct the comparison (e.g. unreadable input)
 is an evaluation failure; do not replace the previous candidate.
 
 ### A self-contained evolution report
+
+Capture the governed originator (acting context and delegation reference)
+or explicit local operator mode with the proposal inputs in the workspace
+manifest. Copy this provenance into the checked candidate. A changed input
+or rebase invalidates the capture. The principal submitting the revised
+proposal becomes its originator and must cover the entire revision.
+Unchanged rechecking and review preserve the original capture. The host
+supplies provenance independently of user-editable rationale. Re-establish
+delegated authority at acceptance. Stored identity is never a credential.
+Omit provenance for ordinary ungoverned use without an identity. A
+governed proposal missing its capture must be resubmitted.
 
 Use one current report contract for candidates and accepted results. Scope is
 required. Align the claims with every step and check the correspondence between

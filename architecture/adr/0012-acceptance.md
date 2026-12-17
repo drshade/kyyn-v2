@@ -86,7 +86,7 @@ type CheckedEvolution = Candidate (Validated Root)
 
 data RootPublication :: Effect where
   AcceptEvolution
-    :: LocalBranch -> CommitMetadata -> CheckedEvolution
+    :: LocalBranch -> CommitMetadata -> AcceptanceActor -> CheckedEvolution
     -> RootPublication m AcceptanceResult
 
 runRootPublication
@@ -150,13 +150,20 @@ CLI/MCP/Web adapters:
 ```haskell
 acceptStoredEvolution
   :: (RootPublication :> es, EvolutionStore :> es,
-      RootExecution :> es, RootStore :> es)
-  => LocalBranch -> CommitMetadata -> EvolutionWorkspace -> Eff es AcceptanceResult
+      RootExecution :> es, RootStore :> es, MandateEvaluation :> es)
+  => Caller -> LocalBranch -> CommitMetadata -> EvolutionWorkspace
+  -> Eff es AcceptanceResult
 ```
 
 It reads the local lifecycle state first, refusing non-Ready workspaces without
 candidate access. Otherwise it loads the saved candidate, runs `checkCandidate`,
-and calls `AcceptEvolution` only for a passing result. Missing, stale or rejected
+then checks the captured originator and current caller under
+[ADR 0032](0032-principals-and-mandates.md). Require both a passing result
+and authorisation before calling `AcceptEvolution`. Pass the host's
+`AcceptanceActor` (acting context, explicit local operator or unrestricted
+local use without identity) to that publication and its workspace export. Store originator and acceptor, including
+explicit operator use, in the retained workspace manifest in that commit.
+Do not infer either from Git author metadata. Missing, stale or rejected
 material is `NotAccepted (InvalidMaterial diagnostics)`. The application has no
 Git or filesystem dependency; publication owns branch resolution and the
 Before/head check.
@@ -280,12 +287,15 @@ data AcceptanceProblem
   | WorkspaceChanged EvolutionId
   | OverlappingEdits [RelativePath]
   | InvalidMaterial [Diagnostic]
+  | AuthorityRefused
 
 data WorkingTreeOutcome
   = WorkingTreeUpdated
   | WorkingTreeUpdateIncomplete [Diagnostic]
 ```
 
+`AuthorityRefused` discloses no hidden assertion, path or policy input.
+Check access before disclosing lifecycle state or building supplied source.
 `NotReady` reports the observed lifecycle state; the CLI exits non-zero rather
 than marking it Ready on the caller's behalf. This is the same check for scripted
 and interactive acceptance, not an automation permission system.

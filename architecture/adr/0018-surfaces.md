@@ -439,6 +439,13 @@ Keep this a separate operation. Catalogue, reverse uses, entity inspection
 and CLI coverage remain structural. Do not run projection bodies while
 answering those requests.
 
+For governed principals only the accepted root supports query execution.
+Refuse draft selection, including a checked candidate. Use the bounded
+proposal review in [ADR 0032](0032-principals-and-mandates.md) separately.
+Suppress open-workspace and changed-path warnings for those callers.
+
+For unrestricted local use, the following draft rules apply.
+
 Query commands accept `--evolution ID` and then use the draft's latest saved
 successfully checked candidate under the same rule as
 [draft queries in Web](#kb-owned-domain-views): captured evaluation inputs must
