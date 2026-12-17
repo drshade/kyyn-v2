@@ -446,7 +446,7 @@ rationale; it does not prove that a rationale or evidence citation is true.
 
 ```haskell
 newtype Before = Before { revision :: GitRevision } -- Git-backed draft context
-data WorkspaceSnapshot -- base, authored metadata, exact target/change files, kind
+data WorkspaceSnapshot -- base, originator, metadata, exact target/change files, kind
 
 data EvolutionContext -- KB/base selection and captured workspace inputs
 data PreparedEvolution -- context, immutable stored input, inspected target build
@@ -468,9 +468,9 @@ the porcelain boundary in ADR 0003.
 
 ```text
 evolutions/<id>/
-  manifest.dhall   base revision, name, explanation, kind and lifecycle state
+  manifest.dhall   base, name, explanation, kind, lifecycle, originator and acceptor when applicable
   target/          complete proposed code/configuration/examples for root/
-  change/          Evolution.hs and optional Input/ migration helpers
+  change/          Evolution.hs and optional Input/ helpers, or frozen assertion data
   notes/           the author's working notes, excluded from evaluation inputs
   result.dhall     accepted report, including scope and source differences
 ```
@@ -483,13 +483,26 @@ recipe material is produced through the evolution, not through parallel editable
 preservation is not an overlay rule for source publication. Change helpers are
 archived, not installed into the accepted root.
 
+Capture the governed originator (acting context and delegation reference)
+or explicit local operator mode with the proposal inputs in the workspace
+manifest. Copy this provenance into the checked candidate. A changed input
+or rebase invalidates the capture. The principal submitting the revised
+proposal becomes its originator and must cover the entire revision.
+Unchanged rechecking and review preserve the original capture. The host
+supplies provenance independently of user-editable rationale. Re-establish
+delegated authority at acceptance. Stored identity is never a credential.
+Omit provenance for ordinary ungoverned use without an identity. A
+governed proposal missing its capture must be resubmitted.
+
 A candidate owns one explicit KB/base context, the captured target/change inputs,
 the fixed report and the validated target result. It is a snapshot, not a live
 worktree or executable closure. Checking, examples and acceptance use this same
 result. Evaluation returns `Candidate Root`; normal checking produces
 `Candidate (Validated Root)` for ADR 0012. Acceptance does not silently rerun the migration. Capture comparison
-includes base, kind, name/explanation and exact evaluation-source paths/bytes;
-lifecycle readiness and notes are excluded. Actual edits invalidate the
+includes base, kind, captured originator and delegation reference,
+name/explanation and exact evaluation-input paths and bytes including
+any frozen data. The accepting actor is added only at publication.
+Lifecycle readiness and notes are excluded. Actual edits invalidate the
 saved result even if an external editor left the Ready label unchanged.
 
 Domain-view authoring preview under [ADR 0018](0018-surfaces.md#accepted-snapshots-and-live-draft-pages)
@@ -521,10 +534,10 @@ remains available. Never overwrite authored helpers on rebase. Regeneration is
 explicit and writes only with the author's requested replacement; the base
 revision identifies what the scaffold was derived from.
 
-### Ad hoc and recipe-based authoring
+### Ad hoc, assertion-only and recipe-based authoring
 
 ```haskell
-data EvolutionKind = AdHoc | RecipeBased RecipeId
+data EvolutionKind = AdHoc | AssertionOnly | RecipeBased RecipeId
 
 data RecipeEvolution root state
 data RecipeEdit root state a
@@ -536,6 +549,16 @@ modifyRecipeState :: (state -> state) -> RecipeEdit root state ()
 instance Semigroup (RecipeEvolution root state)
 instance Monoid (RecipeEvolution root state)
 ```
+
+`AssertionOnly` carries a nonempty sequence of steps with rationale and
+[generated RootEdit data](0028-agentic-workflows.md#describe-assertion-edits-as-data)
+in `change/proposal.dhall`. No recipe or authored transformation is
+required. Reject any other change input or changed target. Use the fixed
+generated adapter for the accepted vocabulary to apply these edits in
+order. Preserve all code, configuration, examples, recipe definitions
+and state. Emit ordinary assertion step differences, empty claims and
+an empty source diff. Check the original requested edits as well as
+their effects under [ADR 0032](0032-principals-and-mandates.md).
 
 Like `TargetEdits`, `RecipeEvolution` composes ordered steps with `(<>)` and uses
 `mempty` for an empty sequence, preserving each step's rationale.
@@ -592,17 +615,6 @@ acceptance. An inability to construct the comparison (e.g. unreadable input)
 is an evaluation failure; do not replace the previous candidate.
 
 ### A self-contained evolution report
-
-Capture the governed originator (acting context and delegation reference)
-or explicit local operator mode with the proposal inputs in the workspace
-manifest. Copy this provenance into the checked candidate. A changed input
-or rebase invalidates the capture. The principal submitting the revised
-proposal becomes its originator and must cover the entire revision.
-Unchanged rechecking and review preserve the original capture. The host
-supplies provenance independently of user-editable rationale. Re-establish
-delegated authority at acceptance. Stored identity is never a credential.
-Omit provenance for ordinary ungoverned use without an identity. A
-governed proposal missing its capture must be resubmitted.
 
 Use one current report contract for candidates and accepted results. Scope is
 required. Align the claims with every step and check the correspondence between

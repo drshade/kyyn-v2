@@ -141,7 +141,13 @@ These are logical operation boundaries. The host owns the opaque caller
 (including absent identity), base and proposal bindings. An unrestricted view
 contains every assertion. A read view carries only visible data and the
 checked bindings needed to read it.
-Keep constructors and effect interpreter plumbing private.
+`CheckedProposal` binds the captured inputs, originator, saved step
+report and proposed result after structural checks and comparison with
+the base and captured files. It does not imply fresh semantic validation.
+Check the observed source differences and the step chain against the
+candidate as data before authorising a build. A supplied claim cannot
+substitute for the comparison. Keep constructors and interpreter plumbing
+private.
 
 The native host selects the accepted policy entry and supplies the checked
 snapshot and acting context. The guest evaluates the predicates. Return
@@ -182,13 +188,15 @@ also check every requested edit in order before applying it, including
 edits that would cancel within a step.
 
 Restricted writers submit only [generated RootEdit data](0028-agentic-workflows.md#describe-assertion-edits-as-data)
-for existing attributes. Exclude `queryEdit`, arbitrary Haskell, recipe
+for existing attributes in an [assertion-only evolution](0010-evolutions.md#ad-hoc-assertion-only-and-recipe-based-authoring). Exclude `queryEdit`, arbitrary Haskell, recipe
 state and callbacks. The trusted host applies the data to the complete
 base through the ordinary evolution machinery. Authorise any implicit
 withdrawal against the actual displaced value. Refuse the whole operation
 on any uncovered change. Require visibility of the value being withdrawn.
 Return the same outward refusal for an absent, hidden or unauthorised
-withdrawal. Never return the old value in a refusal.
+withdrawal. Never return the old value in a refusal. A successful write
+into an empty slot can still distinguish it from an occupied hidden slot.
+Keep write scopes within readable areas when existence is sensitive.
 
 For example, an ownership rule grants Sarah writes to deals she already
 owns. It grants no right to create a deal. A separate creation rule can
@@ -200,7 +208,7 @@ requiring the owner and value together. Never infer ownership from a draft.
 
 For migration, compare canonical triples in their respective vocabularies.
 Pass proposed additions to the accepted policy as structural values. A
-typed predicate matches only if its handle and codec admit that value.
+typed test on a matching attribute follows the codec error rule above.
 Universal can grant new attributes without importing the target schema.
 The accepted policy build is independent of the target evolution build.
 Never compile a historical application to interpret old reports.
@@ -208,7 +216,9 @@ Never compile a historical application to interpret old reports.
 Check observed structural effects under [ADR 0010](0010-evolutions.md),
 including removals. Check recipe definition changes separately from recipe
 state. Classify metadata with attributes, model and plugin settings with
-configuration, page assets with views and plugin packages with plugins.
+configuration and page assets with views. Adding, changing or removing
+a vendored plugin package requires `Plugins`, `Source` and `manageMandates`
+together because the package contains executable code.
 Require `Source` for executable modules, build inputs, locks, examples,
 supporting files and definition-only rewrites. Require all applicable
 permissions. A new projection in a new module needs both `Projections`

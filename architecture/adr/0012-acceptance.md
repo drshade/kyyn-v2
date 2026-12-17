@@ -136,7 +136,7 @@ the two replacements for one commit, not two publication steps.
 
 Keep evaluation, validation and diff inspection available before acceptance.
 For a new CLI/Web process, require Ready in the local manifest,
-then use EvolutionStore's `LoadCandidate` and `checkCandidate` on that stored
+then use EvolutionStore’s `LoadCandidate`, authorise and run `checkCandidate` on that stored
 result, and only pass a successful checked value
 to `AcceptEvolution`. Missing saved material is an actionable request to evaluate,
 not an implicit evaluation during acceptance. A saved passing report does not
@@ -155,13 +155,16 @@ acceptStoredEvolution
   -> Eff es AcceptanceResult
 ```
 
-It reads the local lifecycle state first, refusing non-Ready workspaces without
-candidate access. Otherwise it loads the saved candidate, runs `checkCandidate`,
-then checks the captured originator and current caller under
-[ADR 0032](0032-principals-and-mandates.md). Require both a passing result
-and authorisation before calling `AcceptEvolution`. Pass the host's
+Check the caller's acceptance flag before disclosing lifecycle state.
+Refuse non-Ready workspaces without candidate access. Load the saved
+candidate, its source and report as data. Check capture correspondence
+and authorise both the captured originator and the accepting caller under
+[ADR 0032](0032-principals-and-mandates.md) before building candidate code.
+Only then run `checkCandidate` on that same candidate. Only a passing
+result may reach `AcceptEvolution`. Pass the host's
 `AcceptanceActor` (acting context, explicit local operator or unrestricted
-local use without identity) to that publication and its workspace export. Store originator and acceptor, including
+local use without identity) to that publication and its workspace export.
+Store originator and acceptor, including
 explicit operator use, in the retained workspace manifest in that commit.
 Do not infer either from Git author metadata. Missing, stale or rejected
 material is `NotAccepted (InvalidMaterial diagnostics)`. The application has no
