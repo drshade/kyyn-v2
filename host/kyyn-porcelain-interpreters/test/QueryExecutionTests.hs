@@ -160,11 +160,13 @@ queryExecutionTests rootContract facts = withSystemTempDirectory "kyyn-query-exe
         LoadRootAt r v p | (r,v,p) == (repo,rev,Subtree (path "sales/root")) -> pure (Right mixed)
         _ -> error "Visible read did not load the selected accepted root"
       grant :: Eff (MandateEvaluation : es) a -> Eff es a
-      grant = interpret $ \_ (AuthoriseRead caller valid) -> do
-        unless (caller == Unspecified && validatedValue valid == mixed) (error "Wrong authorised snapshot")
-        let rows = either (error . show) id (traverse K.parseRow
-              ["[\"a\",\"label\",\"A\"]","[\"b\",\"todos\",\"task\"]"] >>= K.knowledge)
-        pure (Right (ReadDecision rows [] False False False))
+      grant = interpret $ \_ -> \case
+        AuthoriseAssertions {} -> error "Visible read requested a write check"
+        AuthoriseRead caller valid -> do
+          unless (caller == Unspecified && validatedValue valid == mixed) (error "Wrong authorised snapshot")
+          let rows = either (error . show) id (traverse K.parseRow
+                ["[\"a\",\"label\",\"A\"]","[\"b\",\"todos\",\"task\"]"] >>= K.knowledge)
+          pure (Right (ReadDecision rows [] False False False))
       reader = "case \"$input\" in " ++
         "*'\"entry\":\"validate\"'*) case \"$input\" in *'\"C\"'*) printf '[]';; *) exit 91;; esac;; " ++
         "*'\"C\"'*) exit 92;; " ++
