@@ -22,6 +22,7 @@ import qualified Data.ByteString as Bytes
 import Lucid
 import Network.HTTP.Types (urlEncode)
 import Data.List (nub)
+import Kyyn.Domain.Guest (ProjectionDescriptor(..))
 import Kyyn.Surfaces.RootBrowsing (entityTitle,inputPaths)
 import qualified Kyyn.Types.Projection as P
 import qualified Kyyn.Domain.Vocabulary as V
@@ -76,7 +77,7 @@ renderInspection selected snapshot model route history summaries evolution decla
       (root,entries) <- model
       case entries of
         Left issues -> pure (name,diagnosticsBody issues)
-        Right ps -> case [(binding,plan) | (n,binding,plan) <- ps,n == name] of
+        Right ps -> case [(binding,plan) | ProjectionDescriptor n binding plan _ <- ps,n == name] of
           [(binding,plan)] -> pure (name,projectionBody selected root facts binding plan)
           _ -> missing "projection" (Text.unpack name)
     AttributePage key -> do
@@ -917,7 +918,7 @@ lifetimePrefix :: Lifetime -> String
 lifetimePrefix Ordinary = ""
 lifetimePrefix (Interactive _) = "Interactive "
 
-type Catalogue = [(Text,Text,P.CheckedProjection)]
+type Catalogue = [ProjectionDescriptor]
 
 projectionLink :: Maybe EvolutionId -> Text -> Html ()
 projectionLink selected name = a_ [href_ (inspectionLink selected ["projections",name])] (toHtml name)
@@ -926,7 +927,7 @@ projectionIndex :: Maybe EvolutionId -> V.CheckedVocabulary -> Maybe K.Knowledge
 projectionIndex selected root facts entries = do
   p_ "A projection selects entities and reads their attributes. One entity can appear in several projections."
   when (null entries) (p_ "No projections registered in kb.dhall.")
-  forM_ entries $ \(name,binding,plan) -> do
+  forM_ entries $ \(ProjectionDescriptor name binding plan _) -> do
     h2_ (projectionLink selected name)
     code_ (toHtml binding)
     let P.ProjectionDescription selector _ = P.description plan
@@ -995,7 +996,7 @@ inputTree selected fields = ol_ $ forM_ fields $ \field -> li_ $ case field of
 
 attributeUses :: Maybe EvolutionId -> K.AttributeId -> Catalogue -> Html ()
 attributeUses selected key entries = do
-  let uses = [(name,path) | (name,_,plan) <- entries,path <- inputPaths plan,last path == key]
+  let uses = [(name,path) | ProjectionDescriptor name _ plan _ <- entries,path <- inputPaths plan,last path == key]
   when (null uses) (p_ "No declared uses.")
   forM_ uses $ \(name,path) -> p_ $ do
     projectionLink selected name
@@ -1003,7 +1004,7 @@ attributeUses selected key entries = do
 
 entityUses :: Maybe EvolutionId -> K.Knowledge -> K.EntityId -> Catalogue -> Html ()
 entityUses selected k key entries = do
-  let matches = [(name,status) | (name,_,plan) <- entries,let status = P.coverage k plan key,P.availability status /= P.Outside]
+  let matches = [(name,status) | ProjectionDescriptor name _ plan _ <- entries,let status = P.coverage k plan key,P.availability status /= P.Outside]
   if null matches then p_ "No registered projections select this entity." else table_ $ do
     thead_ $ tr_ (th_ "Projection" >> th_ "Declared inputs" >> th_ "Missing" >> th_ "Opaque inputs")
     tbody_ $ forM_ matches $ \(name,status) -> tr_ $ do

@@ -91,7 +91,9 @@ review = select (whereValue label "Review λ") (require label)
   assert.equal(attribute.type, 'Tasks.Todo');
   assert.equal(attribute.cardinality, 'One');
   assert.equal(cli(['root','projection','list',...selection]).result.projections[0].implementation, 'Reports.named');
-  assert.deepEqual(cli(['root','projection','show','named',...selection]).result.projections[0].description,
+  const shown = cli(['root','projection','show','named',...selection]).result.projections[0];
+  assert.deepEqual(shown.resultContract,cli(['root','attribute','show','label',...selection]).result.attribute.element);
+  assert.deepEqual(shown.description,
     {selection: ['present','tasks'], inputs: [['require','label']]});
   assert.equal(cli(['root','projection','show','missing',...selection],1).diagnostics[0].code,'projection.unknown');
   assert.equal(cli(['root','attribute','show','tasks',...selection]).result.projections[0].name, 'named');

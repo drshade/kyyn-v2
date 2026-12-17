@@ -402,7 +402,7 @@ instance FromJSON CapturedMethodIdentity where
   parseJSON = exactObject "captured method" ["plugin","connector","method","description"] $ \fields ->
     CapturedMethodIdentity <$> fields .: "plugin" <*> fields .: "connector" <*> fields .: "method" <*> fields .: "description"
 
-data DescribedRoot = DescribedRoot Vocabulary [Text] [(Text,Text,ProjectionDescription)] deriving (Eq, Show)
+data DescribedRoot = DescribedRoot Vocabulary [Text] [(Text,Text,ProjectionDescription,Description)] deriving (Eq, Show)
 
 instance ToJSON DescribedRoot where
   toJSON (DescribedRoot v sources ps) = object ["vocabulary" .= v,"loadedSources" .= sources,"projections" .= ps]

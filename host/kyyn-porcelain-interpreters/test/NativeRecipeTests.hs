@@ -84,6 +84,8 @@ import Kyyn.Porcelain.Capability.RecipeRunStore
 import Kyyn.Porcelain.Interpreter.RecipeRunStore (runRecipeRunStore)
 import Kyyn.Plumbing.Interpreter.AppendJournal (runAppendJournalIO)
 import Kyyn.Domain.Vocabulary (vocabularyId)
+import qualified Kyyn.Types.Projection as Projection
+import Kyyn.Types.Contract (Description(UnitDescription))
 import Kyyn.Domain.Contract (contractId, descriptionOf)
 import Kyyn.Domain.Guest (InspectedVocabulary(..), InspectedSchema(..), checkedEntries)
 import Kyyn.Domain.Evidence (EvidenceSnapshotRef(..), ConnectorInstanceRef(..), EvidenceProducer(..), FetchId(..), FetchSummary(..))
@@ -231,6 +233,24 @@ main = do
     unless (not (TextEncoding.decodeUtf8 credentialBytes `Text.isInfixOf` Text.pack (show savedBundle)) &&
         "model-credential" `Text.isInfixOf` Text.pack (show savedBundle))
       (fail "Bundle lost secret reference or captured credential bytes")
+    -- The recipe guest normally has an empty catalogue. Exercise the
+    -- capture reader with the same root and a nonempty registration too.
+    let setCatalogue entries (Object fields)
+          | Keys.member "projections" fields && Keys.member "vocabulary" fields =
+              Object (Keys.insert "projections" entries fields)
+          | otherwise = Object (fmap (setCatalogue entries) fields)
+        setCatalogue entries (Array xs) = Array (fmap (setCatalogue entries) xs)
+        setCatalogue _ value = value
+        projected = Projection.ProjectionDescription Projection.AllSubjects []
+        binding = [String "sample",String "Sample.unit",toJSON projected]
+        current = setCatalogue (toJSON [binding ++ [toJSON UnitDescription]]) savedBundle
+        previous = setCatalogue (toJSON [binding]) savedBundle
+    withCatalogue <- right (parseEither parseBundle current)
+    unless (current /= savedBundle && bundleValue withCatalogue == current)
+      (fail "Projection result missing on bundle reopen")
+    case parseEither parseBundle previous of
+      Left _ -> pure ()
+      Right _ -> fail "Old projection entry reopened without result contract"
     reopened <- right (parseEither parseBundle savedBundle)
     unless (bundleValue reopened == savedBundle && reopened.plugins == capturedBundle.plugins)
       (fail "Bundle reopening changed captured configuration or execution")

@@ -33,12 +33,14 @@ import Kyyn.Runtime.AcquisitionEntry (acquisitionEntry)
 import Kyyn.Runtime.Entry (Entry(..), Adapter(..), CapturedAdapter(..), entryActions, entryDescriptor, pureEntry, writeReply)
 import Kyyn.Runtime.Transport
 
-projectionEntry :: Text -> Text -> Q.EntityProjection a -> Either ProjectionError (Text,Text,P.ProjectionDescription)
+projectionEntry :: forall a. Contract a => Text -> Text -> Q.EntityProjection a -> Either ProjectionError (Text,Text,P.ProjectionDescription,Description)
 projectionEntry name binding value = case Q.describe value of
   Left message -> Left (ProjectionError [] (name <> " (" <> binding <> "): " <> message))
-  Right result -> Right (name,binding,result)
+  Right result -> case compileContract (contract @a) of
+    Left (ProjectionError path message) -> Left (ProjectionError path (name <> " (" <> binding <> "): " <> message))
+    Right compiled -> Right (name,binding,result,compiled.description)
 
-withProjections :: [Either ProjectionError (Text,Text,P.ProjectionDescription)] -> CompiledRoot -> CompiledRoot
+withProjections :: [Either ProjectionError (Text,Text,P.ProjectionDescription,Description)] -> CompiledRoot -> CompiledRoot
 withProjections entries selected = do
   (DescribedRoot v sources _,handles) <- selected
   ps <- sequence entries

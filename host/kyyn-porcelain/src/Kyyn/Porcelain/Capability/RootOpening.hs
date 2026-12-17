@@ -1,8 +1,7 @@
 {-# LANGUAGE DataKinds, TypeFamilies #-}
 module Kyyn.Porcelain.Capability.RootOpening (RootOpening(..), inspectProjections, openCapturedRoot, loadRootAt, loadRootMaterialAt, loadRootMaterialWithContracts, openCapturedSource, loadSourceAt) where
 
-import Data.Text (Text)
-import Kyyn.Types.Projection (CheckedProjection)
+import Kyyn.Domain.Guest (ProjectionDescriptor)
 import Kyyn.Domain.Vocabulary (CheckedVocabulary)
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
 import Effectful.Dispatch.Dynamic (send)
@@ -16,7 +15,7 @@ import Kyyn.Domain.Git (Repository, GitRevision, TreePath)
 
 data RootOpening :: Effect where
   InspectProjections :: CheckedVocabulary -> FileTree -> RootDefinition
-    -> RootOpening m (Either [Diagnostic] [(Text,Text,CheckedProjection)])
+    -> RootOpening m (Either [Diagnostic] [ProjectionDescriptor])
   OpenCapturedSource :: FileTree -> RootOpening m (Either [Diagnostic] SourceRoot)
   LoadSourceAt :: Repository -> GitRevision -> TreePath -> RootOpening m (Either [Diagnostic] SourceRoot)
   OpenCapturedRoot :: FileTree -> RootOpening m (Either [Diagnostic] Root)
@@ -28,7 +27,7 @@ data RootOpening :: Effect where
 type instance DispatchOf RootOpening = Dynamic
 
 inspectProjections :: RootOpening :> es => CheckedVocabulary -> FileTree -> RootDefinition
-  -> Eff es (Either [Diagnostic] [(Text,Text,CheckedProjection)])
+  -> Eff es (Either [Diagnostic] [ProjectionDescriptor])
 inspectProjections schema code = send . InspectProjections schema code
 
 openCapturedSource :: RootOpening :> es => FileTree -> Eff es (Either [Diagnostic] SourceRoot)

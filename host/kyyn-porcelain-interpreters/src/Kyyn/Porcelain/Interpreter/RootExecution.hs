@@ -1,6 +1,7 @@
 {-# LANGUAGE GADTs, LambdaCase, OverloadedRecordDot, OverloadedStrings #-}
 module Kyyn.Porcelain.Interpreter.RootExecution (runRootExecution) where
 
+import Kyyn.Domain.Guest (ProjectionDescriptor(..))
 import Control.Monad (forM_, unless, forM)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import Data.Aeson (toJSON)
@@ -48,7 +49,7 @@ runRootExecution = interpret $ \_ -> \case
     let entries = compiledEntries program description
     validatorEntry <- case [entry | entry <- entries, G.ValidatorEntry _ schema <- [entryDescription entry],
           vocabularyId schema.checkedVocabulary == vocabularyId contract,
-          [(Text.unpack n,Text.unpack b) | (n,b,_) <- schema.projectionCatalogue] == registrations] of
+          [(Text.unpack n,Text.unpack b) | ProjectionDescriptor n b _ _ <- schema.projectionCatalogue] == registrations] of
       [entry] -> pure entry
       _ -> throwE [errorDiagnostic "root.validator" "Guest did not describe the selected Root validator"]
     plugins <- ExceptT (preparePluginsFromGuest code program description)

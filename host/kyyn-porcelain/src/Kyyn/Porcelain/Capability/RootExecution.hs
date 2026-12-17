@@ -2,11 +2,10 @@
 module Kyyn.Porcelain.Capability.RootExecution
   ( RootExecution(..), PreparedRoot, PreparedOutput(..), prepareRoot, preparedRoot, preparedProjections, preparedQueries, selectQuery, preparedPlugins, preparedOutputs, validateRoot, queryRoot ) where
 
-import Data.Text (Text)
+import Kyyn.Domain.Guest (ProjectionDescriptor)
 import Kyyn.Domain.CompiledEntry (entryDescription)
 import Kyyn.Domain.Guest (InspectedVocabulary(..))
 import Kyyn.Types.Guest (GuestEntry(ValidatorEntry))
-import Kyyn.Types.Projection (CheckedProjection)
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
 import Effectful.Dispatch.Dynamic (send)
 import Kyyn.Domain.Diagnostic (Diagnostic, ValidationReport, errorDiagnostic)
@@ -31,7 +30,7 @@ validateRoot = send . ValidateRoot
 preparedRoot :: PreparedRoot -> Root
 preparedRoot (PreparedRoot root _ _ _ _ _) = root
 
-preparedProjections :: PreparedRoot -> [(Text,Text,CheckedProjection)]
+preparedProjections :: PreparedRoot -> [ProjectionDescriptor]
 preparedProjections (PreparedRoot _ _ entry _ _ _) = case entryDescription entry of
   ValidatorEntry _ (InspectedVocabulary _ _ entries) -> entries
   _ -> []
