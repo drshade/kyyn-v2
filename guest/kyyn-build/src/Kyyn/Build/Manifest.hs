@@ -30,7 +30,7 @@ referenceModule (Reference name) = Text.intercalate "." (init (Text.splitOn "." 
 
 data Manifest = Manifest
   { attributes :: [Reference], schemaMetadata :: Reference, validator :: Reference
-  , queries :: [Query], tools :: [Tool], outputs :: [Output], projections :: [(Text,Reference)]
+  , queries :: [Query], tools :: [Tool], outputs :: [Output], projections :: [(Text,Reference)], mandates :: Maybe Reference
   } deriving (Eq, Show)
 
 data Query = Query
@@ -44,8 +44,8 @@ data Output = Output Text Text Text Text Text Text deriving (Eq, Show)
 
 parseManifest :: Text -> Either String Manifest
 parseManifest source = do
-  ((root,ps),metadata,validate,qs,ts,os) <- parseDefinition "attributes" selections source
-  pure (Manifest root metadata validate qs ts os ps)
+  ((root,ps,policy),metadata,validate,qs,ts,os) <- parseDefinition "attributes" selections source
+  pure (Manifest root metadata validate qs ts os ps policy)
   where
     selections fields = do
       expression <- field "attributes" fields
@@ -61,7 +61,15 @@ parseManifest source = do
             binding <- exact ["name","implementation"] entry
             (,) <$> textField "name" binding <*> refField False "implementation" binding)
       unique "projection" (map fst ps)
-      pure (refs,ps)
+      policy <- case Map.lookup "mandates" fields of
+        Nothing -> pure Nothing
+        Just _ -> do
+          binding <- field "mandates" fields
+          case binding of
+            D.App D.None D.Text -> pure Nothing
+            D.Some ref -> Just <$> selected ref
+            _ -> Left "Expected mandates to be Optional Text"
+      pure (refs,ps,policy)
     selected (D.TextLit (D.Chunks [] name)) = qualifiedReference False name
     selected _ = Left "Expected a qualified attribute export"
 
@@ -73,7 +81,7 @@ parseDefinition schemaField select source = do
   _ <- first show (TypeCheck.typeOf closed)
   fields <- record (D.normalize closed)
   let required = [schemaField,"schemaMetadata","validator","queries","tools","views","outputs","model"]
-  unless (sort (filter (/= "projections") (Map.keys fields)) == sort required)
+  unless (sort (filter (`notElem` ["projections","mandates"]) (Map.keys fields)) == sort required)
     (Left "Unexpected or missing kb.dhall fields")
   checkList (textRecord ["name","description","implementation","inputType","inputMetadata","resultType","resultMetadata"])
     =<< field "queries" fields

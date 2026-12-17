@@ -5,7 +5,7 @@ module Main (main) where
 
 import Control.Monad (unless)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT)
-import Data.Aeson (object, (.=), encode, Value)
+import Data.Aeson (object, (.=), encode, Value(..), toJSON, eitherDecodeStrict')
 import qualified Data.ByteString as Bytes
 import qualified Data.ByteString.Lazy as Lazy
 import Data.List (isInfixOf)
@@ -92,6 +92,36 @@ main = do
       else bytes) | (p,bytes) <- files tree])
     wrongType <- run (compileGuest invalid) >>= right
     unless (isLeft wrongType) (fail "Query accepted as an EntityProjection")
+    -- A registered policy is a checked export, never a fallback to an
+    -- unrestricted guest when its name or signature cannot be resolved.
+    policyPath <- right (relativePath "src/Access.hs")
+    let policy = "module Access where\nimport Kyyn.Mandate\nimport Kyyn.Schema\nimport Kyyn.Root (items)\n\
+          \policy :: Policy\n\
+          \policy (Direct who) _ | principalKey who == \"alice\" = Just (mempty { knowledge = DataMandate (intersection (forAttribute items) (forEntities ((== \"a\") . entityKey))) none none, createEvolutions = True })\n\
+          \policy _ _ = Nothing\n"
+        withPolicy binding = right (guestSources RootEntries ((policyPath,policy) :
+          [(p,if relativeName p == "kb.dhall" then "(" <> bytes <> ") // { mandates = Some \"" <> binding <> "\" }"
+             else bytes) | (p,bytes) <- files tree]))
+    badPolicy <- withPolicy "Queries.total"
+    invalidPolicy <- run (compileGuest badPolicy) >>= right
+    unless (isLeft invalidPolicy) (fail "Registered non-policy silently accepted")
+    governed <- withPolicy "Access.policy"
+    governedProgram <- run (compileGuest governed) >>= right >>= right
+    selected <- run (describeGuest governedProgram) >>= right >>= right
+    unless ([b | G.MandateEntry _ b _ <- checkedEntries selected] == ["Access.policy"])
+      (fail "Policy binding missing from checked catalogue")
+    let item key = toJSON [String key,String "items",toJSON [String "record",toJSON
+          [[String "amount",toJSON [String "scalar",String "decimal",toJSON [String "100"],String "12.34"]]]]]
+        readFor name = do
+          let request = G.MandateRead name (toJSON [item "a",item "b"])
+          bytes <- run (executeCompiledEntry "mandates" governedProgram
+            (Lazy.toStrict (encode (G.Invoke G.mandateEntryName (toJSON request))))) >>= right
+          right (eitherDecodeStrict' bytes)
+    alice <- readFor "alice"
+    unknown <- readFor "unknown"
+    unless (alice == G.MandateReply (toJSON [item "a"]) [] False True False
+      && unknown == G.MandateReply (Array mempty) [] False False False)
+      (fail "Policy returned unexpected facts or permissions")
     pairPath <- right (relativePath "src/Pair.hs")
     let pair = "module Pair where\nimport Kyyn.Root\npair = select allEntities ((,) <$> subject <*> subject)\n"
     unsupported <- right (guestSources RootEntries ((pairPath,pair) :

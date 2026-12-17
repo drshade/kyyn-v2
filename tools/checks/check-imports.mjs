@@ -237,6 +237,7 @@ const guestModules = {
     'Kyyn.Runtime.ModelWire', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.Transport', 'Kyyn.Types.FlowJournal',
     'Kyyn.Types.Program'],
   'Kyyn.Runtime.Guest': [
+    'Kyyn.Mandate', 'Kyyn.Types.Mandate', 'Kyyn.AssertionQuery', 'Kyyn.Types.Assertion.Snapshot',
     'Kyyn.Types.Projection',
     'Agentic.Aeson', 'Control.Monad', 'Data.Aeson', 'Data.Aeson.KeyMap', 'Data.Aeson.Types', 'Data.ByteString',
     'Data.ByteString.Lazy', 'Data.List', 'Data.Text', 'Data.Text.Encoding', 'Kyyn.Contract', 'Kyyn.Evolution',

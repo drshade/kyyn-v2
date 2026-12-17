@@ -57,6 +57,10 @@ checkGuest description = do
 checkEntry :: G.EntryDescription -> Either [Diagnostic] CheckedEntry
 checkEntry entry = case entry of
   G.RootEntry name selected -> G.RootEntry name <$> root selected
+  G.MandateEntry name binding selected -> do
+    ensure (name == G.mandateEntryName) "guest.entry" "Invalid mandate entry name"
+    either (Left . pure . errorDiagnostic "guest.mandate") (const (Right ())) (Plugin.bindingModule (Text.unpack binding))
+    G.MandateEntry name binding <$> root selected
   G.ValidatorEntry name selected -> do
     ensure (name == "validate") "guest.entry" "Validator must use the validate entry"
     G.ValidatorEntry name <$> root selected

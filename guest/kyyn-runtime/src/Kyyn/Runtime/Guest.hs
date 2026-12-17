@@ -1,7 +1,11 @@
 {-# LANGUAGE AllowAmbiguousTypes, ScopedTypeVariables, TypeApplications, OverloadedStrings, OverloadedRecordDot #-}
-module Kyyn.Runtime.Guest (Entry, liveConnectorEntry, liveQueryEntry, eventConnectorEntry, eventPollEntry, eventDispatchEntry, targetEvolutionEntry, recipeStateEntry, recipeEntry, interactiveEntry, sourceConnectorEntry, sinkConnectorEntry, toolEntry, configurationEntry, loginEntry, sinkEntry, sinkDefaultsEntry, acquisitionEntry, capturedReadEntry, rootEntry, compiledRoot, withProjections, projectionEntry, projectedValidationEntry, validationEntry, queryEntry, describeEntry, checkEntries, runGuest) where
+module Kyyn.Runtime.Guest (Entry, liveConnectorEntry, liveQueryEntry, eventConnectorEntry, eventPollEntry, eventDispatchEntry, targetEvolutionEntry, recipeStateEntry, recipeEntry, interactiveEntry, sourceConnectorEntry, sinkConnectorEntry, toolEntry, configurationEntry, loginEntry, sinkEntry, sinkDefaultsEntry, acquisitionEntry, capturedReadEntry, rootEntry, compiledRoot, withProjections, mandateEntry, projectionEntry, projectedValidationEntry, validationEntry, queryEntry, describeEntry, checkEntries, runGuest) where
 
 import Control.Monad (unless)
+import Kyyn.Mandate (Policy)
+import qualified Kyyn.Types.Mandate as M
+import qualified Kyyn.AssertionQuery as AQ
+import Kyyn.Types.Assertion.Snapshot (snapshotValue)
 import Kyyn.Types.Wire (decodeWire)
 import Kyyn.Evolution (RecipeDefinition)
 import qualified Data.Aeson as Json
@@ -71,6 +75,20 @@ validationEntry :: CompiledRoot -> (Root -> ValidationReport) -> Either Projecti
 validationEntry selected validate = do
   (description@(DescribedRoot v _ _),handles) <- selected
   pure (pureEntry (ValidatorEntry "validate" description) (validateRoot v handles validate))
+
+mandateEntry :: Text -> CompiledRoot -> Policy -> Either ProjectionError Entry
+mandateEntry binding selected policy = do
+  (description@(DescribedRoot v _ _),handles) <- selected
+  pure $ pureEntry (MandateEntry mandateEntryName binding description) $ \argument -> do
+    MandateRead name raw <- Json.parseEither Json.parseJSON argument
+    principal <- either (Left . Text.unpack) Right (M.principal name)
+    root@(AQ.Root _ facts) <- Q.snapshot v handles raw
+    let grant = M.resolve (M.As principal) M.fullAccess (Just (\acting -> policy acting root))
+        flags = [Text.pack (show flag) | flag <- [minBound..maxBound], M.structure grant flag]
+    visible <- either (Left . show) Right (M.visible grant facts)
+    rows <- snapshotValue visible
+    pure (Json.toJSON (MandateReply rows flags (M.manageMandates grant)
+      (M.createEvolutions grant) (M.acceptEvolutions grant)))
 
 queryEntry :: forall args result. (Contract args, Contract result)
   => Text -> CompiledRoot -> (SchemaMetadata,[Text]) -> (SchemaMetadata,[Text])

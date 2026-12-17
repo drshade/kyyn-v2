@@ -222,6 +222,9 @@ checkInspection = do
   rejects ("(" <> validManifest <> ").{attributes,schemaMetadata,validator,queries,tools,views,model}")
   rejects ("(" <> validManifest <> ") // { model = None Text }")
   rejects ("(" <> validManifest <> ") // { model = { provider = < OpenAI | Anthropic >.Anthropic, model = \"fixture\", credential = \"KEY\" } }")
+  let policy binding = "(" <> validManifest <> ") // { mandates = " <> binding <> " }"
+  mapM_ (either fail (const (pure ())) . parseManifest . policy) ["None Text","Some \"Access.policy\""]
+  mapM_ (rejects . policy) ["None Natural","Some 1","\"Access.policy\"","Some \"policy\"","Some \"A.b; error\""]
   rejects "./some-other-manifest.dhall"
   rejects (Text.replace "Schema.todos" "Schema.todos; error \"injected\"" validManifest)
   rejects (Text.replace "Schema.validate" "validate" validManifest)
