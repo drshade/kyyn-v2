@@ -126,7 +126,8 @@ data. Use `tools/list` to discover these calls.
 
 Use the registered query's input type from `query_show`. Pass the JSON
 value directly, with `{}` for an empty record. Each call checks the latest
-accepted revision and applies its policy. Check `context.revision` when
+accepted revision and applies its policy. The first call after a change can
+take longer while Kyyn compiles the KB. Check `context.revision` when
 combining answers. Success returns the same JSON envelope as structured
 content and text. A failed read returns a tool error. There is no draft,
 write, shell or KB tool execution facility on this server.
