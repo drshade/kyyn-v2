@@ -164,7 +164,7 @@ queryExecutionTests rootContract facts = withSystemTempDirectory "kyyn-query-exe
         AuthoriseSource {} -> error "Visible read requested a source check"
         AuthoriseAssertions {} -> error "Visible read requested a write check"
         AuthoriseRead caller valid -> do
-          unless (caller == Unspecified && validatedValue valid == mixed) (error "Wrong authorised snapshot")
+          unless (caller == LocalRead Unspecified && validatedValue valid == mixed) (error "Wrong authorised snapshot")
           let rows = either (error . show) id (traverse K.parseRow
                 ["[\"a\",\"label\",\"A\"]","[\"b\",\"todos\",\"task\"]"] >>= K.knowledge)
           pure (Right (ReadDecision rows [] False False False))
@@ -176,8 +176,8 @@ queryExecutionTests rootContract facts = withSystemTempDirectory "kyyn-query-exe
   scoped <- runEff . runFailure . runProcessExecutionIO . runFileSystemIO scope
     . runFixtureExecution shell . gateCompiler (Right (entry reader)) . descriptionMock catalogue
     . runDhallHandling . runRootStore . runPluginPreparation . runRootExecution . opening . grant $ do
-      view <- openVisibleRoot kb rev Unspecified >>= either (error . show) pure
-      unless (visibleContext view == (kb,rev,Unspecified)) (error "Lost visible context")
+      view <- openVisibleRoot kb rev (LocalRead Unspecified) >>= either (error . show) pure
+      unless (visibleContext view == (kb,rev,LocalRead Unspecified)) (error "Lost visible context")
       (,) <$> projectVisible view "summary" <*> queryVisible view descriptor args
   unless (scoped == Right (Right (ProjectionReport (Right (take 1 expected)) missing 1),
     Right (CheckedValue (contractId output) (Bool True)))) (fail (show scoped))

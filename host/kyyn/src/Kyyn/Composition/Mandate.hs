@@ -53,7 +53,7 @@ supported (Cli.Root (Cli.RootAssertion command)) = case command of
   _ -> False
 supported _ = False
 
-dispatchVisible :: Host -> SelectedKb -> LocalCaller -> Cli.Command -> IO Response
+dispatchVisible :: Host -> SelectedKb -> ReadCaller -> Cli.Command -> IO Response
 dispatchVisible host kb@(SelectedKb _ revision _) caller command
   | not (supported command) = pure mandateRefusal
   | otherwise = do
@@ -61,7 +61,7 @@ dispatchVisible host kb@(SelectedKb _ revision _) caller command
         let decision@(ReadDecision selected _ _ _ _) = visibleDecision view
         case command of
           Cli.Kb Cli.ShowKb -> pure (manifestoResult (visibleManifesto view))
-          Cli.ShowMandate -> pure (mandateSummary caller True (Just decision))
+          Cli.ShowMandate | LocalRead local <- caller -> pure (mandateSummary local True (Just decision))
           Cli.Root (Cli.RootSchema request) -> schemaAnswer request (visibleSchema view)
           Cli.Root (Cli.RootAttribute request) ->
             attributeAnswer request (visibleSchema view) (pure (Right (visibleProjections view)))
@@ -74,7 +74,7 @@ dispatchVisible host kb@(SelectedKb _ revision _) caller command
 
 -- Every operation opens a fresh view. Never forward diagnostics from
 -- compilation, full-root validation or a failing policy to the reader.
-withVisible :: Host -> SelectedKb -> LocalCaller
+withVisible :: Host -> SelectedKb -> ReadCaller
   -> (forall es. (RootExecution :> es, DhallHandling :> es) => VisibleRoot -> ExceptT [Diagnostic] (Eff es) a)
   -> IO (Either Response a)
 withVisible host (SelectedKb kb revision _) caller readView =

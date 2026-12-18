@@ -34,7 +34,7 @@ import Kyyn.Porcelain.Validated (Validated, validatedValue)
 import qualified Kyyn.Types.Assertion as K
 import Kyyn.Types.Assertion.Snapshot (snapshotValue)
 import qualified Kyyn.Types.Guest as G
-import Kyyn.Types.Mandate (principalKey, Purpose)
+import Kyyn.Types.Mandate (Acting(..), Purpose)
 
 refused :: [Diagnostic]
 refused = [errorDiagnostic "mandate.refused" "Cannot establish access to this knowledge base"]
@@ -69,17 +69,17 @@ runMandateEvaluation = interpret $ \_ -> \case
   AuthoriseSource caller validated purpose required -> runExceptT $ do
     let Root schema assertions _ _ = validatedValue validated
     full <- ExceptT (pure (checkedKnowledge <$> loadChecked schema assertions))
-    decision@(ReadDecision visible _ _ _ _) <- ExceptT (evaluate caller validated ReadView)
+    decision@(ReadDecision visible _ _ _ _) <- ExceptT (evaluate (LocalRead caller) validated ReadView)
     unless (visible == full && coversSource purpose decision required) (throwE refused)
   AuthoriseRead caller validated -> evaluate caller validated ReadView
-  AuthoriseAssertions caller validated purpose changes -> evaluate caller validated (Check purpose changes)
+  AuthoriseAssertions caller validated purpose changes -> evaluate (LocalRead caller) validated (Check purpose changes)
 
 data Request a where
   ReadView :: Request ReadDecision
   Check :: Purpose -> [K.Changes] -> Request ()
 
 evaluate :: (DhallHandling :> es, GuestCompilation :> es, GuestInspection :> es, GuestExecution :> es, Failure :> es)
-  => LocalCaller -> Validated Root -> Request a -> Eff es (Either [Diagnostic] a)
+  => ReadCaller -> Validated Root -> Request a -> Eff es (Either [Diagnostic] a)
 evaluate caller validated request = do
   let Root schema assertions code _ = validatedValue validated
       check result = either (const (throwE refused)) pure result
@@ -92,15 +92,15 @@ evaluate caller validated request = do
           [(e,b,v)] | b == binding && v == schema -> pure e
           _ -> throwE refused
         case (request,who) of
-          (Check _ _,Nothing) -> throwE refused
-          (Check purpose changes,Just principal) -> do
+          (Check purpose changes,Just (Direct principal)) -> do
             batch <- check (changeRequest principal accepted purpose changes)
             reply <- ExceptT (Right <$> executeEntry entry (toJSON batch))
             check (checkVerdict batch reply)
+          (Check _ _,_) -> throwE refused
           (ReadView,Nothing) -> pure (ReadDecision K.empty [] False False False)
-          (ReadView,Just principal) -> do
+          (ReadView,Just acting) -> do
             raw <- check (snapshotValue accepted)
-            reply <- ExceptT (Right <$> executeEntry entry (toJSON (G.MandateRead (principalKey principal) raw)))
+            reply <- ExceptT (Right <$> executeEntry entry (toJSON (G.MandateRead acting raw)))
             check (decodeMandateReply accepted reply)
       evaluateRequest = runExceptT $ do
         accepted <- checkedKnowledge <$> check (loadChecked schema assertions)
@@ -114,12 +114,14 @@ evaluate caller validated request = do
               definition <- ExceptT (inferValue source)
               policy <- check (registration definition)
               case policy of
+                Nothing | DelegatedRead {} <- caller -> throwE refused
                 Nothing -> pure unrestricted
                 Just binding -> governed who accepted binding
         case caller of
-          LocalOperator -> pure unrestricted
-          Unspecified -> ordinary Nothing
-          Impersonate principal -> ordinary (Just principal)
+          LocalRead LocalOperator -> pure unrestricted
+          LocalRead Unspecified -> ordinary Nothing
+          LocalRead (Impersonate principal) -> ordinary (Just (Direct principal))
+          DelegatedRead actor person -> ordinary (Just (OnBehalfOf actor person))
   -- Exceptions, build diagnostics and malformed replies may contain hidden data.
   catchError @OperationalFailure (either (const (Left refused)) Right <$> evaluateRequest)
     (\_ _ -> pure (Left refused))

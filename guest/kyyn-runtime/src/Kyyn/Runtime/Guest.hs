@@ -80,16 +80,18 @@ validationEntry selected validate = do
 mandateEntry :: Text -> CompiledRoot -> Policy -> Either ProjectionError Entry
 mandateEntry binding selected policy = do
   (description@(DescribedRoot v _ _),handles) <- selected
-  let resolve name raw = do
-        principal <- either (Left . Text.unpack) Right (M.principal name)
+  let reader = mempty { M.knowledge = M.DataMandate M.universal M.none M.none }
+      caller (M.Direct who) = M.As who
+      caller (M.OnBehalfOf actor who) = M.Delegated actor who reader
+      resolve acting raw = do
         root@(AQ.Root _ facts) <- Q.snapshot v handles raw
-        pure (M.resolve (M.As principal) M.fullAccess (Just (\acting -> policy acting root)), facts)
+        pure (M.resolve (caller acting) M.fullAccess (Just (\request -> policy request root)), facts)
       triples = traverse (either (Left . Text.unpack) Right . K.parseTriple)
       step (old,new) = K.Changes <$> triples old <*> triples new
   pure $ pureEntry (MandateEntry mandateEntryName binding description) $ \argument ->
     case Json.parseEither Json.parseJSON argument of
-      Right (MandateRead name raw) -> do
-        (grant,facts) <- resolve name raw
+      Right (MandateRead acting raw) -> do
+        (grant,facts) <- resolve acting raw
         let flags = [Text.pack (show flag) | flag <- [minBound..maxBound], M.structure grant flag]
         visible <- either (Left . show) Right (M.visible grant facts)
         rows <- snapshotValue visible
@@ -97,7 +99,8 @@ mandateEntry binding selected policy = do
           (M.createEvolutions grant) (M.acceptEvolutions grant)))
       Left _ -> do
         request@(MandateCheck name raw purpose steps) <- Json.parseEither Json.parseJSON argument
-        (grant,_) <- resolve name raw
+        who <- either (Left . Text.unpack) Right (M.principal name)
+        (grant,_) <- resolve (M.Direct who) raw
         changes <- traverse step steps
         -- Even a no-op must pass the independent create or accept flag.
         checks <- either (Left . show) Right (traverse (M.permitsChanges grant purpose)

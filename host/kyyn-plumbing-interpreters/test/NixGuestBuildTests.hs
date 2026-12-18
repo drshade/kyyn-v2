@@ -21,7 +21,7 @@ import qualified Kyyn.Types.Guest as G
 import qualified Kyyn.Types.Assertion as K
 import Kyyn.Types.Assertion.Snapshot (parseSnapshot)
 import Kyyn.Plumbing.Protocol.Mandate (ReadDecision(..), decodeMandateReply, changeRequest, checkVerdict)
-import Kyyn.Types.Mandate (principal, Purpose(..))
+import Kyyn.Types.Mandate (Acting(..), principal, Purpose(..))
 import qualified Kyyn.Plumbing.Capability.FileSystem as FileSystem
 import Kyyn.Plumbing.Capability.GuestCompilation
 import Kyyn.Plumbing.Capability.GuestExecution
@@ -102,6 +102,7 @@ main = do
     let policy = "module Access where\nimport Kyyn.Mandate\nimport Kyyn.Schema\nimport Kyyn.Root (items)\n\
           \policy :: Policy\n\
           \policy (Direct who) _ | principalKey who == \"alice\" = Just (mempty { knowledge = DataMandate (intersection (forAttribute items) (forEntities ((== \"a\") . entityKey))) (forEntities ((== \"a\") . entityKey)) universal, createEvolutions = True })\n\
+          \policy (OnBehalfOf actor _) _ | principalKey actor == \"assistant\" = Just fullAccess\n\
           \policy _ _ = Nothing\n"
         withPolicy binding = right (guestSources RootEntries ((policyPath,policy) :
           [(p,if relativeName p == "kb.dhall" then "(" <> bytes <> ") // { mandates = Some \"" <> binding <> "\" }"
@@ -119,17 +120,20 @@ main = do
         raw = toJSON [item "a",item "b"]
     accepted <- right (parseSnapshot raw)
     expected <- right (parseSnapshot (toJSON [item "a"]))
-    let readFor name = do
-          let request = G.MandateRead name raw
+    let readFor acting = do
+          let request = G.MandateRead acting raw
           bytes <- run (executeCompiledEntry "mandates" governedProgram
             (Lazy.toStrict (encode (G.Invoke G.mandateEntryName (toJSON request))))) >>= right
           right (decodeMandateReply accepted bytes)
-    alice <- readFor "alice"
-    unknown <- readFor "unknown"
+    who <- right (principal "alice")
+    actor <- right (principal "assistant")
+    alice <- readFor (Direct who)
+    unknown <- readFor (Direct actor)
+    delegated <- readFor (OnBehalfOf actor who)
     unless (alice == ReadDecision expected [] False True False
+      && delegated == ReadDecision expected [] False False False
       && unknown == ReadDecision K.empty [] False False False)
       (fail "Policy returned unexpected facts or permissions")
-    who <- right (principal "alice")
     let checked purpose changes = do
           request <- right (changeRequest who accepted purpose changes)
           bytes <- run (executeCompiledEntry "mandates" governedProgram

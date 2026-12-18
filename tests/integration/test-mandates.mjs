@@ -1,4 +1,4 @@
-// Disposable committed KB and real locked guest. Direct trusted-local reads
+// Disposable committed KB and real locked guest. Direct and delegated reads
 // and assertion, source and policy proposals with bounded review. A second KB
 // verifies self-service skills and live Web refresh. No authentication or external providers.
 import { withMcp } from './lib/mcp.mjs';
@@ -104,7 +104,12 @@ policy (Direct who) _ = case principalKey who of
   "broken" -> error "private-policy-failure"
   _ -> Nothing
   where own key = let scope = forEntities ((== key) . entityKey) in mempty { knowledge = DataMandate scope scope scope, createEvolutions = True }
-policy _ _ = Nothing
+policy (OnBehalfOf actor who) _
+  | principalKey actor == "assistant" = case principalKey who of
+      "manager" -> Just mempty { knowledge = DataMandate (forEntities ((== "b") . entityKey)) none none }
+      "bob" -> Nothing
+      _ -> Just fullAccess
+  | otherwise = Nothing
 limited :: Policy
 limited _ _ = Nothing
 `);
@@ -174,6 +179,12 @@ evolution = prepare (pure ()) $ step (Rationale "Policy" []) [${action} MandateB
   const webTotal = async read => Number(JSON.parse(await read(queryPath,200,true)).result);
   assert.equal(run(cli,['--operator','--json','mcp','serve'],1),'');
   const total = {name:'total',input:{}};
+  const delegation = who => ['--actor','assistant','--on-behalf-of',who];
+  const delegated = (who,test) => withMcp(cli,kb,env,[],test,delegation(who));
+  const refusedLaunch = (options=[]) =>
+    assert.equal(run(cli,['--json',...options,'mcp','serve',...delegation('alice')],1),'');
+  refusedLaunch(); // ungoverned
+
   await withMcp(cli,kb,env,alice,async mcp => {
     const before = await mcp('query_execute',total);
     assert.equal(Number(before.result.value),8);
@@ -214,6 +225,28 @@ evolution = prepare (pure ()) $ step (Rationale "Policy" []) [${action} MandateB
     assert.equal(Number((await mcp('query_execute',total)).result.value),0);
   });
   await withMcp(cli,kb,env,['--as','broken'],mcp => mcp('kb_show',{},true));
+  refusedLaunch(alice);
+  refusedLaunch(['--operator']);
+  // Assistant has no direct grant. Its pair grant narrows manager, while
+  // Alice's own grant narrows the assistant. Bob and unknown lack one side.
+  for (const [who,expected] of [['manager',3],['alice',5],['bob',0],['unknown',0]]) {
+    await delegated(who,async mcp => {
+      const discovery = await mcp('kb_show');
+      assert.equal(discovery.result.manifesto,purpose);
+      await mcp('query_execute',{...total,actor:'manager'},true);
+      await mcp('query_execute',{...total,principal:'manager'},true);
+      const answer = await mcp('query_execute',total);
+      for (const {context} of [discovery,answer]) {
+        assert.equal(context.mode,'delegated');
+        assert.equal(context.actor,'assistant');
+        assert.equal(context.principal,who);
+        assert.equal(context.governed,true);
+        assert.equal(context.revision,run('git',['rev-parse','HEAD']).trim());
+      }
+      assert.equal(Number(answer.result.value),expected);
+    });
+  }
+  console.log('Verified both grants, missing grants and delegated MCP response identities.');
   console.log('Installed a policy by evolution. The running server narrowed immediately.');
   write('kb.dhall',manifest);
   for (const [options,amount] of [[alice,5],[['--as','bob'],3],[['--as','manager'],8],[[],0],[['--as','unknown'],0],[['--operator'],8]]) {
@@ -470,7 +503,8 @@ evolution = prepare (pure ()) $ step (Rationale "private reasoning" []) [Modify 
   op(['ready',unsigned.id]);
   assert(op(['accept',unsigned.id],1).diagnostics.some(d => d.code === 'mandate.originator'));
   console.log('Source preflight, structural grants, independent review, saved chain and operator provenance passed.');
-  await serve(alice,async read => {
+  await delegated('alice',mcp => serve(alice,async read => {
+    assert.equal(Number((await mcp('query_execute',total)).result.value),7);
     assert.equal(await webTotal(read),7);
     const before = run('git',['rev-parse','HEAD']);
     const invalid = policyDraft('Modify','Access.missing');
@@ -480,15 +514,22 @@ evolution = prepare (pure ()) $ step (Rationale "private reasoning" []) [Modify 
     assert.equal(run('git',['rev-parse','HEAD']),before);
     assert.equal(await webTotal(read),7);
     changePolicy('Modify','Access.limited');
+    assert.equal(Number((await mcp('query_execute',total)).result.value),0);
     assert.equal(await webTotal(read),0);
     // Simulate an out-of-band broken commit. The old policy cannot build.
     write('kb.dhall',definition('Access.missing'));
     commit();
+    refusedLaunch();
+    await mcp('kb_show',{},true);
+    await mcp('query_execute',total,true);
     await read(queryPath,403,true);
     assert.equal(call([...alice,...query],1).diagnostics[0].code,'mandate.refused');
     changePolicy('Modify','Access.policy');
     assert.equal(await webTotal(read),7);
+    assert.equal(Number((await mcp('query_execute',total)).result.value),7);
     const removal = changePolicy('Remove',null);
+    await mcp('kb_show',{},true);
+    await mcp('query_execute',total,true);
     assert.equal(await webTotal(read),10);
     const page = await read('/evolutions/'+removal);
     assert.match(page,/Proposed by local operator/);
@@ -496,7 +537,7 @@ evolution = prepare (pure ()) $ step (Rationale "private reasoning" []) [Modify 
     const mixed = await read('/evolutions/'+operator);
     assert.match(mixed,/Proposed by principal [^<]*alice/);
     assert.match(mixed,/Accepted by local operator/);
-  });
+  }));
   console.log('Invalid target refused, policy replaced, broken base repaired and policy removed on a live server.');
   assert.equal(Number(call([...alice,...query]).result),10);
   console.log('CLI mandate selection, visible queries, entity and projection reads, refusals and policy removal passed.');
