@@ -170,7 +170,7 @@ data Subject
   | PluginPackage Text | PluginConfiguration Text
   | Module Text | Page RelativePath | Example Text
   | BuildDefinition | DependencyLock | SupportingFile RelativePath
-  | DefinitionSource | MandateBinding
+  | DefinitionSource | MandateBinding | Manifesto
 
 checkScope :: DhallHandling :> es
            => FileTree -> FileTree -> [[Declaration]]
@@ -203,6 +203,8 @@ is a condition of checking, independent of the advisory commit preview.
   Compare the optional [policy](0032-principals-and-mandates.md) as
   `MandateBinding`. Claim installation with `Add`, a change of export with
   `Modify` and removal with `Remove`. Claim module edits separately.
+  Compare the optional `manifesto` by its decoded Text. Use `Add Manifesto`,
+  `Modify Manifesto` or `Remove Manifesto` independently of other edits.
   Compare other decoded `kb.dhall` registrations by kind and name and singleton
   settings by role, including views and model settings. For example, adding a
   query and changing the model in the same file requires both declarations.

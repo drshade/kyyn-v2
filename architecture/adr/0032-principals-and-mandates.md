@@ -187,6 +187,10 @@ title or reveal that a missing input was withheld. A filtered total is a
 total over visible data. Label the view with the acting context and avoid
 claims about completeness beyond that view.
 
+The KB manifesto is public metadata, visible even to an anonymous caller
+with an empty data scope. It carries no authority. Governed reads obtain
+it from the same checked view as other public metadata.
+
 Registered business code and public model metadata must themselves be
 trusted for the intended audience. Do not pass full-root diagnostics,
 trace payloads or hidden values through errors, explanations or logs
@@ -236,7 +240,7 @@ configuration and page assets with views. Adding, changing or removing
 a vendored plugin package requires `Plugins`, `Source` and `manageMandates`
 together because the package contains executable code.
 Require `Source` for executable modules, build inputs, locks, examples,
-supporting files and definition-only rewrites. Require all applicable
+supporting files, manifesto changes and definition-only rewrites. Require all applicable
 permissions. A new projection in a new module needs both `Projections`
 and `Source`. Shared Haskell can change behaviour without changing a
 registration. Running author-supplied Haskell over the complete base

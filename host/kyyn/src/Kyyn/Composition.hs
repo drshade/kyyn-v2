@@ -193,7 +193,7 @@ execute (Cli.Invocation selection@(Cli.Selection path _ _ caller) _ command) = d
       pure $ case outcome of
         Right (Right (Right response)) -> response
         _ -> mandateRefusal) (\(_ :: IOException) -> pure mandateRefusal)
-    ordinary governed host selected@(SelectedKb kb _ _) = case command of
+    ordinary governed host selected@(SelectedKb kb revision _) = case command of
       Cli.Kb Cli.ShowKb -> withRuntime host $ \settings -> finish $
         runRuntime host settings . runRootOpening . runWorkspaceSnapshotCodec . runEvolutionStore $ do
           source <- Root.sourceRootAt kb revision Nothing

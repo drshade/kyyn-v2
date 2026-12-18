@@ -132,6 +132,7 @@ main = do
     (Invocation selected Human (Root (RootTool (ExecuteTool content "[\"one.txt\"]"))))
   forM_ [["root","tool","execute","content"], ["root","tool","show","case"],
     ["root","tool","execute","content","--input","[]","--evolution","abc123"]] refuses
+  succeeds ["kb","show"] (Invocation selected Human (Kb ShowKb))
   succeeds ["kb","init"] (Invocation selected Human (Kb InitKb))
   succeeds ["plugin", "list"] (Invocation selected Human (Plugin (ListPlugins Nothing)))
   succeeds ["plugin", "show", "local-file", "--evolution", "abc123"]
@@ -255,7 +256,7 @@ main = do
       _ -> fail ("Expected help: " ++ show args)
   forM_ [([], ["kb", "root", "evolution", "guest", "plugin", "evidence"]), (["plugin"], ["install", "list", "show", "guide", "connector"]),
     (["evidence"], ["fetch", "list", "show", "clear"]), (["plugin", "connector"], ["list", "schema"]),
-    (["kb"], ["init"]), (["root"], ["show", "check"]),
+    (["kb"], ["init", "show"]), (["root"], ["show", "check"]),
     (["guest"], ["module", "symbol"]), (["guest", "module"], ["list", "show"]),
     (["evolution"], ["new", "list", "accept"]),
     (["root", "unknown"], ["show", "check"])] $ \(args,commands) ->

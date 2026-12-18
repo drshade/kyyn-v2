@@ -76,13 +76,17 @@ main = do
   assert "retired assertion lost" (restore archived == Right (identity,vocabulary,retired))
   bytes <- right (encode report)
   assert "ordinary report gained a policy dependency" (not ("MandateBinding" `Bytes.isInfixOf` bytes))
+  assert "ordinary report gained a manifesto dependency" (not ("Manifesto" `Bytes.isInfixOf` bytes))
   let kb = path "kb.dhall"
+      purposeReport = EvolutionReport [] steps (ScopeReport [[],[]]
+        [SourceEffect (Add Manifesto) (kb :| [])]) [Modified kb "before" "after"]
+      both = EvolutionReport [] steps (ScopeReport [[Remove Manifesto,Add MandateBinding],[]] []) []
       policyReport = EvolutionReport [] steps (ScopeReport [[],[]]
         [SourceEffect (Add MandateBinding) (kb :| [])]) [Modified kb "before" "after"]
       claimOnly = EvolutionReport [] steps (ScopeReport [[Remove MandateBinding],[]] []) []
   mapM_ (\sample -> do
     encoded <- right (encode sample)
-    assert "policy report changed" (decode encoded == Right (identity,target,sample))) [policyReport,claimOnly]
+    assert "definition report changed" (decode encoded == Right (identity,target,sample))) [policyReport,claimOnly,purposeReport,both]
   (owner,contract,restored) <- right (decode bytes)
   assert "archive identity/target changed" (owner == identity && contract == target)
   assert "stored shape/value report changed" (restored == report)

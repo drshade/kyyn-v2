@@ -108,6 +108,15 @@ limited :: Policy
 limited _ _ = Nothing
 `);
   commit();
+  assert.equal(call(['kb','show']).result.manifesto,null);
+  const purpose = 'Sales <script>alert(1)</script>\nRoot at forged\r\u001b[31m';
+  manifest = '('+manifest+') // { manifesto = '+JSON.stringify(purpose)+' }';
+  write('kb.dhall',manifest);
+  commit();
+  assert.equal(call(['kb','show']).result.manifesto,purpose);
+  const human = run(cli,['kb','show']);
+  assert.match(human,/\n  Root at forged/);
+  assert.doesNotMatch(human,/[\r\u001b]/);
   assert.equal(call([...alice,'mandate','show']).result.dataScope,'universal');
   const queryPath = '/kb/queries/total';
   const op = (args,expected) => call(['--operator','evolution',...args],expected);
@@ -148,7 +157,17 @@ evolution = prepare (pure ()) $ step (Rationale "Policy" []) [${action} MandateB
   const webTotal = async read => Number(JSON.parse(await read(queryPath,200,true)).result);
   await serve(alice,async read => {
     assert.equal(await webTotal(read),8);
+    const checkHome = html => {
+      assert(html.includes('Sales &lt;script&gt;'));
+      assert(!html.includes('<script>alert(1)</script>'));
+    };
+    checkHome(await read('/'));
     changePolicy('Add','Access.policy',false);
+    checkHome(await read('/'));
+    const publicKb = call(['kb','show']);
+    assert.equal(publicKb.result.manifesto,purpose);
+    assert.equal(publicKb.context.governed,true);
+    assert(!JSON.stringify(publicKb).includes('private-target'));
     assert.equal(await webTotal(read),5);
   });
   console.log('Installed a policy by evolution. The running server narrowed immediately.');
