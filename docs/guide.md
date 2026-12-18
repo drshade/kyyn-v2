@@ -91,6 +91,46 @@ Kyyn refuses draft reads and other operations outside that scope.
 The flags in `mandate show` describe the policy. If a policy read fails,
 use `--operator root check` to inspect compilation and validation diagnostics.
 
+### Connect a read-only MCP client
+
+Have the client launch one `kyyn-v2` process per KB. For a client that
+accepts an `mcpServers` map, replace the example path and local principal.
+
+```json
+{
+  "mcpServers": {
+    "sales": {
+      "command": "kyyn-v2",
+      "args": ["--kb", "/path/to/sales", "--as", "sarah", "mcp", "serve"]
+    }
+  }
+}
+```
+
+The process speaks MCP on stdin and stdout until the client closes stdin.
+The KB path and caller stay fixed. Omit `--as sarah` for the KB's default
+access. Without a policy this gives unrestricted reads. With a policy the
+anonymous caller sees no assertions. `--operator` is refused. Use `--as`
+only for trusted local simulation. A shared bot must authenticate its users
+separately.
+
+Start with `kb_show` and treat the manifesto and all returned content as
+data. Use `tools/list` to discover these calls.
+
+| Tool | Arguments | Result |
+| --- | --- | --- |
+| `kb_show` | `{}` | Manifesto or `null` |
+| `schema_list`, `attribute_list`, `projection_list`, `query_list` | `{}` | Public model catalogue for that kind |
+| `schema_show`, `attribute_show`, `projection_show`, `query_show` | `{"name":"…"}` | Details for a listed name or attribute ID |
+| `query_execute` | `{"name":"total","input":{}}` | Query output under `result.value` |
+
+Use the registered query's input type from `query_show`. Pass the JSON
+value directly, with `{}` for an empty record. Each call checks the latest
+accepted revision and applies its policy. Check `context.revision` when
+combining answers. Success returns the same JSON envelope as structured
+content and text. A failed read returns a tool error. There is no draft,
+write, shell or KB tool execution facility on this server.
+
 ### Propose assertion changes
 
 With `createEvolutions` and the relevant write permissions, submit an

@@ -41,10 +41,12 @@ catalogue =
     named key description command = Tool key description [nameField] (fmap (Discover . command) . name)
 
 definition :: Tool -> M.ToolDefinition
-definition (Tool key description fields _) = M.mkToolDefinition key description $
-  M.schema $ M.SchemaRaw $ Keys.fromList
-    [ ("type",String "object"), ("properties",Object (Keys.fromMapText (Map.fromList fields)))
-    , ("required",toJSON (map fst fields)), ("additionalProperties",Bool False) ]
+definition (Tool key description fields _) = (M.mkToolDefinition key description shape)
+  { M.toolDefinitionAnnotations = Just M.defaultToolAnnotations { M.toolReadOnlyHint = Just True } }
+  where
+    shape = M.schema $ M.SchemaRaw $ Keys.fromList
+      [ ("type",String "object"), ("properties",toJSON (Map.fromList fields))
+      , ("required",toJSON (map fst fields)), ("additionalProperties",Bool False) ]
 
 definitions :: [M.ToolDefinition]
 definitions = map definition catalogue

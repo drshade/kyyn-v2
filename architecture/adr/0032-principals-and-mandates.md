@@ -315,7 +315,8 @@ both together. With neither, retain the defaults in the registration
 table. Never infer operator mode from missing identity or policy failure.
 
 `--as` selects a direct principal for trusted local simulation. Fix it for
-the lifetime of a Web server. A URL cannot change it. `mandate show`
+the lifetime of a Web or stdio MCP server. Neither a URL nor tool arguments
+can change it. `mandate show`
 reports the selected mode, identity and effective flags, identifying
 conditional scopes without attempting to enumerate infinite predicates.
 An explanation can test a specific permitted-to-disclose action. It must

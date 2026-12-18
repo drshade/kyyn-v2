@@ -78,17 +78,21 @@
           haskell = pkgs.haskell.packages.ghc9141.override {
             overrides = final: prev:
               {
+                mcp-protocol = final.callCabal2nix "mcp-protocol" (mcp + "/mcp-protocol") {};
+                # This snapshot's Warp and TLS use crypton 1.0 and its
+                # Data.ByteArray provider, memory. Keep the same pair for MCP
+                # until nixpkgs moves the whole stack to crypton 1.1+ and ram.
+                mcp-server = pkgs.haskell.lib.overrideCabal
+                  (final.callCabal2nix "mcp-server" (mcp + "/mcp-server") { ram = final.memory; })
+                  (old: {
+                    postPatch = (old.postPatch or "") + ''
+                      substituteInPlace mcp-server.cabal \
+                        --replace-fail 'crypton >=1.1.4 && <2.4' 'crypton ==1.0.6' \
+                        --replace-fail 'ram >=0.20.1 && <0.23' 'memory ==0.18.0'
+                    '';
+                  });
                 # Upstream #171: GHC 9.14 changes Core, breaking an inspection test.
                 # Remove dontCheck when generic-lens updates that test; Kyyn tests the optics.
-                mcp-protocol = final.callCabal2nix "mcp-protocol" (mcp + "/mcp-protocol") {};
-                mcp-server = final.callCabal2nix "mcp-server" (mcp + "/mcp-server") {
-                  # Limit the newer crypton required by mcp-server to this dependency.
-                  crypton = final.callHackageDirect {
-                    pkg = "crypton";
-                    ver = "1.1.4";
-                    sha256 = "sha256-tJSK0HoDabSqcUGORs856Jl6aWZnrqyXPSAh66HsKMM=";
-                  } {};
-                };
                 generic-lens = pkgs.haskell.lib.dontCheck final.generic-lens_2_3_0_0;
                 generic-lens-core = final.generic-lens-core_2_3_0_0;
                 # Upstream dhall-haskell #2704; remove this patch at the next release.

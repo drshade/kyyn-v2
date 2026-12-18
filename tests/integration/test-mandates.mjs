@@ -1,6 +1,7 @@
 // Disposable committed KB and real locked guest. Direct trusted-local reads
 // and assertion, source and policy proposals with bounded review. A second KB
 // verifies self-service skills and live Web refresh. No authentication or external providers.
+import { withMcp } from './lib/mcp.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -171,21 +172,48 @@ evolution = prepare (pure ()) $ step (Rationale "Policy" []) [${action} MandateB
     return id;
   }
   const webTotal = async read => Number(JSON.parse(await read(queryPath,200,true)).result);
-  await serve(alice,async read => {
-    assert.equal(await webTotal(read),8);
-    const checkHome = html => {
-      assert(html.includes('Sales &lt;script&gt;'));
-      assert(!html.includes('<script>alert(1)</script>'));
-    };
-    checkHome(await read('/'));
-    changePolicy('Add','Access.policy',false);
-    checkHome(await read('/'));
-    const publicKb = call(['kb','show']);
-    assert.equal(publicKb.result.manifesto,purpose);
-    assert.equal(publicKb.context.governed,true);
-    assert(!JSON.stringify(publicKb).includes('private-target'));
-    assert.equal(await webTotal(read),5);
+  assert.equal(run(cli,['--operator','--json','mcp','serve'],1),'');
+  const total = {name:'total',input:{}};
+  await withMcp(cli,kb,env,alice,async mcp => {
+    const before = await mcp('query_execute',total);
+    assert.equal(Number(before.result.value),8);
+    await serve(alice,async read => {
+      assert.equal(await webTotal(read),8);
+      const checkHome = html => {
+        assert(html.includes('Sales &lt;script&gt;'));
+        assert(!html.includes('<script>alert(1)</script>'));
+      };
+      checkHome(await read('/'));
+      changePolicy('Add','Access.policy',false);
+      checkHome(await read('/'));
+      const publicKb = call(['kb','show']);
+      assert.equal(publicKb.result.manifesto,purpose);
+      assert.equal(publicKb.context.governed,true);
+      assert(!JSON.stringify(publicKb).includes('private-target'));
+      assert.equal(await webTotal(read),5);
+    });
+    const after = await mcp('query_execute',total);
+    assert.equal(Number(after.result.value),5);
+    assert.equal(after.context.principal,'alice');
+    assert.notEqual(after.context.revision,before.context.revision);
+    assert.equal((await mcp('kb_show')).result.manifesto,purpose);
+    const [name] = (await mcp('schema_list')).result.types;
+    assert.equal((await mcp('schema_show',{name})).result.type,name);
+    assert((await mcp('attribute_list')).result.attributes.some(a=>a.id==='items'));
+    await mcp('attribute_show',{name:'items'});
+    await mcp('projection_list');
+    await mcp('projection_show',{name:'inventory'});
+    assert.equal((await mcp('query_list')).result.queries[0].name,'total');
+    assert.equal((await mcp('query_show',{name:'total'})).result.name,'total');
+    for (const bad of [{...total,principal:'manager'},{...total,evolution:'draft'},
+        {...total,kb:'..'},{...total,input:false},{name:'total'}])
+      await mcp('query_execute',bad,true);
+    await mcp('run_tool',{},true);
   });
+  await withMcp(cli,kb,env,[],async mcp => {
+    assert.equal(Number((await mcp('query_execute',total)).result.value),0);
+  });
+  await withMcp(cli,kb,env,['--as','broken'],mcp => mcp('kb_show',{},true));
   console.log('Installed a policy by evolution. The running server narrowed immediately.');
   write('kb.dhall',manifest);
   for (const [options,amount] of [[alice,5],[['--as','bob'],3],[['--as','manager'],8],[[],0],[['--as','unknown'],0],[['--operator'],8]]) {
