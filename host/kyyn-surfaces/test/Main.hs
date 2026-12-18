@@ -37,6 +37,9 @@ main = do
         Failure failure -> let (_,status) = renderFailure failure "kyyn"
                            in assert ("Expected usage exit 2: " ++ show args) (status == ExitFailure 2)
         _ -> fail ("Unexpectedly accepted: " ++ show args)
+  succeeds ["mcp","serve"] (Invocation selected Human McpServe)
+  refuses ["mcp","serve","--evolution","draft"]
+  refuses ["mcp","serve","--port","80"]
   let flowId = either error id (flowInstanceId "a123")
   succeeds ["flow","start","review","--key","demo","--input","+1"]
     (Invocation selected Human (Flow (StartFlow (RecipeId "review") (Just "demo") (Just "+1"))))

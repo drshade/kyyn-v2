@@ -74,7 +74,7 @@ const hostPackages = {
   // Surfaces translate requests and responses. No effects, no capabilities.
   'kyyn-surfaces': {
     layers: ['Kyyn.Domain.', 'Kyyn.Types.', 'Kyyn.Surfaces.'],
-    modules: ['Data.Algorithm.Diff', 'Lucid', 'Lucid.Base', 'Network.HTTP.Types', 'Options.Applicative',
+    modules: ['MCP.Protocol.Types', 'Data.Algorithm.Diff', 'Lucid', 'Lucid.Base', 'Network.HTTP.Types', 'Options.Applicative',
       'Kyyn.Porcelain.Validated'] },
   // The composition root assembles every layer and owns process-level IO.
   'kyyn': {
@@ -83,7 +83,7 @@ const hostPackages = {
     modules: [...effects, 'Effectful.Exception', 'Control.Concurrent', 'Control.Exception', 'Control.Monad.IO.Class',
       'Data.FileEmbed', 'Data.IORef', 'Data.Time.Clock.POSIX', 'GHC.Clock', 'Language.Haskell.TH.Syntax', 'Lucid',
       'Network.HTTP.Types', 'Network.HTTP.Types.Header', 'Network.Mime', 'Network.Socket', 'Network.Wai',
-      'Network.Wai.Handler.Warp', 'System.Directory', 'System.Environment', 'System.IO', 'Text.Printf',
+      'MCP.Server', 'Network.Wai.Handler.Warp', 'System.Directory', 'System.Environment', 'System.IO', 'Text.Printf',
       'Kyyn.Build', 'Kyyn.Composition', 'Kyyn.Configuration', 'Kyyn.Guide', 'Kyyn.Web'] },
 };
 

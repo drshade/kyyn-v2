@@ -255,3 +255,10 @@ test('primed IO names are refused and line comments are not read as code', () =>
   assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes\nx = Bytes.length --- not Bytes.readFile'), []);
   assert.deepEqual(checkImports('kyyn-domain', domain + 'import qualified Data.ByteString as Bytes --- strict'), []);
 });
+
+test('MCP protocol types reach surfaces while the server stays in composition', () => {
+  assert.deepEqual(checkImports('kyyn', 'import MCP.Server'), []);
+  assert.deepEqual(checkImports('kyyn-surfaces', 'import MCP.Protocol.Types'), []);
+  assert.deepEqual(checkImports('kyyn-surfaces', 'import MCP.Server'), ['MCP.Server']);
+  assert.deepEqual(checkImports('kyyn-domain', 'import MCP.Protocol.Types'), ['MCP.Protocol.Types']);
+});

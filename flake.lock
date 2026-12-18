@@ -17,6 +17,23 @@
         "type": "github"
       }
     },
+    "mcp": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797587068,
+        "narHash": "sha256-/0k8PGPu+6owOFOlcBYl7gorWNUNb6S6ecCesqbaELA=",
+        "owner": "drshade",
+        "repo": "haskell-mcp",
+        "rev": "7e36bb441b66daee5fd6e0973d23c8dcefa34094",
+        "type": "github"
+      },
+      "original": {
+        "owner": "drshade",
+        "repo": "haskell-mcp",
+        "rev": "7e36bb441b66daee5fd6e0973d23c8dcefa34094",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1793726008,
@@ -36,6 +53,7 @@
     "root": {
       "inputs": {
         "agentic": "agentic",
+        "mcp": "mcp",
         "nixpkgs": "nixpkgs"
       }
     }

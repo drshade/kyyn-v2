@@ -568,6 +568,15 @@ journey must discover `prepare`, `edit` and a Target attribute handle, then use
 those signatures to author and check a real evolution. Existing unscoped discovery
 must continue to work without a KB, Git or compiler sources.
 
+`kyyn-v2 mcp serve` binds one KB and local caller to stdio. Reserve stdout
+for protocol messages, including through shutdown. Discovery tools describe
+the manifesto, schemas, attributes, projections and registered queries.
+Resolve each read against one fresh checked accepted revision under
+[the caller’s mandate](0032-principals-and-mandates.md). A query takes its
+input as a JSON value. Return the revision with the answer and keep host
+diagnostics out of tool errors. Keep the tool catalogue explicit so adding
+a CLI command cannot grant new MCP capabilities.
+
 `kyyn-v2 kb show` reads the accepted KB's optional `manifesto` field from
 `root/kb.dhall`. JSON `result.manifesto` is the plain Text or `null` when
 omitted. Indent human-readable lines and replace terminal controls. The
