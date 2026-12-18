@@ -573,12 +573,12 @@ launcher can select [delegated reads](0032-principals-and-mandates.md)
 for one personal turn, for example
 
 ```text
-kyyn-v2 --kb ./people mcp serve --delegated-reader assistant sarah
+kyyn-v2 --kb ./people mcp serve --actor assistant --on-behalf-of sarah
 ```
 
-The two required principals are the actor and the represented person, in
-that order. Reject empty identifiers, repeated selection and combinations
-with `--as` or `--operator`. Only this server accepts the option. Neither
+Require both options together. Reject empty identifiers, repeated selection
+and combinations with `--as` or `--operator`. Only this server accepts these
+options. Exit when the launcher closes standard input. Neither
 initialisation nor tool arguments can set or replace the binding. Include
 `mode = "delegated"`, `actor`, `principal` (the represented person) and
 `governed = true` in the response context of every successful delegated

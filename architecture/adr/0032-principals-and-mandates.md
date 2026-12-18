@@ -57,7 +57,7 @@ the mode before any draft or target is consulted.
 | Absent | Delegated MCP reader | Refuse operation |
 | Present | Missing principal or policy returns `Nothing` | Empty |
 | Present | Recognised principal | Returned mandate |
-| Unreadable definition, broken registration or failed evaluation | Any ordinary caller | Refuse operation |
+| Unreadable definition, broken registration or failed evaluation | Any ordinary caller, including a delegated reader | Refuse operation |
 
 Universal is relative to the operations Kyyn already supports. Host limits
 always apply. A host serving other people must explicitly decide whether to
@@ -86,12 +86,17 @@ private, stop issuing calls and discard outstanding results on expiry or
 cancellation, and close it when the turn ends. Never pool it across turns
 or expose this launch interface as a network service.
 
-Require a registered policy at launch and on every delegated read. Check
-registration and evaluate both grants against the same accepted revision
-used for the read. Refuse an absent or broken registration before the
-ordinary ungoverned path can run. Within a valid policy, a missing grant
-means empty knowledge. Public discovery metadata remains subject to the
-ordinary rules for an empty read scope.
+Require valid registration at launch. If absent or invalid, exit before
+MCP initialisation with nothing on stdout. Recheck registration on every
+call. Missing or broken registration refuses every tool, including
+discovery, before the ordinary ungoverned path can run.
+
+For each read evaluate `OnBehalfOf actor represented` and `Direct represented`
+against the same accepted revision used to check registration and answer
+the request. The actor's own direct grant plays no part. Under a valid
+policy, either grant returning `Nothing` means empty knowledge. In this
+case public discovery metadata remains visible under the ordinary rules
+for an empty read scope. A policy evaluation failure refuses the read.
 
 Shared conversations need a separate decision about who may receive an
 answer. The intended default disclosure policy belongs to each KB. A
@@ -416,8 +421,9 @@ and preserve the ordinary acceptance conditions.
   and hidden withdrawals. Check recapture after edits and rebase, locks,
   direct operator repair and recorded acceptance identities.
 - Exercise delegated stdio with a real policy. Narrow each grant separately,
-  try a missing grant and remove registration between calls. Check that the
-  same ungoverned KB still works for local direct simulation.
+  check public discovery with a missing grant and remove or break registration
+  between calls. Check silent stdout on launch refusal, conflicting caller
+  options and unchanged local direct simulation on an ungoverned KB.
 - Host authentication mechanisms, remote credential exchange, distributed storage,
   revocation of disclosed copies and isolation of untrusted code require
   separate decisions. Local impersonation makes no such guarantees.
