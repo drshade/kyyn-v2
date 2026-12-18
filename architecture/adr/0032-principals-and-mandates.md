@@ -37,8 +37,8 @@ type Policy = Acting -> Root -> Maybe Mandate
 ```
 
 Here `Root` is the guest query view over accepted knowledge. The local
-host supports direct simulation and operator mode. The algebra also models
-delegation, but no local invocation establishes delegated authority.
+CLI supports direct simulation and operator mode. A trusted launcher can
+also bind a delegated reader to a private stdio MCP child.
 
 The host supplies the acting context and any further restrictions. Bind it
 to the selected KB and operation. Only a trusted host can establish that
@@ -53,7 +53,8 @@ the mode before any draft or target is consulted.
 
 | Accepted registration | Caller | KB grant |
 | --- | --- | --- |
-| Absent | With or without a principal | Universal |
+| Absent | Local anonymous or direct caller | Universal |
+| Absent | Delegated MCP reader | Refuse operation |
 | Present | Missing principal or policy returns `Nothing` | Empty |
 | Present | Recognised principal | Returned mandate |
 | Unreadable definition, broken registration or failed evaluation | Any ordinary caller | Refuse operation |
@@ -61,6 +62,40 @@ the mode before any draft or target is consulted.
 Universal is relative to the operations Kyyn already supports. Host limits
 always apply. A host serving other people must explicitly decide whether to
 admit a KB with no policy. Removing a policy restores universal local access.
+
+### Delegate one personal turn over private stdio
+
+The trusted host authenticates the sender on each turn, checks that the
+conversation is personal and maps the sender to a principal for each
+configured KB. It independently selects its own service principal. Refuse
+a missing or ambiguous binding. A stored conversation can retain previous
+answers, but neither its ID nor its history establishes today's authority.
+
+The host owns the executable, checkout selection, process arguments and
+private pipes. It starts [one MCP child](0018-surfaces.md) per selected KB
+for this turn. Launch conveys the host's decision to allow only the fixed
+MCP reads for this pair. In the mandate algebra the explicit ceiling allows
+all reads and no assertion changes, structural changes, mandate management
+or evolution actions. The KB can narrow those reads further. No policy
+predicate or credential needs to cross the process boundary.
+
+The launcher and child share one trust boundary. Anyone able to launch
+arbitrary processes against the checkout already has local operator access.
+The identifiers are labels, never proof of authentication. Keep the child
+private, stop issuing calls and discard outstanding results on expiry or
+cancellation, and close it when the turn ends. Never pool it across turns
+or expose this launch interface as a network service.
+
+Require a registered policy at launch and on every delegated read. Check
+registration and evaluate both grants against the same accepted revision
+used for the read. Refuse an absent or broken registration before the
+ordinary ungoverned path can run. Within a valid policy, a missing grant
+means empty knowledge. Public discovery metadata remains subject to the
+ordinary rules for an empty read scope.
+
+Shared conversations need a separate decision about who may receive an
+answer. The intended default disclosure policy belongs to each KB. A
+personal delegation alone never authorises delivery to a group.
 
 ### Compose complete permissions
 
@@ -380,6 +415,9 @@ and preserve the ordinary acceptance conditions.
   and a restricted edit cannot query the full base. Refuse blind review
   and hidden withdrawals. Check recapture after edits and rebase, locks,
   direct operator repair and recorded acceptance identities.
-- Host authentication, delegated credential exchange, distributed storage,
+- Exercise delegated stdio with a real policy. Narrow each grant separately,
+  try a missing grant and remove registration between calls. Check that the
+  same ungoverned KB still works for local direct simulation.
+- Host authentication mechanisms, remote credential exchange, distributed storage,
   revocation of disclosed copies and isolation of untrusted code require
   separate decisions. Local impersonation makes no such guarantees.
