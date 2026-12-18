@@ -568,8 +568,25 @@ journey must discover `prepare`, `edit` and a Target attribute handle, then use
 those signatures to author and check a real evolution. Existing unscoped discovery
 must continue to work without a KB, Git or compiler sources.
 
-`kyyn-v2 mcp serve` binds one KB and local caller to stdio. Reserve stdout
-for protocol messages, including through shutdown. Discovery tools describe
+`kyyn-v2 mcp serve` binds one KB and one caller to stdio. A trusted
+launcher can select [delegated reads](0032-principals-and-mandates.md)
+for one personal turn, for example
+
+```text
+kyyn-v2 --kb ./people mcp serve --actor assistant --on-behalf-of sarah
+```
+
+Require both options together. Reject empty identifiers, repeated selection
+and combinations with `--as` or `--operator`. Only this server accepts these
+options. Exit when the launcher closes standard input. Neither
+initialisation nor tool arguments can set or replace the binding. Include
+`mode = "delegated"`, `actor`, `principal` (the represented person) and
+`governed = true` in the response context of every successful delegated
+read. The launcher checks the binding before using the result. A mismatch
+or refusal ends that read without retrying as a direct or anonymous caller.
+
+Reserve stdout for protocol messages, including through shutdown.
+Discovery tools describe
 the manifesto, schemas, attributes, projections and registered queries.
 Resolve each read against one fresh checked accepted revision under
 [the caller’s mandate](0032-principals-and-mandates.md). A query takes its
