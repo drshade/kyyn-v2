@@ -2,10 +2,11 @@
 module Kyyn.Surfaces.Result
   ( Response(..), Outcome(..), exitStatus, responseJson, diagnosticText
   , success, refusal, operationalFailure, interruption, previewRefusal, evolutionCheckResult, withWarnings, operationalDiagnostic
-  , changeJson, rootResult, workspaceResult, summariesResult, inspectionResult, inspectionRefusal, candidateResult
+  , changeJson, manifestoResult, rootResult, workspaceResult, summariesResult, inspectionResult, inspectionRefusal, candidateResult
   , provenanceText, proposalReview, validationResult, checkResult, inspectionCheckResult, acceptanceResult, stateResult, initializationResult, pluginResult
   ) where
 
+import Data.Char (isControl)
 import Data.Aeson (Value(..), object, (.=), encode, toJSON)
 import qualified Data.Aeson.KeyMap as Keys
 import qualified Data.ByteString.Lazy as Bytes
@@ -137,6 +138,14 @@ evolutionCheckResult identity planned result = case result of
     let Response outcome value messages _ context = withCommit planned (candidateResult (fmap validatedValue checked))
     in Response outcome value (messages ++ ["Checks passed."]) diagnostics context
   where name = evolutionIdName identity
+
+manifestoResult :: Maybe Text.Text -> Response
+manifestoResult purpose = success (object ["manifesto" .= purpose]) $ case purpose of
+  Nothing -> ["No manifesto."]
+  Just body -> "Manifesto" : map (("  " ++) . Text.unpack . Text.map safe) (Text.lines body)
+  where
+    safe c | isControl c && c /= '\t' = '\xfffd'
+           | otherwise = c
 
 rootResult :: GitRevision -> Root -> CheckedValue -> Response
 rootResult revision (Root schema _ _ _) (CheckedValue _ value) = success

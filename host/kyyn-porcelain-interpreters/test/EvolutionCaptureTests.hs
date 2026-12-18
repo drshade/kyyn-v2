@@ -83,7 +83,7 @@ evolutionCaptureTests contract = withSystemTempDirectory "kyyn-evolution-capture
       compiled operation = interpret (\_ (CompileGuest _) -> pure (Right (fixtureProgram "not executed"))) operation
       inspected :: Eff (GuestInspection : es) a -> Eff es a
       inspected operation = interpret (\_ (DescribeGuest _) -> pure (Right guest)) operation
-      source = SourceRoot contract sourceCode (RootDefinition ["Schema.todos"] "Schema.metadata" "Validate.validate" [] [] sourceTree [] [] Nothing) expectedClosure
+      source = SourceRoot contract sourceCode (RootDefinition ["Schema.todos"] "Schema.metadata" "Validate.validate" [] [] sourceTree [] [] Nothing Nothing) expectedClosure
   forM_ [Nothing, Just "examples/sales"] $ \prefixName -> do
     prefix <- maybe (pure WholeTree) (fmap Subtree . right . relativePath) prefixName
     rootPath <- Subtree <$> right (relativePath (maybe "root" (++ "/root") prefixName))

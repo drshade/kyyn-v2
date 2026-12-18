@@ -68,7 +68,7 @@ import Kyyn.Porcelain.Capability.RootExecution (RootExecution)
 import Kyyn.Porcelain.Capability.Tool (ToolPreparation)
 import Kyyn.Porcelain.Capability.RootOpening (RootOpening)
 import Kyyn.Porcelain.Capability.RootStore (rootLocation)
-import Kyyn.Domain.Root (assertionsLocation, recipesLocation, recipeStatesLocation)
+import Kyyn.Domain.Root (SourceRoot(..), RootDefinition(..), assertionsLocation, recipesLocation, recipeStatesLocation)
 import Kyyn.Domain.Workspace (WorkspaceSnapshot(..))
 import Kyyn.Porcelain.Capability.WorkspaceSnapshotCodec (WorkspaceSnapshotCodec)
 import Kyyn.Porcelain.Interpreter.EvolutionAuthoring (runEvolutionAuthoring)
@@ -194,6 +194,13 @@ execute (Cli.Invocation selection@(Cli.Selection path _ _ caller) _ command) = d
         Right (Right (Right response)) -> response
         _ -> mandateRefusal) (\(_ :: IOException) -> pure mandateRefusal)
     ordinary governed host selected@(SelectedKb kb _ _) = case command of
+      Cli.Kb Cli.ShowKb -> withRuntime host $ \settings -> finish $
+        runRuntime host settings . runRootOpening . runWorkspaceSnapshotCodec . runEvolutionStore $ do
+          source <- Root.sourceRootAt kb revision Nothing
+          pure $ case source of
+            Left ds -> refusal ds
+            Right (SourceRoot _ _ RootDefinition{manifesto=purpose} _) ->
+              browsingContext revision Nothing (manifestoResult purpose)
       Cli.Root request -> dispatchRoot caller host request selected
       Cli.Evolution request -> dispatchEvolution governed host caller request selected
       Cli.Plugin request -> dispatchPlugin host request selected

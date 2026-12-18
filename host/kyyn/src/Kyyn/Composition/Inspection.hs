@@ -76,7 +76,7 @@ inspectPage host scope caller draft path parameters = case selection of
               result <- case route of
                 QueryPage name supplied -> traverse (Mandate.visibleQuery view name . Left) supplied
                 _ -> pure Nothing
-              ExceptT (pure (renderVisible label (visibleSchema view) facts (visibleProjections view)
+              ExceptT (pure (renderVisible label (visibleManifesto view) (visibleSchema view) facts (visibleProjections view)
                 (visibleQueries view) route records result))
             pure (either (failed Nothing) Right page)
       Right (SelectedKb kb revision _,Right False) -> case knowledgeBaseScope kb of

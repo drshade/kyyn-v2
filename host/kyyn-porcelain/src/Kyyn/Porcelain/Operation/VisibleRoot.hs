@@ -1,7 +1,7 @@
 -- | Open one trusted host selection. There is intentionally no input for
 -- a draft, an arbitrary validated root or a decision from another request.
 module Kyyn.Porcelain.Operation.VisibleRoot
-  ( VisibleRoot, openVisibleRoot, visibleContext, visibleSchema, visibleDecision
+  ( VisibleRoot, openVisibleRoot, visibleContext, visibleManifesto, visibleSchema, visibleDecision
   , visibleQueries, visibleProjections, queryVisible, projectVisible ) where
 
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
@@ -24,22 +24,25 @@ import Kyyn.Porcelain.Operation.Root (prepareRootAt, projectKnowledge)
 import Kyyn.Porcelain.Operation.Validation (checkPreparedRoot)
 
 data VisibleRoot = VisibleRoot (KnowledgeBase, GitRevision, LocalCaller)
-  CheckedVocabulary ReadDecision [QueryDescriptor] [ProjectionDescriptor] ReadInput
+  CheckedVocabulary ReadDecision [QueryDescriptor] [ProjectionDescriptor] (Maybe Text) ReadInput
 
 visibleContext :: VisibleRoot -> (KnowledgeBase, GitRevision, LocalCaller)
-visibleContext (VisibleRoot selection _ _ _ _ _) = selection
+visibleContext (VisibleRoot selection _ _ _ _ _ _) = selection
+
+visibleManifesto :: VisibleRoot -> Maybe Text
+visibleManifesto (VisibleRoot _ _ _ _ _ purpose _) = purpose
 
 visibleSchema :: VisibleRoot -> CheckedVocabulary
-visibleSchema (VisibleRoot _ schema _ _ _ _) = schema
+visibleSchema (VisibleRoot _ schema _ _ _ _ _) = schema
 
 visibleDecision :: VisibleRoot -> ReadDecision
-visibleDecision (VisibleRoot _ _ decision _ _ _) = decision
+visibleDecision (VisibleRoot _ _ decision _ _ _ _) = decision
 
 visibleQueries :: VisibleRoot -> [QueryDescriptor]
-visibleQueries (VisibleRoot _ _ _ qs _ _) = qs
+visibleQueries (VisibleRoot _ _ _ qs _ _ _) = qs
 
 visibleProjections :: VisibleRoot -> [ProjectionDescriptor]
-visibleProjections (VisibleRoot _ _ _ _ ps _) = ps
+visibleProjections (VisibleRoot _ _ _ _ ps _ _) = ps
 
 openVisibleRoot :: (RootOpening :> es, RootExecution :> es, RootStore :> es, MandateEvaluation :> es)
   => KnowledgeBase -> GitRevision -> LocalCaller -> Eff es (Either [Diagnostic] VisibleRoot)
@@ -53,14 +56,14 @@ openVisibleRoot kb revision caller = runExceptT $ do
       decision@(ReadDecision selected _ _ _ _) <- ExceptT (authoriseRead caller valid)
       let Root schema _ _ _ = preparedRoot prepared
       pure (VisibleRoot (kb,revision,caller) schema decision (preparedQueries prepared)
-        (preparedProjections prepared) (readInput prepared selected))
+        (preparedProjections prepared) (preparedManifesto prepared) (readInput prepared selected))
 
 queryVisible :: RootExecution :> es => VisibleRoot -> QueryDescriptor -> CheckedValue
   -> Eff es (Either [Diagnostic] CheckedValue)
-queryVisible (VisibleRoot _ _ _ _ _ bindings) descriptor args = do
+queryVisible (VisibleRoot _ _ _ _ _ _ bindings) descriptor args = do
   result <- send (ExecuteQuery bindings descriptor args)
   pure (fmap (\(QueryResult value _) -> value) result)
 
 projectVisible :: RootExecution :> es => VisibleRoot -> Text -> Eff es (Either [Diagnostic] ProjectionReport)
-projectVisible (VisibleRoot _ _ (ReadDecision selected _ _ _ _) _ catalogue bindings) name =
+projectVisible (VisibleRoot _ _ (ReadDecision selected _ _ _ _) _ catalogue _ bindings) name =
   runExceptT (projectKnowledge catalogue selected name (send . ExecuteProjection bindings name))

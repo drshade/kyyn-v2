@@ -81,6 +81,7 @@ requiredStructure = nub . map (permission . subjectOf)
       ModelConfiguration -> Configuration
       PluginConfiguration _ -> Configuration
       PluginPackage _ -> Plugins
+      Manifesto -> Source
       MandateBinding -> Source
       DefinitionSource -> Source
       Module _ -> Source

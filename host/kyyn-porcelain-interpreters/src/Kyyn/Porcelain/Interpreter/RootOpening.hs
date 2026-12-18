@@ -5,7 +5,7 @@ import Kyyn.Domain.Guest (ProjectionDescriptor(..))
 import Control.Monad (unless)
 import qualified Data.Text as Text
 import Kyyn.Domain.Vocabulary (vocabularyId)
-import Kyyn.Domain.Root (RootDefinition(RootDefinition))
+import Kyyn.Domain.Root (RootDefinition(..))
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import Data.List (partition, isPrefixOf)
 import Effectful (Eff, (:>))
@@ -31,7 +31,7 @@ runRootOpening
   :: (Schema.SchemaInspection :> es, Git.Git :> es, RootStore :> es, GuestCompilation :> es, GuestInspection :> es)
   => Eff (RootOpening : es) a -> Eff es a
 runRootOpening = interpret $ \_ -> \case
-  InspectProjections contract code (RootDefinition _ _ _ _ _ _ _ registrations _)
+  InspectProjections contract code (RootDefinition{projections=registrations})
     | null registrations -> pure (Right [])
     | otherwise -> runExceptT $ do
         source <- either (throwE . pure . errorDiagnostic "projection.source") pure (Schema.projectionSource (files code))

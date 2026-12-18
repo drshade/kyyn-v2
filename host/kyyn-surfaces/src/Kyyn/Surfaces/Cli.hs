@@ -74,7 +74,7 @@ data EvidenceCommand
   | ClearEvidence PluginName ConnectorName
   deriving (Eq, Show)
 data GuestCommand = ListGuestModules | ShowGuestModule String | ShowGuestSymbol String deriving (Eq, Show)
-data KbCommand = InitKb deriving (Eq, Show)
+data KbCommand = InitKb | ShowKb deriving (Eq, Show)
 data QueryCommand = ListQueries (Maybe EvolutionId) | ShowQuery String (Maybe EvolutionId)
   | ExecuteQuery String (Maybe String) (Maybe EvolutionId) deriving (Eq, Show)
 data OutputCommand = ListOutputs | ShowOutput String | PreviewOutput String (Maybe String)
@@ -138,8 +138,9 @@ invocation = Invocation <$> selectionParser
     (group "guide" "Read the bundled authoring guide (no KB required)" (pure Guide)
     <> group "mandate" "Inspect effective local permissions" (hsubparser
       (group "show" "Show this caller's mandate at the accepted root" (pure ShowMandate)))
-    <> group "kb" "Create a knowledge base" (hsubparser
-      (group "init" "Initialize an empty knowledge base and commit its validated root" (pure (Kb InitKb))))
+    <> group "kb" "Create or inspect a knowledge base" (hsubparser
+      (group "init" "Initialize an empty knowledge base and commit its validated root" (pure (Kb InitKb))
+      <> group "show" "Read the accepted knowledge base manifesto" (pure (Kb ShowKb))))
     <> group "web" "Serve KB-owned domain views" (hsubparser
       (group "serve" "Serve locally; preview live draft pages with --evolution"
         (WebServe <$> option auto (long "port" <> value 8080 <> metavar "PORT") <*> pluginEvolution)))

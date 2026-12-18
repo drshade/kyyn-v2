@@ -32,6 +32,7 @@ import Kyyn.Types.Mandate (principalKey)
 -- Deny by default, including new commands and every draft selector.
 supported :: Cli.Command -> Bool
 supported Cli.ShowMandate = True
+supported (Cli.Kb Cli.ShowKb) = True
 supported (Cli.Root (Cli.RootAttribute (Cli.ListAttributes Nothing))) = True
 supported (Cli.Root (Cli.RootAttribute (Cli.ShowAttribute _ Nothing))) = True
 supported (Cli.Root (Cli.RootSchema (Cli.ListSchemas Nothing))) = True
@@ -59,6 +60,7 @@ dispatchVisible host kb@(SelectedKb _ revision _) caller command
       outcome <- withVisible host kb caller $ \view -> do
         let decision@(ReadDecision selected _ _ _ _) = visibleDecision view
         case command of
+          Cli.Kb Cli.ShowKb -> pure (manifestoResult (visibleManifesto view))
           Cli.ShowMandate -> pure (mandateSummary caller True (Just decision))
           Cli.Root (Cli.RootSchema request) -> schemaAnswer request (visibleSchema view)
           Cli.Root (Cli.RootAttribute request) ->

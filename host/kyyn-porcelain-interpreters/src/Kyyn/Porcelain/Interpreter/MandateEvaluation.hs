@@ -57,7 +57,7 @@ registration (Record types,Object fields)
       _ -> invalid
   where
     unexpected = [key | (key,_) <- types, key `notElem`
-      ["attributes","projections","mandates","schemaMetadata","validator","queries","tools","outputs","views","model"]]
+      ["attributes","projections","mandates","manifesto","schemaMetadata","validator","queries","tools","outputs","views","model"]]
     invalid = Left [errorDiagnostic "mandate.registration"
       "Expected mandates = None Text or Some with a qualified policy binding such as Access.policy"]
 registration _ = Left [errorDiagnostic "root.storage" "Expected a kb.dhall record"]

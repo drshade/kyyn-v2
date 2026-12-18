@@ -19,12 +19,13 @@ import Kyyn.Types.Evolution (Declaration(..), Subject(..), declarationValue)
 text :: Shape
 text = Scalar TextScalar
 
-declarationShape :: Bool -> Shape
-declarationShape includePolicy = Record [("operation",text),("subject",Union
+declarationShape :: Eq path => [Subject path] -> Shape
+declarationShape subjects = Record [("operation",text),("subject",Union
   ([(name,Just text) | name <- ["Query","Tool","View","Output","PluginPackage","PluginConfiguration",
     "Module","Page","Example","SupportingFile","ProjectionBinding","AttributeBinding"]] ++ [(name,Nothing) | name <-
     ["MetadataBinding","ValidatorBinding","ModelConfiguration","BuildDefinition",
-     "DependencyLock","DefinitionSource"] ++ ["MandateBinding" | includePolicy]]))]
+     "DependencyLock","DefinitionSource"] ++ ["MandateBinding" | MandateBinding `elem` subjects] ++
+     ["Manifesto" | Manifesto `elem` subjects]]))]
 
 -- Used for both the guest reply and the stored report.
 parseDeclaration :: Value -> Parser Claim
@@ -63,17 +64,17 @@ parseDeclaration = withObject "Declaration" $ \fields -> do
       "ModelConfiguration" -> single ModelConfiguration
       "BuildDefinition" -> single BuildDefinition
       "DependencyLock" -> single DependencyLock
+      "Manifesto" -> single Manifesto
       "MandateBinding" -> single MandateBinding
       "DefinitionSource" -> single DefinitionSource
       _ -> fail "Unknown source subject"))
 
--- Keep the policy extension local to documents that use it, including
--- failed checks where the binding is claimed but absent, or vice versa.
+-- Extend the union only for subjects present in the claims or observations.
 scopeShape :: ScopeReport -> Shape
 scopeShape (ScopeReport claims effects) = Record [("claims",List (List declaration)),
   ("observed",List (Record [("declaration",declaration),("paths",List text)]))]
   where
-    declaration = declarationShape (any ((== MandateBinding) . subjectOf)
+    declaration = declarationShape (map subjectOf
       (concat claims ++ map effectClaim effects))
 
 scopeValue :: ScopeReport -> Value
