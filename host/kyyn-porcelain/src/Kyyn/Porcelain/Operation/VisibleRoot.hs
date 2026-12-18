@@ -12,7 +12,7 @@ import Kyyn.Domain.Diagnostic (Diagnostic, CheckResult(..), errorDiagnostic)
 import Kyyn.Domain.Git (GitRevision)
 import Kyyn.Domain.Guest (ProjectionDescriptor)
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase)
-import Kyyn.Domain.Mandate (LocalCaller, ReadDecision(..))
+import Kyyn.Domain.Mandate (ReadCaller, ReadDecision(..))
 import Kyyn.Domain.Query (ProjectionReport, QueryDescriptor, QueryResult(..))
 import Kyyn.Domain.Root (CheckedValue, Root(..))
 import Kyyn.Domain.Vocabulary (CheckedVocabulary)
@@ -23,10 +23,10 @@ import Kyyn.Porcelain.Capability.RootStore (RootStore)
 import Kyyn.Porcelain.Operation.Root (prepareRootAt, projectKnowledge)
 import Kyyn.Porcelain.Operation.Validation (checkPreparedRoot)
 
-data VisibleRoot = VisibleRoot (KnowledgeBase, GitRevision, LocalCaller)
+data VisibleRoot = VisibleRoot (KnowledgeBase, GitRevision, ReadCaller)
   CheckedVocabulary ReadDecision [QueryDescriptor] [ProjectionDescriptor] (Maybe Text) ReadInput
 
-visibleContext :: VisibleRoot -> (KnowledgeBase, GitRevision, LocalCaller)
+visibleContext :: VisibleRoot -> (KnowledgeBase, GitRevision, ReadCaller)
 visibleContext (VisibleRoot selection _ _ _ _ _ _) = selection
 
 visibleManifesto :: VisibleRoot -> Maybe Text
@@ -45,7 +45,7 @@ visibleProjections :: VisibleRoot -> [ProjectionDescriptor]
 visibleProjections (VisibleRoot _ _ _ _ ps _ _) = ps
 
 openVisibleRoot :: (RootOpening :> es, RootExecution :> es, RootStore :> es, MandateEvaluation :> es)
-  => KnowledgeBase -> GitRevision -> LocalCaller -> Eff es (Either [Diagnostic] VisibleRoot)
+  => KnowledgeBase -> GitRevision -> ReadCaller -> Eff es (Either [Diagnostic] VisibleRoot)
 openVisibleRoot kb revision caller = runExceptT $ do
   let denied = [errorDiagnostic "mandate.refused" "Cannot establish access to this knowledge base"]
   prepared <- ExceptT (either (const (Left denied)) Right <$> prepareRootAt kb revision)

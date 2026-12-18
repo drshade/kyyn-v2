@@ -21,7 +21,7 @@ import qualified Kyyn.Types.Guest as G
 import qualified Kyyn.Types.Assertion as K
 import Kyyn.Types.Assertion.Snapshot (parseSnapshot)
 import Kyyn.Plumbing.Protocol.Mandate (ReadDecision(..), decodeMandateReply, changeRequest, checkVerdict)
-import Kyyn.Types.Mandate (principal, Purpose(..))
+import Kyyn.Types.Mandate (Acting(..), principal, Purpose(..))
 import qualified Kyyn.Plumbing.Capability.FileSystem as FileSystem
 import Kyyn.Plumbing.Capability.GuestCompilation
 import Kyyn.Plumbing.Capability.GuestExecution
@@ -120,7 +120,8 @@ main = do
     accepted <- right (parseSnapshot raw)
     expected <- right (parseSnapshot (toJSON [item "a"]))
     let readFor name = do
-          let request = G.MandateRead name raw
+          person <- right (principal name)
+          let request = G.MandateRead (Direct person) raw
           bytes <- run (executeCompiledEntry "mandates" governedProgram
             (Lazy.toStrict (encode (G.Invoke G.mandateEntryName (toJSON request))))) >>= right
           right (decodeMandateReply accepted bytes)

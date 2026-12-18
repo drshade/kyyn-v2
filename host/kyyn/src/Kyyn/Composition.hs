@@ -6,7 +6,7 @@ import Effectful (Eff, runEff)
 import Kyyn.Porcelain.Interpreter.MandateEvaluation (runMandateEvaluation)
 import Effectful.Error.Static (catchError)
 import qualified Data.Text as Text
-import Kyyn.Domain.Mandate (LocalCaller(..))
+import Kyyn.Domain.Mandate (LocalCaller(..), ReadCaller(..))
 import Kyyn.Composition.Mandate (dispatchVisible, labelCaller, labelInvalidOperator, mandateSummary)
 import Kyyn.Composition.Mcp (serveMcp)
 import Kyyn.Composition.Web (serveWeb)
@@ -119,7 +119,10 @@ execute (Cli.Invocation selection@(Cli.Selection path _ _ caller) _ command) = d
   case configured of
     Left response -> pure response
     Right (host,scope) -> case command of
-      Cli.McpServe -> serveMcp host scope caller
+      Cli.McpServe delegation -> case (caller,delegation) of
+        (Unspecified,Just (actor,who)) -> serveMcp host scope (DelegatedRead actor who)
+        (_,Nothing) -> serveMcp host scope (LocalRead caller)
+        _ -> pure mandateRefusal
       Cli.WebServe port draft -> serveWeb host scope caller port draft
       Cli.Kb Cli.InitKb -> executeInitialization host scope
       _ -> do
@@ -184,7 +187,7 @@ execute (Cli.Invocation selection@(Cli.Selection path _ _ caller) _ command) = d
               acceptGoverned host kb caller identity
             (True,LocalOperator,Cli.ShowMandate) -> pure (mandateSummary caller True Nothing)
             (True,LocalOperator,_) -> ordinary True host kb
-            (True,_,_) -> dispatchVisible host kb caller command
+            (True,_,_) -> dispatchVisible host kb (LocalRead caller) command
             (False,_,Cli.ShowMandate) -> pure (mandateSummary caller False Nothing)
             (False,_,_) -> ordinary False host kb
   where

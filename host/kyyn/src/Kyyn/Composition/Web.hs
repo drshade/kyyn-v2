@@ -7,7 +7,7 @@ import Data.Aeson (Value(Null), object, (.=))
 import Data.List (stripPrefix)
 import Kyyn.Configuration
 import qualified Kyyn.Composition.Mandate as Mandate
-import Kyyn.Domain.Mandate (LocalCaller(..))
+import Kyyn.Domain.Mandate (ReadCaller(..), LocalCaller(..))
 import Kyyn.Composition.RunViewing (viewRun)
 import Kyyn.Composition.Inspection (inspectPage)
 import Kyyn.Composition.Runtime
@@ -104,7 +104,7 @@ serveWeb host scope caller port draft
         Right (kb@(SelectedKb _ revision _),Right True)
           | draft /= Nothing || any ((== "evolution") . fst) parameters -> pure (Null,mandateRefusal)
           | otherwise -> do
-              result <- Mandate.withVisible host kb caller $ \view -> Mandate.visibleQuery view name (Right args)
+              result <- Mandate.withVisible host kb (LocalRead caller) $ \view -> Mandate.visibleQuery view name (Right args)
               let (mode,principal) = Mandate.identity caller
                   label = object ["revision" .= revisionName revision,"evolution" .= Null,
                     "mode" .= mode,"principal" .= principal,"governed" .= True]

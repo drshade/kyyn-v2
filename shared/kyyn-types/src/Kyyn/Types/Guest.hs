@@ -8,9 +8,12 @@ module Kyyn.Types.Guest
   , MandateRead(..), MandateReply(..), MandateCheck(..), MandateVerdict(..), mandateEntryName, describeContract
   ) where
 
+import Control.Applicative ((<|>))
 import Data.Aeson (ToJSON(..), FromJSON(..), Value(..), object, (.=), (.:), withObject, withText)
 import Data.Text (Text)
-import Kyyn.Types.Mandate (Purpose(..))
+import Kyyn.Types.Mandate (Acting(..), Purpose(..), principalKey)
+import qualified Kyyn.Types.Mandate as M
+import qualified Data.Text as T
 import Kyyn.Types.Plugin (RepeatSafety, Seconds)
 import Kyyn.Types.Contract
 import Kyyn.Types.Json (exactObject, optionalValue, parseOptionalValue)
@@ -74,12 +77,20 @@ instance FromJSON RecipeInvocation where
 mandateEntryName :: Text
 mandateEntryName = "$mandates"
 
-data MandateRead = MandateRead Text Value deriving (Eq, Show)
+data MandateRead = MandateRead Acting Value deriving (Eq, Show)
 instance ToJSON MandateRead where
-  toJSON (MandateRead principal root) = object ["principal" .= principal, "root" .= root]
+  toJSON (MandateRead acting root) = case acting of
+    Direct who -> object ["principal" .= principalKey who, "root" .= root]
+    OnBehalfOf actor who -> object
+      ["actor" .= principalKey actor, "principal" .= principalKey who, "root" .= root]
 instance FromJSON MandateRead where
-  parseJSON = exactObject "mandate read" ["principal","root"] $ \fields ->
-    MandateRead <$> fields .: "principal" <*> fields .: "root"
+  parseJSON value =
+    exactObject "direct read" ["principal","root"] (readAs (pure Direct)) value <|>
+    exactObject "delegated read" ["actor","principal","root"]
+      (\fields -> readAs (OnBehalfOf <$> identity fields "actor") fields) value
+    where
+      identity fields key = fields .: key >>= either (fail . T.unpack) pure . M.principal
+      readAs constructor fields = MandateRead <$> (constructor <*> identity fields "principal") <*> fields .: "root"
 
 -- Preserve action order and repeated requests. Additions may be in a
 -- different vocabulary, so only the accepted root uses the root codec.

@@ -9,7 +9,7 @@ import Lucid (Html)
 import Kyyn.Configuration (Host, SelectedKb(..), selectForCommand, mandateRefusal)
 import qualified Kyyn.Composition.Mandate as Mandate
 import Kyyn.Domain.Git (revisionName)
-import Kyyn.Domain.Mandate (LocalCaller, ReadDecision(..))
+import Kyyn.Domain.Mandate (ReadCaller(..), LocalCaller, ReadDecision(..))
 import Kyyn.Domain.Query (ProjectionReport(..))
 import Kyyn.Porcelain.Operation.VisibleRoot
 import Kyyn.Composition.Runtime
@@ -61,7 +61,7 @@ inspectPage host scope caller draft path parameters = case selection of
       Right (kb,Right True)
         | draft /= Nothing || any ((== "evolution") . fst) parameters -> pure (failed Nothing mandateRefusal)
         | otherwise -> do
-            page <- Mandate.withVisible host kb caller $ \view -> do
+            page <- Mandate.withVisible host kb (LocalRead caller) $ \view -> do
               let (_,revision,_) = visibleContext view
                   (_,principal) = Mandate.identity caller
                   label = "Visible to " <> maybe "anonymous" ("principal " <>) principal <>

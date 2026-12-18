@@ -27,7 +27,7 @@ main = withTimingIO "total" "command" $ do
         Right (Right value) -> value
   -- The MCP transport owns stdout through EOF, even with global --json.
   case (command,output) of
-    (Cli.McpServe,_) -> case response of
+    (Cli.McpServe _,_) -> case response of
       Response _ _ _ diagnostics _ -> mapM_ (hPutStrLn stderr . diagnosticText) diagnostics
     (_,Cli.Json) -> Bytes.putStrLn (encode (responseJson response))
     (_,Cli.Human) -> case response of

@@ -152,7 +152,7 @@ validationTests contract facts = do
         in case run (Right ()) (ValidationReport []) True selected of
           Passed validated _ -> runPureEff . runFailure . compile . inspect . execute
             . runDhallHandling . runMandateEvaluation $ case batch of
-              Nothing -> authoriseRead caller validated
+              Nothing -> authoriseRead (LocalRead caller) validated
               Just (_,actions) -> fmap (fmap (const permitted)) (authoriseAssertions caller validated Submit actions)
           Rejected _ -> error "Bad mandate test fixture"
       permitted = ReadDecision K.empty [] False False False
