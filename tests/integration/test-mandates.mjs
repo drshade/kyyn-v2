@@ -111,15 +111,30 @@ limited _ _ = Nothing
   assert.equal(call(['kb','show']).result.manifesto,null);
   const purpose = 'Sales <script>alert(1)</script>\nRoot at forged\r\u001b[31m';
   manifest = '('+manifest+') // { manifesto = '+JSON.stringify(purpose)+' }';
-  write('kb.dhall',manifest);
-  commit();
+  const op = (args,expected) => call(['--operator','evolution',...args],expected);
+  const introduction = op(['new','introduce-kb']).result;
+  fs.writeFileSync(path.join(introduction.path,'target','kb.dhall'),manifest);
+  fs.writeFileSync(path.join(introduction.path,'change','Evolution.hs'),`module Evolution where
+import Kyyn.Workspace.Evolution
+import qualified Kyyn.Workspace.Target as Target
+evolution :: Evolution Target.Root
+evolution = prepare (pure ()) $ step (Rationale "Introduce sales" []) [Add Manifesto] (pure ())
+`);
+  await serve(['--evolution',introduction.id],async read => {
+    const home = await read('/');
+    assert(home.includes('Draft manifesto') && home.includes('Sales &lt;script&gt;'));
+  });
+  assert.equal(call(['kb','show']).result.manifesto,null);
+  op(['check',introduction.id]);
+  op(['ready',introduction.id]);
+  assert.equal(op(['accept',introduction.id]).result.accepted,true);
+  assert.match(JSON.stringify(op(['show',introduction.id]).result),/Manifesto/);
   assert.equal(call(['kb','show']).result.manifesto,purpose);
   const human = run(cli,['kb','show']);
   assert.match(human,/\n  Root at forged/);
   assert.doesNotMatch(human,/[\r\u001b]/);
   assert.equal(call([...alice,'mandate','show']).result.dataScope,'universal');
   const queryPath = '/kb/queries/total';
-  const op = (args,expected) => call(['--operator','evolution',...args],expected);
   const definition = binding => '('+manifest+') // { mandates = '+(binding ? 'Some "'+binding+'"' : 'None Text')+' }';
   function policyDraft(action,binding) {
     const draft = op(['new','policy-'+action.toLowerCase()]).result;

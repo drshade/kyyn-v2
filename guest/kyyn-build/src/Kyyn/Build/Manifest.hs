@@ -4,7 +4,7 @@ module Kyyn.Build.Manifest
   , referenceModule, parseManifest, parsePluginManifest, qualifiedReference, ConfiguredInstance(..), parseInstances
   ) where
 
-import Control.Monad (unless)
+import Control.Monad (unless, when)
 import Data.Bifunctor (first)
 import Data.Char (isAlphaNum, isLower, isUpper)
 import Data.Foldable (toList)
@@ -81,8 +81,9 @@ parseDefinition schemaField select source = do
   _ <- first show (TypeCheck.typeOf closed)
   fields <- record (D.normalize closed)
   let required = [schemaField,"schemaMetadata","validator","queries","tools","views","outputs","model"]
-  unless (sort (filter (`notElem` ["projections","mandates"]) (Map.keys fields)) == sort required)
+  unless (sort (filter (`notElem` ["projections","mandates","manifesto"]) (Map.keys fields)) == sort required)
     (Left "Unexpected or missing kb.dhall fields")
+  when (Map.member "manifesto" fields) (() <$ textField "manifesto" fields)
   checkList (textRecord ["name","description","implementation","inputType","inputMetadata","resultType","resultMetadata"])
     =<< field "queries" fields
   checkList (textRecord ["name","description","implementation","inputType","resultType"])
