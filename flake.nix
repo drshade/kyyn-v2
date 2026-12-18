@@ -8,7 +8,12 @@
     flake = false;
   };
 
-  outputs = { self, nixpkgs, agentic }:
+  inputs.mcp = {
+    url = "github:drshade/haskell-mcp/7e36bb441b66daee5fd6e0973d23c8dcefa34094";
+    flake = false;
+  };
+
+  outputs = { self, nixpkgs, agentic, mcp }:
     let
       systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
       forAllSystems = nixpkgs.lib.genAttrs systems;
@@ -75,6 +80,15 @@
               {
                 # Upstream #171: GHC 9.14 changes Core, breaking an inspection test.
                 # Remove dontCheck when generic-lens updates that test; Kyyn tests the optics.
+                mcp-protocol = final.callCabal2nix "mcp-protocol" (mcp + "/mcp-protocol") {};
+                mcp-server = final.callCabal2nix "mcp-server" (mcp + "/mcp-server") {
+                  # Limit the newer crypton required by mcp-server to this dependency.
+                  crypton = final.callHackageDirect {
+                    pkg = "crypton";
+                    ver = "1.1.4";
+                    sha256 = "sha256-tJSK0HoDabSqcUGORs856Jl6aWZnrqyXPSAh66HsKMM=";
+                  } {};
+                };
                 generic-lens = pkgs.haskell.lib.dontCheck final.generic-lens_2_3_0_0;
                 generic-lens-core = final.generic-lens-core_2_3_0_0;
                 # Upstream dhall-haskell #2704; remove this patch at the next release.

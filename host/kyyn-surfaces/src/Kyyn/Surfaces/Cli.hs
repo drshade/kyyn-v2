@@ -38,7 +38,7 @@ data Selection = Selection
 
 data OutputMode = Human | Json deriving (Eq, Show)
 
-data Command = ShowMandate | WebServe Int (Maybe EvolutionId) | Guide | Kb KbCommand | Root RootCommand | Evolution EvolutionCommand | Guest (Maybe EvolutionId) GuestCommand | Plugin PluginCommand | Tap TapCommand | Evidence EvidenceCommand | Secret SecretCommand | Run RunCommand | Flow FlowCommand deriving (Eq, Show)
+data Command = McpServe | ShowMandate | WebServe Int (Maybe EvolutionId) | Guide | Kb KbCommand | Root RootCommand | Evolution EvolutionCommand | Guest (Maybe EvolutionId) GuestCommand | Plugin PluginCommand | Tap TapCommand | Evidence EvidenceCommand | Secret SecretCommand | Run RunCommand | Flow FlowCommand deriving (Eq, Show)
 data FlowCommand = StartFlow RecipeId (Maybe String) (Maybe String) | ListFlows | ShowFlow FlowInstanceId
   | FulfilFlow FlowInstanceId (Maybe String) (Maybe String) String | AwaitFlow FlowInstanceId
   | CancelFlow FlowInstanceId CancelScope | RetryFlow FlowInstanceId
@@ -141,6 +141,8 @@ invocation = Invocation <$> selectionParser
     <> group "kb" "Create or inspect a knowledge base" (hsubparser
       (group "init" "Initialize an empty knowledge base and commit its validated root" (pure (Kb InitKb))
       <> group "show" "Read the accepted knowledge base manifesto" (pure (Kb ShowKb))))
+    <> group "mcp" "Connect a local MCP client" (hsubparser
+      (group "serve" "Serve read-only tools for the accepted KB over stdio" (pure McpServe)))
     <> group "web" "Serve KB-owned domain views" (hsubparser
       (group "serve" "Serve locally; preview live draft pages with --evolution"
         (WebServe <$> option auto (long "port" <> value 8080 <> metavar "PORT") <*> pluginEvolution)))
