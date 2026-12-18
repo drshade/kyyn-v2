@@ -159,11 +159,12 @@ renderInspection selected snapshot model records route history summaries evoluti
 
 -- This renderer receives only public descriptors and the caller's read view.
 -- It has no snapshot, source files, recipe state or historical reports.
-renderVisible :: Text -> V.CheckedVocabulary -> K.Knowledge -> Catalogue -> [QueryDescriptor]
+renderVisible :: Text -> Maybe Text -> V.CheckedVocabulary -> K.Knowledge -> Catalogue -> [QueryDescriptor]
   -> InspectionRoute -> Maybe ProjectionReport -> Maybe Value -> Either [Diagnostic] (Html ())
-renderVisible context schema knowledge projections queries route report result = do
+renderVisible context purpose schema knowledge projections queries route report result = do
   (title,body) <- case route of
     IndexPage -> Right ("Knowledge base",do
+      forM_ purpose (manifestoBody Nothing)
       h2_ "Business model"
       ul_ $ forM_ ["Entities","Attributes","Projections"] $ \label -> li_ $
         a_ [href_ (inspectionLink Nothing [Text.toLower label])] (toHtml label)
@@ -341,8 +342,16 @@ pageWithNavigation full selected banner title extraHead content = doctypehtml_ $
     h1_ (toHtml title)
     content
 
+manifestoBody :: Maybe EvolutionId -> Text -> Html ()
+manifestoBody selected body = do
+  h2_ (maybe "Manifesto" (const "Draft manifesto") selected)
+  div_ [style_ "white-space:pre-wrap;overflow-wrap:anywhere"] (toHtml body)
+
 indexBody :: Maybe EvolutionId -> Either [Diagnostic] SnapshotInspection -> [EvolutionSummary] -> Html ()
 indexBody selected snapshot summaries = do
+  case snapshot of
+    Right (SnapshotInspection _ _ _ _ RootDefinition{manifesto=purpose}) -> forM_ purpose (manifestoBody selected)
+    Left _ -> mempty
   h2_ "Business model"
   p_ $ do
     a_ [href_ (inspectionLink selected ["entities"])] "Entities"
@@ -359,7 +368,7 @@ indexBody selected snapshot summaries = do
     toHtml (" · " <> stateLabel state)
   case snapshot of
     Left diagnostics -> diagnosticsBody diagnostics
-    Right (SnapshotInspection _ _ (Root root _ _ recipes) _ (RootDefinition _ _ _ queries tools _ _ _ _)) -> do
+    Right (SnapshotInspection _ _ (Root root _ _ recipes) _ (RootDefinition{queries=queries,tools=tools})) -> do
       h2_ "Attributes"
       ul_ $ forM_ (V.rootSchema root) $ \(V.CheckedAttribute _ key card c) -> li_ $ do
         a_ [href_ (inspectionLink selected ["attributes",K.attributeKey key])] (toHtml (K.attributeKey key))
@@ -954,7 +963,7 @@ catalogueIndex selected snapshot (CatalogueInspection configuration) = do
       ul_ $ forM_ plugins $ \(plugin,_) -> li_ $
         a_ [href_ (inspectionLink selected ["plugins",Text.pack (pluginNameText plugin)])] (toHtml (pluginNameText plugin))
   case snapshot of
-    Right (SnapshotInspection _ _ _ _ (RootDefinition _ _ _ _ _ _ outputs _ _)) -> do
+    Right (SnapshotInspection _ _ _ _ (RootDefinition{outputs=outputs})) -> do
       h2_ "Outputs"
       ul_ $ forM_ outputs $ \(OutputDefinition name description _ _) -> li_ $ do
         a_ [href_ (inspectionLink selected ["outputs",Text.pack name])] (toHtml name)

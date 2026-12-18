@@ -91,6 +91,7 @@ checkReportStructure (EvolutionReport plugins steps (ScopeReport claims effects)
             AttributeBinding _ -> DefinitionSource
             MetadataBinding -> DefinitionSource
             ValidatorBinding -> DefinitionSource
+            Manifesto -> DefinitionSource
             MandateBinding -> DefinitionSource
             ModelConfiguration -> DefinitionSource
             _ -> subject

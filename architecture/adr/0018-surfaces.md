@@ -568,6 +568,12 @@ journey must discover `prepare`, `edit` and a Target attribute handle, then use
 those signatures to author and check a real evolution. Existing unscoped discovery
 must continue to work without a KB, Git or compiler sources.
 
+`kyyn-v2 kb show` reads the accepted KB's optional `manifesto` field from
+`root/kb.dhall`. JSON `result.manifesto` is the plain Text or `null` when
+omitted. Indent human-readable lines and replace terminal controls. The
+Web index displays escaped plain text when present and labels a selected
+draft's manifesto explicitly. Governed reads use the accepted view only.
+
 `kyyn-v2 --kb PATH kb init` creates a KB with an empty attribute list and
 a zero-byte `root/assertions.jsonl`, then commits its validated root. PATH
 may not exist yet. It returns the commit revision, branch,

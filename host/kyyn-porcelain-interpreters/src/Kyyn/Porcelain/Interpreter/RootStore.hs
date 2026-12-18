@@ -101,6 +101,11 @@ readDefinition code = do
           ["name", "description", "implementation", "inputType", "resultType"]]))]))
           ("(" <> source <> ").{attributes,schemaMetadata,validator,queries,tools}"))
       pure (fields,source,policy)
+    purpose <- case Keys.lookup "manifesto" manifest of
+      Nothing -> pure Nothing
+      Just value -> do
+        _ <- ExceptT (Dhall.decodeValue (Scalar TextScalar) ("(" <> manifestSource <> ").manifesto"))
+        Just <$> text value
     model <- ExceptT (readModelConfiguration code)
     views <- ExceptT (readViews code)
     attrs <- field "attributes" manifest >>= list >>= traverse (fmap Text.unpack . text)
@@ -155,7 +160,7 @@ readDefinition code = do
       path <- liftChecked (relativePath name)
       pure (path,bytes)) [(name,bytes) | (path,bytes) <- files code, Just name <- [stripPrefix "src/" (relativeName path)]]
     sources <- liftChecked (fileTree authored)
-    pure (RootDefinition attrs (Text.unpack metadataName) (Text.unpack validatorName) declarations tools sources outputs registrations binding,views,model)
+    pure (RootDefinition attrs (Text.unpack metadataName) (Text.unpack validatorName) declarations tools sources outputs registrations binding purpose,views,model)
 
 type Result es = ExceptT [Diagnostic] (Eff es)
 

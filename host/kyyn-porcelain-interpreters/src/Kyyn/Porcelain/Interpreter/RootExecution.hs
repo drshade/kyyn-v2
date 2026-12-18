@@ -47,7 +47,7 @@ runRootExecution
   => Eff (RootExecution : es) a -> Eff es a
 runRootExecution = interpret $ \_ -> \case
   PrepareRoot root@(Root contract _ code recipes) -> runExceptT $ do
-    definition@(RootDefinition _ _ _ declarations _ _ outputs registrations policy) <- ExceptT (readRootDefinition code)
+    definition@(RootDefinition _ _ _ declarations _ _ outputs registrations policy purpose) <- ExceptT (readRootDefinition code)
     source <- checked "root.sources" (guestSources RootEntries (files code))
     program <- ExceptT (compileGuest source)
     description <- ExceptT (describeGuest program)
@@ -81,8 +81,8 @@ runRootExecution = interpret $ \_ -> \case
         [(entry,input,result)] -> pure (PreparedQuery (QueryDescriptor name documentation input result) name entry)
         _ -> throwE [errorDiagnostic "query.description" ("Guest did not describe query " ++ name)]
     preparedOutput <- ExceptT (pure (prepareOutputs queries plugins outputs))
-    pure (PreparedRoot root "validate" validatorEntry queries plugins preparedOutput)
-  ValidateRoot (PreparedRoot root selected entry _ plugins _) -> runExceptT $ do
+    pure (PreparedRoot root "validate" validatorEntry queries plugins preparedOutput purpose)
+  ValidateRoot (PreparedRoot root selected entry _ plugins _ _) -> runExceptT $ do
     CheckedValue _ value <- ExceptT (loadRootValueForChecking root)
     output <- ExceptT (Right <$> executeEntry entry value)
     case decodeReport output of
@@ -129,11 +129,11 @@ runRootExecution = interpret $ \_ -> \case
       Right _ -> pure (QueryResult (CheckedValue (contractId result) valueResult) trace)
 
 readBindings :: ReadInput -> (CheckedVocabulary,CompiledEntry,[PreparedQuery])
-readBindings (Complete (PreparedRoot (Root schema _ _ _) _ entry queries _ _)) = (schema,entry,queries)
+readBindings (Complete (PreparedRoot (Root schema _ _ _) _ entry queries _ _ _)) = (schema,entry,queries)
 readBindings (Restricted schema _ entry queries) = (schema,entry,queries)
 
 readSnapshot :: RootStore :> es => ReadInput -> ExceptT [Diagnostic] (Eff es) Value
-readSnapshot (Complete (PreparedRoot root _ _ _ _ _)) = do
+readSnapshot (Complete (PreparedRoot root _ _ _ _ _ _)) = do
   CheckedValue _ value <- ExceptT (loadRootValueForChecking root)
   pure value
 readSnapshot (Restricted _ selected _ _) = checked "mandate.snapshot" (snapshotValue selected)

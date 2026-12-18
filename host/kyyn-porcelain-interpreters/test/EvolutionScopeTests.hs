@@ -40,6 +40,20 @@ evolutionScopeTests manifest = do
       registered refs = code (override ("projections = [" <> refs <> "]")) []
       initial = registered (registration "People.person")
       revised = registered (registration "People.contact")
+  let first = code (override "manifesto = \"One\"") []
+      second = code (override "manifesto = \"Two\"") []
+      mixed = code (override "manifesto = \"Two\", validator = \"New.validate\"") []
+  forM_ [(base,first,Add),(first,second,Modify),(second,base,Remove)] $ \(before,after,change) -> do
+    let claim = change Manifesto
+    (observed,_,_) <- compareTrees before after [[claim]]
+    assert "manifesto change lost" (observed == ScopeReport [[claim]] [SourceEffect claim kb])
+    (unclaimed,_,_) <- compareTrees before after [[Modify DefinitionSource]]
+    assert "manifesto change hidden" (not (null (scopeProblems unclaimed)))
+  (combined,_,_) <- compareTrees base mixed [[Add Manifesto,Modify ValidatorBinding]]
+  assert "mixed manifesto edit" (null (scopeProblems combined))
+  case check base (code (override "manifesto = True") []) [] of
+    Left _ -> pure ()
+    Right _ -> fail "non-text manifesto accepted"
   let governed ref = code (override ("mandates = Some \"" <> ref <> "\"")) []
       installed = governed "Access.policy"
       replacement = governed "Other.policy"

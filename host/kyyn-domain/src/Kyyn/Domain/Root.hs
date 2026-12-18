@@ -47,5 +47,5 @@ data SourceRoot = SourceRoot
 data RootDefinition = RootDefinition
   { attributes :: [String], schemaMetadata :: String, validator :: String
   , queries :: [QueryDefinition], tools :: [ToolDefinition], sources :: FileTree, outputs :: [OutputDefinition]
-  , projections :: [(String,String)], mandateBinding :: Maybe Text }
+  , projections :: [(String,String)], mandateBinding :: Maybe Text, manifesto :: Maybe Text }
   deriving (Eq, Show)

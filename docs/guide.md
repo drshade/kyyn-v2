@@ -268,6 +268,31 @@ captured source material, not accepted KB truth. Fetching does not mutate assert
 an evolution does. Publishing an output changes an external destination, not
 the accepted root.
 
+## Give a KB a manifesto
+
+A manifesto tells a reader what questions this KB can answer. Add a plain
+Dhall `Text` field to the existing record in an evolution's `target/kb.dhall`.
+
+```dhall
+, manifesto = ''
+    We help colleagues find the right person to ask for help.
+    Look here for reporting lines, team responsibilities and skills
+    that people have chosen to share.
+  ''
+```
+
+Declare `Add Manifesto` in `Evolution.hs`. Use `Modify Manifesto` to revise
+the text or `Remove Manifesto` when dropping the field. Declare other
+changes in the same file separately.
+
+Read the accepted manifesto with `kyyn-v2 kb show` or on the web home page.
+Omit the field for a KB without a manifesto. In that case
+`kyyn-v2 --json kb show` returns `null` in `result.manifesto`.
+
+Keep the text suitable for everyone who can reach the KB. Even an anonymous
+reader with no visible assertions can read it. Only mandates determine
+permissions. The manifesto grants none.
+
 ## Create, check and accept an evolution
 
 For a new KB, `kb init` creates an empty root and its first commit using the

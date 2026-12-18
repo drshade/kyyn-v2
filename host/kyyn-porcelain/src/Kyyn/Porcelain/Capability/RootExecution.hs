@@ -1,6 +1,6 @@
 {-# LANGUAGE DataKinds, TypeFamilies #-}
 module Kyyn.Porcelain.Capability.RootExecution
-  ( RootExecution(..), ReadInput(..), readInput, readProjections, PreparedRoot, PreparedOutput(..), prepareRoot, preparedRoot, preparedProjections, preparedQueries, selectQuery, preparedPlugins, preparedOutputs, validateRoot, executeProjection, queryRoot ) where
+  ( RootExecution(..), ReadInput(..), readInput, readProjections, PreparedRoot, PreparedOutput(..), prepareRoot, preparedRoot, preparedManifesto, preparedProjections, preparedQueries, selectQuery, preparedPlugins, preparedOutputs, validateRoot, executeProjection, queryRoot ) where
 
 import Kyyn.Domain.Vocabulary (CheckedVocabulary)
 import Kyyn.Domain.CompiledEntry (CompiledEntry)
@@ -24,7 +24,7 @@ data ReadInput = Complete PreparedRoot
   | Restricted CheckedVocabulary Knowledge CompiledEntry [PreparedQuery]
 
 readInput :: PreparedRoot -> Knowledge -> ReadInput
-readInput (PreparedRoot (Root schema _ _ _) _ entry queries _ _) selected =
+readInput (PreparedRoot (Root schema _ _ _) _ entry queries _ _ _) selected =
   Restricted schema selected entry queries
 
 data RootExecution :: Effect where
@@ -43,7 +43,10 @@ validateRoot :: RootExecution :> es => PreparedRoot -> Eff es (Either [Diagnosti
 validateRoot = send . ValidateRoot
 
 preparedRoot :: PreparedRoot -> Root
-preparedRoot (PreparedRoot root _ _ _ _ _) = root
+preparedRoot (PreparedRoot root _ _ _ _ _ _) = root
+
+preparedManifesto :: PreparedRoot -> Maybe Text
+preparedManifesto (PreparedRoot _ _ _ _ _ _ purpose) = purpose
 
 preparedProjections :: PreparedRoot -> [ProjectionDescriptor]
 preparedProjections = readProjections . Complete
@@ -54,17 +57,17 @@ readProjections source = case entryDescription selected of
   _ -> []
   where
     selected = case source of
-      Complete (PreparedRoot _ _ entry _ _ _) -> entry
+      Complete (PreparedRoot _ _ entry _ _ _ _) -> entry
       Restricted _ _ entry _ -> entry
 
 preparedQueries :: PreparedRoot -> [QueryDescriptor]
-preparedQueries (PreparedRoot _ _ _ queries _ _) = [descriptor | PreparedQuery descriptor _ _ <- queries]
+preparedQueries (PreparedRoot _ _ _ queries _ _ _) = [descriptor | PreparedQuery descriptor _ _ <- queries]
 
 preparedPlugins :: PreparedRoot -> [PreparedPlugin]
-preparedPlugins (PreparedRoot _ _ _ _ plugins _) = plugins
+preparedPlugins (PreparedRoot _ _ _ _ plugins _ _) = plugins
 
 preparedOutputs :: PreparedRoot -> [PreparedOutput]
-preparedOutputs (PreparedRoot _ _ _ _ _ outputs) = outputs
+preparedOutputs (PreparedRoot _ _ _ _ _ outputs _) = outputs
 
 executeProjection :: RootExecution :> es => PreparedRoot -> Text -> [EntityId]
   -> Eff es (Either [Diagnostic] [(EntityId,CheckedValue)])
