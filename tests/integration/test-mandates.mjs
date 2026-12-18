@@ -120,12 +120,13 @@ import qualified Kyyn.Workspace.Target as Target
 evolution :: Evolution Target.Root
 evolution = prepare (pure ()) $ step (Rationale "Introduce sales" []) [Add Manifesto] (pure ())
 `);
-  await serve(['--evolution',introduction.id],async read => {
-    const home = await read('/');
+  op(['check',introduction.id]);
+  await serve([],async read => {
+    assert(!(await read('/')).includes('Sales &lt;script&gt;'));
+    const home = await read('/?evolution='+introduction.id);
     assert(home.includes('Draft manifesto') && home.includes('Sales &lt;script&gt;'));
   });
   assert.equal(call(['kb','show']).result.manifesto,null);
-  op(['check',introduction.id]);
   op(['ready',introduction.id]);
   assert.equal(op(['accept',introduction.id]).result.accepted,true);
   assert.match(JSON.stringify(op(['show',introduction.id]).result),/Manifesto/);
