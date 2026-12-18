@@ -4,8 +4,8 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 
-export async function withMcp(cli,cwd,env,options,test) {
-  const child = spawn(cli,['--json',...options,'mcp','serve'],{cwd,env,timeout:600000});
+export async function withMcp(cli,cwd,env,options,test,serveOptions=[]) {
+  const child = spawn(cli,['--json',...options,'mcp','serve',...serveOptions],{cwd,env,timeout:600000});
   const exit = once(child,'close');
   let stderr = '';
   child.stderr.on('data',data => stderr += data);
