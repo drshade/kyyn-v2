@@ -1,6 +1,8 @@
 {-# LANGUAGE GADTs, TypeApplications, LambdaCase, OverloadedRecordDot #-}
 module Kyyn.Porcelain.Protocol.ToolBroker (executeToolProgram, executeToolProgramCaptured, executeRecordedRecipeProgram, executeInteractiveProgram, ProgramFailure(..), programDiagnostics) where
 
+import Kyyn.Types.Caller (Caller)
+import Kyyn.Types.Guest (InvocationContext(..))
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import Data.Aeson (Value, object)
 import Control.Monad (void)
@@ -45,28 +47,28 @@ programDiagnostics (GuestFailure (FetchError message)) = [errorDiagnostic "tool.
 programDiagnostics (InvocationFailure problems) = problems
 
 executeToolProgram :: (EvidenceStore :> es, PluginRead :> es, GuestExecution :> es, Failure :> es, Judgement.Judgement :> es, Model.ModelTurn :> es)
-  => CompiledEntry -> [PreparedPlugin] -> Maybe ModelConfiguration -> [EvidenceIndex]
+  => Caller -> CompiledEntry -> [PreparedPlugin] -> Maybe ModelConfiguration -> [EvidenceIndex]
   -> Value -> Eff es (Either [Diagnostic] Value)
-executeToolProgram program plugins model captured arguments = fmap (fmap fst)
-  (executeToolProgramCaptured program plugins model captured arguments)
+executeToolProgram caller program plugins model captured arguments = fmap (fmap fst)
+  (executeToolProgramCaptured caller program plugins model captured arguments)
 
 executeToolProgramCaptured :: (EvidenceStore :> es, PluginRead :> es, GuestExecution :> es, Failure :> es, Judgement.Judgement :> es, Model.ModelTurn :> es)
-  => CompiledEntry -> [PreparedPlugin] -> Maybe ModelConfiguration -> [EvidenceIndex]
+  => Caller -> CompiledEntry -> [PreparedPlugin] -> Maybe ModelConfiguration -> [EvidenceIndex]
   -> Value -> Eff es (Either [Diagnostic] (Value, [EvidenceIndex]))
-executeToolProgramCaptured = executeProgram Nothing Nothing Nothing Nothing
+executeToolProgramCaptured caller = executeProgram (WithCaller caller) Nothing Nothing Nothing Nothing
 
 executeRecordedRecipeProgram :: (RecipeRunStore :> es, EvidenceStore :> es, PluginRead :> es, GuestExecution :> es, Failure :> es, Judgement.Judgement :> es, Model.ModelTurn :> es)
   => RecipeRunWriter -> CompiledEntry -> [PreparedPlugin] -> Maybe ModelConfiguration
   -> Value -> Eff es (Either [Diagnostic] Value)
 executeRecordedRecipeProgram writer program plugins model arguments = fmap (fmap fst)
-  (executeProgram (Just (\summary -> void (appendRunEvent writer (FlowObserved summary)))) Nothing Nothing Nothing program plugins model [] arguments)
+  (executeProgram NoCaller (Just (\summary -> void (appendRunEvent writer (FlowObserved summary)))) Nothing Nothing Nothing program plugins model [] arguments)
 
 executeInteractiveProgram :: (PluginLive :> es, FlowJournal :> es, EvidenceStore :> es, PluginRead :> es,
   GuestExecution :> es, Failure :> es, Judgement.Judgement :> es, Model.ModelTurn :> es)
   => FlowJournalIdentity -> (FlowObservation -> Eff es ()) -> (FlowControlCall -> Eff es Value) -> CompiledEntry -> [PreparedPlugin]
   -> Maybe ModelConfiguration -> Value -> Eff es (Either ProgramFailure Value)
 executeInteractiveProgram identity observe control program plugins model arguments = fmap (fmap fst)
-  (executeProgramResult (Just observe) (Just answerJournal) (Just control) (Just answerQuery) program plugins model [] arguments)
+  (executeProgramResult NoCaller (Just observe) (Just answerJournal) (Just control) (Just answerQuery) program plugins model [] arguments)
   where
     answerQuery (ToolLiveQuery plugin kind instanceName methodName inputContract outputContract value) = runExceptT $ do
       (_,ConfiguredConnector _ _ selected config) <- ExceptT (pure (selectedInstance plugin instanceName plugins))
@@ -89,17 +91,17 @@ executeInteractiveProgram identity observe control program plugins model argumen
     answerJournal (SaveJournal key value) = saveCompletion key value >> pure (object [])
 
 executeProgram :: (EvidenceStore :> es, PluginRead :> es, GuestExecution :> es, Failure :> es, Judgement.Judgement :> es, Model.ModelTurn :> es)
-  => Maybe (FlowObservation -> Eff es ()) -> Maybe (JournalCall -> Eff es Value) -> Maybe (FlowControlCall -> Eff es Value) -> Maybe (ToolCall -> Eff es (Either [Diagnostic] Value)) -> CompiledEntry -> [PreparedPlugin] -> Maybe ModelConfiguration -> [EvidenceIndex]
+  => InvocationContext -> Maybe (FlowObservation -> Eff es ()) -> Maybe (JournalCall -> Eff es Value) -> Maybe (FlowControlCall -> Eff es Value) -> Maybe (ToolCall -> Eff es (Either [Diagnostic] Value)) -> CompiledEntry -> [PreparedPlugin] -> Maybe ModelConfiguration -> [EvidenceIndex]
   -> Value -> Eff es (Either [Diagnostic] (Value, [EvidenceIndex]))
-executeProgram observe journal control query program plugins model captured arguments =
-  first programDiagnostics <$> executeProgramResult observe journal control query program plugins model captured arguments
+executeProgram context observe journal control query program plugins model captured arguments =
+  first programDiagnostics <$> executeProgramResult context observe journal control query program plugins model captured arguments
 
 executeProgramResult :: (EvidenceStore :> es, PluginRead :> es, GuestExecution :> es, Failure :> es, Judgement.Judgement :> es, Model.ModelTurn :> es)
-  => Maybe (FlowObservation -> Eff es ()) -> Maybe (JournalCall -> Eff es Value) -> Maybe (FlowControlCall -> Eff es Value) -> Maybe (ToolCall -> Eff es (Either [Diagnostic] Value)) -> CompiledEntry -> [PreparedPlugin] -> Maybe ModelConfiguration -> [EvidenceIndex]
+  => InvocationContext -> Maybe (FlowObservation -> Eff es ()) -> Maybe (JournalCall -> Eff es Value) -> Maybe (FlowControlCall -> Eff es Value) -> Maybe (ToolCall -> Eff es (Either [Diagnostic] Value)) -> CompiledEntry -> [PreparedPlugin] -> Maybe ModelConfiguration -> [EvidenceIndex]
   -> Value -> Eff es (Either ProgramFailure (Value, [EvidenceIndex]))
-executeProgramResult observe journal control query program plugins model captured arguments = runExceptT $ do
+executeProgramResult context observe journal control query program plugins model captured arguments = runExceptT $ do
   (result,contexts) <- ExceptT $ fmap (first InvocationFailure) $ runErrorNoCallStack @[Diagnostic] $ runState @[(ConnectorInstanceRef,EvidenceIndex)] [] $
-    conversation decodeToolFrame program arguments $ \case
+    conversation context decodeToolFrame program arguments $ \case
       call@ToolLiveQuery{} -> case query of
         Nothing -> protocolFailure "Live queries are only available during hosted interactive recipe execution"
         Just respond -> raise (raise (respond call)) >>= either throwError pure

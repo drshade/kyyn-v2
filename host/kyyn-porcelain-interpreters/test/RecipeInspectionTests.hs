@@ -48,7 +48,7 @@ recipeInspectionTests contract = do
       perform format output exit = runPureEff . runFailure
         . interpret (\_ -> \case
             ExecuteCompiled actual input -> do
-              unless (actual == program && eitherDecodeStrict' input == Right (G.Invoke "recipe" (toJSON (G.RenderRecipe format))))
+              unless (actual == program && eitherDecodeStrict' input == Right (G.Invoke "recipe" G.NoCaller (toJSON (G.RenderRecipe format))))
                 (error "Description did not invoke the checked artifact and selected renderer")
               pure (output,exit)
             ExecuteGuest {} -> error "Description installed an interactive guest broker")

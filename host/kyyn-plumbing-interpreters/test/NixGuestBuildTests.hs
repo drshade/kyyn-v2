@@ -66,7 +66,7 @@ main = do
     unless retained (fail "Nix output is not retained")
     -- The compilation scope has already been removed; invocation uses its store output.
     invoked <- run (executeCompiledEntry "validate" program (Lazy.toStrict (encode (object
-      ["operation" .= ("invoke" :: String),"entry" .= ("validate" :: String),
+      ["operation" .= ("invoke" :: String),"context" .= G.NoCaller,"entry" .= ("validate" :: String),
        "argument" .= ([] :: [Value])]))))
     response <- right invoked
     unless (response == "[]") (fail "Built guest validation failed")
@@ -123,7 +123,7 @@ main = do
     let readFor acting = do
           let request = G.MandateRead acting raw
           bytes <- run (executeCompiledEntry "mandates" governedProgram
-            (Lazy.toStrict (encode (G.Invoke G.mandateEntryName (toJSON request))))) >>= right
+            (Lazy.toStrict (encode (G.Invoke G.mandateEntryName G.NoCaller (toJSON request))))) >>= right
           right (decodeMandateReply accepted bytes)
     who <- right (principal "alice")
     actor <- right (principal "assistant")
@@ -137,7 +137,7 @@ main = do
     let checked purpose changes = do
           request <- right (changeRequest who accepted purpose changes)
           bytes <- run (executeCompiledEntry "mandates" governedProgram
-            (Lazy.toStrict (encode (G.Invoke G.mandateEntryName (toJSON request))))) >>= right
+            (Lazy.toStrict (encode (G.Invoke G.mandateEntryName G.NoCaller (toJSON request))))) >>= right
           pure (checkVerdict request bytes)
         own = K.difference expected K.empty
         other = K.difference accepted expected

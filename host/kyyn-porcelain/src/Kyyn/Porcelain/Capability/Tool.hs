@@ -2,6 +2,7 @@
 module Kyyn.Porcelain.Capability.Tool
   ( ToolPreparation(..), ToolExecution(..), PreparedTool(..), prepareTools, prepareToolsFromGuest, executeTool ) where
 
+import Kyyn.Types.Caller (Caller)
 import Data.Aeson (Value)
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
 import Effectful.Dispatch.Dynamic (send)
@@ -24,7 +25,7 @@ data ToolPreparation :: Effect where
 type instance DispatchOf ToolPreparation = Dynamic
 
 data ToolExecution :: Effect where
-  ExecuteTool :: PreparedTool -> Value -> ToolExecution m (Either [Diagnostic] (CheckedValue,[ResolvedBlob]))
+  ExecuteTool :: Caller -> PreparedTool -> Value -> ToolExecution m (Either [Diagnostic] (CheckedValue,[ResolvedBlob]))
 type instance DispatchOf ToolExecution = Dynamic
 
 prepareTools :: ToolPreparation :> es => FileTree -> Eff es (Either [Diagnostic] [PreparedTool])
@@ -32,5 +33,5 @@ prepareTools = send . PrepareTools
 prepareToolsFromGuest :: ToolPreparation :> es => FileTree -> CompiledProgram -> CheckedGuest
   -> Eff es (Either [Diagnostic] [PreparedTool])
 prepareToolsFromGuest code program description = send (PrepareToolsFromGuest code program description)
-executeTool :: ToolExecution :> es => PreparedTool -> Value -> Eff es (Either [Diagnostic] (CheckedValue,[ResolvedBlob]))
-executeTool tool = send . ExecuteTool tool
+executeTool :: ToolExecution :> es => Caller -> PreparedTool -> Value -> Eff es (Either [Diagnostic] (CheckedValue,[ResolvedBlob]))
+executeTool caller tool = send . ExecuteTool caller tool

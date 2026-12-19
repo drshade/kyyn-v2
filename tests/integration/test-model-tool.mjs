@@ -41,13 +41,14 @@ import qualified Data.Text as Text
 import Kyyn.Agentic (Flow, interpret)
 import Kyyn.Connectors (Tool)
 import Kyyn.Plugin (FetchError)
+import Kyyn.Mandate (Caller)
 import Summary (Summary)
 type Input = Text.Text
 type Output = Summary
 summarise :: Flow Text.Text Summary
 summarise = A.draft "Summarise in one sentence"
-summary :: Input -> Tool (Either FetchError Output)
-summary input = interpret summarise input
+summary :: Caller -> Input -> Tool (Either FetchError Output)
+summary _ input = interpret summarise input
 `);
   fs.writeFileSync(path.join(target, 'src/Summary.hs'),
     '{-# LANGUAGE DeriveGeneric, DeriveAnyClass, DerivingStrategies #-}\nmodule Summary where\nimport GHC.Generics (Generic)\nimport Agentic.Contract (Contract)\nimport Data.Text (Text)\ndata Summary = Summary { text :: Text } deriving stock Generic deriving anyclass Contract\n');

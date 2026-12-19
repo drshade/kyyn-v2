@@ -69,11 +69,12 @@ import qualified Data.Text as Text
 import Kyyn.Plugin (FetchError)
 import Kyyn.Connectors (Tool)
 import qualified Kyyn.Connectors as Connectors
+import Kyyn.Mandate (Caller)
 import qualified Kyyn.Plugins.P_transcript_fixture.Meetings as Meetings
 type Input = Text
 type Output = Text
-redactFixture :: Input -> Tool (Either FetchError Output)
-redactFixture key = fmap (fmap (Text.replace "Synthetic Speaker" "Person-1"))
+redactFixture :: Caller -> Input -> Tool (Either FetchError Output)
+redactFixture _ key = fmap (fmap (Text.replace "Synthetic Speaker" "Person-1"))
   (Meetings.transcript Connectors.meetings key)
 `);
   declareSources(draft, 'Redact the captured transcript', ['Add (PluginPackage "transcript-fixture")', 'Add (PluginConfiguration "transcript-fixture")', 'Add (Tool "redactFixture")', 'Add (Module "Helpers")']);

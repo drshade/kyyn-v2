@@ -25,7 +25,7 @@ const snapshot = {
   assertions: [],
   recipes: [['untouched', recipe()], ['weekly', recipe()]],
 };
-const request = snapshot => ({operation: 'invoke', entry: 'Evolution.evolution',
+const request = snapshot => ({operation: 'invoke', context: {tag: 'NoCaller'}, entry: 'Evolution.evolution',
   argument: {snapshot, recipe: 'weekly', explanation: 'Run selected recipe'}});
 const result = await invoke(request(snapshot));
 assert.equal(result.tag, 'Succeeded', JSON.stringify(result));
@@ -39,7 +39,7 @@ assert.deepEqual(recipes.get('weekly').state.value, {runs: '5', reviewed: true})
 assert.deepEqual(recipes.get('untouched').state.value, state.value);
 assert.deepEqual(result.value.steps[1].after.recipes.find(([id]) => id === 'untouched')[1],
   result.value.steps[1].before.recipes.find(([id]) => id === 'untouched')[1]);
-const projected = await invoke({operation: 'invoke', entry: '$evolution.project',
+const projected = await invoke({operation: 'invoke', context: {tag: 'NoCaller'}, entry: '$evolution.project',
   argument: {snapshot, explanation: 'Run selected recipe'}});
 assert.equal(projected.tag, 'Succeeded');
 assert.deepEqual(projected.value.steps[0], result.value.steps[0]);

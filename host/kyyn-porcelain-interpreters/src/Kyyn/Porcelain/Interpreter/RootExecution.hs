@@ -27,7 +27,7 @@ import qualified Kyyn.Types.Guest as G
 import Kyyn.Plumbing.Capability.Failure (Failure, raiseFailure)
 import Kyyn.Plumbing.Capability.GuestCompilation (GuestCompilation, compileGuest, guestSources, GuestSelection(..))
 import Kyyn.Plumbing.Capability.GuestInspection (GuestInspection, describeGuest)
-import Kyyn.Plumbing.Capability.GuestExecution (GuestExecution, executeEntry, executeCompiledEntry)
+import Kyyn.Plumbing.Capability.GuestExecution (GuestExecution, executeEntry, executeEntryWith, executeCompiledEntry)
 import Kyyn.Plumbing.Protocol.Validation (decodeReport)
 import Kyyn.Plumbing.Protocol.Query (decodeAssertionReply)
 import Kyyn.Types.KnowledgeBase (NamedRecipe(..), Lifetime(..), InteractionBindings(..))
@@ -121,7 +121,7 @@ runRootExecution = interpret $ \_ -> \case
       (throwE [errorDiagnostic "query.arguments" (name ++ ": arguments belong to a different contract")])
     _ <- ExceptT (Dhall.encodeValue (contractShape input) arguments)
     value <- readSnapshot source
-    output <- ExceptT (Right <$> executeEntry entry (toJSON (G.QueryInvocation caller value arguments)))
+    output <- ExceptT (Right <$> executeEntryWith (G.WithCaller caller) entry (toJSON (G.QueryInvocation value arguments)))
     (valueResult, trace) <- either (protocolFailure selected) pure (decodeAssertionReply schema output)
     checkedResult <- ExceptT (Right <$> Dhall.encodeValue (contractShape result) valueResult)
     case checkedResult of

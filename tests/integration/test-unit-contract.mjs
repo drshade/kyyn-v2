@@ -34,10 +34,20 @@ metadata = SchemaMetadata [] []
 `);
   fs.writeFileSync(path.join(target, 'src/Tools.hs'), `module Tools where
 import Kyyn.Connectors (Tool)
+import Data.Text (Text, pack)
+import Kyyn.Mandate (Caller(..), Acting(..), principalKey)
 import Kyyn.Plugin (FetchError)
 type Unit = ()
-echo :: Unit -> Tool (Either FetchError Unit)
-echo = pure . Right
+echo :: Caller -> Unit -> Tool (Either FetchError Unit)
+echo _ = pure . Right
+
+type Output = Text
+speaker :: Caller -> Unit -> Tool (Either FetchError Output)
+speaker caller () = pure . Right $ case caller of
+  Anonymous -> pack "anonymous"
+  Operator -> pack "operator"
+  Identified (Direct who) -> principalKey who
+  Identified (OnBehalfOf _ _) -> pack "delegated"
 `);
   for (const name of ['kb.dhall']) {
     const file = path.join(target, name);
@@ -49,14 +59,14 @@ echo = pure . Right
   const original = fs.readFileSync(manifest, 'utf8');
   assert(original.includes(empty));
   fs.writeFileSync(manifest, original.replace(empty,
-    '[{ name = "echo", description = "Echo unit", implementation = "Tools.echo", inputType = "Tools.Unit", resultType = "Tools.Unit" }]'));
+    '[{ name = "echo", description = "Echo unit", implementation = "Tools.echo", inputType = "Tools.Unit", resultType = "Tools.Unit" }, { name = "speaker", description = "Identify caller", implementation = "Tools.speaker", inputType = "Tools.Unit", resultType = "Tools.Output" }]'));
   fs.writeFileSync(path.join(draft.path, 'change/Evolution.hs'), `{-# LANGUAGE OverloadedStrings #-}
 module Evolution where
 import Kyyn.Workspace.Evolution
 import Kyyn.Schema
 import qualified Kyyn.Workspace.Target as After
 evolution :: Evolution After.Root
-evolution = prepare (pure ()) $ step (Rationale "Store a unit marker" []) [Add (Module "RootV2"), Add (AttributeBinding "RootV2.markers"), Modify MetadataBinding, Add (Module "Tools"), Add (Tool "echo")]
+evolution = prepare (pure ()) $ step (Rationale "Store a unit marker" []) [Add (Module "RootV2"), Add (AttributeBinding "RootV2.markers"), Modify MetadataBinding, Add (Module "Tools"), Add (Tool "echo"), Add (Tool "speaker")]
   (zoom assertions (After.assert (entityLiteral "ready") After.markers ()))
 `);
   const shown = cli(['root', 'tool', 'show', 'echo', '--evolution', draft.id]).result;
@@ -69,10 +79,15 @@ evolution = prepare (pure ()) $ step (Rationale "Store a unit marker" []) [Add (
   assert.deepEqual(cli(['root', 'assertion', 'show', 'markers', 'ready']).result.assertions[0].value, {});
   assert.match(fs.readFileSync(path.join(kb, 'root/assertions.jsonl'), 'utf8'), /"record",\[\]/);
   cli(['root', 'tool', 'execute', 'echo', '--input', '{=}']);
+  const speaker = ['root', 'tool', 'execute', 'speaker', '--input'];
+  for (const [flags, expected] of [[[], 'anonymous'], [['--operator'], 'operator'], [['--as', 'alice'], 'alice'], [['--as', 'bob'], 'bob']]) {
+    assert.equal(cli([...flags, ...speaker, '{=}']).result, expected);
+  }
+  cli(['--as', 'alice', ...speaker, '{ caller = "operator" }'], 1);
   for (const input of ['True', '{ extra = True }', '[] : List Bool']) {
     assert(cli(['root', 'tool', 'execute', 'echo', '--input', input], 1).diagnostics.length > 0);
   }
-  console.log('Unit contracts: discovery, tool codecs, fact acceptance, assertion persistence and invalid-input refusal passed.');
+  console.log('Unit contracts: discovery, tool caller isolation, codecs, assertion acceptance, assertion persistence and invalid-input refusal passed.');
 } finally {
   fs.rmSync(temporary, { recursive: true, force: true });
 }

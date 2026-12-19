@@ -52,14 +52,15 @@ import Control.Arrow ((>>>), arr)
 import qualified Data.Text as Text
 import Kyyn.Agentic (Flow, interpret)
 import Kyyn.Connectors (Tool)
+import Kyyn.Mandate (Caller)
 import Kyyn.Plugin (FetchError)
 type Input = Text.Text
 type Output = Integer
 assessment :: Flow Text.Text Integer
 assessment = A.judge (yesNo "Does this require a reply?")
   >>> arr (\\(YesNo p) -> toInteger (basisPoints p))
-assess :: Input -> Tool (Either FetchError Output)
-assess = interpret assessment
+assess :: Caller -> Input -> Tool (Either FetchError Output)
+assess _ = interpret assessment
 `);
   declareSources(draft, 'Assess supplied messages', ['Add (Module "Helpers")', 'Add (Tool "assess")']);
   cli(['evolution', 'check', draft.id]);

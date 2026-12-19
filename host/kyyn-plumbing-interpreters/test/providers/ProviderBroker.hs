@@ -61,7 +61,7 @@ data Scenario = Normal | DirectoryFailure | FileFailure | WrongId | WrongPayload
 
 brokerWith :: Scenario -> (Bytes.ByteString -> String -> String -> Value -> IO (Value,Bytes.ByteString)) -> NativeProgram -> Value -> IO (Maybe Value,[(String,String)],ExitCode)
 brokerWith scenario respondTo (NativeProgram program entry) input =
-  brokerRequest scenario respondTo program (toJSON (G.Invoke entry input))
+  brokerRequest scenario respondTo program (toJSON (G.Invoke entry G.NoCaller input))
 
 brokerRequest :: Scenario -> (Bytes.ByteString -> String -> String -> Value -> IO (Value,Bytes.ByteString)) -> CreateProcess -> Value -> IO (Maybe Value,[(String,String)],ExitCode)
 brokerRequest scenario respondTo program input = do

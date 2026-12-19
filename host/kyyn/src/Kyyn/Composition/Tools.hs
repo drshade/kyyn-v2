@@ -1,6 +1,7 @@
 {-# LANGUAGE DataKinds #-}
 module Kyyn.Composition.Tools (dispatchTools) where
 
+import Kyyn.Domain.Mandate (LocalCaller, ReadCaller(..), readIdentity)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT)
 import qualified Data.Text as Text
 import Effectful (Eff)
@@ -44,8 +45,8 @@ runDiscovery :: Host -> GuestBuildEnvironment -> Eff Discovery a -> IO (Either O
 runDiscovery host settings = runRuntime host settings . runPluginPreparation . runToolPreparation
   . runRootOpening . runWorkspaceSnapshotCodec . runEvolutionStore
 
-dispatchTools :: Host -> Cli.ToolCommand -> SelectedKb -> IO Response
-dispatchTools host command (SelectedKb kb revision _) = withRuntime host $ \settings -> case command of
+dispatchTools :: LocalCaller -> Host -> Cli.ToolCommand -> SelectedKb -> IO Response
+dispatchTools caller host command (SelectedKb kb revision _) = withRuntime host $ \settings -> case command of
   Cli.ListTools workspace -> finish $ fmap (fmap (either refusal (toolListResult . map descriptor))) $
     runDiscovery host settings (listRootTools kb revision workspace)
   Cli.ShowTool name workspace -> finish $ fmap (fmap (either refusal id)) $
@@ -62,7 +63,7 @@ dispatchTools host command (SelectedKb kb revision _) = withRuntime host $ \sett
         . runPluginPreparation . runToolPreparation . runRootOpening . runWorkspaceSnapshotCodec . runEvolutionStore . runToolExecution $ runExceptT $ do
           selected@(PreparedTool (ToolDescriptor _ _ input output) _ _ _) <- ExceptT (selectRootTool kb revision Nothing name)
           value <- ExceptT (decodeValue (contractShape input) (Text.pack arguments))
-          (CheckedValue _ result,blobs) <- ExceptT (executeTool selected value)
+          (CheckedValue _ result,blobs) <- ExceptT (executeTool (readIdentity (LocalRead caller)) selected value)
           rendered <- ExceptT (encodeValue (contractShape output) result)
           pure (methodOutputResult result rendered blobs)
   where descriptor (PreparedTool value _ _ _) = value
