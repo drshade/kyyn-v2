@@ -87,7 +87,12 @@ supplies both the service and represented principal in that order. Never
 infer a person from a grant, the service, a display name or visible rows.
 
 Each registered snapshot query, KB tool and executable recipe or flow
-entry receives this value at invocation. Treat all such results as
+entry receives this value at invocation. Queries and KB tools take it
+first, closed recipes receive it in `RecipeInput`, and interactive entries
+receive a pair of caller and input. Plugin methods, including live queries,
+receive `NoCaller`. A tool can still pass a key as ordinary plugin data.
+
+Treat all such results as
 caller-relative, including those whose implementations ignore the value.
 A single signature avoids two registration paths and an effect for
 discovering identity mid-computation. Ordinary query composition retains
@@ -99,7 +104,12 @@ cannot select or override it. Carry that binding through nested host calls
 and apply the same limits plus any narrower operation restrictions. A KB
 function can compute with arbitrary values in Haskell. None can rebind a
 host operation, reopen knowledge or confer rights. Supplying identity
-does not enable any previously refused operation.
+does not enable any previously refused operation. Governed recipe runs
+and output preparation still require operator mode and see `Operator`.
+The one-turn delegated read binding cannot start or resume a flow.
+
+A [validation example](0011-validation.md) can supply a simulated caller
+only for the pure computation over the complete validation input.
 
 A KB can register an ordinary zero-argument query such as `whoAmI`.
 Resolve the principal against visible data using the KB's own rules.
@@ -454,7 +464,10 @@ Exercise anonymous, operator, unknown and ambiguous matches. Check that
 a hidden relationship stays absent and that supplying a principal as
 business data cannot switch the binding. Exercise nested calls, replay,
 revocation and a different acceptor. Check that the same complete root
-validates identically for each invoker.
+validates identically for each invoker, including examples for different
+represented principals. Reject missing, malformed and unexpected wire
+contexts. Refuse an incompatible saved bundle instead of assuming anonymous
+execution.
 
 ## Consequences and verification
 

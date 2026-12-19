@@ -201,10 +201,10 @@ no full snapshot to fall back to for missing assertions.
 
 The shared operation derives the query or renderer caller from the
 same host selection as the read input. A restricted input cannot be paired
-with another caller. Complete-root executable examples always evaluate
-with `Anonymous` as fixed query data, regardless of who runs validation.
-This internal check still uses the complete prepared root and grants no
-public read. Test named callers separately through application operations.
+with another caller. Complete-root executable examples use a fixed
+caller supplied by the example, regardless of who runs validation. This
+internal check still uses the complete prepared root and grants no
+public read. Test visibility separately through application operations.
 
 ExecuteQuery resolves the root-local name in the prepared snapshot, compares those
 contracts with the supplied descriptor, checks the arguments and invokes the retained
@@ -325,7 +325,7 @@ root therefore retains their meaning after the authoring workspace becomes an
 archive. Deleting or weakening an example is an ordinary visible root change.
 
 Executable examples use a concrete, data-based form. An
-example names a registered snapshot query, its typed arguments and expected
+example names a registered snapshot query, a fixed caller, typed arguments and expected
 typed result. The host does not
 know the query's Haskell types, so it checks these values against its descriptor:
 
@@ -333,6 +333,7 @@ know the query's Haskell types, so it checks these values against its descriptor
 data Example = Example
   { name        :: String
   , query       :: QueryDescriptor
+  , caller      :: Caller
   , arguments   :: CheckedValue
   , expected    :: CheckedValue
   , requirement :: ExampleRequirement
@@ -345,6 +346,11 @@ encodeExample
   :: RootStore :> es
   => Example -> Eff es (Either [Diagnostic] FileTree)
 ```
+
+The author can select a caller to test a query such as `myDirectReports`
+for two different managers. Default to `Anonymous` when authoring. Even
+an operator or delegated example supplies only data to a pure query.
+It cannot launch an operation as that caller or affect the validator.
 
 `Example` is ordinary data. EncodeExample checks its argument and expected-value
 identities and shapes before producing files; two arbitrary `CheckedValue`s are
@@ -398,7 +404,7 @@ author code-based checks in the ordinary validator.
 Checking examples is allowed on structurally readable candidates before they earn
 `Validated`; ordinary browsing still requires validation. Incompatible query
 contracts after schema migration produce actionable diagnostics, not silent skips.
-Persist the example's argument/result values. Metadata records its name, query,
+Persist the example's argument/result values. Metadata records its name, query, caller,
 requirement and explanation. Decode arguments and expected results against the
 selected query's current contracts; a decode failure identifies the example.
 An example whose values decode remains usable after documentation or metadata
