@@ -111,6 +111,28 @@ undone or even interrupted. Late replies are retained as unmatched/closed-wait
 outcomes and never restart a cancelled instance. Existing draft evolutions remain
 available; cancellation neither accepts nor deletes them.
 
+### Preserve the initiator across waits
+
+At a registered interactive entry use `InteractiveFlow (Caller, input) output`.
+The host pairs the [initiating caller](0032-principals-and-mandates.md#supply-the-caller-at-execution)
+with the decoded input. Public references, child requests and model tools
+still take only `input`. The graph stays independent of the caller.
+Capture the binding with the instance before its first step. Children
+inherit it. Knowledge queries and nested KB operations use that binding.
+A responder, operator inspecting the run or worker polling it cannot
+replace the initiator.
+
+Replay supplies the recorded caller and completed results. Never repeat
+an effect to recover identity. Reject incomplete identity records and
+start a new instance for an incompatible bundle. Before fresh work,
+re-establish the initiator's current authority, including both grants
+and host limits for delegation. Keep the captured execution inputs.
+Refuse continuation if authority is revoked, cannot be renewed, or cannot
+cover the required work and retained inputs. A saved operator marker
+cannot authorise a worker. Separately check whoever requests a control
+operation. No worker inherits the controller's rights. These rules
+do not enable governed flow execution where it is otherwise refused.
+
 ### Live query invocation and replay
 
 [ADR 0015](0015-plugins.md#live-query-connector-contract) owns live-query registration,

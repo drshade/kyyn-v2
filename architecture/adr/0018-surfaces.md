@@ -62,6 +62,13 @@ Bind the host-selected context before dispatch to shared operations. The
 same restrictions apply to human and JSON output. A remote request cannot
 choose a local principal or enter operator mode.
 
+Pass the [bound caller](0032-principals-and-mandates.md#supply-the-caller-at-execution)
+through the same operation for CLI, Web and MCP. A delegated MCP call
+inherits its private session binding. Neither discovery nor invocation
+adds an identity argument to the public input contract. A domain field
+called `principal` has no special meaning. A client can discover a
+KB-defined identity query through the ordinary query catalogue.
+
 ### CLI navigation and KB selection
 
 The CLI is a user interface, not an inventory of kernel functions. Use

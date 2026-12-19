@@ -134,13 +134,13 @@ data RootExecution :: Effect where
   ValidateRoot
     :: PreparedRoot -> RootExecution m (Either [Diagnostic] ValidationReport)
   ExecuteQuery
-    :: ReadInput -> QueryDescriptor -> CheckedValue
+    :: Caller -> ReadInput -> QueryDescriptor -> CheckedValue
     -> RootExecution m (Either [Diagnostic] QueryResult)
   ExecuteProjection
     :: ReadInput -> Text -> [EntityId]
     -> RootExecution m (Either [Diagnostic] [(EntityId, CheckedValue)])
   PrepareOutput
-    :: Root -> OutputDescriptor -> CheckedValue -> RootExecution m PreparedOutput
+    :: Caller -> Root -> OutputDescriptor -> CheckedValue -> RootExecution m PreparedOutput
 
 runRootExecution
   :: (RootStore :> es, GuestCompilation :> es,
@@ -198,6 +198,13 @@ bundles the checked vocabulary, visible knowledge and compiled bindings
 from the same snapshot. The opaque `VisibleRoot` binds that input to the
 host-selected KB, accepted revision and caller. The restricted input has
 no full snapshot to fall back to for missing assertions.
+
+The shared operation derives the query or renderer caller from the
+same host selection as the read input. A restricted input cannot be paired
+with another caller. Complete-root executable examples always evaluate
+with `Anonymous` as fixed query data, regardless of who runs validation.
+This internal check still uses the complete prepared root and grants no
+public read. Test named callers separately through application operations.
 
 ExecuteQuery resolves the root-local name in the prepared snapshot, compares those
 contracts with the supplied descriptor, checks the arguments and invokes the retained

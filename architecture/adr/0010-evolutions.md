@@ -503,6 +503,13 @@ delegated authority at acceptance. Stored identity is never a credential.
 Omit provenance for ordinary ungoverned use without an identity. A
 governed proposal missing its capture must be resubmitted.
 
+When a recipe or flow uses its caller to construct proposal values, freeze
+the values and retain the initiating identity as provenance. A reviewer
+or acceptor never substitutes their identity into the computation.
+An open recipe guides an external agent. Its individual invocations use
+their own current binding. The authored edits remain pure and receive
+no ambient caller during checking, replay or acceptance.
+
 A candidate owns one explicit KB/base context, the captured target/change inputs,
 the fixed report and the validated target result. It is a snapshot, not a live
 worktree or executable closure. Checking, examples and acceptance use this same
