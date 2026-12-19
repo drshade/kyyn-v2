@@ -2,7 +2,7 @@
 module Kyyn.Runtime.Guest (Entry, liveConnectorEntry, liveQueryEntry, eventConnectorEntry, eventPollEntry, eventDispatchEntry, targetEvolutionEntry, recipeStateEntry, recipeEntry, interactiveEntry, sourceConnectorEntry, sinkConnectorEntry, toolEntry, configurationEntry, loginEntry, sinkEntry, sinkDefaultsEntry, acquisitionEntry, capturedReadEntry, rootEntry, compiledRoot, withProjections, mandateEntry, projectionEntry, projectedValidationEntry, validationEntry, queryEntry, describeEntry, checkEntries, runGuest) where
 
 import Control.Monad (unless)
-import Kyyn.Mandate (Policy)
+import Kyyn.Mandate (Caller, Policy)
 import qualified Kyyn.Types.Assertion as K
 import qualified Kyyn.Types.Mandate as M
 import qualified Kyyn.AssertionQuery as AQ
@@ -109,7 +109,7 @@ mandateEntry binding selected policy = do
 
 queryEntry :: forall args result. (Contract args, Contract result)
   => Text -> CompiledRoot -> (SchemaMetadata,[Text]) -> (SchemaMetadata,[Text])
-  -> (args -> Query result) -> Either ProjectionError Entry
+  -> (Caller -> args -> Query result) -> Either ProjectionError Entry
 queryEntry name compiled (argumentMetadata,argumentSources) (resultMetadata,resultSources) selected = do
   (root@(DescribedRoot v _ _),handles) <- compiled
   arguments <- compileContract (contract @args)
@@ -118,8 +118,8 @@ queryEntry name compiled (argumentMetadata,argumentSources) (resultMetadata,resu
         (describeContract arguments.description argumentMetadata argumentSources)
         (describeContract result.description resultMetadata resultSources))
       run value = do
-        QueryInvocation rootValue argumentsValue <- Json.parseEither Json.parseJSON value
-        executeQuery v handles (runtimeCodec arguments.codec) (runtimeCodec result.codec) selected rootValue argumentsValue
+        QueryInvocation caller rootValue argumentsValue <- Json.parseEither Json.parseJSON value
+        executeQuery v handles (runtimeCodec arguments.codec) (runtimeCodec result.codec) (selected caller) rootValue argumentsValue
   pure (pureEntry description run)
 
 capturedReadEntry :: forall args payload result. (Contract args, Contract payload, Contract result)

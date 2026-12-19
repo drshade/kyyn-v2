@@ -158,7 +158,7 @@ runKnowledgeBaseInspection = interpret $ \_ -> \case
         case [ (output,descriptor) | Query.PreparedOutput output@(Kyyn.Domain.Output.OutputDefinition actual _ _ _) descriptor _ <- Query.preparedOutputs prepared, actual == name] of
           [(output,descriptor)] -> pure (OutputInspection output descriptor)
           _ -> unknown "output" name
-      QueryRequest name supplied -> do
+      QueryRequest caller name supplied -> do
         declaration@(QueryDefinition _ _ implementation _ _ _ _) <- case
           [query | query@(QueryDefinition actual _ _ _ _ _ _) <- queries, actual == name] of
             [query] -> pure query
@@ -168,7 +168,7 @@ runKnowledgeBaseInspection = interpret $ \_ -> \case
         result <- traverse (\text -> do
           args <- ExceptT (Dhall.decodeValue (contractShape input) text)
           QueryResult (CheckedValue _ value) _ <- ExceptT
-            (Query.queryRoot prepared descriptor (CheckedValue (contractId input) args))
+            (Query.queryRoot caller prepared descriptor (CheckedValue (contractId input) args))
           pure value) supplied
         QueryInspection declaration descriptor <$> source implementation <*> pure result
       ToolRequest name -> do

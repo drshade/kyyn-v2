@@ -3,6 +3,7 @@ module Kyyn.Porcelain.Interpreter.RootStore (runRootStore, readDefinition) where
 
 import Control.Monad (unless, forM)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
+import Data.Aeson.Types (parseEither, parseJSON)
 import Data.Aeson (Value(..), object, (.=))
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as Keys
@@ -215,18 +216,20 @@ decodeFile tree name shape = do
 exampleShape :: Shape
 exampleShape = Record ([(name, Scalar TextScalar) | name <-
   ["name", "query", "explanation"]] ++
-  [("requirement", Union [("Required",Nothing),("Illustrative",Nothing)])])
+  [("caller", Union [("Anonymous",Nothing),("Operator",Nothing),("Direct",Just (Scalar TextScalar)),
+    ("OnBehalfOf",Just (Record [("actor",Scalar TextScalar),("represented",Scalar TextScalar)]))]),
+   ("requirement", Union [("Required",Nothing),("Illustrative",Nothing)])])
 
 exampleDirectory :: String -> String
 exampleDirectory name = "examples/" ++ encoded (Text.pack name) ++ "/"
 
 saveExample :: Dhall.DhallHandling :> es => Example -> Result es FileTree
-saveExample (Example name (QueryDescriptor queryName _ input result) (CheckedValue argId arguments)
+saveExample (Example name (QueryDescriptor queryName _ input result) caller (CheckedValue argId arguments)
     (CheckedValue resultId expected) requirement explanation) = do
   ensure (not (null name)) "Example name must not be empty"
   ensure (argId == contractId input && resultId == contractId result) "Example values belong to different query contracts"
   let prefix = exampleDirectory name
-      metadata = object ["name" .= name, "query" .= queryName,
+      metadata = object ["caller" .= caller, "name" .= name, "query" .= queryName,
         "explanation" .= explanation, "requirement" .= object ["tag" .= show requirement]]
   manifest <- encodeFile (prefix ++ "example.dhall") exampleShape metadata
   args <- encodeFile (prefix ++ "arguments.dhall") (contractShape input) arguments
@@ -256,6 +259,7 @@ loadExamples code descriptors = do
         [d | d@(QueryDescriptor n _ _ _) <- descriptors, n == queryName] of
           [d] -> pure d
           _ -> problem ("Unknown query " ++ queryName ++ "; update the example")
+      caller <- field "caller" values >>= liftChecked . parseEither parseJSON
       requirementTag <- field "requirement" values >>= record >>= field "tag" >>= text
       requirement <- case requirementTag of
         "Required" -> pure Required
@@ -264,5 +268,5 @@ loadExamples code descriptors = do
       explanation <- Text.unpack <$> (field "explanation" values >>= text)
       arguments <- decodeFile code (prefix ++ "arguments.dhall") (contractShape input)
       expected <- decodeFile code (prefix ++ "expected.dhall") (contractShape result)
-      pure (Example name descriptor (CheckedValue (contractId input) arguments)
+      pure (Example name descriptor caller (CheckedValue (contractId input) arguments)
         (CheckedValue (contractId result) expected) requirement explanation)

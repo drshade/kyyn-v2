@@ -1,6 +1,7 @@
 {-# LANGUAGE GADTs, OverloadedStrings, LambdaCase #-}
 module QueryExecutionTests (queryExecutionTests) where
 
+import qualified Kyyn.Types.Caller as C
 import Kyyn.Domain.Mandate
 import Kyyn.Domain.Git (Repository(..), TreePath(..), gitRevision)
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..))
@@ -73,7 +74,7 @@ queryExecutionTests rootContract facts = withSystemTempDirectory "kyyn-query-exe
       execute compilation queryDescriptor arguments = runEff . runFailure . runProcessExecutionIO . runFileSystemIO scope
         . runFixtureExecution shell . gateCompiler compilation . descriptionMock description . runDhallHandling . runRootStore . runPluginPreparation . runRootExecution $ do
           prepared <- prepareRoot root
-          either (pure . Left) (\value -> queryRoot value queryDescriptor arguments) prepared
+          either (pure . Left) (\value -> queryRoot C.Anonymous value queryDescriptor arguments) prepared
       unused = Right (entry "exit 99")
   discovered <- runEff . runFailure . runProcessExecutionIO . runFileSystemIO scope
     . runFixtureExecution shell . gateCompiler (Right (entry "exit 97")) . descriptionMock description
@@ -201,7 +202,7 @@ queryExecutionTests rootContract facts = withSystemTempDirectory "kyyn-query-exe
       forM_ [1 :: Int, 2] $ \_ -> do
         report <- validateRoot prepared
         unless (report == Right (ValidationReport [])) (error "Prepared validator changed its result")
-        result <- queryRoot prepared descriptor args
+        result <- queryRoot C.Anonymous prepared descriptor args
         unless (result == Right (QueryResult (CheckedValue (contractId output) (Bool True)) []))
           (error "Prepared query changed its result")
       _ <- prepareRoot root >>= either (error . show) pure

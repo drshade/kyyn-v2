@@ -12,7 +12,7 @@ import Kyyn.Domain.Diagnostic (Diagnostic, CheckResult(..), errorDiagnostic)
 import Kyyn.Domain.Git (GitRevision)
 import Kyyn.Domain.Guest (ProjectionDescriptor)
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase)
-import Kyyn.Domain.Mandate (ReadCaller, ReadDecision(..))
+import Kyyn.Domain.Mandate (ReadCaller, readIdentity, ReadDecision(..))
 import Kyyn.Domain.Query (ProjectionReport, QueryDescriptor, QueryResult(..))
 import Kyyn.Domain.Root (CheckedValue, Root(..))
 import Kyyn.Domain.Vocabulary (CheckedVocabulary)
@@ -60,8 +60,8 @@ openVisibleRoot kb revision caller = runExceptT $ do
 
 queryVisible :: RootExecution :> es => VisibleRoot -> QueryDescriptor -> CheckedValue
   -> Eff es (Either [Diagnostic] CheckedValue)
-queryVisible (VisibleRoot _ _ _ _ _ _ bindings) descriptor args = do
-  result <- send (ExecuteQuery bindings descriptor args)
+queryVisible (VisibleRoot (_,_,caller) _ _ _ _ _ bindings) descriptor args = do
+  result <- send (ExecuteQuery (readIdentity caller) bindings descriptor args)
   pure (fmap (\(QueryResult value _) -> value) result)
 
 projectVisible :: RootExecution :> es => VisibleRoot -> Text -> Eff es (Either [Diagnostic] ProjectionReport)

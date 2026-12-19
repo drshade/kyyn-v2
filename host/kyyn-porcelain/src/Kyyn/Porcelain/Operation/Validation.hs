@@ -57,12 +57,12 @@ checkPreparedRoot prepared = do
           pure (checkReport (Validated root) (ValidationReport combined))
 
 checkExample :: RootExecution :> es => PreparedRoot -> Example -> Eff es ValidationReport
-checkExample root (Example name descriptor@(QueryDescriptor _ _ input result)
+checkExample root (Example name descriptor@(QueryDescriptor _ _ input result) caller
     arguments@(CheckedValue inputId _) (CheckedValue expectedId expected) requirement _) =
   if inputId /= contractId input || expectedId /= contractId result
     then pure (ValidationReport [diagnostic Error "example.contract" "Example values belong to different query contracts"])
     else do
-      response <- queryRoot root descriptor arguments
+      response <- queryRoot caller root descriptor arguments
       pure $ case response of
         Left diagnostics -> ValidationReport (map locate diagnostics)
         Right (QueryResult (CheckedValue actualId actual) _)

@@ -4,6 +4,7 @@
 {-# LANGUAGE GHC2021, GADTs, OverloadedStrings, OverloadedRecordDot #-}
 module Main (main) where
 
+import qualified Kyyn.Types.Caller as C
 import Control.Monad (unless)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import qualified Kyyn.Types.Assertion as K
@@ -79,7 +80,7 @@ main = do
         unless (null diagnostics) (throwE diagnostics)
         case [query | query@(QueryDescriptor name _ _ _) <- preparedQueries prepared, name == "count"] of
           [query@(QueryDescriptor _ _ input _)] -> do
-            QueryResult (CheckedValue _ result) trace <- ExceptT (queryRoot prepared query (CheckedValue (contractId input) (object [])))
+            QueryResult (CheckedValue _ result) trace <- ExceptT (queryRoot C.Anonymous prepared query (CheckedValue (contractId input) (object [])))
             unless (trace == [AttributeRead (either (error . show) id (K.attributeIdFromText "items"))]) (throwE [errorDiagnostic "test.trace" "Wrong query trace"])
             case preparedOutputs prepared of
               [PreparedOutput _ _ selected@(ConfiguredConnector _ _ PreparedSinkConnector {sinkDefaultOptions = defaults,sinkInputContract = sinkInput} _)] ->

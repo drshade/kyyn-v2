@@ -1,6 +1,7 @@
 {-# LANGUAGE TupleSections, TypeApplications #-}
 module Kyyn.Composition.Queries (dispatchQueries, answerQuery) where
 
+import Kyyn.Domain.Mandate (LocalCaller, ReadCaller(..), readIdentity)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import Data.List (intercalate)
 import qualified Data.Text as Text
@@ -37,8 +38,8 @@ import Kyyn.Surfaces.Queries
 import Kyyn.Surfaces.RootBrowsing (browsingContext)
 import Kyyn.Surfaces.Result (Response(..), refusal)
 
-dispatchQueries :: Host -> Cli.QueryCommand -> SelectedKb -> IO Response
-dispatchQueries host command (SelectedKb kb@(KnowledgeBase repository _) revision _) = withRuntime host $ \settings -> finish $
+dispatchQueries :: LocalCaller -> Host -> Cli.QueryCommand -> SelectedKb -> IO Response
+dispatchQueries caller host command (SelectedKb kb@(KnowledgeBase repository _) revision _) = withRuntime host $ \settings -> finish $
   fmap (fmap (either refusal id)) $
   runRuntime host settings . runPluginPreparation . runToolPreparation . runRootOpening
     . runWorkspaceSnapshotCodec . runEvolutionStore . runRootExecution $ runExceptT $ do
@@ -51,7 +52,7 @@ dispatchQueries host command (SelectedKb kb@(KnowledgeBase repository _) revisio
         (base,root) <- ExceptT (Root.freshDraft kb identity)
         (base,,[]) <$> ExceptT (prepareRoot root)
     -- Once a root is selected, a refusal says what was read and what was not, as a success does.
-    let run descriptor args = fmap (fmap (\(QueryResult value _) -> value)) (queryRoot prepared descriptor args)
+    let run descriptor args = fmap (fmap (\(QueryResult value _) -> value)) (queryRoot (readIdentity (LocalRead caller)) prepared descriptor args)
     answered <- ExceptT (Right <$> runExceptT (answerQuery command (preparedQueries prepared) run))
     let Response outcome value messages diagnostics context = browsingContext base draft (either refusal id answered)
     pure (Response outcome value messages (notices ++ diagnostics) context)

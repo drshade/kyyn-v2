@@ -2,6 +2,7 @@
 module Kyyn.Porcelain.Capability.RootExecution
   ( RootExecution(..), ReadInput(..), readInput, readProjections, PreparedRoot, PreparedOutput(..), prepareRoot, preparedRoot, preparedManifesto, preparedProjections, preparedQueries, selectQuery, preparedPlugins, preparedOutputs, validateRoot, executeProjection, queryRoot ) where
 
+import Kyyn.Types.Caller (Caller)
 import Kyyn.Domain.Vocabulary (CheckedVocabulary)
 import Kyyn.Domain.CompiledEntry (CompiledEntry)
 import Kyyn.Types.Assertion (Knowledge)
@@ -32,7 +33,7 @@ data RootExecution :: Effect where
   ValidateRoot :: PreparedRoot -> RootExecution m (Either [Diagnostic] ValidationReport)
   ExecuteProjection :: ReadInput -> Text -> [EntityId]
     -> RootExecution m (Either [Diagnostic] [(EntityId,CheckedValue)])
-  ExecuteQuery :: ReadInput -> QueryDescriptor -> CheckedValue -> RootExecution m (Either [Diagnostic] QueryResult)
+  ExecuteQuery :: Caller -> ReadInput -> QueryDescriptor -> CheckedValue -> RootExecution m (Either [Diagnostic] QueryResult)
 
 type instance DispatchOf RootExecution = Dynamic
 
@@ -73,8 +74,8 @@ executeProjection :: RootExecution :> es => PreparedRoot -> Text -> [EntityId]
   -> Eff es (Either [Diagnostic] [(EntityId,CheckedValue)])
 executeProjection root name = send . ExecuteProjection (Complete root) name
 
-queryRoot :: RootExecution :> es => PreparedRoot -> QueryDescriptor -> CheckedValue -> Eff es (Either [Diagnostic] QueryResult)
-queryRoot root descriptor = send . ExecuteQuery (Complete root) descriptor
+queryRoot :: RootExecution :> es => Caller -> PreparedRoot -> QueryDescriptor -> CheckedValue -> Eff es (Either [Diagnostic] QueryResult)
+queryRoot caller root descriptor = send . ExecuteQuery caller (Complete root) descriptor
 
 selectQuery :: PreparedRoot -> String -> Either [Diagnostic] QueryDescriptor
 selectQuery prepared name = case [q | q@(QueryDescriptor actual _ _ _) <- preparedQueries prepared, actual == name] of

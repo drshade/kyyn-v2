@@ -1,6 +1,6 @@
 // Disposable committed KB and real locked guest. Direct and delegated reads
 // and assertion, source and policy proposals with bounded review. A second KB
-// verifies self-service skills and live Web refresh. No authentication or external providers.
+// verifies caller-relative queries, self-service skills and live Web refresh. No authentication or external providers.
 import { withMcp } from './lib/mcp.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -551,7 +551,10 @@ evolution = prepare (pure ()) $ step (Rationale "private reasoning" []) [Modify 
   run('git',['init','-q']);
   fs.cpSync(sales,root,{recursive:true});
   write('kb.dhall','('+manifest.replace('"Main.items", "Links.links"','"People.skills", "People.titles"')
-    .replace('"inventory"','"directory"')+') // { mandates = Some "Access.policy" }');
+    .replace('"inventory"','"directory"')
+    .replace('name = "total"', 'name = "mySkills"')
+    .replace(/description = "Sum [^"]+"/, 'description = "My skills"')
+    .replace('Queries.total','Queries.mySkills').replace('Queries.Total','Queries.Skills')+') // { mandates = Some "Access.policy" }');
   write('src/People.hs',`{-# LANGUAGE DataKinds #-}
 module People where
 import Data.Text (Text)
@@ -562,11 +565,22 @@ titles = attribute "titles"
 `);
   write('src/Queries.hs',`module Queries where
 import Data.Text (Text)
+import Kyyn.Mandate (Caller(..), Acting(..), representedPrincipal, principalKey)
+import Kyyn.Schema (entityKey)
 import Kyyn.Root
 type Args = ()
-type Total = Integer
-total :: Args -> Query Total
-total () = fromIntegral . length <$> entities skills
+type Skills = [Text]
+mySkills :: Caller -> Args -> Query Skills
+mySkills Anonymous () = pure ["anonymous"]
+mySkills Operator () = pure ["operator"]
+mySkills caller () = do
+  let service = case caller of
+        Identified (OnBehalfOf actor _) -> [principalKey actor]
+        _ -> []
+  people <- entities skills
+  case [key | key <- people, Just (entityKey key) == (principalKey <$> representedPrincipal caller)] of
+    [person] -> (service <>) <$> values person skills
+    _ -> pure []
 inventory :: EntityProjection [Text]
 inventory = select (with skills) (collectMany skills)
 `);
@@ -578,16 +592,30 @@ policy :: Policy
 policy (Direct who) _ | principalKey who \`elem\` ["alice","bob"] =
   let own = intersection (forAttribute skills) (forEntities ((== principalKey who) . entityKey))
   in Just mempty { knowledge = DataMandate universal own own, createEvolutions = True, acceptEvolutions = True }
+policy (OnBehalfOf service _) _ | principalKey service == "assistant" = Just fullAccess
 policy _ _ = Nothing
 `);
   write('assertions.jsonl','["alice","skills","SQL"]\n["alice","titles","Engineer"]\n["bob","skills","Design"]\n');
   commit();
+  // Same snapshot and visible data, different identities. No user arguments.
+  const mine = ['root','query','execute','mySkills'];
+  for (const [options,expected] of [[[],['anonymous']],[['--operator'],['operator']],[['--as','unknown'],[]]])
+    assert.deepEqual(call([...options,...mine]).result,expected);
+  for (const [person,skillName] of [['alice','SQL'],['bob','Design']]) {
+    assert.deepEqual(call(['--as',person,...mine]).result,[skillName]);
+    await delegated(person,async mcp => {
+      const request = {name:'mySkills',input:{}};
+      await mcp('query_execute',{...request,caller:'operator'},true);
+      assert.deepEqual((await mcp('query_execute',request)).result.value,['assistant',skillName]);
+    });
+  }
   const skill = (action,entity,value,field='skills') =>
     'RootEdit.Edit_'+field+' ((Edit Text).'+action+' { entity = "'+entity+'", value = "'+value+'" })';
   const update = (...edits) => proposal(edits).replace(/let RootEdit = .*\n/,
     'let RootEdit = < Edit_skills : Edit Text | Edit_titles : Edit Text >\n');
   const learn = skill('Assert','alice','Haskell');
   await serve(alice,async read => {
+    assert.deepEqual(JSON.parse(await read('/kb/queries/mySkills',200,true)).result,['SQL']);
     assert(!(await read('/entities/alice')).includes('Haskell'));
     refused(submit(alice,update(learn,skill('Assert','bob','Testing')),1));
     refused(submit(alice,update(skill('Assert','alice','Director','titles')),1));

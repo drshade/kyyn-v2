@@ -1,4 +1,4 @@
-// Installed current-type decoding: a saved example survives a type documentation
+// Installed current-type decoding: a named caller example survives a type documentation
 // edit, while an incompatible result type reports the named example. A malformed
 // guest description exercises the installed host reader with a stub guest. No providers.
 import { declareSources } from './lib/evolution.mjs';
@@ -33,14 +33,17 @@ try {
 module Reporting where
 import GHC.Generics (Generic)
 import Kyyn.Schema
+import Kyyn.Mandate (Caller, representedPrincipal, principalKey)
 import Kyyn.Root (Query)
 type Unit = ()
 -- | The result before its documentation edit.
 data Answer = Answer { count :: Integer } deriving stock Generic deriving anyclass Contract
 metadata :: SchemaMetadata
 metadata = SchemaMetadata [] []
-answer :: Unit -> Query Answer
-answer () = pure (Answer 7)
+answer :: Caller -> Unit -> Query Answer
+answer caller () = case principalKey <$> representedPrincipal caller of
+  Just "alice" -> pure (Answer 7)
+  _ -> error "Expected the fixed example caller"
 `;
   fs.writeFileSync(path.join(target, 'src/Reporting.hs'), source);
   const manifest = path.join(target, 'kb.dhall');
@@ -50,7 +53,7 @@ answer () = pure (Answer 7)
   fs.writeFileSync(manifest, original.replace(empty, 'queries = [{ name = "answer", description = "Saved example", implementation = "Reporting.answer", inputType = "Reporting.Unit", inputMetadata = "Reporting.metadata", resultType = "Reporting.Answer", resultMetadata = "Reporting.metadata" }]'));
   const example = path.join(target, 'examples/answer');
   fs.mkdirSync(example, { recursive: true });
-  fs.writeFileSync(path.join(example, 'example.dhall'), '{ name = "answer", query = "answer", explanation = "Seven items", requirement = < Required | Illustrative >.Required }');
+  fs.writeFileSync(path.join(example, 'example.dhall'), '{ name = "answer", query = "answer", caller = < Anonymous | Operator | Direct : Text | OnBehalfOf : { actor : Text, represented : Text } >.Direct "alice", explanation = "Seven items", requirement = < Required | Illustrative >.Required }');
   fs.writeFileSync(path.join(example, 'arguments.dhall'), '{=}');
   fs.writeFileSync(path.join(example, 'expected.dhall'), '{ count = +7 }');
   declareSources(draft, 'Save a reporting example', ['Add (Module "Reporting")', 'Add (Query "answer")', 'Add (Example "answer")']);

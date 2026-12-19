@@ -1,11 +1,12 @@
 {-# LANGUAGE GADTs, LambdaCase, OverloadedStrings #-}
 module ValidationTests (validationTests) where
 
+import qualified Kyyn.Types.Caller as C
 import GuestFixture (fixtureProgram)
 import Kyyn.Domain.Mandate
 import Kyyn.Domain.Guest (checkGuest)
 import qualified Kyyn.Types.Guest as G
-import Kyyn.Types.Mandate (principal, Purpose(..))
+import Kyyn.Types.Mandate (Acting(..), principal, Purpose(..))
 import Kyyn.Plumbing.Protocol.Mandate (changeRequest)
 import qualified Data.ByteString.Lazy as Lazy
 import Kyyn.Plumbing.Capability.GuestExecution (GuestExecution(..))
@@ -50,7 +51,7 @@ validationTests contract facts = do
       input = either (error . show) id (checkContract (scalar "Text" D.TextScalar) (SchemaMetadata [] []))
       result = either (error . show) id (checkContract (scalar "Bool" D.BoolScalar) (SchemaMetadata [] []))
       descriptor = QueryDescriptor "isDone" "Done?" input result
-      expectation name requirement expected = Example name descriptor
+      expectation name requirement expected = Example name descriptor C.Anonymous
         (CheckedValue (contractId input) (String "todo-001")) (CheckedValue (contractId result) (Bool expected)) requirement "A completed todo"
       example = expectation "Done 🦋" Required True
       storage operation = runPureEff (runDhallHandling (runRootStore operation))
@@ -59,6 +60,13 @@ validationTests contract facts = do
   unless (all (\(p,_) -> "examples/~" `isPrefixOf` relativeName p) (files encoded))
     (fail "Non-ASCII example name was not escaped")
   unless (storage (readExamples root [descriptor]) == Right [example]) (fail "Example round trip changed values or contracts")
+  let who = either (error . show) id . principal
+  forM_ [C.Operator, C.Identified (Direct (who "alice")),
+         C.Identified (OnBehalfOf (who "agent") (who "alice"))] $ \identity -> do
+    let sample = example { caller = identity }
+    saved <- either (fail . show) pure (storage (encodeExample sample))
+    unless (storage (readExamples (Root contract facts saved []) [descriptor]) == Right [sample])
+      (fail "Example caller lost on disk")
   forM_ ["index", "CON", "a/b", "example", "other"] $ \name -> do
     let sample = expectation name Required True
     saved <- either (fail . show) pure (storage (encodeExample sample))
@@ -103,7 +111,7 @@ validationTests contract facts = do
   presentationChanged <- either (fail . show) pure
     (checkContract (scalar "Bool" D.BoolScalar) (SchemaMetadata [RoleDecl "badge" "Changed presentation" Badge] []))
   case storage (readExamples root [QueryDescriptor "isDone" "" input presentationChanged]) of
-    Right [Example _ (QueryDescriptor _ _ _ current) _ (CheckedValue identity (Bool True)) _ _]
+    Right [Example _ (QueryDescriptor _ _ _ current) _ _ (CheckedValue identity (Bool True)) _ _]
       | current == presentationChanged && identity == contractId presentationChanged -> pure ()
     other -> fail ("Current query metadata prevented decoding a readable example: " ++ show other)
   let original = V.vocabulary contract
@@ -122,7 +130,7 @@ validationTests contract facts = do
     case storage (readExamples (Root contract facts bad []) [descriptor]) of
       Left _ -> pure ()
       _ -> fail "Malformed example files accepted"
-  let wrong = Example "wrong" descriptor (CheckedValue (contractId result) (Bool True))
+  let wrong = Example "wrong" descriptor C.Anonymous (CheckedValue (contractId result) (Bool True))
         (CheckedValue (contractId result) (Bool True)) Required ""
   case storage (encodeExample wrong) of Left _ -> pure (); _ -> fail "Wrong value contract persisted"
   let noExamples = Root contract facts (tree []) []
@@ -205,8 +213,8 @@ executionMock expectedRoot descriptor codeResult report actual = interpret $ \_ 
   PrepareRoot root -> same root >> pure (fmap (\() -> PreparedRoot root "validator" unused [PreparedQuery descriptor "query" unused] [] [] Nothing) codeResult)
   ValidateRoot root -> same (preparedRoot root) >> pure (Right report)
   ExecuteProjection {} -> error "Unexpected projection execution"
-  ExecuteQuery Restricted{} _ _ -> error "Validation used a restricted snapshot"
-  ExecuteQuery (Complete root) query _ -> do
+  ExecuteQuery _ Restricted{} _ _ -> error "Validation used a restricted snapshot"
+  ExecuteQuery _ (Complete root) query _ -> do
     same (preparedRoot root)
     unless (query == descriptor) (error "Example used an unexpected query descriptor")
     let QueryDescriptor _ _ _ result = descriptor
@@ -221,7 +229,7 @@ failingExecution failure = interpret $ \_ -> \case
   PrepareRoot root -> pure (Right (PreparedRoot root "validator" (error "Unexpected bytecode use") [] [] [] Nothing))
   ValidateRoot _ -> raiseFailure failure
   ExecuteProjection {} -> error "Unexpected projection execution"
-  ExecuteQuery _ _ _ -> error "Example ran after failed validation"
+  ExecuteQuery {} -> error "Example ran after failed validation"
 
 scalar :: Text.Text -> D.ScalarKind -> D.Description
 scalar name kind = D.ScalarDescription (D.TypeIdentity "fixture" "Fixture" name []) kind name []

@@ -154,7 +154,7 @@ const guestPackages = {
     'Kyyn.Types.LiveQuery', 'Kyyn.Types.Plugin', 'Kyyn.Types.Program', 'Kyyn.Types.SchemaMetadata',
     'Language.Haskell.TH', 'System.Directory', 'System.FilePath', 'System.Process'],
   'kyyn-types': [
-    'Kyyn.Types.Mandate', 'Kyyn.Types.Projection', 'Control.Applicative', 'Agentic.Aeson', 'Kyyn.Types.Assertion.Snapshot', 'Data.Map.Strict', 'Kyyn.Types.Vocabulary', 'Kyyn.Types.Assertion',
+    'Kyyn.Types.Caller', 'Kyyn.Types.Mandate', 'Kyyn.Types.Projection', 'Control.Applicative', 'Agentic.Aeson', 'Kyyn.Types.Assertion.Snapshot', 'Data.Map.Strict', 'Kyyn.Types.Vocabulary', 'Kyyn.Types.Assertion',
     'Data.ByteString.Builder', 'Data.Set', 'Kyyn.Types.Assertion.Value', 'Kyyn.Types.Blob', 'Kyyn.Types.Wire',
     'Agentic.Codec', 'Agentic.Contract', 'Agentic.Journal', 'Agentic.Questions', 'Agentic.Schema', 'Agentic.Value',
     'Control.DeepSeq', 'Control.Monad', 'Crypto.Hash.SHA256', 'Data.Aeson', 'Data.Aeson.Key', 'Data.Aeson.KeyMap',
@@ -167,7 +167,7 @@ const guestPackages = {
     'Kyyn.Types.SchemaMetadata', 'Kyyn.Types.StoredShape', 'Numeric', 'Numeric.Natural', 'Text.Read',
     'Type.Reflection'],
   'kyyn-sdk': [
-    'Kyyn.Types.Mandate',
+    'Kyyn.Types.Caller', 'Kyyn.Types.Mandate',
     'Kyyn.AssertionEdit', 'Kyyn.AssertionQuery', 'Kyyn.Types.Projection', 'Data.Map.Strict', 'Data.List.NonEmpty', 'Kyyn.Types.Vocabulary', 'Kyyn.Types.Assertion.Snapshot', 'Kyyn.Attribute', 'Kyyn.Types.Assertion', 'Kyyn.Types.Assertion.Value',
     'Agentic', 'Agentic.Aeson', 'Agentic.Codec', 'Agentic.Contract', 'Agentic.Questions', 'Agentic.Schema',
     'Agentic.Value', 'Control.Lens', 'Control.Monad', 'Control.Monad.Trans.Class', 'Control.Monad.Trans.Except',
