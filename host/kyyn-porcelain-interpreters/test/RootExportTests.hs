@@ -148,7 +148,7 @@ checkingMock expected = interpret $ \_ -> \case
   PrepareRoot root -> same root >> pure (Right (PreparedRoot root "validator" (error "Unexpected bytecode use") [] [] [] Nothing))
   ValidateRoot root -> same (preparedRoot root) >> pure (Right (ValidationReport []))
   ExecuteProjection {} -> error "Unexpected projection execution"
-  ExecuteQuery _ _ _ -> error "Unexpected query in export fixture"
+  ExecuteQuery {} -> error "Unexpected query in export fixture"
   where
     same :: Root -> Eff xs ()
     same root = unless (root == expected) (error "Validation switched roots")

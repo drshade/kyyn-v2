@@ -23,12 +23,13 @@ try {
 import Data.Text (Text)
 import GHC.Generics (Generic)
 import Kyyn.Schema
+import Kyyn.Mandate (Caller)
 import Kyyn.Root (Query)
 data Heading = Heading { title :: Text } deriving stock Generic deriving anyclass Contract
 metadata :: SchemaMetadata
 metadata = SchemaMetadata [] []
-page :: Heading -> Query Text
-page (Heading title) = pure title
+page :: Caller -> Heading -> Query Text
+page _ (Heading title) = pure title
 `);
  const manifest=path.join(target,'kb.dhall');
  const original=fs.readFileSync(manifest,'utf8');

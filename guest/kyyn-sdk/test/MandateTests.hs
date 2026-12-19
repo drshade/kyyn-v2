@@ -55,8 +55,8 @@ mandateTests = do
         view <- right (M.visible m base)
         snapshot <- right (open view)
         pure (Q.runQueryOn snapshot pipeline)
-  forM_ [(M.As sarah,5),(M.As james,3),(M.As mike,8),(M.As unknown,0),(M.Anonymous,0),
-         (M.Operator,8),(M.As bot,0),(M.Delegated bot sarah fullAccess,5),
+  forM_ [(M.As sarah,5),(M.As james,3),(M.As mike,8),(M.As unknown,0),(M.WithoutPrincipal,0),
+         (M.AsOperator,8),(M.As bot,0),(M.Delegated bot sarah fullAccess,5),
          (M.Delegated bot mike (readOnly (amountsFor root (person james))),3),
          (M.Delegated bot unknown fullAccess,0),(M.Delegated bot mike mempty,0)] $ \(caller,expected) -> do
     actual <- totalOn facts (grant caller)
@@ -65,10 +65,10 @@ mandateTests = do
   current <- right (open reassigned)
   after <- traverse (totalOn reassigned . grantFor current . M.As) [sarah,james,mike]
   check "Stale ownership grant" (after == [0,8,8])
-  forM_ [M.Anonymous,M.As unknown,M.Operator] $ \caller -> do
+  forM_ [M.WithoutPrincipal,M.As unknown,M.AsOperator] $ \caller -> do
     check "Unregistered default" (M.visible (M.resolve caller fullAccess Nothing) facts == Right facts)
     check "Host limit lost" (M.visible (M.resolve caller mempty Nothing) facts == Right K.empty)
-  check "Operator invoked policy" (M.visible (M.resolve M.Operator fullAccess (error "policy evaluated")) facts == Right facts)
+  check "Operator invoked policy" (M.visible (M.resolve M.AsOperator fullAccess (error "policy evaluated")) facts == Right facts)
   let sales = grant (M.As sarah) <> grant (M.As james)
   check "Policy relationships leaked" (fmap (length . K.assertions) (M.visible sales facts) == Right 2)
   changed <- right (H.assert one amount 6 facts)

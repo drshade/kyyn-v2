@@ -3,6 +3,7 @@ module Kyyn.Porcelain.Interpreter.RootStore (runRootStore, readDefinition) where
 
 import Control.Monad (unless, forM)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
+import Data.Aeson.Types (parseEither, parseJSON)
 import Data.Aeson (Value(..), object, (.=))
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as Keys
@@ -12,7 +13,7 @@ import Data.List (nub, sort, isPrefixOf, isSuffixOf, stripPrefix)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text
-import Kyyn.Domain.StoragePath (encodeComponent)
+import Kyyn.Domain.StoragePath (decodeComponent, encodeComponent)
 import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret)
 import Kyyn.Domain.Contract
@@ -215,18 +216,20 @@ decodeFile tree name shape = do
 exampleShape :: Shape
 exampleShape = Record ([(name, Scalar TextScalar) | name <-
   ["name", "query", "explanation"]] ++
-  [("requirement", Union [("Required",Nothing),("Illustrative",Nothing)])])
+  [("caller", Union [("Anonymous",Nothing),("Operator",Nothing),("Direct",Just (Scalar TextScalar)),
+    ("OnBehalfOf",Just (Record [("actor",Scalar TextScalar),("represented",Scalar TextScalar)]))]),
+   ("requirement", Union [("Required",Nothing),("Illustrative",Nothing)])])
 
 exampleDirectory :: String -> String
 exampleDirectory name = "examples/" ++ encoded (Text.pack name) ++ "/"
 
 saveExample :: Dhall.DhallHandling :> es => Example -> Result es FileTree
-saveExample (Example name (QueryDescriptor queryName _ input result) (CheckedValue argId arguments)
+saveExample (Example name (QueryDescriptor queryName _ input result) caller (CheckedValue argId arguments)
     (CheckedValue resultId expected) requirement explanation) = do
   ensure (not (null name)) "Example name must not be empty"
   ensure (argId == contractId input && resultId == contractId result) "Example values belong to different query contracts"
   let prefix = exampleDirectory name
-      metadata = object ["name" .= name, "query" .= queryName,
+      metadata = object ["caller" .= caller, "name" .= name, "query" .= queryName,
         "explanation" .= explanation, "requirement" .= object ["tag" .= show requirement]]
   manifest <- encodeFile (prefix ++ "example.dhall") exampleShape metadata
   args <- encodeFile (prefix ++ "arguments.dhall") (contractShape input) arguments
@@ -243,19 +246,22 @@ loadExamples code descriptors = do
   ensure (sort paths == sort expectedPaths) "Each example must contain exactly example.dhall, arguments.dhall and expected.dhall"
   forM directories $ \directory -> do
     let prefix = "examples/" ++ directory ++ "/"
-    values <- decodeFile code (prefix ++ "example.dhall") exampleShape >>= record
-    name <- Text.unpack <$> (field "name" values >>= text)
+    -- Use the path for diagnostics even when metadata itself cannot decode.
+    location <- liftChecked (decodeComponent directory)
     let withLocation action = ExceptT $ do
           outcome <- runExceptT action
           pure (either (Left . map (\(Diagnostic level diagnosticCode message _) ->
-            Diagnostic level diagnosticCode message (Just (ExampleLocation (Text.pack name))))) Right outcome)
+            Diagnostic level diagnosticCode message (Just (ExampleLocation location)))) Right outcome)
     withLocation $ do
-      ensure (not (null name) && prefix == exampleDirectory name) "Example name does not match its directory"
+      values <- decodeFile code (prefix ++ "example.dhall") exampleShape >>= record
+      name <- Text.unpack <$> (field "name" values >>= text)
+      ensure (not (null name) && Text.pack name == location) "Example name does not match its directory"
       queryName <- Text.unpack <$> (field "query" values >>= text)
       descriptor@(QueryDescriptor _ _ input result) <- case
         [d | d@(QueryDescriptor n _ _ _) <- descriptors, n == queryName] of
           [d] -> pure d
           _ -> problem ("Unknown query " ++ queryName ++ "; update the example")
+      caller <- field "caller" values >>= liftChecked . parseEither parseJSON
       requirementTag <- field "requirement" values >>= record >>= field "tag" >>= text
       requirement <- case requirementTag of
         "Required" -> pure Required
@@ -264,5 +270,5 @@ loadExamples code descriptors = do
       explanation <- Text.unpack <$> (field "explanation" values >>= text)
       arguments <- decodeFile code (prefix ++ "arguments.dhall") (contractShape input)
       expected <- decodeFile code (prefix ++ "expected.dhall") (contractShape result)
-      pure (Example name descriptor (CheckedValue (contractId input) arguments)
+      pure (Example name descriptor caller (CheckedValue (contractId input) arguments)
         (CheckedValue (contractId result) expected) requirement explanation)

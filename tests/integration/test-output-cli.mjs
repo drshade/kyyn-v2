@@ -31,13 +31,14 @@ try {
 module Reporting where
 import Data.Text (Text)
 import Kyyn.Schema
+import Kyyn.Mandate (Caller)
 import Kyyn.Root (Query)
 type Input = Text
 type Output = Text
 metadata :: SchemaMetadata
 metadata = SchemaMetadata [] []
-page :: Input -> Query Output
-page title = pure ("<!doctype html><title>" <> title <> "</title><h1>雪</h1>")
+page :: Caller -> Input -> Query Output
+page _ title = pure ("<!doctype html><title>" <> title <> "</title><h1>雪</h1>")
 `);
   const manifest = path.join(target, 'kb.dhall');
   const original = fs.readFileSync(manifest, 'utf8');
@@ -100,7 +101,7 @@ in [{ name = "website", binding = "website", connector = Connector.File { path =
   const invalidDraft = cli(['evolution', 'new', 'wrong-output-type']).result;
   const wrongModule = path.join(invalidDraft.path, 'target/src/Reporting.hs');
   fs.writeFileSync(wrongModule, fs.readFileSync(wrongModule, 'utf8').replace('type Output = Text', 'type Output = Integer')
-    .replace('page title = pure ("<!doctype html><title>" <> title <> "</title><h1>雪</h1>")', 'page _ = pure 42'));
+    .replace('page _ title = pure ("<!doctype html><title>" <> title <> "</title><h1>雪</h1>")', 'page _ _ = pure 42'));
   declareSources(invalidDraft, 'Change the output type', ['Modify (Module "Reporting")']);
   const wrongResult = cli(['evolution', 'check', invalidDraft.id], 1);
   assert(wrongResult.diagnostics.some(d => d.code === 'guest.build'));

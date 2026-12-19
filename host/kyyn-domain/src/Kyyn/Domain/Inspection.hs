@@ -5,6 +5,7 @@ module Kyyn.Domain.Inspection
   , ConfigurationInspection(..), ConnectorDeclarationInspection(..), ConnectorKind(..), CatalogueInspection(..)
   , ConnectorInspection(..), EvidenceItemInspection(..), LocalInspection(..) ) where
 
+import Kyyn.Types.Caller (Caller)
 import Kyyn.Domain.Contract (CheckedContract)
 import Kyyn.Domain.Diagnostic (Diagnostic)
 import Kyyn.Domain.Evidence (Evidence, EvidenceId)
@@ -43,7 +44,7 @@ data EvolutionInspection
   | UnreadableReport EvolutionSummary [Diagnostic]
 
 -- Requests describe entries; only QueryRequest with an input executes a query.
-data DeclarationRequest = QueryRequest String (Maybe Text) | ToolRequest String | RecipeRequest Text | PluginRequest Text | OutputRequest String
+data DeclarationRequest = QueryRequest Caller String (Maybe Text) | ToolRequest String | RecipeRequest Text | PluginRequest Text | OutputRequest String
 
 data ImplementationSource = ImplementationSource Text (Maybe Text)
 

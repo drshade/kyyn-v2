@@ -8,6 +8,7 @@ module Kyyn.Types.Guest
   , MandateRead(..), MandateReply(..), MandateCheck(..), MandateVerdict(..), mandateEntryName, describeContract
   ) where
 
+import Kyyn.Types.Caller (Caller)
 import Control.Applicative ((<|>))
 import Data.Aeson (ToJSON(..), FromJSON(..), Value(..), object, (.=), (.:), withObject, withText)
 import Data.Text (Text)
@@ -128,12 +129,12 @@ instance FromJSON MandateReply where
     MandateReply <$> fields .: "assertions" <*> fields .: "structure" <*> fields .: "manageMandates"
       <*> fields .: "createEvolutions" <*> fields .: "acceptEvolutions"
 
-data QueryInvocation = QueryInvocation Value Value deriving (Eq, Show)
+data QueryInvocation = QueryInvocation Caller Value Value deriving (Eq, Show)
 instance ToJSON QueryInvocation where
-  toJSON (QueryInvocation root arguments) = object ["root" .= root,"arguments" .= arguments]
+  toJSON (QueryInvocation caller root arguments) = object ["caller" .= caller,"root" .= root,"arguments" .= arguments]
 instance FromJSON QueryInvocation where
-  parseJSON = exactObject "query invocation" ["root","arguments"] $ \fields ->
-    QueryInvocation <$> fields .: "root" <*> fields .: "arguments"
+  parseJSON = exactObject "query invocation" ["caller","root","arguments"] $ \fields ->
+    QueryInvocation <$> fields .: "caller" <*> fields .: "root" <*> fields .: "arguments"
 
 data CapturedInvocation = CapturedInvocation
   { capturedArguments :: Value, capturedSnapshot :: Text } deriving (Eq, Show)

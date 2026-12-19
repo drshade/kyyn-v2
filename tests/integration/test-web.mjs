@@ -82,6 +82,7 @@ import qualified Data.Text as Text
 import GHC.Generics (Generic)
 import Data.Text (Text)
 import Kyyn.Schema
+import Kyyn.Mandate (Caller)
 import Kyyn.Root
 import Schema (Todo(..))
 type Input = ()
@@ -104,15 +105,15 @@ identical :: EntityProjection Bool
 identical = select (with todos) (const True <$> subject)
 broken :: EntityProjection Text
 broken = select (with todos) ((\\_ _ -> error "bad card") <$> include pure <*> include pure)
-titles :: Input -> Query Output
-titles () = do
+titles :: Caller -> Input -> Query Output
+titles _ () = do
   ids <- entities todos
   rows <- traverse (\\key -> lookupOne key todos) ids
   pure [t | Just (Todo t _) <- rows]
-echoTask :: Todo -> Query Todo
-echoTask = pure
-never :: Input -> Query Output
-never _ = error "QUERY_MUST_NOT_RUN_WITHOUT_INPUT"
+echoTask :: Caller -> Todo -> Query Todo
+echoTask _ = pure
+never :: Caller -> Input -> Query Output
+never _ _ = error "QUERY_MUST_NOT_RUN_WITHOUT_INPUT"
 `);
   write(path.join(target,'src/DemoTools.hs'),`module DemoTools where
 import Data.Text (Text)

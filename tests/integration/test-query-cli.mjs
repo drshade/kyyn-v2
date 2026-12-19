@@ -34,16 +34,17 @@ try {
 module Reporting where
 import Kyyn.Schema
 import Data.Text (Text)
+import Kyyn.Mandate (Caller)
 import Kyyn.Root (Query)
 type Unit = ()
 type Input = Text
 type Output = Text
 metadata :: SchemaMetadata
 metadata = SchemaMetadata [] []
-hello :: Unit -> Query Output
-hello () = pure "Hello from the KB"
-echo :: Input -> Query Output
-echo = pure
+hello :: Caller -> Unit -> Query Output
+hello _ () = pure "Hello from the KB"
+echo :: Caller -> Input -> Query Output
+echo _ = pure
 `);
   const manifest = path.join(target, 'kb.dhall');
   const original = fs.readFileSync(manifest, 'utf8');
@@ -117,7 +118,7 @@ echo = pure
   assert.equal(cli(['root', 'query', 'execute', 'hello', '--evolution', edit.id], 1).diagnostics[0].code, 'evolution.no-candidate');
 
   // A refusal after the root is selected keeps its context and the hint towards the draft.
-  rewrite('echo = pure', 'echo = pure\ndraftOnly :: Unit -> Query Output\ndraftOnly () = pure "Only in the draft"');
+  rewrite('echo _ = pure', 'echo _ = pure\ndraftOnly :: Caller -> Unit -> Query Output\ndraftOnly _ () = pure "Only in the draft"');
   const draftManifest = path.join(edit.path, 'target/kb.dhall');
   fs.writeFileSync(draftManifest, fs.readFileSync(draftManifest, 'utf8').replace(declaration('echo', 'Input'), `${declaration('echo', 'Input')}, ${declaration('draftOnly', 'Unit')}`));
   const unknown = cli(['root', 'query', 'execute', 'draftOnly'], 1);

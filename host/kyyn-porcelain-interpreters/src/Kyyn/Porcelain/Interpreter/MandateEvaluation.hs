@@ -1,6 +1,7 @@
 {-# LANGUAGE GADTs, LambdaCase #-}
 module Kyyn.Porcelain.Interpreter.MandateEvaluation (runMandateEvaluation, registration) where
 
+import Kyyn.Types.Caller (Caller(..))
 import Control.Monad (unless)
 import Kyyn.Domain.SourceProposal (coversSource)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
@@ -117,11 +118,10 @@ evaluate caller validated request = do
                 Nothing | DelegatedRead {} <- caller -> throwE refused
                 Nothing -> pure unrestricted
                 Just binding -> governed who accepted binding
-        case caller of
-          LocalRead LocalOperator -> pure unrestricted
-          LocalRead Unspecified -> ordinary Nothing
-          LocalRead (Impersonate principal) -> ordinary (Just (Direct principal))
-          DelegatedRead actor person -> ordinary (Just (OnBehalfOf actor person))
+        case readIdentity caller of
+          Operator -> pure unrestricted
+          Anonymous -> ordinary Nothing
+          Identified acting -> ordinary (Just acting)
   -- Exceptions, build diagnostics and malformed replies may contain hidden data.
   catchError @OperationalFailure (either (const (Left refused)) Right <$> evaluateRequest)
     (\_ _ -> pure (Left refused))

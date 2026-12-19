@@ -9,7 +9,7 @@ import Lucid (Html)
 import Kyyn.Configuration (Host, SelectedKb(..), selectForCommand, mandateRefusal)
 import qualified Kyyn.Composition.Mandate as Mandate
 import Kyyn.Domain.Git (revisionName)
-import Kyyn.Domain.Mandate (ReadCaller(..), LocalCaller, ReadDecision(..))
+import Kyyn.Domain.Mandate (readIdentity, ReadCaller(..), LocalCaller, ReadDecision(..))
 import Kyyn.Domain.Query (ProjectionReport(..))
 import Kyyn.Porcelain.Operation.VisibleRoot
 import Kyyn.Composition.Runtime
@@ -156,7 +156,7 @@ inspectPage host scope caller draft path parameters = case selection of
                 PluginTypePage name _ _ _ -> Just <$> (ExceptT (pure snapshot) >>= \current -> ExceptT (inspectDeclaration current (PluginRequest name)))
                 OutputPage name -> Just <$> (ExceptT (pure snapshot) >>= \current -> ExceptT (inspectDeclaration current (OutputRequest name)))
                 OutputTypePage name _ _ -> Just <$> (ExceptT (pure snapshot) >>= \current -> ExceptT (inspectDeclaration current (OutputRequest name)))
-                QueryPage name input -> Just <$> (ExceptT (pure snapshot) >>= \current -> ExceptT (inspectDeclaration current (QueryRequest name input)))
+                QueryPage name input -> Just <$> (ExceptT (pure snapshot) >>= \current -> ExceptT (inspectDeclaration current (QueryRequest (readIdentity (LocalRead caller)) name input)))
                 ToolPage name -> Just <$> (ExceptT (pure snapshot) >>= \current -> ExceptT (inspectDeclaration current (ToolRequest name)))
                 RecipePage name -> Just <$> (ExceptT (pure snapshot) >>= \current -> ExceptT (inspectDeclaration current (RecipeRequest name)))
                 _ -> pure Nothing

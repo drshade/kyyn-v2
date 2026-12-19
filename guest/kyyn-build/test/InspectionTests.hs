@@ -36,9 +36,9 @@ rejectOutputMismatch compiler helper fixture = withSystemTempDirectory "kyyn-out
   removeFile query
   writeFile query (unlines
     ["module OutputQueries where", "import Data.Text (Text, pack)",
-     "import Kyyn.Schema (SchemaMetadata(..))", "import Kyyn.Root (Query)",
+     "import Kyyn.Schema (SchemaMetadata(..))", "import Kyyn.Root (Query)", "import Kyyn.Mandate (Caller)",
      "type Arguments = ()", "type Result = Text", "metadata = SchemaMetadata [] []",
-     "count :: Arguments -> Query Result", "count _ = pure (pack \"incompatible sink input\")"])
+     "count :: Caller -> Arguments -> Query Result", "count _ _ = pure (pack \"incompatible sink input\")"])
   (status,output,errors) <- readProcessWithExitCode helper [compiler,directory,directory </> "guest"] ""
   unless (status /= ExitSuccess && "KyynOutputBindings.hs" `Text.isInfixOf` Text.pack (output ++ errors)
     && "output_snapshot_0" `Text.isInfixOf` Text.pack errors

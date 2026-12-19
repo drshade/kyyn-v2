@@ -109,7 +109,7 @@ runRootExecution = interpret $ \_ -> \case
       case encoded of
         Left issues -> protocolFailure selected (Text.unpack subject ++ ": invalid projected value: " ++ show issues)
         Right _ -> pure (key,CheckedValue (contractId result) raw)
-  ExecuteQuery source (QueryDescriptor name _ expectedInput expectedResult) (CheckedValue identity arguments) -> runExceptT $ do
+  ExecuteQuery caller source (QueryDescriptor name _ expectedInput expectedResult) (CheckedValue identity arguments) -> runExceptT $ do
     let (schema,_,queries) = readBindings source
     PreparedQuery (QueryDescriptor _ _ input result) selected entry <- case
       [q | q@(PreparedQuery (QueryDescriptor n _ _ _) _ _) <- queries, n == name] of
@@ -121,7 +121,7 @@ runRootExecution = interpret $ \_ -> \case
       (throwE [errorDiagnostic "query.arguments" (name ++ ": arguments belong to a different contract")])
     _ <- ExceptT (Dhall.encodeValue (contractShape input) arguments)
     value <- readSnapshot source
-    output <- ExceptT (Right <$> executeEntry entry (toJSON (G.QueryInvocation value arguments)))
+    output <- ExceptT (Right <$> executeEntry entry (toJSON (G.QueryInvocation caller value arguments)))
     (valueResult, trace) <- either (protocolFailure selected) pure (decodeAssertionReply schema output)
     checkedResult <- ExceptT (Right <$> Dhall.encodeValue (contractShape result) valueResult)
     case checkedResult of

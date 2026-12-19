@@ -5,6 +5,7 @@
 {-# LANGUAGE DataKinds, DeriveAnyClass, DerivingStrategies, DeriveGeneric, OverloadedStrings, TypeApplications, OverloadedRecordDot #-}
 module Main (main) where
 
+import qualified Kyyn.Types.Caller as C
 import Control.Monad (unless, forM_, when)
 import qualified FlowObservationTests
 import qualified EventTests
@@ -56,8 +57,8 @@ fixture :: CompiledRoot
 fixture = compiledRoot (either (Left . show) Right (checkVocabulary (SchemaMetadata [] [])
   [("Fixture.items",descriptor items)])) [Handle items] ["GuestProtocolTests.hs"]
 
-total :: () -> Query (Fixed E2)
-total () = do
+total :: C.Caller -> () -> Query (Fixed E2)
+total _ () = do
   keys <- entities items
   rows <- concat <$> traverse (\key -> values key items) keys
   pure (sum [item.amount | item <- rows])
@@ -213,7 +214,7 @@ check executable = do
   checkRegistrations
   unsupported <- try (checkEntries
     [queryEntry @() @Double "unsupported" fixture
-      (SchemaMetadata [] [],[]) (SchemaMetadata [] [],[]) (const (pure 1.25))]) :: IO (Either SomeException ())
+      (SchemaMetadata [] [],[]) (SchemaMetadata [] [],[]) (const (const (pure 1.25)))]) :: IO (Either SomeException ())
   unless (isLeft unsupported) (fail "Build preflight accepted an unsupported query result contract")
   descriptionValue <- invoke executable (object ["operation" .= ("describe" :: String)])
   description <- right (eitherDecodeStrict' (Lazy.toStrict (encode descriptionValue)) :: Either String G.GuestDescription)
@@ -278,7 +279,7 @@ check executable = do
       (fail "Expected a subject-specific failure without partial output")
   report <- invoke executable (request "validate" root)
   unless (report == Array mempty) (fail "Validation did not run")
-  result <- invoke executable (request "total" (object ["root" .= root,"arguments" .= object []]))
+  result <- invoke executable (request "total" (toJSON (G.QueryInvocation C.Anonymous root (object []))))
   case result of
     Object fields -> unless (Keys.lookup "result" fields == Just (String "10")) (fail "Exact sum changed")
     _ -> fail "Invalid query result"
@@ -409,10 +410,15 @@ checkRequests = do
       object ["operation" .= String "render","format" .= String "tree","extra" .= True]] $ \value ->
     unless (isLeft (eitherDecodeStrict' (Lazy.toStrict (encode value)) :: Either String G.RecipeInvocation))
       (fail "Malformed shared recipe invocation accepted")
-  let query = G.QueryInvocation (object []) (object [])
+  let query = G.QueryInvocation C.Anonymous (object []) (object [])
   decodedQuery <- right (eitherDecodeStrict' (Lazy.toStrict (encode query)))
   unless (decodedQuery == query) (fail "Shared query invocation changed")
-  forM_ [object ["root" .= object []],object ["root" .= object [],"arguments" .= object [],"extra" .= True]] $ \value ->
+  let malformed identity = object ["root" .= object [],"arguments" .= object [],"caller" .= identity]
+  forM_ [object ["root" .= object [],"arguments" .= object []],
+         malformed Null, malformed (object ["tag" .= String "Direct","value" .= String ""]),
+         malformed (object ["tag" .= String "Operator","principal" .= String "alice"]),
+         malformed (object ["tag" .= String "OnBehalfOf","value" .= object ["represented" .= String "alice"]]),
+         object ["root" .= object [],"arguments" .= object [],"caller" .= C.Anonymous,"extra" .= True]] $ \value ->
     unless (isLeft (eitherDecodeStrict' (Lazy.toStrict (encode value)) :: Either String G.QueryInvocation))
       (fail "Malformed shared query invocation accepted")
   forM_ [object ["arguments" .= object []],

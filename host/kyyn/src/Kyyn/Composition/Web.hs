@@ -7,7 +7,7 @@ import Data.Aeson (Value(Null), object, (.=))
 import Data.List (stripPrefix)
 import Kyyn.Configuration
 import qualified Kyyn.Composition.Mandate as Mandate
-import Kyyn.Domain.Mandate (ReadCaller(..), LocalCaller(..))
+import Kyyn.Domain.Mandate (readIdentity, ReadCaller(..), LocalCaller(..))
 import Kyyn.Composition.RunViewing (viewRun)
 import Kyyn.Composition.Inspection (inspectPage)
 import Kyyn.Composition.Runtime
@@ -126,7 +126,7 @@ serveWeb host scope caller port draft
                       (beforeRevision before,) <$> ExceptT (prepareRoot root)
               descriptor@(QueryDescriptor _ _ input _) <- ExceptT (pure (selectQuery prepared name))
               _ <- ExceptT (encodeValue (contractShape input) args)
-              QueryResult (CheckedValue _ value) _ <- ExceptT (queryRoot prepared descriptor (CheckedValue (contractId input) args))
+              QueryResult (CheckedValue _ value) _ <- ExceptT (queryRoot (readIdentity (LocalRead caller)) prepared descriptor (CheckedValue (contractId input) args))
               pure (context base,success value [])
           pure $ case result of
             Left failure -> (context revision,failure)

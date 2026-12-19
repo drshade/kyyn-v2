@@ -5,6 +5,7 @@
 {-# LANGUAGE AllowAmbiguousTypes, ScopedTypeVariables, TypeApplications #-}
 module Main (main) where
 
+import qualified Kyyn.Types.Caller as C
 import Control.Monad (forM_, unless, void)
 import Data.Aeson (Value(..), eitherDecode, toJSON)
 import qualified Data.Aeson.Key as Key
@@ -210,7 +211,7 @@ saveExample destination name query resultType arguments expected = do
   input <- right (checkContract (described @Text.Text) (SchemaMetadata [] []))
   result <- right (checkContract resultType (SchemaMetadata [] []))
   tree <- right (runPureEff (runDhallHandling (runRootStore (encodeExample
-    (Example name (QueryDescriptor query "" input result)
+    (Example name (QueryDescriptor query "" input result) C.Anonymous
       (CheckedValue (contractId input) arguments) (CheckedValue (contractId result) expected)
       Required "Keep this behaviour when evolving the KB.")))))
   forM_ (files tree) $ \(path,bytes) -> do

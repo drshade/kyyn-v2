@@ -2,7 +2,7 @@
 -- | Pure mandate decisions shared by the host and guest. Neither identity
 -- verification nor the selection of a trusted policy belongs here.
 module Kyyn.Types.Mandate
-  ( Principal, principal, principalKey, Acting(..), Caller(..)
+  ( Principal, principal, principalKey, Acting(..), GrantRequest(..)
   , Scope(..), PolicyError(..), none, universal, union, intersection, complement
   , DataMandate(..), Structure(..), Mandate(..), fullAccess, restrict
   , resolve, visible, Purpose(..), permitsChanges
@@ -27,7 +27,7 @@ data Acting = Direct Principal | OnBehalfOf Principal Principal deriving (Eq, Sh
 
 -- Only the trusted host constructs this context. Delegation always carries
 -- an explicit verified limit, even when it is fullAccess.
-data Caller = Anonymous | As Principal | Operator | Delegated Principal Principal Mandate
+data GrantRequest = WithoutPrincipal | As Principal | AsOperator | Delegated Principal Principal Mandate
 
 data PolicyError = IncompatibleValue deriving (Eq, Show)
 newtype Scope a = Scope { permits :: a -> Either PolicyError Bool }
@@ -85,15 +85,15 @@ restrict = combineMandates (&&)
 
 -- Nothing denotes an absent registration. Callers must propagate failures
 -- loading a registered policy separately. Host limits always apply.
-resolve :: Caller -> Mandate -> Maybe (Acting -> Maybe Mandate) -> Mandate
+resolve :: GrantRequest -> Mandate -> Maybe (Acting -> Maybe Mandate) -> Mandate
 resolve caller limit registered = restrict limit grant
   where
     lookupGrant acting = case registered of
       Nothing -> fullAccess
       Just policy -> maybe mempty id (policy acting)
     grant = case caller of
-      Operator -> fullAccess
-      Anonymous -> maybe fullAccess (const mempty) registered
+      AsOperator -> fullAccess
+      WithoutPrincipal -> maybe fullAccess (const mempty) registered
       As who -> lookupGrant (Direct who)
       Delegated actor who ceilingGrant ->
         ceilingGrant `restrict` lookupGrant (OnBehalfOf actor who)

@@ -154,6 +154,59 @@ combining answers. Success returns the same JSON envelope as structured
 content and text. A failed read returns a tool error. There is no draft,
 write, shell or KB tool execution facility on this server.
 
+### Use the caller in a registered query
+
+Every registered snapshot query takes a leading `Caller` from
+`Kyyn.Mandate`. Kyyn supplies it separately from the input declared in
+`kb.dhall`. For example, in a directory where principal keys match person
+keys and `reportsTo` is a reference to a manager, a query can find the
+visible people reporting to the caller.
+
+```haskell
+import Data.Text (Text)
+import Kyyn.Mandate (Caller, principalKey, representedPrincipal)
+import Kyyn.Root
+import Kyyn.Schema (entityKey)
+
+type Args = ()
+type Reports = [Text]
+
+myDirectReports :: Caller -> Args -> Query Reports
+myDirectReports caller () = case representedPrincipal caller of
+  Nothing -> pure []
+  Just who -> do
+    people <- having recordKind "person"
+    case [p | p <- people, entityKey p == principalKey who] of
+      [manager] -> map entityKey <$> having reportsTo manager
+      _ -> pure []
+```
+
+Register the ordinary `Args` and `Reports` types. An MCP client supplies
+`{}` as input. Direct and delegated calls expose the represented principal.
+Match `Identified (OnBehalfOf service who)` to distinguish the service.
+Neither `Anonymous` nor `Operator` identifies a person. A principal key
+does not guarantee membership or access. The query still sees only
+the authorised snapshot.
+
+When updating a KB, change each registered query and output renderer
+from `Input -> Query Output` to `Caller -> Input -> Query Output`. Ignore
+the argument with `_` when unused. Forward it to other queries you call.
+Tools and flows do not yet receive a caller. Share identity-independent
+helpers with them and avoid manufacturing a principal for a query.
+Update the SDK pin and rebuild the guest with the matching host.
+
+Each saved example needs a fixed caller in `example.dhall`. For example,
+use this field for an anonymous check, or select `.Direct "alice"` to
+test a named caller.
+
+```dhall
+caller = < Anonymous | Operator | Direct : Text
+         | OnBehalfOf : { actor : Text, represented : Text } >.Anonymous
+```
+
+Examples run on the complete validation snapshot regardless of who runs
+the check. Test permissions separately with `--as` or delegated MCP reads.
+
 ### Propose assertion changes
 
 With `createEvolutions` and the relevant write permissions, submit an

@@ -1,6 +1,7 @@
 {-# LANGUAGE DataKinds #-}
 module Kyyn.Composition.Outputs (dispatchOutputs) where
 
+import Kyyn.Domain.Mandate (LocalCaller, ReadCaller(..), readIdentity)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import Data.Aeson (Value(..), object, (.=))
 import Data.Coerce (coerce)
@@ -30,8 +31,8 @@ import qualified Kyyn.Surfaces.Cli as Cli
 import Kyyn.Surfaces.RootBrowsing (browsingContext)
 import Kyyn.Surfaces.Result (Response(..), Outcome(..), success, refusal)
 
-dispatchOutputs :: Host -> Cli.OutputCommand -> SelectedKb -> IO Response
-dispatchOutputs host command (SelectedKb kb revision _) = withRuntime host $ \settings ->
+dispatchOutputs :: LocalCaller -> Host -> Cli.OutputCommand -> SelectedKb -> IO Response
+dispatchOutputs caller host command (SelectedKb kb revision _) = withRuntime host $ \settings ->
   let run action = finish $ fmap (fmap (either refusal (browsingContext revision Nothing))) $
         runRuntime host settings . runPluginPreparation . runToolPreparation . runRootOpening . runRootExecution $ runExceptT action
   in case command of
@@ -42,7 +43,7 @@ dispatchOutputs host command (SelectedKb kb revision _) = withRuntime host $ \se
         selected@(PreparedOutput (OutputDefinition _ _ _ reference) _ configured) <- select prepared name
         (_,optionsType,resultType,defaults,_) <- sinkDetails selected
         options <- maybe (pure defaults) (arguments optionsType . Just) suppliedOptions
-        content <- render prepared selected supplied
+        content <- render caller prepared selected supplied
         outcome <- ExceptT (Right <$> runDelivery scope (invokeSink configured options content))
         case outcome of
           Acknowledged (CheckedValue _ value) -> do
@@ -78,7 +79,7 @@ dispatchOutputs host command (SelectedKb kb revision _) = withRuntime host $ \se
         Cli.PreviewOutput name supplied -> do
           selected@(PreparedOutput (OutputDefinition _ _ _ reference) (QueryDescriptor _ _ _ output) _) <- select prepared name
           (configType,_,_,_,config) <- sinkDetails selected
-          CheckedValue _ value <- render prepared selected supplied
+          CheckedValue _ value <- render caller prepared selected supplied
           rendered <- ExceptT (encodeValue (contractShape output) value)
           configText <- ExceptT (encodeValue (contractShape configType) config)
           pure (success (object ["sink" .= sinkValue reference,"configuration" .= config,"content" .= value])
@@ -105,11 +106,11 @@ arguments contract supplied = do
     Nothing -> throwE [errorDiagnostic "query.arguments" "This query requires --input; inspect root output show."]
   pure (CheckedValue (contractId contract) value)
 
-render :: (DhallHandling :> es, RootExecution :> es) => PreparedRoot -> PreparedOutput -> Maybe String
+render :: (DhallHandling :> es, RootExecution :> es) => LocalCaller -> PreparedRoot -> PreparedOutput -> Maybe String
   -> ExceptT [Diagnostic] (Eff es) CheckedValue
-render prepared (PreparedOutput _ descriptor@(QueryDescriptor _ _ input _) (ConfiguredConnector _ _ connector _)) supplied = do
+render caller prepared (PreparedOutput _ descriptor@(QueryDescriptor _ _ input _) (ConfiguredConnector _ _ connector _)) supplied = do
   args <- arguments input supplied
-  QueryResult (CheckedValue _ value) _ <- ExceptT (queryRoot prepared descriptor args)
+  QueryResult (CheckedValue _ value) _ <- ExceptT (queryRoot (readIdentity (LocalRead caller)) prepared descriptor args)
   case connector of
     PreparedSinkConnector {sinkInputContract = sinkInput} -> pure (CheckedValue (contractId sinkInput) value)
     PreparedEventConnector{} -> throwE [errorDiagnostic "output.sink-required" "Output requires a sink connector"]
