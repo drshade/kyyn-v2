@@ -191,6 +191,8 @@ the authorised snapshot.
 When updating a KB, change each registered query and output renderer
 from `Input -> Query Output` to `Caller -> Input -> Query Output`. Ignore
 the argument with `_` when unused. Forward it to other queries you call.
+Tools and flows do not yet receive a caller. Share identity-independent
+helpers with them and avoid manufacturing a principal for a query.
 Update the SDK pin and rebuild the guest with the matching host.
 
 Each saved example needs a fixed caller in `example.dhall`. For example,

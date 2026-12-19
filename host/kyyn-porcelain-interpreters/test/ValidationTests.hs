@@ -9,6 +9,7 @@ import qualified Kyyn.Types.Guest as G
 import Kyyn.Types.Mandate (Acting(..), principal, Purpose(..))
 import Kyyn.Plumbing.Protocol.Mandate (changeRequest)
 import qualified Data.ByteString.Lazy as Lazy
+import qualified Data.Text.Encoding as UTF8
 import Kyyn.Plumbing.Capability.GuestExecution (GuestExecution(..))
 import Kyyn.Plumbing.Capability.GuestInspection (GuestInspection(..))
 import Kyyn.Plumbing.Capability.GuestCompilation (GuestCompilation(..))
@@ -114,6 +115,12 @@ validationTests contract facts = do
     Right [Example _ (QueryDescriptor _ _ _ current) _ _ (CheckedValue identity (Bool True)) _ _]
       | current == presentationChanged && identity == contractId presentationChanged -> pure ()
     other -> fail ("Current query metadata prevented decoding a readable example: " ++ show other)
+  let missingCaller = tree [(p,if "/example.dhall" `isSuffixOf` relativeName p
+          then UTF8.encodeUtf8 "{ name = \"Done 🦋\", query = \"isDone\", explanation = \"\", requirement = < Required | Illustrative >.Required }"
+          else b) | (p,b) <- files encoded]
+  case storage (readExamples (Root contract facts missingCaller []) [descriptor]) of
+    Left (Diagnostic Error _ _ (Just (ExampleLocation "Done 🦋")) : _) -> pure ()
+    _ -> fail "Missing example caller must be rejected at the named example"
   let original = V.vocabulary contract
       SchemaMetadata roles assignments = TV.metadata original
   changedRoot <- either (fail . show) pure (TV.checkVocabulary

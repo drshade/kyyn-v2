@@ -9,7 +9,7 @@ module Kyyn.Mandate
 import Kyyn.AssertionQuery (Root)
 import Kyyn.Attribute (Attribute, attributeId, decodeValue)
 import Kyyn.Types.Assertion (Assertion(..), EntityId)
-import Kyyn.Types.Mandate hiding (Caller(..))
+import Kyyn.Types.Mandate
 import Kyyn.Types.Caller (Caller(..), representedPrincipal)
 
 type Policy = Acting -> Root -> Maybe Mandate

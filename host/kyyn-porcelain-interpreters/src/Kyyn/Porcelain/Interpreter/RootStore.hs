@@ -13,7 +13,7 @@ import Data.List (nub, sort, isPrefixOf, isSuffixOf, stripPrefix)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text
-import Kyyn.Domain.StoragePath (encodeComponent)
+import Kyyn.Domain.StoragePath (decodeComponent, encodeComponent)
 import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret)
 import Kyyn.Domain.Contract
@@ -246,14 +246,16 @@ loadExamples code descriptors = do
   ensure (sort paths == sort expectedPaths) "Each example must contain exactly example.dhall, arguments.dhall and expected.dhall"
   forM directories $ \directory -> do
     let prefix = "examples/" ++ directory ++ "/"
-    values <- decodeFile code (prefix ++ "example.dhall") exampleShape >>= record
-    name <- Text.unpack <$> (field "name" values >>= text)
+    -- Use the path for diagnostics even when metadata itself cannot decode.
+    location <- liftChecked (decodeComponent directory)
     let withLocation action = ExceptT $ do
           outcome <- runExceptT action
           pure (either (Left . map (\(Diagnostic level diagnosticCode message _) ->
-            Diagnostic level diagnosticCode message (Just (ExampleLocation (Text.pack name))))) Right outcome)
+            Diagnostic level diagnosticCode message (Just (ExampleLocation location)))) Right outcome)
     withLocation $ do
-      ensure (not (null name) && prefix == exampleDirectory name) "Example name does not match its directory"
+      values <- decodeFile code (prefix ++ "example.dhall") exampleShape >>= record
+      name <- Text.unpack <$> (field "name" values >>= text)
+      ensure (not (null name) && Text.pack name == location) "Example name does not match its directory"
       queryName <- Text.unpack <$> (field "query" values >>= text)
       descriptor@(QueryDescriptor _ _ input result) <- case
         [d | d@(QueryDescriptor n _ _ _) <- descriptors, n == queryName] of
