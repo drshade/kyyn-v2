@@ -165,9 +165,18 @@ commit hash, or silently authorize a same-named incompatible function.
 For example, the reporting KB—not the kernel—might define this reusable query:
 
 ```haskell
--- Guest reporting module; all three types belong to this KB/its SDK.
-monthlySummary :: ReportingPolicy -> Query MonthlySummary
+-- Guest reporting module
+monthlySummary :: Caller -> ReportingPolicy -> Query MonthlySummary
 ```
+
+The generated adapter supplies the leading
+[Caller](0032-principals-and-mandates.md#supply-the-caller-at-execution)
+for every registered query and KB tool. Use `_` when unused. Pass it
+explicitly when composing caller-dependent functions. Private helpers
+can retain narrower signatures. Discovery checks the entry type without
+calling it. The caller has no manifest field, input metadata or user
+codec. Rebuild guests and update registered exports together. An old
+signature fails compilation at its binding without a compatibility shim.
 
 The generated query adapter interprets its typed reads against the explicitly
 selected Root, using the representation owned by ADRs 0009 and 0017. The externally
@@ -300,8 +309,8 @@ import qualified Kyyn.Plugins.P_local_file.Folder as Files
 type DocumentIds = [Text]
 type Contents = [Text]
 
-bulkContent :: DocumentIds -> Tool (Either FetchError Contents)
-bulkContent ids = sequence <$> mapM (Files.content Connectors.documents) ids
+bulkContent :: Caller -> DocumentIds -> Tool (Either FetchError Contents)
+bulkContent _ ids = sequence <$> mapM (Files.content Connectors.documents) ids
 ```
 
 Generated bindings import the plugin's real contract-bearing Haskell modules.
@@ -324,7 +333,7 @@ emailWithAttachments mailbox emailId = do
   attachments <- Mail.getAttachments mailbox emailId
   pure (EmailWithAttachments email attachments)
 
-getActivity day = do
+getActivity _ day = do
   emails <- Mail.emailsOn Connectors.salesMail day
   meetings <- Calendar.meetingsOn Connectors.teamCalendar day
   pure (Activity emails meetings)

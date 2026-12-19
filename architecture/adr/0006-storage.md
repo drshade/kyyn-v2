@@ -238,7 +238,10 @@ except `index` and Windows device names. Otherwise prefix the lowercase hex
 of the complete UTF-8 bytes with `~`. Each contains exactly `example.dhall`,
 `arguments.dhall` and
 `expected.dhall`. Metadata retains the original name and it must match the directory;
-stray/missing files and name/path mismatches reject loading. `EncodeExample`
+stray/missing files and name/path mismatches reject loading. Record the
+example's fixed caller in `example.dhall`, separate from `arguments.dhall`.
+Authoring defaults to explicit `Anonymous`. Reject missing or malformed
+caller data on load. `EncodeExample`
 returns those files as a FileTree, not a disk mutation or a changed/validated Root.
 They become supporting code-snapshot material when the caller captures/materializes
 the proposed root; ordinary source files do not occupy the examples subtree.

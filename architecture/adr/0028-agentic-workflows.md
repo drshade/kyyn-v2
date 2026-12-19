@@ -52,7 +52,9 @@ execution/cancellation. It does not duplicate this loop or choose a goal. Ordina
 with their caller; interactive instances follow [ADR 0030](0030-interactive-agentic-workflows.md).
 
 Existing ordinary KB tools remain ordinary functions. Registering a flow-backed
-tool exposes the same checked input/output contract to CLI/MCP callers. It adds
+tool exposes the same checked input/output contract to CLI/MCP callers.
+The registered tool receives the caller first and passes it into the
+authored flow alongside the request. The model cannot choose it. This adds
 no proposal-writing ability to the tool context. Agentic tools can investigate
 captured evidence, call Judgement and draft results; they cannot accept roots,
 acquire evidence or invoke sinks. Query, validation, rendering and evolution
@@ -163,14 +165,16 @@ Open recipes guide an external agent; closed recipes name a regular callable
 flow. Both prepare a recipe-based evolution under [ADR 0010](0010-evolutions.md).
 A closed run selects exactly one recipe.
 
-The host selects Before and supplies its root, the selected recipe's state and
-the caller's typed request. The flow signature defines the request and state
+The host selects Before and supplies its root, the selected recipe's state,
+the [initiating caller](0032-principals-and-mandates.md#supply-the-caller-at-execution)
+and the typed request. Only the request is public input.
+The flow signature defines the request and state
 types; the closed recipe's state contract is derived from that signature.
 No state initialization occurs here: recipe creation already supplied it.
 
 ```haskell
 data RecipeInput root input state = RecipeInput
-  { root :: root, input :: input, state :: state }
+  { caller :: Caller, root :: root, input :: input, state :: state }
 
 data RecipeProposal edits state = RecipeProposal
   { steps :: [ProposedStep edits], state :: state }
@@ -328,6 +332,11 @@ A closed recipe invocation produces a local run recording. CLI and MCP own
 execution; Web observes it. Live viewing follows the recorded prefix as it grows,
 and playback applies the same records at a chosen pace. Neither reading path
 executes guest code, calls providers or applies a proposal.
+
+Record the initiating caller with the run before execution. Keep it
+separate from the request codec, state and static graph. Restoring a run
+uses that identity. Reject missing capture rather than substituting the
+reader or worker. Rebuild old bundles and start new runs where required.
 
 A run records how the flow executed. The ordinary evolution records proposed and
 accepted changes with their rationale. The run's successful terminal event links

@@ -90,15 +90,15 @@ several queries, including dependent calls:
 -- Generated for this KB; SDK.Query is owned by ADR 0009.
 type Query a = SDK.Query Root a
 
-salesSummary :: Month -> Query SalesSummary
-monthlyBudget :: Month -> Query Budget
-salesAnomalies :: Month -> Query [Anomaly]
+salesSummary :: Caller -> Month -> Query SalesSummary
+monthlyBudget :: Caller -> Month -> Query Budget
+salesAnomalies :: Caller -> Month -> Query [Anomaly]
 
-renderSalesReport :: Month -> Query FileSink.Input
-renderSalesReport month = do
-  sales    <- salesSummary month
-  budget   <- monthlyBudget month
-  warnings <- salesAnomalies month
+renderSalesReport :: Caller -> Month -> Query FileSink.Input
+renderSalesReport caller month = do
+  sales    <- salesSummary caller month
+  budget   <- monthlyBudget caller month
+  warnings <- salesAnomalies caller month
   pure (renderFile sales budget warnings)
 ```
 
@@ -108,7 +108,7 @@ configured sink; it needs no single-query slot, per-renderer lifecycle or author
 codec. A renderer needing no reads simply returns its calculation with pure.
 
 SnapshotRead permits no live acquisition, sink invocation or root publication.
-All component queries use the same selected snapshot. The host uses checked
+All component queries use the same caller and selected snapshot. The host uses checked
 structural descriptors without importing the KB's domain types. Query registration
 and independent query invocation remain owned by ADRs 0008 and 0011.
 
@@ -119,7 +119,7 @@ Queries remain independently callable through the application operation:
 ```haskell
 queryRoot
   :: (RootExecution :> es, Failure :> es)
-  => Validated Root -> QueryDescriptor -> CheckedValue -> Eff es QueryResult
+  => Caller -> Validated Root -> QueryDescriptor -> CheckedValue -> Eff es QueryResult
 ```
 
 RootExecution checks the selected query's argument/result contracts as described
@@ -147,7 +147,7 @@ data PreparedOutput
 
 prepareOutput
   :: (RootExecution :> es, Failure :> es)
-  => Validated Root -> OutputDescriptor -> CheckedValue -> Eff es PreparedOutput
+  => Caller -> Validated Root -> OutputDescriptor -> CheckedValue -> Eff es PreparedOutput
 ```
 
 Preparation evaluates the renderer through the generated adapter and checks its
@@ -164,9 +164,9 @@ or reuse a result if useful. There is no requirement to persist or hold the same
 value between Web requests, and no prepared-output registry. The generated adapter
 carries the matching input contract and sink binding, not an untyped guest payload.
 
-Preview and update need not share an evaluation. An update selects its root and
-arguments and computes or reuses the corresponding result; all query calls within
-that evaluation still use the same selected snapshot. If inputs changed since a
+Preview and update need not share an evaluation. An update selects its own
+caller, authorised snapshot and arguments. Only reuse a result for the same
+caller, authorised view, revision, renderer and arguments. If inputs changed since a
 preview, the output can change too. Show the snapshot used where relevant, without
 promising that publication reproduces an earlier preview's exact bytes or adding
 an approval/revalidation handshake between them.
@@ -193,8 +193,8 @@ No new universal Destination type sits alongside the configured sink binding.
 
 ### Query arguments and sink options
 
-Query arguments determine the content. Sink options control delivery for one
-invocation. They have separate plugin/KB-authored types and separate checked
+The bound caller, snapshot and query arguments determine the content.
+Sink options control delivery for one invocation. They have separate plugin/KB-authored types and separate checked
 values; neither is an untyped override map or a host-owned set of file flags.
 The sink's configuration is accepted root data; invocation options do not mutate it.
 The sink declares a typed default for omitted options. An operation without

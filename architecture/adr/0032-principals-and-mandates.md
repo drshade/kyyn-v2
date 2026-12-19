@@ -63,6 +63,66 @@ Universal is relative to the operations Kyyn already supports. Host limits
 always apply. A host serving other people must explicitly decide whether to
 admit a KB with no policy. Removing a policy restores universal local access.
 
+### Supply the caller at execution
+
+A directory reader may see every colleague. Visibility alone cannot tell
+a query which colleague is asking “Who reports to me?”. Give KB code an
+explicit identity value derived from the same host binding used to select
+the read scope. Keep the host's delegation ceiling and grants private.
+
+```haskell
+-- Guest SDK, reusing Acting and Principal from the policy interface.
+data Caller = Anonymous | Operator | Identified Acting
+
+representedPrincipal :: Caller -> Maybe Principal
+representedPrincipal (Identified (Direct p))        = Just p
+representedPrincipal (Identified (OnBehalfOf _ p)) = Just p
+representedPrincipal _                            = Nothing
+```
+
+With no switch use Anonymous, even when local access is universal.
+Explicit operator mode has no represented person. A direct invocation
+identifies the selected principal even in a KB without policy. Delegation
+supplies both the service and represented principal in that order. Never
+infer a person from a grant, the service, a display name or visible rows.
+
+Each registered snapshot query, KB tool and executable recipe or flow
+entry receives this value at invocation. Queries and KB tools take it
+first, closed recipes receive it in `RecipeInput`, and interactive entries
+receive a pair of caller and input. Plugin methods, including live queries,
+receive `NoCaller`. A tool can still pass a key as ordinary plugin data.
+
+Treat all such results as
+caller-relative, including those whose implementations ignore the value.
+A single signature avoids two registration paths and an effect for
+discovering identity mid-computation. Ordinary query composition retains
+its pure snapshot interpreter. Policy, validation, registered projections
+and pure evolution application keep their existing inputs.
+
+The host binds identity once. The request, model, guest and stored history
+cannot select or override it. Carry that binding through nested host calls
+and apply the same limits plus any narrower operation restrictions. A KB
+function can compute with arbitrary values in Haskell. None can rebind a
+host operation, reopen knowledge or confer rights. Supplying identity
+does not enable any previously refused operation. Governed recipe runs
+and output preparation still require operator mode and see `Operator`.
+The one-turn delegated read binding cannot start or resume a flow.
+
+A [validation example](0011-validation.md) can supply a simulated caller
+only for the pure computation over the complete validation input.
+
+A KB can register an ordinary zero-argument query such as `whoAmI`.
+Resolve the principal against visible data using the KB's own rules.
+Return a person only for an unambiguous match. A shared scope may have
+no corresponding person. No global entity convention, reserved query
+name or principal registry is required. Principal keys are visible to
+authored code. Review what it emits to clients, logs and providers.
+
+Scope any result reuse to the caller **and** authorised view as well as
+the usual revision, entry and input. Preserve the binding in execution
+provenance. A citation naming only a query and revision locates source
+and cannot establish that another caller would get the same answer.
+
 ### Delegate one personal turn over private stdio
 
 The trusted host authenticates the sender on each turn, checks that the
@@ -394,6 +454,20 @@ or a healthy policy leaves nobody able to govern or accept, use an
 operator-created recovery evolution. Skip the broken accepted policy
 build for authorisation. Validate the target including its policy binding
 and preserve the ordinary acceptance conditions.
+
+### Verify caller-dependent work
+
+Use two principals with identical visible assertions and different direct
+reports. Verify distinct results with identical arguments, agreement for
+direct and delegated representations, and a distinct service identity.
+Exercise anonymous, operator, unknown and ambiguous matches. Check that
+a hidden relationship stays absent and that supplying a principal as
+business data cannot switch the binding. Exercise nested calls, replay,
+revocation and a different acceptor. Check that the same complete root
+validates identically for each invoker, including examples for different
+represented principals. Reject missing, malformed and unexpected wire
+contexts. Refuse an incompatible saved bundle instead of assuming anonymous
+execution.
 
 ## Consequences and verification
 
