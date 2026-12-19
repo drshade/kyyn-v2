@@ -345,7 +345,7 @@ dispatchRoot caller host request selected@(SelectedKb kb revision _) = case requ
   Cli.RootAssertion command -> dispatchAssertions host command selected
   Cli.RootQuery command -> dispatchQueries caller host command selected
   Cli.RootOutput command -> dispatchOutputs caller host command selected
-  Cli.RootTool command -> dispatchTools host command selected
+  Cli.RootTool command -> dispatchTools caller host command selected
   Cli.RootRecipe command -> dispatchRecipes (if caller == Unspecified then Nothing else Just caller) host command selected
   Cli.ShowRoot -> withRoot (inspectionCheckResult revision <$> Root.inspectRootAt kb revision)
   Cli.CheckRoot -> withRoot (checkResult ("Root at " ++ revisionName revision) <$> Root.checkRootAt kb revision)

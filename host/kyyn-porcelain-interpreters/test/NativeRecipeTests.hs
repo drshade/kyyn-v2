@@ -8,6 +8,7 @@
 {-# LANGUAGE LambdaCase, DuplicateRecordFields, GHC2021, GADTs, OverloadedStrings, OverloadedRecordDot, DataKinds, TypeFamilies #-}
 module Main (main) where
 
+import Kyyn.Types.Caller (Caller(Anonymous))
 import Kyyn.Types.KnowledgeBase (Lifetime(..), InteractionBindings(..), ChildReference(..), EventReference(EventReference), NamedRecipe(..), RecipeId(..), FlowEntryRef(..))
 import Kyyn.Porcelain.Capability.FlowEvents (serviceEvents, EventVisit(..))
 import Kyyn.Plumbing.Capability.Clock (Clock(..))
@@ -358,7 +359,7 @@ main = do
              "outputContract" .= descriptionOf controlContract.outputContract,"input" .= String "1"]])))
     refusedControl <- runEff . runFailure . forgedControlGuest forged
       . unexpected @PluginLive . unexpected @Judgement . unexpected @ModelTurn . unexpected @EvidenceStore . unexpected @PluginRead $
-        executeToolProgram waitingEntry [] Nothing [] (object [])
+        executeToolProgram Anonymous waitingEntry [] Nothing [] (object [])
     unless (case refusedControl of
       Left problem -> "only available during hosted interactive" `Text.isInfixOf` (Failure.operationalDiagnostic problem).message
       Right _ -> False) (fail "Ordinary broker accepted child control")

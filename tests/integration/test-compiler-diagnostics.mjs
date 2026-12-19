@@ -48,13 +48,14 @@ try {
 import Data.Text (Text, pack)
 import Kyyn.Plugin (FetchError)
 import Kyyn.Connectors (Tool)
+import Kyyn.Mandate (Caller)
 import Agentic.Questions (YesNo(..))
 type Input = Text
 type Output = Text
 stale :: Double
 stale = case YesNo 0.95 of YesNo p -> p
-assess :: Input -> Tool (Either FetchError Output)
-assess _ = pure (Right (pack (show stale)))
+assess :: Caller -> Input -> Tool (Either FetchError Output)
+assess _ _ = pure (Right (pack (show stale)))
 `);
   const tool = check('guest.build', 'Tools.hs');
   assert.match(tool, /Probability/);

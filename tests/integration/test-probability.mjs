@@ -51,11 +51,12 @@ import qualified Data.Text as Text
 import Kyyn.Agentic (Flow)
 import Kyyn.Connectors (Tool)
 import Kyyn.Plugin (FetchError)
+import Kyyn.Mandate (Caller)
 import Results (Result)
 type Input = Probability
 type Output = Probability
-echo :: Input -> Tool (Either FetchError Output)
-echo = pure . Right
+echo :: Caller -> Input -> Tool (Either FetchError Output)
+echo _ = pure . Right
 draft :: Flow Text.Text Result
 draft = A.draft (A.Instruction (Text.pack "Estimate confidence"))
 `);

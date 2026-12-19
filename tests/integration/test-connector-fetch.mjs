@@ -173,11 +173,12 @@ import Data.Text (Text)
 import Kyyn.Plugin (FetchError)
 import Kyyn.Connectors (Tool)
 import qualified Kyyn.Connectors as Connectors
+import Kyyn.Mandate (Caller)
 import qualified Kyyn.Plugins.P_local_file.Folder as Files
 type Input = [Text]
 type Output = [Text]
-bulk :: Input -> Tool (Either FetchError Output)
-bulk ids = do
+bulk :: Caller -> Input -> Tool (Either FetchError Output)
+bulk _ ids = do
   sales <- mapM (Files.content Connectors.sales) ids
   support <- Files.content Connectors.support "ticket.txt"
   pure (sequence (sales ++ [support]))

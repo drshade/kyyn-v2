@@ -117,10 +117,11 @@ queryEntry name compiled (argumentMetadata,argumentSources) (resultMetadata,resu
   let description = QueryEntry name (QueryContracts root
         (describeContract arguments.description argumentMetadata argumentSources)
         (describeContract result.description resultMetadata resultSources))
-      run value = do
-        QueryInvocation caller rootValue argumentsValue <- Json.parseEither Json.parseJSON value
+      run caller value = do
+        QueryInvocation rootValue argumentsValue <- Json.parseEither Json.parseJSON value
         executeQuery v handles (runtimeCodec arguments.codec) (runtimeCodec result.codec) (selected caller) rootValue argumentsValue
-  pure (pureEntry description run)
+  pure $ CallerEntry description $ \caller transport value ->
+    either fail (writeReply transport) (run caller value)
 
 capturedReadEntry :: forall args payload result. (Contract args, Contract payload, Contract result)
   => Text -> CapturedMethodIdentity -> [Text]
@@ -237,8 +238,8 @@ runGuest exports selected = do
       Project name raw keys -> case [run | ProjectedEntry _ ps <- built,(n,run) <- ps,n == name] of
         [run] -> run raw keys >>= writeReply transport
         _ -> fail "Unknown or ambiguous projection"
-      Invoke name argument -> case [run | (selectedName,run) <- concatMap entryActions built, selectedName == name] of
-        [run] -> run transport argument
+      Invoke name context argument -> case [run | (selectedName,run) <- concatMap entryActions built, selectedName == name] of
+        [run] -> run context transport argument
         _ -> fail "Unknown guest entry"
 
 recipeStateEntry :: forall state. Contract state => Text -> [Text] -> RecipeDefinition state -> Either ProjectionError Entry

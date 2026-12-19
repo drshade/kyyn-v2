@@ -1,6 +1,7 @@
 {-# LANGUAGE DataKinds, GADTs, TypeApplications #-}
 module ToolBrokerTests (toolBrokerTests) where
 
+import Kyyn.Types.Caller (Caller(Anonymous))
 import Control.Monad (unless)
 import Data.List (isInfixOf)
 import Data.Aeson (Value, object, (.=), encode, toJSON)
@@ -65,12 +66,12 @@ toolBrokerTests = do
           modify @Int (+ 1)
           pure (Right (Right (CheckedValue (contractId contract) (string "old contents"))))
       result = runPureEff . runFailure . noModel . noJudgement . noEvidence . recordReads . runConversation $
-        executeToolProgram (fixtureTool program contract) plugins Nothing [captured] (string "input")
+        executeToolProgram Anonymous (fixtureTool program contract) plugins Nothing [captured] (string "input")
   case result of
     Right (Right value,2) | value == string "completed" -> pure ()
     other -> fail ("Pinned conversation failed: " ++ show other)
   let refused = runPureEff . runFailure . noModel . noJudgement . noEvidence . recordReads . observeConversation $
-        executeToolProgram (fixtureTool program contract) plugins Nothing [captured] (string "input")
+        executeToolProgram Anonymous (fixtureTool program contract) plugins Nothing [captured] (string "input")
   unless ("flow/observe is only available during a recorded recipe invocation" `isInfixOf` show refused)
     (fail ("Observation escaped recorded recipe context: " ++ show refused))
   putStrLn "Tool broker uses supplied evidence captures for every read without loading latest."

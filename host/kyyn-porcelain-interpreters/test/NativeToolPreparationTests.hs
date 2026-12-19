@@ -4,6 +4,7 @@
 {-# LANGUAGE GHC2021, GADTs, OverloadedStrings, OverloadedRecordDot, DataKinds, TypeFamilies #-}
 module Main (main) where
 
+import Kyyn.Types.Caller (Caller(Anonymous))
 import Control.Monad (unless, forM_)
 import Data.Aeson (Value(..), object)
 import qualified Data.ByteString as Bytes
@@ -87,7 +88,7 @@ main = do
       result <- runEff . runFailure . runProcessExecutionIO . runFileSystemIO scope . runDhallHandling
         . runGuestExecution [("LC_ALL","C.UTF-8")] . unexpected @Judgement . unexpected @ModelTurn
         . unexpected @BlobStorage . unexpected @EvidenceStore . runPluginRead $
-          executeToolProgramCaptured entry plugins model [index] (object [])
+          executeToolProgramCaptured Anonymous entry plugins model [index] (object [])
       case result of
         Right (Right (String "0",[actual])) | actual == index -> pure ()
         other -> fail ("Native tool " ++ show name ++ " failed: " ++ show other)

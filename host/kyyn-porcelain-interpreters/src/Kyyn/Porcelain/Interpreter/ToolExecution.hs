@@ -19,9 +19,9 @@ import Kyyn.Porcelain.Protocol.ToolBroker (executeToolProgramCaptured)
 
 runToolExecution :: (EvidenceStore :> es, PluginRead :> es, GuestExecution :> es, DhallHandling :> es, Failure :> es, Judgement :> es, ModelTurn :> es)
   => Eff (ToolExecution : es) a -> Eff es a
-runToolExecution = interpret $ \_ (ExecuteTool (PreparedTool (ToolDescriptor _ _ input output) program plugins model) arguments) -> runExceptT $ do
+runToolExecution = interpret $ \_ (ExecuteTool caller (PreparedTool (ToolDescriptor _ _ input output) program plugins model) arguments) -> runExceptT $ do
   _ <- ExceptT (encodeValue (contractShape input) arguments)
-  (value,contexts) <- ExceptT (executeToolProgramCaptured program plugins model [] arguments)
+  (value,contexts) <- ExceptT (executeToolProgramCaptured caller program plugins model [] arguments)
   _ <- ExceptT (encodeValue (contractShape output) value)
   paths <- ExceptT (resolveCapturedBlobs contexts output value)
   pure (CheckedValue (contractId output) value,paths)
