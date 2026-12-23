@@ -28,7 +28,7 @@ instanceValue item = object
   ,"attempts" .= map runIdText item.attempts
   ,"waits" .= map waitValue item.waits,"deliveries" .= map deliveryValue item.deliveries]
 launchValue :: FlowLaunch -> Value
-launchValue item = object ["revision" .= item.revision,"request" .= item.request,
+launchValue item = object ["caller" .= item.caller,"revision" .= item.revision,"request" .= item.request,
   "owner" .= case item.owner of
     Hosted bundle (RecipeId recipe) -> object ["tag" .= String "hosted","bundle" .= flowBundleIdText bundle,"recipe" .= recipe]
     External -> object ["tag" .= String "external"]]
@@ -109,7 +109,7 @@ parseInstance = withObject "instance" $ \fields -> do
     <*> pure waits <*> pure deliveries <*> pure attempts
 parseLaunch :: Value -> Parser FlowLaunch
 parseLaunch = withObject "launch" $ \fields -> do
-  exact ["revision","request","owner"] fields
+  exact ["caller","revision","request","owner"] fields
   owner <- fields .: "owner" >>= withObject "execution owner" (\value -> do
     name <- value .: "tag"
     case name :: Text.Text of
@@ -119,7 +119,7 @@ parseLaunch = withObject "launch" $ \fields -> do
           <*> (value .: "recipe" >>= either fail pure . recipeId)
       "external" -> exact ["tag"] value >> pure External
       _ -> fail "Unknown execution owner")
-  FlowLaunch <$> fields .: "revision" <*> fields .: "request" <*> pure owner
+  FlowLaunch <$> fields .: "caller" <*> fields .: "revision" <*> fields .: "request" <*> pure owner
 parseStatus :: Value -> Parser ExecutionStatus
 parseStatus value = tagged value >>= \(name,payload) -> case (name,payload) of
   ("runnable",Null) -> pure Runnable

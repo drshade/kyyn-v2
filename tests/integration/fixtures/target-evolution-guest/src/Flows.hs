@@ -9,7 +9,7 @@ import Kyyn.Root (Root)
 data State = State { runs :: Integer, reviewed :: Bool }
   deriving stock (Generic) deriving anyclass (Contract)
 review :: Flow (RecipeInput Root () State) (RecipeProposal RootEdit State)
-review = A.act $ \(RecipeInput _ () state) -> pure (RecipeProposal [] state)
+review = A.act $ \(RecipeInput _ _ () state) -> pure (RecipeProposal [] state)
 
 -- Names retained in stored definitions, but no longer eligible recipe bindings.
 oldFlow :: Integer

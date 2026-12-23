@@ -23,13 +23,13 @@ import Kyyn.Plumbing.Protocol.Validation (parseReport, diagnosticValue)
 
 headerValue :: RecipeRunHeader -> Value
 headerValue h = let RecipeId recipe = h.recipe; FlowEntryRef flow = h.flow in object
-  ["instance" .= fmap flowInstanceIdText h.instanceId,"recipe" .= recipe,"flow" .= flow,"before" .= revisionName h.before,
+  ["caller" .= h.caller,"instance" .= fmap flowInstanceIdText h.instanceId,"recipe" .= recipe,"flow" .= flow,"before" .= revisionName h.before,
    "startedAt" .= h.startedAt,"graph" .= h.graph,"mermaid" .= h.mermaid,"build" .= object
     ["sourcesDigest" .= Bytes.unpack h.build.sourcesDigest,"targetSystem" .= h.build.targetSystem,
      "derivationPath" .= h.build.derivationPath,"outputPath" .= h.build.outputPath]]
 parseHeader :: RecipeRunId -> Value -> Parser RecipeRunHeader
-parseHeader identity = exact "run header" ["instance","recipe","flow","before","startedAt","graph","mermaid","build"] $ \o ->
-  RecipeRunHeader identity <$> (o .: "recipe" >>= checked . recipeId)
+parseHeader identity = exact "run header" ["caller","instance","recipe","flow","before","startedAt","graph","mermaid","build"] $ \o ->
+  RecipeRunHeader identity <$> o .: "caller" <*> (o .: "recipe" >>= checked . recipeId)
     <*> (FlowEntryRef <$> o .: "flow") <*> (o .: "before" >>= checked . gitRevision)
     <*> (o .: "build" >>= exact "run build" ["sourcesDigest","targetSystem","derivationPath","outputPath"] (\b ->
       BuildIdentity <$> (Bytes.pack <$> b .: "sourcesDigest") <*> b .: "targetSystem" <*> b .: "derivationPath" <*> b .: "outputPath"))
@@ -70,7 +70,7 @@ summaryValue s = object ["runId" .= runIdText s.header.runId,"header" .= headerV
   "eventCount" .= show s.eventCount]
 listValue :: RecipeRunSummary -> Value
 listValue s = let RecipeId recipe = s.header.recipe in object
-  ["runId" .= runIdText s.header.runId,"instance" .= fmap flowInstanceIdText s.header.instanceId,"recipe" .= recipe,"startedAt" .= s.header.startedAt,
+  ["runId" .= runIdText s.header.runId,"caller" .= s.header.caller,"instance" .= fmap flowInstanceIdText s.header.instanceId,"recipe" .= recipe,"startedAt" .= s.header.startedAt,
    "status" .= statusName s.status,"eventCount" .= show s.eventCount,
    "draft" .= case s.status of Completed draft -> some (String (Text.pack (evolutionIdName draft))); _ -> none]
 pageValue :: RecipeRunPage -> Value

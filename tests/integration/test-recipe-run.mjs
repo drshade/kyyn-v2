@@ -70,6 +70,7 @@ import qualified Data.Text as Text
 import Control.Monad.Trans.Except (throwE)
 import Kyyn.Agentic (Step, Flow, liftTool, interpret)
 import Kyyn.Recipe
+import Kyyn.Mandate (representedPrincipal, principalKey)
 import Kyyn.Schema (entityLiteral)
 import Kyyn.Evolution (Rationale(..), EvidenceRef(..))
 import Kyyn.Plugin (FetchError(..), Evidence(..), EvidencePayload(..), EvidenceId(..))
@@ -82,7 +83,10 @@ import qualified RootV2
 reconcile :: Flow (RecipeInput QRoot.Root Text.Text Integer) (RecipeProposal RootEdit Integer)
 reconcile = A.act reconcileStep
 reconcileStep :: RecipeInput QRoot.Root Text.Text Integer -> Step (RecipeProposal RootEdit Integer)
-reconcileStep (RecipeInput root mode runs) = do
+reconcileStep (RecipeInput caller root mode runs) = do
+  if mode == "identity" && (principalKey <$> representedPrincipal caller) == Just "alice"
+    then throwE (FetchError "Alice verified") else pure ()
+  if mode == "identity" then throwE (FetchError "Unexpected caller") else pure ()
   if mode == "failFlow" then throwE (FetchError "Authored refusal") else pure ()
   if mode == "needsModel" then do
     _ <- liftTool (interpret (A.draft (A.Instruction "Summarise") :: Flow Text.Text Text.Text) "task") >>= either throwE pure
@@ -146,7 +150,10 @@ evolution = prepare (pure ()) $ step (Rationale "Teach recipes" []) [Add (Module
   }
   const failures = cli(['run', 'list', '--recipe', 'sync']).result.runs;
   assert.equal(failures.length, 3);
+  const named = cli(['--as','alice','root','recipe','run','sync','--input','"identity"'], 1);
+  assert.match(JSON.stringify(named), /Alice verified/);
   for (const failure of failures) {
+    assert.deepEqual(failure.caller, {tag:'Anonymous'});
     assert.equal(failure.status, 'failed');
     const recording = cli(['run', 'show', failure.runId]).result;
     assert.equal(recording.status, 'failed');
@@ -163,6 +170,7 @@ evolution = prepare (pure ()) $ step (Rationale "Teach recipes" []) [Add (Module
   const recording = cli(['--nix', '/deliberately-absent-nix', 'run', 'show', proposal.runId]).result;
   assert.equal(recording.status, 'completed');
   assert.equal(recording.draft.value, proposal.id);
+  assert.deepEqual(recording.header.caller, {tag:'Operator'});
   assert(recording.header.graph.items.length > 0);
   assert(!('events' in recording), 'run show should return a summary');
   const events = fs.readFileSync(path.join(kb, '.kyyn/runs', proposal.runId, 'events.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));

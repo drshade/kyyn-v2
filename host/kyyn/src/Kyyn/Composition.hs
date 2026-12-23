@@ -210,7 +210,7 @@ execute (Cli.Invocation selection@(Cli.Selection path _ _ caller) _ command) = d
       Cli.Evolution request -> dispatchEvolution governed host caller request selected
       Cli.Plugin request -> dispatchPlugin host request selected
       Cli.Tap request -> dispatchTaps host request selected
-      Cli.Flow request -> dispatchFlows host request selected
+      Cli.Flow request -> dispatchFlows caller host request selected
       Cli.Run request -> dispatchRuns host request selected
       Cli.Evidence request -> dispatchEvidence host request selected
       Cli.Guest Nothing request -> dispatchRootApi host request selected

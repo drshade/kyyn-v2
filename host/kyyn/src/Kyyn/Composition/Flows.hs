@@ -1,6 +1,7 @@
 {-# LANGUAGE DataKinds, OverloadedStrings, OverloadedRecordDot, TypeApplications #-}
 module Kyyn.Composition.Flows (dispatchFlows) where
 
+import Kyyn.Domain.Mandate (LocalCaller, ReadCaller(..), readIdentity)
 import Control.Concurrent (threadDelay)
 import Control.Monad (forM, when)
 import Data.List (nub)
@@ -82,13 +83,13 @@ runPinned host kb scope = runBase host . runGuestExecution host.runtimeEnvironme
   . runAppendJournalIO . runRecipeRunStore announce . runPluginLive . runFlowWorker kb . runPluginEvent . runFlowEventStore kb . runFlowEvents kb . inject
   where announce header = liftIO (hPutStrLn stderr ("Attempt " ++ runIdText header.runId ++ ": /runs/" ++ runIdText header.runId))
 
-dispatchFlows :: Host -> Cli.FlowCommand -> SelectedKb -> IO Response
-dispatchFlows host command (SelectedKb kb revision _) = case knowledgeBaseScope kb of
+dispatchFlows :: LocalCaller -> Host -> Cli.FlowCommand -> SelectedKb -> IO Response
+dispatchFlows caller host command (SelectedKb kb revision _) = case knowledgeBaseScope kb of
   Left problem -> pure (refusal [errorDiagnostic "kb.path" problem])
   Right scope -> case command of
     Cli.StartFlow recipe key request -> withRuntime host $ \settings -> finish $
       runRuntime host settings . runDocumentPersistenceIO . runFlowStore kb . runPluginPreparation . runFlowPreparation . runFlowStart $
-        startFlowAt kb revision recipe (Text.pack <$> key) (Text.pack <$> request) >>= either (pure . refusal) (present False)
+        startFlowAt (readIdentity (LocalRead caller)) kb revision recipe (Text.pack <$> key) (Text.pack <$> request) >>= either (pure . refusal) (present False)
     Cli.WorkFlows once -> worker scope once Nothing
     Cli.AwaitFlow identity -> await scope identity
     _ -> finish $ runPinned host kb scope $ case command of

@@ -11,4 +11,4 @@ data Hidden = Hidden { count :: Integer } deriving stock (Generic) deriving anyc
 initial :: Hidden
 initial = Hidden 1
 flow :: A.Agentic Maybe (RecipeInput Root () Hidden) (RecipeProposal () Hidden)
-flow = A.act $ \(RecipeInput _ () state) -> Just (RecipeProposal [] state)
+flow = A.act $ \(RecipeInput _ _ () state) -> Just (RecipeProposal [] state)

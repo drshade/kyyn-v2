@@ -145,7 +145,7 @@ runFlowWorker kb = interpret $ \_ -> \case
       Right parent -> executeInteractiveProgram journal observe (answerFlowControl parent bundle) entry.entry bundle.plugins bundle.model (toJSON invocation)
     protocol = either (Left . pure . errorDiagnostic "flow.protocol") Right
     record journal bundle entry current = withRecipeRun
-      (Run.PreparedRecipeRun kb entry.declaration.recipe entry.declaration.entry bundle.revision
+      (Run.PreparedRecipeRun kb current.launch.caller entry.declaration.recipe entry.declaration.entry bundle.revision
         bundle.program.identity entry.graph entry.mermaid (Just current.instanceId)) $ \writer@(RecipeRunWriter _ header) -> do
       linked <- linkAttempt current.instanceId header.runId
       case linked of

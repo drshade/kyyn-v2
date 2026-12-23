@@ -127,19 +127,20 @@ runFlowStore kb = interpret $ \_ operation -> do
             Hosted{} -> pure (Left (InvalidTransition "Hosted instances require a prepared execution bundle"))
             External -> start parent key launch (pure ())
           StartPreparedInstance _ (Just key) _ | reserved key -> pure (Left reservedProblem)
-          StartPreparedInstance parent requestedKey prepared -> do
+          StartPreparedInstance origin requestedKey prepared -> do
+            let parent = case origin of Initiated _ -> Nothing; ChildOf identity -> Just identity
             key <- maybe (freshKey [item.startKey | item <- catalog, item.parent == parent]) pure requestedKey
             let bytes = Lazy.toStrict (encode (bundleValue prepared.bundle))
                 identity = identifyBundle bytes
-                launch = FlowLaunch (Text.pack (revisionName prepared.bundle.revision)) prepared.request
+                launch caller = FlowLaunch caller (Text.pack (revisionName prepared.bundle.revision)) prepared.request
                   (Hosted identity prepared.selected)
             let authority = do
                   selected <- case [flow.declaration | flow <- prepared.bundle.closure, flow.declaration.recipe == prepared.selected] of
                     [definition] -> Right definition
                     _ -> Left (InvalidTransition "Selected recipe is not in the captured execution bundle")
-                  case parent of
-                    Nothing -> Right ()
-                    Just parentId -> do
+                  case origin of
+                    Initiated caller -> Right caller
+                    ChildOf parentId -> do
                       current <- maybe (Left MissingInstance) Right (find ((== parentId) . (.instanceId)) catalog)
                       (parentBundle,parentRecipe) <- case current.launch.owner of
                         Hosted bundle recipe -> Right (bundle,recipe)
@@ -151,9 +152,10 @@ runFlowStore kb = interpret $ \_ operation -> do
                       let InteractionBindings allowed _ = parentDefinition.bindings
                       unless (ChildReference selected.recipe selected.entry `elem` allowed)
                         (Left (InvalidTransition "Child is outside the parent's declared child set"))
+                      pure current.launch.caller
             case authority of
               Left refused -> pure (Left refused)
-              Right () -> start parent key launch $ do
+              Right caller -> start parent key (launch caller) $ do
                 path <- checked (relativePath (".kyyn/flows/bundles/" ++ flowBundleIdText identity ++ ".json"))
                 existing <- FileSystem.readOptionalBytes base path
                 case existing of

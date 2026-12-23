@@ -10,6 +10,7 @@ import Kyyn.Runtime.Transport (Transport, writeValue)
 -- entries may exchange capability requests before writing their final result.
 type Action = Transport -> Json.Value -> IO ()
 data Entry = ProjectedEntry Entry [(Text,Json.Value -> [Text] -> IO Json.Value)]
+  | ContextEntry EntryDescription (InvocationContext -> Action)
   | CallerEntry EntryDescription (Caller -> Action)
   | Entry EntryDescription Action | DescriptionEntry EntryDescription | ConnectorGroup EntryDescription [(Text,Action)]
 data Adapter contract = Adapter (Invocation contract) Action
@@ -21,6 +22,7 @@ pureAdapter description run = Adapter description $ \transport argument ->
 
 entryDescriptor :: Entry -> EntryDescription
 entryDescriptor (ProjectedEntry entry _) = entryDescriptor entry
+entryDescriptor (ContextEntry description _) = description
 entryDescriptor (CallerEntry description _) = description
 entryDescriptor (Entry description _) = description
 entryDescriptor (DescriptionEntry description) = description
@@ -30,6 +32,7 @@ entryActions :: Entry -> [(Text,InvocationContext -> Action)]
 entryActions (ProjectedEntry entry _) = entryActions entry
 entryActions (DescriptionEntry _) = []
 entryActions (Entry description run) = single description (withoutCaller run)
+entryActions (ContextEntry description run) = single description run
 entryActions (CallerEntry description run) = single description bind
   where
     bind (WithCaller caller) = run caller

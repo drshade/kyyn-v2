@@ -4,6 +4,7 @@
 {-# LANGUAGE DataKinds, OverloadedStrings, OverloadedRecordDot, TypeApplications #-}
 module Main (main) where
 
+import Kyyn.Types.Caller (Caller(Anonymous))
 import Control.Concurrent (newEmptyMVar, putMVar, takeMVar)
 import Control.Concurrent.Async (async, cancel, wait)
 import Control.Monad (unless)
@@ -56,7 +57,7 @@ suite :: IO ()
 suite = withSystemTempDirectory "kyyn-recordings-" $ \directory -> do
   let scope = either error id (directoryScope directory)
       kb = KnowledgeBase (Repository scope) WholeTree
-      prepared = PreparedRecipeRun kb (RecipeId "review") (FlowEntryRef "Flows.review")
+      prepared = PreparedRecipeRun kb Anonymous (RecipeId "review") (FlowEntryRef "Flows.review")
         (either error id (gitRevision (replicate 40 'a'))) (BuildIdentity "digest" "system" "build.drv" "output")
         (object ["upstream" .= String "graph"]) "flowchart TD" Nothing
       draft = either error id (evolutionId "000001-review")
@@ -88,7 +89,7 @@ suite = withSystemTempDirectory "kyyn-recordings-" $ \directory -> do
   let legacyHeader = directory </> ".kyyn/runs" </> runIdText legacy.runId </> "header.json"
   encodedHeader <- Bytes.readFile legacyHeader
   oldHeader <- case eitherDecodeStrict' encodedHeader of
-    Right (Object fields) -> pure (Object (Keys.delete "instance" fields))
+    Right (Object fields) -> pure (Object (Keys.delete "caller" fields))
     _ -> fail "Expected a header object"
   Bytes.writeFile legacyHeader (Lazy.toStrict (encode oldHeader))
   mixed <- execute (listRecipeRuns kb Nothing)
@@ -175,7 +176,7 @@ single _ = fail "Expected one event"
 child :: String -> FilePath -> IO ()
 child mode directory = do
   let kb = KnowledgeBase (Repository (either error id (directoryScope directory))) WholeTree
-      prepared = PreparedRecipeRun kb (RecipeId "review") (FlowEntryRef "Flows.review")
+      prepared = PreparedRecipeRun kb Anonymous (RecipeId "review") (FlowEntryRef "Flows.review")
         (either error id (gitRevision (replicate 40 'a'))) (BuildIdentity "digest" "system" "build.drv" "output") (object []) "flowchart TD" Nothing
   case mode of
     "--die" -> execute $ withRecipeRun prepared $ \writer -> do

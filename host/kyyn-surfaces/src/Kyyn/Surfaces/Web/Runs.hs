@@ -1,6 +1,7 @@
 {-# LANGUAGE OverloadedRecordDot, OverloadedStrings #-}
 module Kyyn.Surfaces.Web.Runs (RunContent(..), runIndex, runPage) where
 
+import Kyyn.Surfaces.Flows (callerText)
 import Control.Monad (forM_)
 import Data.Aeson (Value, encode)
 import qualified Data.ByteString.Lazy as Bytes
@@ -76,7 +77,7 @@ runPage run summary = document name $ do
     details_ $ do
       summary_ "Recording context"
       let FlowEntryRef flow = run.header.flow
-      dl_ $ forM_ [("Recipe",name),("Flow",flow),("Before",Text.pack (revisionName run.header.before)),
+      dl_ $ forM_ [("Recipe",name),("Initiator",callerText run.header.caller),("Flow",flow),("Before",Text.pack (revisionName run.header.before)),
           ("Started",run.header.startedAt),("Build",Text.pack run.header.build.derivationPath),
           ("Output",Text.pack run.header.build.outputPath)] $ \(label,value) -> do
         dt_ (toHtml (label :: Text.Text)); dd_ (toHtml value)

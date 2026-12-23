@@ -35,7 +35,8 @@ async function invoke(entry, argument, handle) {
   child.stderr.on('data', bytes => { errors += bytes; });
   const timer = setTimeout(() => child.kill('SIGKILL'), 60000);
   try {
-    child.stdin.write(encodeFrame({operation: 'invoke', context: {tag: 'NoCaller'}, entry, argument}));
+    child.stdin.write(encodeFrame({operation: 'invoke', context: argument.operation === 'run'
+      ? {tag: 'WithCaller', value: {tag: 'Anonymous'}} : {tag: 'NoCaller'}, entry, argument}));
     let completed;
     for await (const {metadata,body} of readFrames(child.stdout)) {
       assert.equal(body.length, 0);

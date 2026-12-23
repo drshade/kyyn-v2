@@ -107,11 +107,13 @@ evolution = prepare (pure ()) (step (Rationale "Declare interactive recipes" [])
  console.log('Declaring and accepting synthetic interactive recipes');
  cli(['evolution','check',setup.id]);cli(['evolution','ready',setup.id]);cli(['evolution','accept',setup.id]);
  const accepted=invoke('git',['-C',kb,'rev-parse','HEAD']).trim();
- const started=cli(['flow','start','conversation','--key','demo','--input','+1']).result;
+ const started=cli(['--as','alice','flow','start','conversation','--key','demo','--input','+1']).result;
+ assert.deepEqual(started.caller,{tag:'Direct',value:'alice'});
+ cli(['--as','bob','flow','start','conversation','--key','demo','--input','+1'],1);
  assert.equal(started.input.trim(),'+1');
  assert.equal(started.status,'runnable');assert.deepEqual(started.attempts,[]);
- assert.equal(cli(['flow','start','conversation','--key','demo','--input','+1']).result.id,started.id);
- cli(['flow','start','conversation','--key','demo','--input','+2'],1);
+ assert.equal(cli(['--as','alice','flow','start','conversation','--key','demo','--input','+1']).result.id,started.id);
+ cli(['--as','alice','flow','start','conversation','--key','demo','--input','+2'],1);
  const cancelled=cli(['flow','start','conversation','--key','cancel-demo','--input','+1']).result;
  const failed=cli(['flow','start','refuse','--key','failure-demo','--input','+1']).result;
  assert.equal(invoke('git',['-C',kb,'rev-parse','HEAD']).trim(),accepted,'Start changed accepted knowledge');
@@ -120,7 +122,7 @@ evolution = prepare (pure ()) (step (Rationale "Declare interactive recipes" [])
  assert.notEqual(fresh.id,freshAgain.id);
  runtime(['flow','cancel',fresh.id]);runtime(['flow','cancel',freshAgain.id]);
  const multiple=cli(['flow','start','multiple','--input','+1']).result;
- const parent=cli(['flow','start','parent','--input','+3']).result;
+ const parent=cli(['--as','bob','flow','start','parent','--input','+3']).result;
  const wrong=cli(['flow','start','badReference','--input','"bad"']).result;
  const self=cli(['flow','start','self','--input','+1']).result;
  const observer=cli(['flow','start','observeParent','--input','+2']).result;
@@ -142,6 +144,7 @@ evolution = prepare (pure ()) (step (Rationale "Declare interactive recipes" [])
  const instances=()=>runtime(['flow','list']).result.instances;
  await until(()=>instances().some(x=>x.parent===parent.id&&x.status==='waiting'));
  const child=instances().find(x=>x.parent===parent.id);
+ assert.deepEqual(child.caller,{tag:'Direct',value:'bob'});
  assert.equal(JSON.parse(show(parent.id).result.trim()),child.id);
  assert.equal(child.owner.bundle,parent.owner.bundle);
  assert.equal(instances().filter(x=>x.parent===wrong.id).length,0,'Mismatched reference published a child');
@@ -217,6 +220,7 @@ evolution = prepare (pure ()) (step (Rationale "Declare interactive recipes" [])
  const projection=newFlowProjection(started.id);
  for(const {id} of completed.attempts){
   const {header,events}=retainedRecordings.get(id)??recording(id);
+  assert.deepEqual(header.caller,started.caller);
   addAttempt(projection,id,header);
   events.forEach((event,index)=>reduceAttempt(projection,id,{sequence:String(index),event}));
   finishAttempt(projection,id,{summary:{status:'returned'},more:false,incompleteTail:false});

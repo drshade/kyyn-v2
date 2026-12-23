@@ -37,28 +37,29 @@ recipeEntry reference compiledRoot flowSources proposal dispatch runtime selecte
   let contracts = RecipeContracts root
         (describeContract input.description (SchemaMetadata [] []) flowSources)
         (describeContract state.description (SchemaMetadata [] []) flowSources)
-      run transport value = do
+      run context transport value = do
         invocation <- either fail pure (Json.parseEither Json.parseJSON value)
-        case invocation of
-          RenderRecipe format -> do
+        case (context,invocation) of
+          (NoCaller,RenderRecipe format) -> do
             described <- either (fail . show) pure description
             let render = case format of Tree -> Flow.renderTree; Dot -> Flow.dot; Mermaid -> Flow.mermaid
             writeReply transport (Json.String (render described))
-          CaptureRecipeGraph -> do
+          (NoCaller,CaptureRecipeGraph) -> do
             described <- either (fail . show) pure description
             writeReply transport (Json.object ["graph" Json..= Wire.encodeWith valueCodec (Flow.flowGraphValue (Flow.flowGraph described)),
               "mermaid" Json..= Flow.mermaid described])
-          RunRecipe rootValue inputValue stateValue -> do
+          (WithCaller caller,RunRecipe rootValue inputValue stateValue) -> do
             decodedRoot <- either fail pure (snapshot v handles rootValue)
             decodedInput <- decode input inputValue
             decodedState <- decode state stateValue
             let check (Right (RecipeProposal (_:_) _)) | null handles =
                   Left (FetchError "An empty vocabulary permits only state changes")
                 check result = result
-                action = A.interpret runtime selected (RecipeInput decodedRoot decodedInput decodedState)
+                action = A.interpret runtime selected (RecipeInput caller decodedRoot decodedInput decodedState)
             execute transport (eitherCodec (proposal (runtimeCodec state.codec)))
               (dispatch transport) (check <$> runExceptT action)
-  pure (Entry (RecipeEntry ("$recipe." <> reference) reference contracts) run)
+          _ -> fail "Invalid caller context for recipe operation"
+  pure (ContextEntry (RecipeEntry ("$recipe." <> reference) reference contracts) run)
   where
     decode compiled = either (fail . Text.unpack) pure . compiled.codec.decode . fromAeson
 
