@@ -5,14 +5,15 @@ module Kyyn.Recipe
   , RecipeId(..), module Kyyn.Recipe.Edit
   ) where
 
+import Kyyn.Types.Caller (Caller)
 import Kyyn.Types.KnowledgeBase (RecipeId(..))
 import Kyyn.AssertionEdit (AssertionEdit(..))
 import Kyyn.Types.Evolution (Rationale)
 import Kyyn.Recipe.Edit
 
--- | The accepted root, invocation arguments and the selected recipe's state.
+-- | The initiating caller, accepted root, invocation arguments and the selected recipe's state.
 data RecipeInput root input state = RecipeInput
-  { root :: root, input :: input, state :: state }
+  { caller :: Caller, root :: root, input :: input, state :: state }
   deriving (Eq, Show)
 
 -- | Ordered changes sharing one explanation and its evidence citations.

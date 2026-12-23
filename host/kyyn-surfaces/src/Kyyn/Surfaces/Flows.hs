@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings, OverloadedRecordDot #-}
-module Kyyn.Surfaces.Flows (FlowValues(..), waitLabel, instanceValue, instanceLines, deliveryValue, deliveryOutcomeText, statusText, dispatchText) where
+module Kyyn.Surfaces.Flows (FlowValues(..), callerText, waitLabel, instanceValue, instanceLines, deliveryValue, deliveryOutcomeText, statusText, dispatchText) where
 
 import qualified Data.Aeson.KeyMap as Keys
 import Data.Foldable (toList)
@@ -8,6 +8,8 @@ import Data.Aeson (Value(..), object, (.=), encode)
 import qualified Data.ByteString.Lazy as Bytes
 import qualified Data.Text.Encoding as Text
 import qualified Data.Text as Text
+import Kyyn.Types.Caller (Caller(..))
+import Kyyn.Types.Mandate (Acting(..), principalKey)
 import Kyyn.Domain.FlowInstance
 import Kyyn.Domain.FlowBundleId (flowBundleIdText)
 import Kyyn.Domain.RecipeRunId (runIdText)
@@ -35,7 +37,7 @@ instanceValue :: FlowInstance -> Bool -> [(Text.Text,Value)] -> Maybe Text.Text 
 instanceValue item interrupted descriptors input result problems = object
   ["id" .= flowInstanceIdText item.instanceId,"parent" .= fmap flowInstanceIdText item.parent,
    "status" .= statusText item interrupted,"retryRequired" .= item.retryRequired,
-   "revision" .= item.launch.revision,"input" .= input,
+   "caller" .= item.launch.caller,"revision" .= item.launch.revision,"input" .= input,
    "inspectionDiagnostics" .= [object ["code" .= problem.code,"message" .= problem.message] | problem <- problems],
    "owner" .= case item.launch.owner of
       External -> object ["kind" .= String "external"]
@@ -57,9 +59,16 @@ instanceValue item interrupted descriptors input result problems = object
    "attempts" .= [object ["id" .= runIdText ident,"path" .= ("/runs/" ++ runIdText ident)] | ident <- item.attempts],
    "result" .= result]
 
+callerText :: Caller -> Text.Text
+callerText Anonymous = "Anonymous"
+callerText Operator = "Operator"
+callerText (Identified (Direct who)) = "Direct · " <> principalKey who
+callerText (Identified (OnBehalfOf actor who)) = principalKey actor <> " on behalf of " <> principalKey who
+
 instanceLines :: FlowInstance -> Bool -> [(Text.Text,Value)] -> Maybe Text.Text -> Maybe Text.Text -> [Diagnostic] -> [String]
 instanceLines item interrupted descriptors input result problems =
   [Text.unpack (flowInstanceIdText item.instanceId) ++ "  " ++ Text.unpack (statusText item interrupted)] ++
+  ["Initiator: " ++ Text.unpack (callerText item.launch.caller)] ++
   maybe [] (\value -> ["Input: " ++ Text.unpack value]) input ++
   maybe [] (\value -> ["Result: " ++ Text.unpack value]) result ++
   ["Inspection: " ++ Text.unpack problem.message | problem <- problems] ++

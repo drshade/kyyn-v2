@@ -198,7 +198,8 @@ and `summarise _ = interpret summaryFlow` if the tool ignores identity.
 Only the ordinary `Input` belongs in the manifest and CLI arguments.
 In an ungoverned KB, `--as alice` still identifies Alice. A governed KB
 requires `--operator` to execute a tool. Delegated MCP remains read-only.
-Plugin methods, recipes and flows do not receive a caller in this version.
+Closed recipes receive the caller in `RecipeInput`. Plugin methods and
+interactive flow code do not receive it in this version.
 
 Update the SDK pin and rebuild all guests, including plugins, with the
 matching host. The private invocation format has changed.
@@ -1154,11 +1155,21 @@ review :: Flow (RecipeInput Root Request ReviewState)
                (RecipeProposal RootEdit ReviewState)
 ```
 
-It receives the accepted root, request and state, and returns proposed assertion edit
+Match `RecipeInput caller root request state` to access the initiating caller
+alongside the accepted root, request and state. Use `_` in the first position
+when migrating a recipe that ignores identity. The public request, stored
+state and graph stay independent of the caller. The flow returns assertion edit
 steps with rationales plus the complete next state. Inspect `Kyyn.Recipe` and
 generated `Kyyn.Workspace.AssertionEdits` for those constructors. Generated
 `Kyyn.Workspace.Target.RecipeTypes.*` and `RecipeFlows.*` handles supply the typed
 recipe definitions used in an ad hoc evolution; list them in that draft's context.
+
+Run headers and interactive launches record the initiator. Inspect it with
+`run show` or `flow show`. Children inherit the parent’s initiator and a keyed
+start cannot reuse another caller’s instance. This record grants no access.
+Older headers and flow catalogs without a caller cannot be read. Finish
+active flows before upgrading, archive the old catalog and start new
+instances with rebuilt guests. Retain the matching host for old recordings.
 
 A successful closed run creates a draft with a saved proposal and
 `evolution = frozen`. Checking and accepting it do not rerun model calls or read

@@ -15,7 +15,7 @@ import Kyyn.Domain.FlowInstance
 import Kyyn.Domain.RecipeRunId (runIdText)
 import Kyyn.Types.KnowledgeBase (RecipeId(..), EventReference(..))
 import Kyyn.Types.EventIdentity (EventIdentity(..))
-import Kyyn.Surfaces.Flows (FlowValues(..), statusText, deliveryOutcomeText, waitLabel, dispatchText)
+import Kyyn.Surfaces.Flows (FlowValues(..), callerText, statusText, deliveryOutcomeText, waitLabel, dispatchText)
 import Kyyn.Surfaces.Web.Inspection (pageDocument)
 
 flowLink :: FlowInstanceId -> Text.Text
@@ -101,6 +101,7 @@ snapshot item interrupted values children descriptions = do
     summary_ "Instance context"
     dl_ $ do
       dt_ "Execution revision"; dd_ (toHtml item.launch.revision)
+      dt_ "Initiator"; dd_ (toHtml (callerText item.launch.caller))
       dt_ "Owner"; dd_ (case item.launch.owner of Hosted{} -> "Hosted"; External -> "External")
 
 instanceTable :: Bool -> [(FlowInstance,Bool)] -> Html ()

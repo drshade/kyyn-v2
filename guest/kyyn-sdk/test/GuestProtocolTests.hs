@@ -377,6 +377,9 @@ checkCaptured executable@(path,args) = do
       frame value = Bytes.concat (Frame.encodeFrame (Frame.jsonFrame (Lazy.toStrict (encode value))))
       run identity = Process.readProcess (Process.setStdin (Process.byteStringInput
         (Lazy.fromStrict (frame invocation <> frame (response identity)))) (Process.proc path args))
+  (badCaller,unexpected,_) <- call executable (toJSON (G.Invoke "local-file.Files.count" (G.WithCaller C.Operator)
+    (toJSON (G.CapturedInvocation (object []) "snapshot-1"))))
+  unless (badCaller /= ExitSuccess && Lazy.null unexpected) (fail "Plugin invoked with an execution caller")
   (status,output,errors) <- run "1"
   unless (status == ExitSuccess) (fail (show errors))
   (Frame.Frame request _,rest) <- right (runIdentity (Frame.readFrame (pure Nothing) (Lazy.toStrict output)))
@@ -620,9 +623,14 @@ checkRecipe executable = do
     (toJSON (G.Invoke "$recipe.Flows.invalidRecursive" G.NoCaller (toJSON G.CaptureRecipeGraph)))
   unless (badGraph /= ExitSuccess && "InvalidRecursion" `Text.isInfixOf` Text.pack (show graphErrors))
     (fail "Invalid graph capture did not preserve structural failure")
+  let validRun = toJSON (G.RunRecipe (Array mempty) (object []) (object ["runs" .= String "4"]))
+  forM_ [(G.NoCaller,validRun),(G.WithCaller C.Operator,toJSON G.CaptureRecipeGraph)] $ \(context,value) -> do
+    (bad,unexpected,err) <- call executable (toJSON (G.Invoke entry context value))
+    unless (bad /= ExitSuccess && Lazy.null unexpected && "Invalid caller context" `Bytes.isInfixOf` Lazy.toStrict err)
+      (fail "Recipe context mismatch reached execution")
   forM_ [object [],toJSON (G.RunRecipe (object []) (object []) (object ["runs" .= String "4"])),
       toJSON (G.RunRecipe (Array mempty) (object []) (object ["runs" .= String "bad"]))] $ \malformed -> do
-    (bad,_,_) <- call executable (toJSON (G.Invoke entry G.NoCaller malformed))
+    (bad,_,_) <- call executable (toJSON (G.Invoke entry (G.WithCaller C.Anonymous) malformed))
     unless (bad /= ExitSuccess) (fail "Malformed recipe invocation accepted")
   putStrLn "Recipe guest describes private state, renders flows and rejects malformed requests; scripted-host checks cover execution."
 

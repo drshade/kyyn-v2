@@ -8,8 +8,8 @@ import Data.Aeson (Value, object)
 import Control.Monad (void)
 import Data.Bifunctor (first)
 import Kyyn.Porcelain.Capability.FlowJournal (FlowJournal, FlowJournalIdentity(..), lookupCompletion, saveCompletion)
-import Kyyn.Porcelain.Capability.RecipeRunStore (RecipeRunStore, RecipeRunWriter, appendRunEvent)
-import Kyyn.Domain.RecipeRun (RunEventBody(FlowObserved), FlowObservation)
+import Kyyn.Porcelain.Capability.RecipeRunStore (RecipeRunStore, RecipeRunWriter(..), appendRunEvent)
+import Kyyn.Domain.RecipeRun (RecipeRunHeader(..), RunEventBody(FlowObserved), FlowObservation)
 import Data.Coerce (coerce)
 import qualified Data.Text as Text
 import Effectful (Eff, (:>), raise)
@@ -60,8 +60,8 @@ executeToolProgramCaptured caller = executeProgram (WithCaller caller) Nothing N
 executeRecordedRecipeProgram :: (RecipeRunStore :> es, EvidenceStore :> es, PluginRead :> es, GuestExecution :> es, Failure :> es, Judgement.Judgement :> es, Model.ModelTurn :> es)
   => RecipeRunWriter -> CompiledEntry -> [PreparedPlugin] -> Maybe ModelConfiguration
   -> Value -> Eff es (Either [Diagnostic] Value)
-executeRecordedRecipeProgram writer program plugins model arguments = fmap (fmap fst)
-  (executeProgram NoCaller (Just (\summary -> void (appendRunEvent writer (FlowObserved summary)))) Nothing Nothing Nothing program plugins model [] arguments)
+executeRecordedRecipeProgram writer@(RecipeRunWriter _ header) program plugins model arguments = fmap (fmap fst)
+  (executeProgram (WithCaller header.caller) (Just (\summary -> void (appendRunEvent writer (FlowObserved summary)))) Nothing Nothing Nothing program plugins model [] arguments)
 
 executeInteractiveProgram :: (PluginLive :> es, FlowJournal :> es, EvidenceStore :> es, PluginRead :> es,
   GuestExecution :> es, Failure :> es, Judgement.Judgement :> es, Model.ModelTurn :> es)

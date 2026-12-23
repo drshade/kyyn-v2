@@ -180,7 +180,7 @@ main = do
             preparation <- prepareRecipeFlow root (FlowEntryRef "Flows.review") stateValue Nothing
             case preparation of
               Left errors -> pure (Left errors)
-              Right ready -> withRecipeRun (PreparedRecipeRun (KnowledgeBase (Repository scope) WholeTree)
+              Right ready -> withRecipeRun (PreparedRecipeRun (KnowledgeBase (Repository scope) WholeTree) Anonymous
                 (R.RecipeId "review") (FlowEntryRef "Flows.review") (either error id (gitRevision (replicate 40 'a')))
                 (entryProgram ready.entry).identity ready.graph ready.mermaid Nothing) (\writer -> executeRecipeFlow writer ready)
         pure (rendered,proposal,contracts)
@@ -261,10 +261,10 @@ main = do
     let kbForCapture = KnowledgeBase (Repository scope) WholeTree
         store :: Eff '[FlowEventStore, FlowStore, DocumentPersistence, FileSystem, Failure, IOE] result -> IO (Either OperationalFailure result)
         store action = runEff . runFailure . runFileSystemIO scope . runDocumentPersistenceIO . runFlowStore kbForCapture . runFlowEventStore kbForCapture $ action
-    parent <- store (startPreparedInstance Nothing "parent-start" (PreparedFlow (R.RecipeId "parent") (String "1") capturedBundle)) >>= right >>= right
+    parent <- store (startPreparedInstance (Initiated Anonymous) "parent-start" (PreparedFlow (R.RecipeId "parent") (String "1") capturedBundle)) >>= right >>= right
     parentBundleId <- case parent.launch.owner of Instance.Hosted identity _ -> pure identity; _ -> fail "Parent is not hosted"
     reopenedForChild <- store (readExecutionBundle parentBundleId) >>= right >>= right
-    child <- store (startPreparedInstance (Just parent.instanceId) "child-start" (PreparedFlow (R.RecipeId "child") (String "2") reopenedForChild)) >>= right >>= right
+    child <- store (startPreparedInstance (ChildOf parent.instanceId) "child-start" (PreparedFlow (R.RecipeId "child") (String "2") reopenedForChild)) >>= right >>= right
     let eventKind = Instance.EventWait eventReference
     _ <- store (beginAttempt parent.instanceId) >>= right >>= right
     deniedFrontier <- store (reportFrontier parent.instanceId
@@ -272,17 +272,17 @@ main = do
     case deniedFrontier of Left Instance.InvalidTransition{} -> pure (); _ -> fail "Undeclared event frontier accepted"
     unchangedParent <- store (readInstance parent.instanceId) >>= right >>= maybe (fail "Missing parent") pure
     unless (null unchangedParent.waits) (fail "Unauthorized event partially published the frontier")
-    eventInstance <- store (startPreparedInstance Nothing "event-start" declared) >>= right >>= right
+    eventInstance <- store (startPreparedInstance (Initiated Anonymous) "event-start" declared) >>= right >>= right
     _ <- store (beginAttempt eventInstance.instanceId) >>= right >>= right
     eventFrontier <- store (reportFrontier eventInstance.instanceId [("event",Null,eventKind)]) >>= right >>= right
     unless (map (fmap (.dispatch) . (.adapter)) eventFrontier.waits == [Just Instance.Pending]) (fail "Dispatch was not persisted pending")
     reopenedInstance <- store (readInstance eventInstance.instanceId) >>= right >>= maybe (fail "Missing event instance") pure
     unless (reopenedInstance.waits == eventFrontier.waits) (fail "Event dispatch state changed on reopen")
     _ <- store (cancelInstance eventInstance.instanceId Instance.ThisFlow) >>= right >>= right
-    outside <- store (startPreparedInstance (Just parent.instanceId) "undeclared-child"
+    outside <- store (startPreparedInstance (ChildOf parent.instanceId) "undeclared-child"
       (PreparedFlow (R.RecipeId "parent") (String "1") capturedBundle)) >>= right
     case outside of Left Instance.InvalidTransition{} -> pure (); _ -> fail "Started a child outside the declared set"
-    different <- store (startPreparedInstance (Just parent.instanceId) "changed-child"
+    different <- store (startPreparedInstance (ChildOf parent.instanceId) "changed-child"
       (PreparedFlow (R.RecipeId "child") (String "1") originalBundle)) >>= right
     case different of Left Instance.InvalidTransition{} -> pure (); _ -> fail "Started child against different captured configuration"
     bundleId <- case parent.launch.owner of Instance.Hosted identity _ -> pure identity; _ -> fail "Parent is not hosted"
@@ -312,7 +312,7 @@ main = do
     createDirectoryLink baseProgram.identity.outputPath retention
     -- Either catalog serialization must preserve a bundle used by a new start.
     raced <- newEmptyMVar
-    void (forkIO (store (startPreparedInstance Nothing "racing-bundle-start"
+    void (forkIO (store (startPreparedInstance (Initiated Anonymous) "racing-bundle-start"
       (PreparedFlow (R.RecipeId "parent") (String "3") capturedBundle)) >>= putMVar raced))
     _ <- store (clearInstances [parent.instanceId,child.instanceId]) >>= right >>= right
     survivor <- takeMVar raced >>= right >>= right
@@ -341,7 +341,7 @@ main = do
         captured <- executeEntry ordinaryEntry (toJSON G.CaptureRecipeGraph)
         let (graph,mermaid) = either error id (parseWire captured >>= parseEither (withObject "captured graph" (\fields ->
               (,) <$> (fields .: "graph" >>= decodeFlowValue) <*> fields .: "mermaid")))
-        withRecipeRun (PreparedRecipeRun (KnowledgeBase (Repository scope) WholeTree)
+        withRecipeRun (PreparedRecipeRun (KnowledgeBase (Repository scope) WholeTree) Anonymous
           (R.RecipeId "waitingOrdinary") (FlowEntryRef "Flows.waitingOrdinary")
           (either error id (gitRevision (replicate 40 'a'))) program.identity graph mermaid Nothing) $ \writer ->
             executeRecordedRecipeProgram writer ordinaryEntry plugins Nothing (toJSON (G.RunRecipe
@@ -425,7 +425,7 @@ main = do
           . dispatchMetadata safety fault . syntheticDispatch fault selectedIdentity . runFlowEvents kb $
             serviceEvents selectedIdentity
         newEvent key = do
-          item <- store (startPreparedInstance Nothing key eventReady) >>= right >>= right
+          item <- store (startPreparedInstance (Initiated Anonymous) key eventReady) >>= right >>= right
           _ <- visit False item.instanceId
           waitingItem <- inspect item.instanceId
           case waitingItem.waits of
@@ -576,7 +576,7 @@ main = do
         pure ()
     Foldable.forM_ [("manual-first",Instance.ManualReply "cli",Instance.ProviderReply eventReference (EventIdentity "provider-event")),
       ("provider-first",Instance.ProviderReply eventReference (EventIdentity "provider-event"),Instance.ManualReply "cli")] $ \(key,firstOrigin,secondOrigin) -> do
-      eventHosted <- store (startPreparedInstance Nothing key eventReady) >>= right >>= right
+      eventHosted <- store (startPreparedInstance (Initiated Anonymous) key eventReady) >>= right >>= right
       _ <- visit False eventHosted.instanceId
       eventWaiting <- inspect eventHosted.instanceId
       eventWait <- case eventWaiting.waits of [selected] -> pure selected; _ -> fail "Event wait not published"
@@ -612,7 +612,7 @@ main = do
     missingDirectory <- doesPathExist (directory ++ "/.kyyn/flows/journals/never-started")
     unless (missingBusy == NoWork && missingVisit == NoWork && not missingLock && not missingDirectory)
       (fail "Inspection or visit allocated a missing instance journal or lock")
-    hosted <- store (startPreparedInstance Nothing "worker" interactive) >>= right >>= right
+    hosted <- store (startPreparedInstance (Initiated Anonymous) "worker" interactive) >>= right >>= right
     held <- newEmptyMVar
     releaseWriter <- newEmptyMVar
     released <- newEmptyMVar
@@ -676,7 +676,7 @@ main = do
     _ <- store (clearInstances [hosted.instanceId]) >>= right >>= right
     orphanRecording <- recording secondRun
     unless (orphanRecording.summary.status == Run.Returned) (fail "Recording required a retained instance")
-    failing <- store (startPreparedInstance Nothing "worker-failing" interactive) >>= right >>= right
+    failing <- store (startPreparedInstance (Initiated Anonymous) "worker-failing" interactive) >>= right >>= right
     failedVisit <- visitWith PluginFault True failing.instanceId >>= right
     failedInstance <- inspect failing.instanceId
     unless (failedVisit == Advanced && case failedInstance.status of
@@ -684,7 +684,7 @@ main = do
       (fail "Returned guest FetchError did not finish the logical instance")
     failedRun <- case failedInstance.attempts of [attemptId] -> recording attemptId; _ -> fail "Missing failed attempt"
     unless (failedRun.summary.status == Run.Failed) (fail "Returned failure lost its attempt terminal")
-    protocolFailure <- store (startPreparedInstance Nothing "worker-protocol-failure" interactive) >>= right >>= right
+    protocolFailure <- store (startPreparedInstance (Initiated Anonymous) "worker-protocol-failure" interactive) >>= right >>= right
     protocolVisit <- visitWith ProtocolFault True protocolFailure.instanceId >>= right
     protocolState <- inspect protocolFailure.instanceId
     unless (protocolVisit == Blocked && protocolState.retryRequired && protocolState.status == Instance.Running)
@@ -696,7 +696,7 @@ main = do
     _ <- store (cancelInstance protocolFailure.instanceId Instance.ThisFlow) >>= right >>= right
     cancelledBlocked <- visit False protocolFailure.instanceId
     unless (cancelledBlocked == NoWork) (fail "Cancelled blocked instance still requested work")
-    unavailable <- store (startPreparedInstance Nothing "worker-unavailable" interactive) >>= right >>= right
+    unavailable <- store (startPreparedInstance (Initiated Anonymous) "worker-unavailable" interactive) >>= right >>= right
     removeDirectoryLink retention
     unavailableVisit <- visit False unavailable.instanceId
     unavailableState <- inspect unavailable.instanceId
@@ -716,7 +716,7 @@ main = do
       . runPluginPreparation . runFlowPreparation $
         prepareInteractiveFlow (either error id (gitRevision (replicate 40 'a'))) code parentDeclarations (R.RecipeId "coordinator") (Just "+1")
     preparedChildStart <- right preparedParent >>= right
-    coordinator <- store (startPreparedInstance Nothing "crash-window" preparedChildStart) >>= right >>= right
+    coordinator <- store (startPreparedInstance (Initiated Anonymous) "crash-window" preparedChildStart) >>= right >>= right
     coordinatorEntry <- case preparedChildStart.bundle.closure of
       selected:_ -> pure selected.entry
       _ -> fail "Missing coordinator entry"

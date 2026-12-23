@@ -5,6 +5,7 @@ module Kyyn.Domain.RecipeRun
   , FlowObservation(..), FlowSummary(..), OperationIdentity(..), RunStatus(..), terminalStatus
   ) where
 
+import Kyyn.Types.Caller (Caller)
 import Kyyn.Types.FlowObservation
 import Kyyn.Domain.RecipeRunId
 import Kyyn.Domain.FlowInstance (FlowInstanceId)
@@ -20,11 +21,11 @@ import Kyyn.Domain.Recipe (RecipeId)
 import Kyyn.Types.KnowledgeBase (FlowEntryRef)
 
 data PreparedRecipeRun = PreparedRecipeRun
-  { knowledgeBase :: KnowledgeBase, recipe :: RecipeId, flow :: FlowEntryRef
+  { knowledgeBase :: KnowledgeBase, caller :: Caller, recipe :: RecipeId, flow :: FlowEntryRef
   , before :: GitRevision, build :: BuildIdentity, graph :: Value, mermaid :: Text, instanceId :: Maybe FlowInstanceId
   } deriving (Eq, Show)
 data RecipeRunHeader = RecipeRunHeader
-  { runId :: RecipeRunId, recipe :: RecipeId, flow :: FlowEntryRef
+  { runId :: RecipeRunId, caller :: Caller, recipe :: RecipeId, flow :: FlowEntryRef
   , before :: GitRevision, build :: BuildIdentity, startedAt :: Text, graph :: Value, mermaid :: Text, instanceId :: Maybe FlowInstanceId
   } deriving (Eq, Show)
 data RunEventBody = FlowObserved FlowObservation | RunCompleted EvolutionId | RunFailed [Diagnostic] | RunCancelled | RunSuspended Natural | RunReturned

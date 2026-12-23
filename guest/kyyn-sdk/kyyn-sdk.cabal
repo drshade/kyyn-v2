@@ -58,7 +58,6 @@ library runtime
     Kyyn.Runtime.PluginRegistration
     Kyyn.Runtime.Probability
     Kyyn.Runtime.Proposal
-    Kyyn.Runtime.Recipe
     Kyyn.Runtime.SchemaMetadata
     Kyyn.Runtime.Sink
     Kyyn.Runtime.ToolEntry

@@ -43,7 +43,7 @@ import Kyyn.Workspace.AssertionEdits (RootEdit)
 import qualified Kyyn.Root as Schema
 import qualified Review
 review :: Flow (RecipeInput Schema.Root Text Review.State) (RecipeProposal RootEdit Review.State)
-review = arr (\\(RecipeInput _ request (Review.State seen)) ->
+review = arr (\\(RecipeInput _ _ request (Review.State seen)) ->
   if request == "explode" then error "Flow ran again" else RecipeProposal [] (Review.State (seen ++ [request])))
 unit :: Flow (RecipeInput Schema.Root () ()) (RecipeProposal RootEdit ())
 unit = arr (\\_ -> RecipeProposal [] ())

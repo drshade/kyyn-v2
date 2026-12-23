@@ -28,7 +28,7 @@ data State = State { runs :: Integer }
   deriving stock (Generic) deriving anyclass (Contract)
 
 review :: Flow (RecipeInput Root () State) (RecipeProposal RootEdit State)
-review = A.act $ \(RecipeInput _ () (State runs)) -> do
+review = A.act $ \(RecipeInput _ _ () (State runs)) -> do
   count <- ExceptT (Files.count files ())
   pure (RecipeProposal
     [ProposedStep (Rationale "One recipe step" [])
@@ -76,7 +76,7 @@ waiting = A.durablyWith integer number (\_ runs -> do
       _ -> Left "Expected integer reply"
 
 waitingOrdinary :: Flow (RecipeInput Root () State) (RecipeProposal RootEdit State)
-waitingOrdinary = A.arr (\(RecipeInput _ () (State runs)) -> runs)
+waitingOrdinary = A.arr (\(RecipeInput _ _ () (State runs)) -> runs)
   A.>>> waiting A.>>> A.arr (\reply -> RecipeProposal [] (State reply))
 
 parentWaiting :: Flow Integer (FlowHandle Integer)

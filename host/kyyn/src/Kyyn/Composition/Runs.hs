@@ -1,6 +1,7 @@
 {-# LANGUAGE OverloadedStrings, OverloadedRecordDot #-}
 module Kyyn.Composition.Runs (dispatchRuns) where
 
+import Kyyn.Surfaces.Flows (callerText)
 import Data.Aeson (object, (.=))
 import Kyyn.Configuration (Host, SelectedKb(..))
 import Kyyn.Composition.Runtime (finish, runBase)
@@ -28,6 +29,7 @@ dispatchRuns host command (SelectedKb kb _ _) = finish $ runBase host . runAppen
     Cli.ShowRun identity -> do
       page <- readRecipeRun kb identity Nothing 0
       pure (success (summaryValue page.summary) ([describe page.summary,
+        "Initiator: " ++ Text.unpack (callerText page.summary.header.caller),
         "Events: " ++ show page.summary.eventCount] ++
         ["Ignoring an incomplete final event; the complete prefix is readable." | page.incompleteTail]))
     Cli.ClearRun identity -> do

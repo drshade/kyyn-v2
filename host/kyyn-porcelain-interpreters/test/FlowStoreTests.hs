@@ -5,6 +5,7 @@
 {-# LANGUAGE DataKinds, GADTs, TypeApplications, OverloadedStrings, OverloadedRecordDot #-}
 module Main (main) where
 
+import Kyyn.Types.Caller (Caller(Anonymous,Operator))
 import Kyyn.Types.EventIdentity (EventIdentity(..))
 import Kyyn.Types.KnowledgeBase (EventReference(..))
 import Control.Concurrent.Async (concurrently, withAsync)
@@ -68,8 +69,8 @@ store scope = execute scope . runFlowStore (KnowledgeBase (Repository scope) Who
 main :: IO ()
 main = withSystemTempDirectory "kyyn-flow-store" $ \directory -> do
   scope <- right (directoryScope directory)
-  let launch = FlowLaunch "revision" (object []) (Hosted (identifyBundle "fixture") (RecipeId "fixture"))
-      start parent key = store scope (startPreparedInstance parent key preparedFixture) >>= right
+  let launch = FlowLaunch Anonymous "revision" (object []) (Hosted (identifyBundle "fixture") (RecipeId "fixture"))
+      start parent key = store scope (startPreparedInstance (maybe (Initiated Operator) ChildOf parent) key preparedFixture) >>= right
       update :: Eff (FlowStore : Host) (Either FlowStoreProblem a) -> IO a
       update op = store scope op >>= right
       readFlow identity = store scope (readInstance identity) >>= maybe (fail "Missing instance") pure
@@ -80,9 +81,12 @@ main = withSystemTempDirectory "kyyn-flow-store" $ \directory -> do
   child <- start (Just parent.instanceId) "child-occurrence"
   replay <- start (Just parent.instanceId) "child-occurrence"
   assert (replay.instanceId == child.instanceId) "Child start was not idempotent"
+  assert (child.launch.caller == Operator) "Child lost its parent caller"
+  conflict <- store scope (startPreparedInstance (Initiated Anonymous) "parent" preparedFixture)
+  assert (conflict == Left StartConflict) "Different caller reused a keyed launch"
   raw <- store scope (startInstance Nothing "raw-hosted" launch)
   assert (case raw of Left InvalidTransition{} -> True; _ -> False) "Raw hosted start bypassed prepared authority"
-  changed <- store scope (startPreparedInstance (Just parent.instanceId) "child-occurrence" (PreparedFlow preparedFixture.selected Null preparedFixture.bundle))
+  changed <- store scope (startPreparedInstance (ChildOf parent.instanceId) "child-occurrence" (PreparedFlow preparedFixture.selected Null preparedFixture.bundle))
   assert (changed == Left StartConflict) "Changed child execution was silently reused"
   _ <- update (finishInstance parent.instanceId (Completed Null))
   terminalFrontier <- store scope (reportFrontier parent.instanceId [("late",String "late",ReplyWait)])
@@ -271,7 +275,7 @@ main = withSystemTempDirectory "kyyn-flow-store" $ \directory -> do
   refused <- store scope (beginAttempt blocked.instanceId)
   assert (refused == Left ExecutionBlocked) "Blocked instance executed"
   _ <- update (cancelInstance blocked.instanceId ThisFlow)
-  external <- store scope (startInstance Nothing "external" (FlowLaunch "revision" Null External)) >>= right
+  external <- store scope (startInstance Nothing "external" (FlowLaunch Anonymous "revision" Null External)) >>= right
   rejected <- store scope (beginAttempt external.instanceId)
   assert (rejected == Left NotHosted) "Worker dispatched an external instance"
   -- Both serializations of child publication versus cancellation are valid.
@@ -279,7 +283,7 @@ main = withSystemTempDirectory "kyyn-flow-store" $ \directory -> do
     allItems <- store scope listInstances
     racer <- start (Just unrelated.instanceId) ("race-" <> Text.pack (show (length allItems)))
     (created,_) <- concurrently
-      (store scope (startPreparedInstance (Just racer.instanceId) "racing-child" preparedFixture))
+      (store scope (startPreparedInstance (ChildOf racer.instanceId) "racing-child" preparedFixture))
       (update (cancelDescendant unrelated.instanceId racer.instanceId FlowAndDescendants))
     case created of
       Left CancelledAncestor -> pure ()
@@ -410,8 +414,8 @@ main = withSystemTempDirectory "kyyn-flow-store" $ \directory -> do
   assert (not adapterDirectory) "Adapter ownership created a per-instance data directory"
   collision <- runEff . runFailure . runFileSystemIO scope . State.evalState @CollisionRecord (Nothing,0)
     . collisionDocuments . runFlowStore kb $ do
-      first <- startPreparedInstance Nothing "first" preparedFixture
-      second <- startPreparedInstance Nothing "second" preparedFixture
+      first <- startPreparedInstance (Initiated Anonymous) "first" preparedFixture
+      second <- startPreparedInstance (Initiated Anonymous) "second" preparedFixture
       pure (first,second)
   (firstResult,secondResult) <- right collision
   first <- right firstResult

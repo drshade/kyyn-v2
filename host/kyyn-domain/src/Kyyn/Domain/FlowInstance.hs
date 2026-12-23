@@ -6,6 +6,7 @@ module Kyyn.Domain.FlowInstance
   , FlowDelivery(..), DeliveryOutcome(..), FlowStoreProblem(..)
   ) where
 
+import Kyyn.Types.Caller (Caller)
 import Kyyn.Domain.RecipeRunId (RecipeRunId)
 import Kyyn.Domain.FlowBundleId (FlowBundleId)
 import Kyyn.Types.KnowledgeBase (RecipeId, EventReference)
@@ -39,7 +40,7 @@ data DeliveryOrigin = ReceivedFrom ReplyOrigin | ChildCompletion FlowInstanceId 
 -- The application validates and captures the execution description before start.
 -- This store preserves it verbatim; reading status never loads its guest or secrets.
 data FlowLaunch = FlowLaunch
-  { revision :: Text, request :: Value, owner :: FlowOwner
+  { caller :: Caller, revision :: Text, request :: Value, owner :: FlowOwner
   } deriving (Eq, Show)
 data FlowInstance = FlowInstance
   { instanceId :: FlowInstanceId, parent :: Maybe FlowInstanceId

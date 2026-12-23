@@ -59,7 +59,7 @@ answerFlowControl parent bundle operation = do
         check childRecipe "output" outputContract child.outputContract
         response <- lift (executeEntry child.entry (toJSON (ValidateFlowInput input)))
         canonical <- either throwE pure (parseWire response >>= parseResult) >>= either throwE pure
-        started <- checkedStore (startPreparedInstance (Just parent) key (PreparedFlow recipe canonical bundle))
+        started <- checkedStore (startPreparedInstance (ChildOf parent) key (PreparedFlow recipe canonical bundle))
         pure (String (flowInstanceIdText started.instanceId))
       InspectChildCall identity expected -> do
         selected <- target identity expected

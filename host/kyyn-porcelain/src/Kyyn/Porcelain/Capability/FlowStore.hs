@@ -1,10 +1,11 @@
 {-# LANGUAGE DataKinds, TypeFamilies #-}
 module Kyyn.Porcelain.Capability.FlowStore
-  ( FlowStore(..), readDescendant, cancelDescendant, startInstance, listInstances, readInstance, beginAttempt
+  ( FlowStore(..), FlowOrigin(..), readDescendant, cancelDescendant, startInstance, listInstances, readInstance, beginAttempt
   , reportFrontier, finishInstance, blockInstance, cancelInstance
   , queueDelivery, queueNewDelivery, resolveDelivery, startPreparedInstance, startNewPreparedInstance, readExecutionBundle, readBundleDescription, clearInstances, linkAttempt, blockAttempt, retryInstance
   ) where
 
+import Kyyn.Types.Caller (Caller)
 import Kyyn.Domain.RecipeRunId (RecipeRunId)
 import Data.Aeson (Value)
 import Data.Text (Text)
@@ -15,10 +16,12 @@ import Kyyn.Domain.FlowBundleId (FlowBundleId)
 import Kyyn.Porcelain.Capability.FlowPreparation (PreparedFlow, FlowBundle)
 import Kyyn.Domain.FlowInstance
 
+data FlowOrigin = Initiated Caller | ChildOf FlowInstanceId
+
 data FlowStore :: Effect where
   StartInstance :: Maybe FlowInstanceId -> Text -> FlowLaunch -> FlowStore m (Either FlowStoreProblem FlowInstance)
   -- Publish the immutable bundle and its first catalog reference under one lock.
-  StartPreparedInstance :: Maybe FlowInstanceId -> Maybe Text -> PreparedFlow -> FlowStore m (Either FlowStoreProblem FlowInstance)
+  StartPreparedInstance :: FlowOrigin -> Maybe Text -> PreparedFlow -> FlowStore m (Either FlowStoreProblem FlowInstance)
   ReadBundleDescription :: FlowBundleId -> FlowStore m (Either [Diagnostic] FlowBundle)
   ReadExecutionBundle :: FlowBundleId -> FlowStore m (Either [Diagnostic] FlowBundle)
   ClearInstances :: [FlowInstanceId] -> FlowStore m (Either FlowStoreProblem [FlowInstanceId])
@@ -62,8 +65,8 @@ queueDelivery identity delivery wait origin = send . QueueDelivery identity (Jus
 resolveDelivery :: FlowStore :> es => FlowInstanceId -> Text -> DeliveryOutcome -> Eff es (Either FlowStoreProblem FlowInstance)
 resolveDelivery identity delivery = send . ResolveDelivery identity delivery
 
-startPreparedInstance :: FlowStore :> es => Maybe FlowInstanceId -> Text -> PreparedFlow -> Eff es (Either FlowStoreProblem FlowInstance)
-startPreparedInstance parent key = send . StartPreparedInstance parent (Just key)
+startPreparedInstance :: FlowStore :> es => FlowOrigin -> Text -> PreparedFlow -> Eff es (Either FlowStoreProblem FlowInstance)
+startPreparedInstance origin key = send . StartPreparedInstance origin (Just key)
 readExecutionBundle :: FlowStore :> es => FlowBundleId -> Eff es (Either [Diagnostic] FlowBundle)
 readExecutionBundle = send . ReadExecutionBundle
 
@@ -78,8 +81,8 @@ blockAttempt identity = send . BlockAttempt identity
 retryInstance :: FlowStore :> es => FlowInstanceId -> Eff es (Either FlowStoreProblem FlowInstance)
 retryInstance = send . RetryInstance
 
-startNewPreparedInstance :: FlowStore :> es => Maybe FlowInstanceId -> PreparedFlow -> Eff es (Either FlowStoreProblem FlowInstance)
-startNewPreparedInstance parent = send . StartPreparedInstance parent Nothing
+startNewPreparedInstance :: FlowStore :> es => FlowOrigin -> PreparedFlow -> Eff es (Either FlowStoreProblem FlowInstance)
+startNewPreparedInstance origin = send . StartPreparedInstance origin Nothing
 queueNewDelivery :: FlowStore :> es => FlowInstanceId -> Text -> DeliveryOrigin -> Value -> Eff es (Either FlowStoreProblem FlowDelivery)
 queueNewDelivery identity wait origin = send . QueueDelivery identity Nothing wait origin
 
