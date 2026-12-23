@@ -1,6 +1,7 @@
 {-# LANGUAGE RankNTypes, ScopedTypeVariables, TypeApplications, OverloadedStrings, OverloadedRecordDot #-}
 module Kyyn.Runtime.InteractiveEntry (interactiveEntry) where
 
+import Kyyn.Mandate (Caller)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Aeson as Json
@@ -34,40 +35,41 @@ interactiveEntry :: forall input output calls. (Contract input, Contract output)
   -> (forall a. Transport -> Integer -> calls a -> IO a)
   -> A.Runtime (ExceptT FetchError (Program calls))
   -> (forall a. JournalRequest a -> calls a)
-  -> A.Agentic (ExceptT FetchError (Program calls)) input output
+  -> A.Agentic (ExceptT FetchError (Program calls)) (Caller,input) output
   -> Either FlowError Flow.Description -> Either ProjectionError Entry
 interactiveEntry reference sources dispatch runtime inject selected description = do
   input <- compileContract (contract @input)
   output <- compileContract (contract @output)
   let describe compiled = describeContract compiled.description (SchemaMetadata [] []) sources
       contracts = InteractiveContracts (describe input) (describe output)
-      run transport value = do
+      run context transport value = do
         invocation <- either fail pure (Json.parseEither Json.parseJSON value)
-        case invocation of
-          RenderFlow format -> do
+        case (context,invocation) of
+          (NoCaller,RenderFlow format) -> do
             described <- either (fail . show) pure description
             let render = case format of Tree -> Flow.renderTree; Dot -> Flow.dot; Mermaid -> Flow.mermaid
             writeReply transport (Json.String (render described))
-          CaptureFlowGraph -> do
+          (NoCaller,CaptureFlowGraph) -> do
             described <- either (fail . show) pure description
             writeReply transport (Json.object ["graph" Json..= Wire.encodeWith valueCodec (Flow.flowGraphValue (Flow.flowGraph described)),
               "mermaid" Json..= Flow.mermaid described])
-          ValidateFlowInput inputValue -> writeReply transport
+          (NoCaller,ValidateFlowInput inputValue) -> writeReply transport
             (Wire.encodeWith (eitherCodec (runtimeCodec input.codec))
               (either (Left . FetchError) Right (input.codec.decode (fromAeson inputValue))))
-          ResumeFlow namespace revision inputValue -> do
+          (WithCaller caller,ResumeFlow namespace revision inputValue) -> do
             decoded <- either (fail . Text.unpack) pure (input.codec.decode (fromAeson inputValue))
             let durable = runtime { A.journal = Just (guestJournal inject (J.JournalIdentity namespace revision)) }
             execute transport (eitherCodec (progressCodec (runtimeCodec output.codec)))
-              (dispatch transport) (runExceptT (A.resumable durable selected decoded))
-          FulfilFlow namespace revision pendingValue replyValue -> do
+              (dispatch transport) (runExceptT (A.resumable durable selected (caller,decoded)))
+          (WithCaller _,FulfilFlow namespace revision pendingValue replyValue) -> do
             pendingWire <- either fail pure (Wire.decodeWith valueCodec pendingValue)
             pending <- either (fail . Text.unpack) pure (Wait.pendingWaitFromValue pendingWire)
             reply <- either fail pure (Wire.decodeWith valueCodec replyValue)
             let durable = runtime { A.journal = Just (guestJournal inject (J.JournalIdentity namespace revision)) }
             execute transport (eitherCodec fulfilCodec) (dispatch transport)
               (runExceptT (A.fulfil durable selected pending reply))
-  pure (Entry (InteractiveEntry ("$interactive." <> reference) reference contracts) run)
+          _ -> fail "Invalid caller context for interactive operation"
+  pure (ContextEntry (InteractiveEntry ("$interactive." <> reference) reference contracts) run)
 
 progressCodec :: Wire.Codec a -> Wire.Codec (A.Progress a)
 progressCodec result = Wire.Codec encode decode

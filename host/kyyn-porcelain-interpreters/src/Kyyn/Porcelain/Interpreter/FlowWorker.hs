@@ -125,7 +125,7 @@ runFlowWorker kb = interpret $ \_ -> \case
                 Left problems -> void (resolveDelivery initial.instanceId delivery.deliveryId
                   (Invalid (Text.intercalate "; " (map (.message) problems))))
                 Right payload -> do
-                  answer <- invoke journal bundle entry (const (pure ()))
+                  answer <- invoke initial.launch.caller journal bundle entry (const (pure ()))
                     (G.FulfilFlow journal.namespace journal.revision pending.descriptor (encodeFlowValue payload))
                   case either (Left . programDiagnostics) Right answer >>= protocol . parseFulfilment of
                     Left problems -> void (blockAttempt initial.instanceId problems)
@@ -140,9 +140,9 @@ runFlowWorker kb = interpret $ \_ -> \case
             Right _ -> record journal bundle entry current
         _ -> pure NoWork
     finished item = case item.status of Finished{} -> True; _ -> False
-    invoke journal bundle entry observe invocation = case flowInstanceId journal.namespace of
+    invoke caller journal bundle entry observe invocation = case flowInstanceId journal.namespace of
       Left message -> pure (Left (InvocationFailure [errorDiagnostic "flow.instance" message]))
-      Right parent -> executeInteractiveProgram journal observe (answerFlowControl parent bundle) entry.entry bundle.plugins bundle.model (toJSON invocation)
+      Right parent -> executeInteractiveProgram caller journal observe (answerFlowControl parent bundle) entry.entry bundle.plugins bundle.model (toJSON invocation)
     protocol = either (Left . pure . errorDiagnostic "flow.protocol") Right
     record journal bundle entry current = withRecipeRun
       (Run.PreparedRecipeRun kb current.launch.caller entry.declaration.recipe entry.declaration.entry bundle.revision
@@ -152,7 +152,7 @@ runFlowWorker kb = interpret $ \_ -> \case
         Left _ -> appendRunEvent writer Run.RunCancelled >> pure NoWork
         Right _ -> execute writer journal bundle entry current
     execute writer journal bundle entry current = do
-      result <- invoke journal bundle entry (void . appendRunEvent writer . Run.FlowObserved)
+      result <- invoke current.launch.caller journal bundle entry (void . appendRunEvent writer . Run.FlowObserved)
         (G.ResumeFlow journal.namespace journal.revision journal.input)
       case result of
         Left failure@GuestFailure{} -> do

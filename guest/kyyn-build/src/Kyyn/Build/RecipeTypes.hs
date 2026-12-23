@@ -64,9 +64,11 @@ interactiveDefinitions :: [(String,Name,String)] -> Q [Dec]
 interactiveDefinitions candidates = concat <$> traverse (\(binding,implementation,reference) ->
   recover (pure []) $ do
     signature <- reifyType implementation >>= expandSynonyms
+    caller <- lookupTypeName "Mandate.Caller" >>= maybe (fail "Missing Caller import") pure
     (input,output) <- case signature of
-      AppT (AppT (AppT (ConT flow) _) request) result | flow == ''A.Agentic -> pure (request,result)
-      _ -> fail "Expected an interactive Agentic flow"
+      AppT (AppT (AppT (ConT flow) _) (AppT (AppT (TupleT 2) (ConT who)) request)) result
+        | flow == ''A.Agentic, who == caller -> pure (request,result)
+      _ -> fail "Expected a flow over (Caller, input)"
     supportedInput <- isInstance ''Contract [input]
     supportedOutput <- isInstance ''Contract [output]
     unless (supportedInput && supportedOutput) (fail "Interactive request/result need Contract instances")

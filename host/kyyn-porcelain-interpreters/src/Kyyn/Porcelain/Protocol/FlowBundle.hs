@@ -37,7 +37,8 @@ import Kyyn.Porcelain.Protocol.PluginDescription (connectorDescription)
 
 bundleValue :: FlowBundle -> Value
 bundleValue bundle = object
-  [ "revision" .= revisionName bundle.revision
+  [ "interactiveInput" .= ("caller-and-request" :: Text.Text)
+  , "revision" .= revisionName bundle.revision
   , "program" .= programValue bundle.program
   , "guest" .= G.GuestDescription (map (G.mapRoot describeRoot . fmap describe) (checkedEntries bundle.guest)) (checkedModules bundle.guest)
   , "flows" .= map flowValue bundle.closure
@@ -80,7 +81,9 @@ pluginValue (PreparedPlugin (PreparedPackage name (PackageIdentity identity) con
       ConfiguredConnector instanceName binding connector (CheckedValue _ value) <- instances]]
 
 parseBundle :: Value -> Parser FlowBundle
-parseBundle = exactObject "execution bundle" ["revision","program","guest","flows","plugins","model"] $ \fields -> do
+parseBundle = exactObject "execution bundle" ["interactiveInput","revision","program","guest","flows","plugins","model"] $ \fields -> do
+  inputMode <- fields .: "interactiveInput"
+  unless (inputMode == ("caller-and-request" :: Text.Text)) (fail "Unsupported interactive input")
   revision <- fields .: "revision" >>= either fail pure . gitRevision
   program <- fields .: "program" >>= parseProgram
   guest <- fields .: "guest" >>= either (fail . show) pure . checkGuest

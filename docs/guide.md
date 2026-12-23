@@ -198,8 +198,7 @@ and `summarise _ = interpret summaryFlow` if the tool ignores identity.
 Only the ordinary `Input` belongs in the manifest and CLI arguments.
 In an ungoverned KB, `--as alice` still identifies Alice. A governed KB
 requires `--operator` to execute a tool. Delegated MCP remains read-only.
-Closed recipes receive the caller in `RecipeInput`. Plugin methods and
-interactive flow code do not receive it in this version.
+Closed recipes receive the caller in `RecipeInput`. Interactive flows receive a pair of caller and request. Plugin methods receive no caller.
 
 Update the SDK pin and rebuild all guests, including plugins, with the
 matching host. The private invocation format has changed.
@@ -1219,14 +1218,23 @@ import qualified Agentic.Codec as C
 import qualified Agentic.Schema as S
 import qualified Agentic.Value as V
 import Kyyn.Agentic (Flow)
+import Kyyn.Mandate (Caller)
 
-conversation :: Flow Integer Integer
-conversation = A.awaitWith integer integer
+conversation :: Flow (Caller, Integer) Integer
+conversation = A.arr snd A.>>> A.awaitWith integer integer
   where
     integer = C.primitive S.SInteger V.Integer $ \value -> case value of
       V.Integer number -> Right number
       _ -> Left "Expected an integer reply"
 ```
+
+The public input remains an integer. Kyyn supplies the initiating caller
+on each attempt, including replay. This example discards the caller with
+`A.arr snd`. Use `representedPrincipal` from `Kyyn.Mandate` when the flow
+needs to identify the person. A reply, worker or child request cannot
+replace that identity. Update registered entries and their `flowRef` witnesses
+together. Finish old instances before upgrading and rebuild your guest.
+A bundle built for a request without the caller cannot resume.
 
 Register it in an ad hoc evolution using the generated typed definition:
 
@@ -1268,7 +1276,14 @@ is open; otherwise the diagnostic lists the IDs to choose from.
 `--input` and results are Dhall; `--reply` and wait requests are JSON.
 
 `flow worker --once` visits eligible hosted instances once and exits. Stopping the
-worker does not cancel instances. Resumption uses the captured executable,
+worker does not cancel instances. The worker checks the accepted KB registration
+at each sweep and before each guest visit and event adapter pass. A worker without operator mode stops if the KB becomes
+governed. Governed KBs require both an operator launch and an operator
+worker. Even in an ungoverned KB, resume an operator launch with
+`--operator`. A worker reports an ineligible launch as `blocked` and
+leaves its journal alone. Delegated MCP sessions cannot start or resume flows.
+
+Resumption uses the captured executable,
 original input and journal even if current KB source is broken; inspection and
 resumption do not need Nix. Completed durable operations are restored. An
 incomplete action may repeat after an unreported process loss. A reported attempt
@@ -1413,13 +1428,15 @@ not evaluate that flow:
 ```haskell
 module Coordinator where
 
+import qualified Agentic as A
+import Kyyn.Mandate (Caller)
 import Kyyn.Agentic (Flow)
 import Kyyn.Interactive (FlowHandle, flowRef, startFlow)
 import Kyyn.Evolution (RecipeId(..))
 import qualified Conversations
 
-coordinate :: Flow Integer (FlowHandle Integer)
-coordinate = startFlow (flowRef (RecipeId "conversation") Conversations.conversation)
+coordinate :: Flow (Caller, Integer) (FlowHandle Integer)
+coordinate = A.arr snd A.>>> startFlow (flowRef (RecipeId "conversation") Conversations.conversation)
 ```
 
 Declare both recipes and the permitted child in the evolution using generated

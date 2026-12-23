@@ -1,6 +1,7 @@
 {-# LANGUAGE RoleAnnotations, FlexibleContexts, ScopedTypeVariables, TypeApplications, OverloadedRecordDot, OverloadedStrings #-}
 module Kyyn.Interactive.Control (FlowHandle, flowRef, flowRefTyped, startFlow, inspectFlow, awaitFlow, cancelFlow) where
 
+import Kyyn.Types.Caller (Caller)
 import qualified Agentic as A
 import qualified Agentic.Contract as Contract
 import qualified Agentic.Codec as Codec
@@ -31,7 +32,7 @@ handleCodec = Codec.primitive (Schema.SString Nothing) (\(FlowHandle identity) -
 -- The value supplies its types without being evaluated; recursive references
 -- therefore do not recursively construct a flow graph.
 flowRef :: (Contract.Contract input, Contract.Contract output)
-  => RecipeId -> A.Agentic m input output -> FlowRef input output
+  => RecipeId -> A.Agentic m (Caller,input) output -> FlowRef input output
 flowRef ident _ = flowRefTyped ident
 
 -- Explicit witnesses break module cycles. The host checks both against the

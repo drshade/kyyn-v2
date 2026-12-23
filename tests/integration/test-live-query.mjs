@@ -64,6 +64,7 @@ import qualified Agentic.Codec as C
 import qualified Agentic.Schema as S
 import qualified Agentic.Value as V
 import Kyyn.Agentic (Flow)
+import Kyyn.Mandate (Caller)
 import Kyyn.Interactive (liveQuery)
 import qualified Kyyn.Runtime.Bindings as Bindings
 import Kyyn.Plugin.Live (LiveQueryProgram)
@@ -72,13 +73,13 @@ import Data.Text (Text)
 import qualified Kyyn.Connectors as Connectors
 import qualified Kyyn.Plugins.P_live_fixture.Live as Live
 import qualified Provider
-conversation :: Flow Integer Provider.Answer
-conversation = liveQuery (Live.query Connectors.live) A.>>> A.arr (const 0)
+conversation :: Flow (Caller, Integer) Provider.Answer
+conversation = A.arr snd A.>>> liveQuery (Live.query Connectors.live) A.>>> A.arr (const 0)
   A.>>> A.awaitWith integer integer A.>>> liveQuery (Live.query Connectors.live)
-once :: Flow Integer Provider.Answer
-once = liveQuery (Live.query Connectors.live)
-contractMismatch :: Flow Integer Integer
-contractMismatch = liveQuery (Bindings.liveQueryRef "live-fixture" "Live" "query" witness Connectors.live)
+once :: Flow (Caller, Integer) Provider.Answer
+once = A.arr snd A.>>> liveQuery (Live.query Connectors.live)
+contractMismatch :: Flow (Caller, Integer) Integer
+contractMismatch = A.arr snd A.>>> liveQuery (Bindings.liveQueryRef "live-fixture" "Live" "query" witness Connectors.live)
   where witness :: Text -> Integer -> LiveQueryProgram (Either FetchError Integer)
         witness = error "Unevaluated type witness"
 integer :: C.Codec Integer

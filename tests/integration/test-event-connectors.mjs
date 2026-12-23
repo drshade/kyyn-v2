@@ -21,6 +21,7 @@ try {
  fs.writeFileSync(path.join(target,'src/Conversations.hs'),`module Conversations where
 import qualified Agentic as A
 import Kyyn.Agentic (Flow)
+import Kyyn.Mandate (Caller)
 import Kyyn.Interactive (EventRef)
 import qualified Kyyn.Connectors as Connectors
 import qualified Kyyn.Plugins.P_event_fixture.Updates as Updates
@@ -31,7 +32,7 @@ inputWitness :: EventRef request reply -> request -> ()
 inputWitness _ _ = ()
 replyWitness :: EventRef request reply -> (reply -> Text) -> ()
 replyWitness _ _ = ()
-conversation :: Flow () ()
+conversation :: Flow (Caller, ()) ()
 conversation = A.arr (\\_ -> case inputWitness reference (Events.makeRequest "Update please") of () -> replyWitness reference Events.replyText)
 `);
  const declaration=`module Evolution where

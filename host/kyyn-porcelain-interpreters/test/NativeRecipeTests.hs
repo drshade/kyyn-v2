@@ -373,7 +373,7 @@ main = do
             . unexpected @PluginLive . unexpected @Judgement . unexpected @ModelTurn . unexpected @BlobStorage
             . (if first then capturedEvidence index else unexpected @EvidenceStore)
             . runPluginRead . runDocumentPersistenceIO . runFlowJournal kb identity $
-              executeInteractiveProgram identity (\_ -> case invocation of
+              executeInteractiveProgram Anonymous identity (\_ -> case invocation of
                 G.FulfilFlow{} -> error "Fulfilment unexpectedly observed execution"
                 _ -> pure ()) (\_ -> error "Unexpected child control") waitingEntry plugins Nothing (toJSON invocation)
           right outcome >>= right
@@ -725,7 +725,7 @@ main = do
           . runGuestExecution [("LC_ALL","C.UTF-8")]
           . unexpected @PluginLive . unexpected @Judgement . unexpected @ModelTurn . unexpected @EvidenceStore . unexpected @PluginRead
           . runDocumentPersistenceIO . runFlowStore kb . runFlowJournal kb coordinatorIdentity $
-            executeInteractiveProgram coordinatorIdentity (const (pure ())) (\call -> do
+            executeInteractiveProgram Anonymous coordinatorIdentity (const (pure ())) (\call -> do
               when restored (error "Restored start reached the host")
               value <- answerFlowControl coordinator.instanceId preparedChildStart.bundle call
               if crash then raiseFailure (Failure.StorageUnavailable

@@ -248,6 +248,7 @@ const guestModules = {
     'Kyyn.Runtime.ToolEntry', 'Kyyn.Runtime.Transport', 'Kyyn.Runtime.Validation', 'Kyyn.Types.Diagnostic',
     'Kyyn.Types.Guest', 'Kyyn.Types.Plugin', 'Kyyn.Types.Query', 'Kyyn.Types.SchemaMetadata', 'Kyyn.Types.Wire'],
   'Kyyn.Runtime.InteractiveEntry': [
+    'Kyyn.Mandate',
     'Agentic', 'Agentic.Aeson', 'Agentic.Describe', 'Agentic.Journal', 'Agentic.Runtime', 'Agentic.Wait',
     'Control.Monad.Trans.Except', 'Data.Aeson', 'Data.Aeson.Types', 'Data.List.NonEmpty', 'Data.Text',
     'Kyyn.Contract', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Entry', 'Kyyn.Runtime.FlowJournal', 'Kyyn.Runtime.Json',
