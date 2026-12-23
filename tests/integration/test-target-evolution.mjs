@@ -33,7 +33,7 @@ const snapshot = {
 const description = await invoke({operation: 'describe'});
 assert.equal(description.entries.find(e => e.kind === 'evolution').contracts.kind, 'target');
 assert(!JSON.stringify(description).includes('.kyyn-before'));
-const result = await invoke({operation: 'invoke', entry: 'Evolution.evolution', argument: {snapshot, explanation: 'Fixture migration'}});
+const result = await invoke({operation: 'invoke', context: {tag: 'NoCaller'}, entry: 'Evolution.evolution', argument: {snapshot, explanation: 'Fixture migration'}});
 assert.equal(result.tag, 'Succeeded', JSON.stringify(result));
 assert.deepEqual(result.value.after.assertions, [['one','items',['record',[['amount',['scalar','integer',[],'7']],['note','migrated']]]]]);
 const recipes = new Map(result.value.after.recipes);
@@ -55,7 +55,7 @@ assert.deepEqual(result.value.steps[0].before, snapshot);
 for (let i = 1; i < result.value.steps.length; i++) assert.deepEqual(result.value.steps[i].before, result.value.steps[i-1].after);
 const projection = result.value.steps.find(s => s.origin === 'target-projection');
 assert.equal(projection.rationale.explanation, 'Fixture migration');
-const verified = await invoke({operation: 'invoke', entry: '$evolution.project',
+const verified = await invoke({operation: 'invoke', context: {tag: 'NoCaller'}, entry: '$evolution.project',
   argument: {snapshot: projection.before, explanation: 'Fixture migration'}});
 assert.equal(verified.tag, 'Succeeded');
 assert.equal(verified.value.steps.length, 1);
@@ -64,6 +64,6 @@ assert.deepEqual(verified.value.after.assertions, result.value.after.assertions)
 assert.equal(verified.value.after.recipes.length, 1); // creation follows projection in the target edit
 const invalid = structuredClone(snapshot);
 invalid.assertions[0][2][1][0][0] = 'wrong';
-const rejected = await invoke({operation: 'invoke', entry: 'Evolution.evolution', argument: {snapshot: invalid, explanation: 'Bad input'}});
+const rejected = await invoke({operation: 'invoke', context: {tag: 'NoCaller'}, entry: 'Evolution.evolution', argument: {snapshot: invalid, explanation: 'Bad input'}});
 assert.equal(rejected.tag, 'Rejected');
 console.log('Real target-only guest migration and strict input refusal passed.');

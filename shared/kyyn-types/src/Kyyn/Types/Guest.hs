@@ -3,7 +3,7 @@ module Kyyn.Types.Guest
   ( LiveQueryEntry(..), LiveQueryContracts(..), EventEntry(..), EventContracts(..), DispatchContracts(..), InteractiveInvocation(..), InteractiveContracts(..), EvolutionContracts(..), RecipeInvocation(..), DescriptionFormat(..), RecipeContracts(..), QueryInvocation(..), Invocation(..), ConnectorEntries(..), CapturedEntry(..), entryNames, mapRoot, SinkDefaultsInvocation(..)
   , LoginInvocation(..), SinkInvocation(..), SinkContracts(..)
   , AcquisitionInvocation(..), AcquisitionContext(..), ConnectorIdentity(..), AcquisitionContracts(..)
-  , GuestRequest(..), CapturedInvocation(..), GuestDescription(..), DescribedContract(..), DescribedRoot(..), EntryDescription, GuestEntry(..)
+  , GuestRequest(..), InvocationContext(..), CapturedInvocation(..), GuestDescription(..), DescribedContract(..), DescribedRoot(..), EntryDescription, GuestEntry(..)
   , QueryContracts(..), ToolContracts(..), CapturedContracts(..), CapturedMethodIdentity(..), ModuleDescription(..), ExportDescription(..), ExportKind(..)
   , MandateRead(..), MandateReply(..), MandateCheck(..), MandateVerdict(..), mandateEntryName, describeContract
   ) where
@@ -23,7 +23,7 @@ import Kyyn.Types.Vocabulary (Vocabulary)
 import Kyyn.Types.SchemaMetadata
 
 -- One request codec is used by the host and the executable it describes.
-data GuestRequest = Describe | Invoke Text Value | Project Text Value [Text] deriving (Eq, Show)
+data GuestRequest = Describe | Invoke Text InvocationContext Value | Project Text Value [Text] deriving (Eq, Show)
 data DescriptionFormat = Tree | Dot | Mermaid deriving (Eq, Show)
 data RecipeInvocation = RunRecipe Value Value Value | RenderRecipe DescriptionFormat | CaptureRecipeGraph deriving (Eq, Show)
 data InteractiveInvocation
@@ -129,12 +129,24 @@ instance FromJSON MandateReply where
     MandateReply <$> fields .: "assertions" <*> fields .: "structure" <*> fields .: "manageMandates"
       <*> fields .: "createEvolutions" <*> fields .: "acceptEvolutions"
 
-data QueryInvocation = QueryInvocation Caller Value Value deriving (Eq, Show)
+data InvocationContext = NoCaller | WithCaller Caller deriving (Eq, Show)
+instance ToJSON InvocationContext where
+  toJSON NoCaller = object ["tag" .= String "NoCaller"]
+  toJSON (WithCaller caller) = object ["tag" .= String "WithCaller","value" .= caller]
+instance FromJSON InvocationContext where
+  parseJSON value = withObject "invocation context" (\fields -> do
+    tag <- fields .: "tag"
+    case (tag :: Text) of
+      "NoCaller" -> exactObject "NoCaller" ["tag"] (const (pure NoCaller)) value
+      "WithCaller" -> exactObject "WithCaller" ["tag","value"] (\o -> WithCaller <$> o .: "value") value
+      _ -> fail "Unknown invocation context") value
+
+data QueryInvocation = QueryInvocation Value Value deriving (Eq, Show)
 instance ToJSON QueryInvocation where
-  toJSON (QueryInvocation caller root arguments) = object ["caller" .= caller,"root" .= root,"arguments" .= arguments]
+  toJSON (QueryInvocation root arguments) = object ["root" .= root,"arguments" .= arguments]
 instance FromJSON QueryInvocation where
-  parseJSON = exactObject "query invocation" ["caller","root","arguments"] $ \fields ->
-    QueryInvocation <$> fields .: "caller" <*> fields .: "root" <*> fields .: "arguments"
+  parseJSON = exactObject "query invocation" ["root","arguments"] $ \fields ->
+    QueryInvocation <$> fields .: "root" <*> fields .: "arguments"
 
 data CapturedInvocation = CapturedInvocation
   { capturedArguments :: Value, capturedSnapshot :: Text } deriving (Eq, Show)
@@ -143,8 +155,8 @@ instance ToJSON GuestRequest where
   toJSON Describe = object ["operation" .= String "describe"]
   toJSON (Project name root subjects) = object
     ["operation" .= String "project","name" .= name,"root" .= root,"subjects" .= subjects]
-  toJSON (Invoke entry argument) = object
-    ["operation" .= String "invoke","entry" .= entry,"argument" .= argument]
+  toJSON (Invoke entry context argument) = object
+    ["operation" .= String "invoke","entry" .= entry,"context" .= context,"argument" .= argument]
 instance FromJSON GuestRequest where
   parseJSON value = withObject "guest request" (\fields -> do
     operation <- fields .: "operation"
@@ -152,8 +164,8 @@ instance FromJSON GuestRequest where
       "describe" -> exactObject "describe request" ["operation"] (const (pure Describe)) value
       "project" -> exactObject "projection request" ["operation","name","root","subjects"]
         (\request -> Project <$> request .: "name" <*> request .: "root" <*> request .: "subjects") value
-      "invoke" -> exactObject "invoke request" ["operation","entry","argument"]
-        (\request -> Invoke <$> request .: "entry" <*> request .: "argument") value
+      "invoke" -> exactObject "invoke request" ["operation","entry","context","argument"]
+        (\request -> Invoke <$> request .: "entry" <*> request .: "context" <*> request .: "argument") value
       _ -> fail "Unknown guest operation") value
 
 instance ToJSON CapturedInvocation where

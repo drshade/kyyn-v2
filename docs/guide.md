@@ -191,9 +191,17 @@ the authorised snapshot.
 When updating a KB, change each registered query and output renderer
 from `Input -> Query Output` to `Caller -> Input -> Query Output`. Ignore
 the argument with `_` when unused. Forward it to other queries you call.
-Tools and flows do not yet receive a caller. Share identity-independent
-helpers with them and avoid manufacturing a principal for a query.
-Update the SDK pin and rebuild the guest with the matching host.
+
+Registered KB tools also take a leading `Caller` from `Kyyn.Mandate`.
+For example, write `summarise :: Caller -> Input -> Tool (Either FetchError Output)`
+and `summarise _ = interpret summaryFlow` if the tool ignores identity.
+Only the ordinary `Input` belongs in the manifest and CLI arguments.
+In an ungoverned KB, `--as alice` still identifies Alice. A governed KB
+requires `--operator` to execute a tool. Delegated MCP remains read-only.
+Plugin methods, recipes and flows do not receive a caller in this version.
+
+Update the SDK pin and rebuild all guests, including plugins, with the
+matching host. The private invocation format has changed.
 
 Each saved example needs a fixed caller in `example.dhall`. For example,
 use this field for an anonymous check, or select `.Direct "alice"` to

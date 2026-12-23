@@ -1,6 +1,7 @@
 {-# LANGUAGE DataKinds, TypeFamilies #-}
-module Kyyn.Plumbing.Capability.GuestExecution (GuestExecution(..), executeGuest, executeCompiled, executeCompiledEntry, executeEntry) where
+module Kyyn.Plumbing.Capability.GuestExecution (GuestExecution(..), executeGuest, executeCompiled, executeCompiledEntry, executeEntry, executeEntryWith) where
 
+import Kyyn.Types.Guest (InvocationContext(..))
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
 import Effectful.Dispatch.Dynamic (send)
 import Data.ByteString (ByteString)
@@ -41,5 +42,9 @@ executeCompiledEntry selected entry input = do
 -- Select only an entry obtained from the checked description of this build.
 executeEntry :: (GuestExecution :> es, Failure :> es)
   => CompiledEntry -> Value -> Eff es ByteString
-executeEntry entry argument = executeCompiledEntry (Text.unpack (invocationName entry))
-  (entryProgram entry) (encodeInvocation entry argument)
+executeEntry = executeEntryWith NoCaller
+
+executeEntryWith :: (GuestExecution :> es, Failure :> es)
+  => InvocationContext -> CompiledEntry -> Value -> Eff es ByteString
+executeEntryWith context entry argument = executeCompiledEntry (Text.unpack (invocationName entry))
+  (entryProgram entry) (encodeInvocation context entry argument)

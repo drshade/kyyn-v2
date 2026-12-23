@@ -162,7 +162,7 @@ checkFrozenApi executable = do
     (fail "Frozen proposal signature missing")
   unless (all (\entry -> case entry of G.ContractEntry {} -> True; G.RootEntry {} -> True; _ -> False) described.entries)
     (fail "Discovery artifact contains runnable entries")
-  (status,_,_) <- call executable (toJSON (G.Invoke "frozen" (object [])))
+  (status,_,_) <- call executable (toJSON (G.Invoke "frozen" G.NoCaller (object [])))
   unless (status /= ExitSuccess) (fail "Discovery facade was invocable")
   putStrLn "Frozen proposal discovery exposes its typed facade without reading payloads or invoking it."
 
@@ -269,7 +269,7 @@ check executable = do
   let root = toJSON [fact "a" "12.34", fact "b" "-2.34"]
       fact ident amount = toJSON [String ident,String "items",toJSON [String "record",toJSON
         [[String "amount",toJSON [String "scalar",String "decimal",toJSON [String "100"],String amount]]]]]
-      request name argument = object ["operation" .= ("invoke" :: String), "entry" .= (name :: String), "argument" .= argument]
+      request name argument = object ["operation" .= ("invoke" :: String), "context" .= G.NoCaller, "entry" .= (name :: String), "argument" .= argument]
   when (snd executable == ["--guest"]) $ do
     batch <- invoke executable (toJSON (G.Project "total" root ["a","b"]))
     unless (batch == object ["result" .= [[String "a",Bool True],[String "b",Bool False]],"trace" .= ([] :: [Value])])
@@ -279,11 +279,15 @@ check executable = do
       (fail "Expected a subject-specific failure without partial output")
   report <- invoke executable (request "validate" root)
   unless (report == Array mempty) (fail "Validation did not run")
-  result <- invoke executable (request "total" (toJSON (G.QueryInvocation C.Anonymous root (object []))))
+  result <- invoke executable (toJSON (G.Invoke "total" (G.WithCaller C.Anonymous) (toJSON (G.QueryInvocation root (object [])))))
   case result of
     Object fields -> unless (Keys.lookup "result" fields == Just (String "10")) (fail "Exact sum changed")
     _ -> fail "Invalid query result"
   forM_ [request "missing" root,
+    request "total" (toJSON (G.QueryInvocation root (object []))),
+    toJSON (G.Invoke "total" (G.WithCaller C.Anonymous) (object
+      ["root" .= root,"arguments" .= object [],"caller" .= C.Operator])),
+    toJSON (G.Invoke "validate" (G.WithCaller C.Operator) root),
     request "validate" (toJSON [fact "a" "12.345"]),
     object ["operation" .= ("describe" :: String), "argument" .= root]] $ \requestValue -> do
       (status,_,_) <- call executable requestValue
@@ -367,7 +371,7 @@ checkCaptured executable@(path,args) = do
           other -> other
     unless (isLeft (Host.checkGuest description { G.entries = map invalid description.entries }))
       (fail "Invalid plugin name in captured description accepted")
-  let invocation = toJSON (G.Invoke "local-file.Files.count" (toJSON (G.CapturedInvocation (object []) "snapshot-1")))
+  let invocation = toJSON (G.Invoke "local-file.Files.count" G.NoCaller (toJSON (G.CapturedInvocation (object []) "snapshot-1")))
       response identity = object ["tag" .= ("HostResponse" :: String),"id" .= (identity :: String),
         "result" .= object ["tag" .= ("Right" :: String),"value" .= (["one","two"] :: [String])]]
       frame value = Bytes.concat (Frame.encodeFrame (Frame.jsonFrame (Lazy.toStrict (encode value))))
@@ -392,7 +396,7 @@ checkCaptured executable@(path,args) = do
 
 checkRequests :: IO ()
 checkRequests = do
-  let requests = [G.Describe,G.Invoke "local-file.Files.count" (toJSON (G.CapturedInvocation (object []) "snapshot-1"))]
+  let requests = [G.Describe,G.Invoke "local-file.Files.count" G.NoCaller (toJSON (G.CapturedInvocation (object []) "snapshot-1"))]
   forM_ requests $ \request -> do
     decoded <- right (eitherDecodeStrict' (Lazy.toStrict (encode request)))
     unless (decoded == request) (fail "Shared guest request codec changed its value")
@@ -410,16 +414,18 @@ checkRequests = do
       object ["operation" .= String "render","format" .= String "tree","extra" .= True]] $ \value ->
     unless (isLeft (eitherDecodeStrict' (Lazy.toStrict (encode value)) :: Either String G.RecipeInvocation))
       (fail "Malformed shared recipe invocation accepted")
-  let query = G.QueryInvocation C.Anonymous (object []) (object [])
+  let query = G.Invoke "total" (G.WithCaller C.Anonymous) (toJSON (G.QueryInvocation (object []) (object [])))
   decodedQuery <- right (eitherDecodeStrict' (Lazy.toStrict (encode query)))
   unless (decodedQuery == query) (fail "Shared query invocation changed")
-  let malformed identity = object ["root" .= object [],"arguments" .= object [],"caller" .= identity]
-  forM_ [object ["root" .= object [],"arguments" .= object []],
+  let request context = object ["operation" .= String "invoke","entry" .= String "total","argument" .= object [],"context" .= context]
+      malformed identity = request (object ["tag" .= String "WithCaller","value" .= identity])
+  forM_ [object ["operation" .= String "invoke","entry" .= String "total","argument" .= object []],
+         request (object ["tag" .= String "NoCaller","value" .= C.Anonymous]),
          malformed Null, malformed (object ["tag" .= String "Direct","value" .= String ""]),
          malformed (object ["tag" .= String "Operator","principal" .= String "alice"]),
          malformed (object ["tag" .= String "OnBehalfOf","value" .= object ["represented" .= String "alice"]]),
-         object ["root" .= object [],"arguments" .= object [],"caller" .= C.Anonymous,"extra" .= True]] $ \value ->
-    unless (isLeft (eitherDecodeStrict' (Lazy.toStrict (encode value)) :: Either String G.QueryInvocation))
+         request (object ["tag" .= String "WithCaller","value" .= C.Anonymous,"extra" .= True])] $ \value ->
+    unless (isLeft (eitherDecodeStrict' (Lazy.toStrict (encode value)) :: Either String G.GuestRequest))
       (fail "Malformed shared query invocation accepted")
   forM_ [object ["arguments" .= object []],
     object ["arguments" .= object [],"snapshot" .= Null],
@@ -482,7 +488,7 @@ checkAcquisition executable = do
     ("$acquisition.local-file.State",input { G.acquisitionContext = Just context },state "17"),
     ("$acquisition.local-file.StateOptions",input { G.acquisitionOptions = Just (String "3"),G.acquisitionContext = Just context },state "20")] $
       \(name,arguments,expected) -> do
-        result <- invoke executable (toJSON (G.Invoke name (toJSON arguments)))
+        result <- invoke executable (toJSON (G.Invoke name G.NoCaller (toJSON arguments)))
         unless (result == completed expected) (fail ("Wrong normalized acquisition result: " ++ show result))
   forM_ [("$acquisition.local-file.Files",input { G.acquisitionOptions = Just (String "3") }),
     ("$acquisition.local-file.Files",input { G.acquisitionContext = Just context }),
@@ -492,7 +498,7 @@ checkAcquisition executable = do
     ("$acquisition.local-file.State",input { G.acquisitionContext = Just (G.AcquisitionContext "now" (Just (String "bad"))) }),
     ("$acquisition.local-file.Files",input { G.acquisitionConcurrency = 0 }),
     ("$acquisition.local-file.Files",input { G.acquisitionConcurrency = 9 })] $ \(name,arguments) -> do
-      (status,_,_) <- call executable (toJSON (G.Invoke name (toJSON arguments)))
+      (status,_,_) <- call executable (toJSON (G.Invoke name G.NoCaller (toJSON arguments)))
       unless (status /= ExitSuccess) (fail "Malformed or inapplicable acquisition arguments accepted")
   putStrLn "All four acquisition shapes normalize and reject invalid arguments."
 
@@ -525,7 +531,7 @@ checkPlugin executable = do
     ("$sinkDefaults.local-file.Writer",toJSON G.SinkDefaultsInvocation,String "3"),
     ("$sink.local-file.Writer",toJSON (G.SinkInvocation (String "10") (String "3") (String "7")),completed (String "20"))] $
       \(name,arguments,expected) -> do
-        result <- invoke executable (toJSON (G.Invoke name arguments))
+        result <- invoke executable (toJSON (G.Invoke name G.NoCaller arguments))
         unless (result == expected) (fail ("Wrong plugin result: " ++ show result))
   forM_ [("$configuration.local-file.Files",String "bad"),
     ("$login.local-file.Files",object []),
@@ -534,7 +540,7 @@ checkPlugin executable = do
     ("$sink.local-file.Writer",object []),
     ("$sink.local-file.Writer",toJSON (G.SinkInvocation (String "10") (String "bad") (String "7")))] $
       \(name,arguments) -> do
-        (status,_,_) <- call executable (toJSON (G.Invoke name arguments))
+        (status,_,_) <- call executable (toJSON (G.Invoke name G.NoCaller arguments))
         unless (status /= ExitSuccess) (fail "Malformed plugin invocation accepted")
   putStrLn "Configuration, login, sink defaults and publication entries pass."
 
@@ -552,7 +558,7 @@ checkTool executable@(path,args) = do
           else ("evidence","list",object fields,toJSON (["one","two"] :: [String]))
         response = object ["tag" .= ("HostResponse" :: String),"id" .= ("1" :: String),
           "result" .= object ["tag" .= ("Right" :: String),"value" .= responseValue]]
-        invocation = toJSON (G.Invoke entry (object []))
+        invocation = toJSON (G.Invoke entry (G.WithCaller C.Anonymous) (object []))
         framed value = Bytes.concat (Frame.encodeFrame (Frame.jsonFrame (Lazy.toStrict (encode value))))
     (status,output,errors) <- Process.readProcess (Process.setStdin (Process.byteStringInput
       (Lazy.fromStrict (framed invocation <> framed response))) (Process.proc path args))
@@ -567,7 +573,9 @@ checkTool executable@(path,args) = do
     unless (Bytes.null completedBody && Bytes.null remaining && result == object
       ["tag" .= ("Completed" :: String),"result" .= object ["tag" .= ("Right" :: String),"value" .= ("2" :: String)]])
       (fail "Composed tool returned the wrong result")
-    (bad,_,_) <- call executable (toJSON (G.Invoke entry (String "invalid")))
+    (missing,_,_) <- call executable (toJSON (G.Invoke entry G.NoCaller (object [])))
+    unless (missing /= ExitSuccess) (fail "Tool executed without caller context")
+    (bad,_,_) <- call executable (toJSON (G.Invoke entry (G.WithCaller C.Anonymous) (String "invalid")))
     unless (bad /= ExitSuccess) (fail "Invalid tool input accepted")
   putStrLn "Root-built tools invoke captured methods and evidence through the generated Calls algebra."
 
@@ -586,20 +594,20 @@ checkRecipe executable = do
   unless (all (`elem` [name | G.ContractEntry name _ <- description.entries]) ["$state.()","$state.Progress.State"])
     (fail "Open recipe state contracts missing")
   forM_ [G.Tree,G.Dot,G.Mermaid] $ \format -> do
-    rendered <- invoke executable (toJSON (G.Invoke entry (toJSON (G.RenderRecipe format))))
+    rendered <- invoke executable (toJSON (G.Invoke entry G.NoCaller (toJSON (G.RenderRecipe format))))
     case rendered of
       String value | not (Text.null value) -> pure ()
       _ -> fail "Flow rendering did not return text"
   forM_ [G.Tree,G.Dot,G.Mermaid] $ \format -> do
-    rendered <- invoke executable (toJSON (G.Invoke "$recipe.Flows.recursive" (toJSON (G.RenderRecipe format))))
+    rendered <- invoke executable (toJSON (G.Invoke "$recipe.Flows.recursive" G.NoCaller (toJSON (G.RenderRecipe format))))
     case rendered of
       String value | "again" `Text.isInfixOf` value -> pure ()
       _ -> fail "Recursive flow description lost its tool definition"
     (status,output,errors) <- call executable
-      (toJSON (G.Invoke "$recipe.Flows.invalidRecursive" (toJSON (G.RenderRecipe format))))
+      (toJSON (G.Invoke "$recipe.Flows.invalidRecursive" G.NoCaller (toJSON (G.RenderRecipe format))))
     unless (status /= ExitSuccess && "InvalidRecursion" `Text.isInfixOf` Text.pack (show errors))
       (fail ("Invalid recursive description did not report its structural error: " ++ show (status,output,errors)))
-  captured <- invoke executable (toJSON (G.Invoke "$recipe.Flows.recursive" (toJSON G.CaptureRecipeGraph)))
+  captured <- invoke executable (toJSON (G.Invoke "$recipe.Flows.recursive" G.NoCaller (toJSON G.CaptureRecipeGraph)))
   graph <- case captured of
     Object fields | Just graphValue <- Keys.lookup "graph" fields,
         Just (String mermaid) <- Keys.lookup "mermaid" fields, "again" `Text.isInfixOf` mermaid -> decodeFlowValue graphValue
@@ -609,12 +617,12 @@ checkRecipe executable = do
       (fail "Captured graph lost upstream relationships")
     _ -> fail "Graph capture did not return graph data"
   (badGraph,_,graphErrors) <- call executable
-    (toJSON (G.Invoke "$recipe.Flows.invalidRecursive" (toJSON G.CaptureRecipeGraph)))
+    (toJSON (G.Invoke "$recipe.Flows.invalidRecursive" G.NoCaller (toJSON G.CaptureRecipeGraph)))
   unless (badGraph /= ExitSuccess && "InvalidRecursion" `Text.isInfixOf` Text.pack (show graphErrors))
     (fail "Invalid graph capture did not preserve structural failure")
   forM_ [object [],toJSON (G.RunRecipe (object []) (object []) (object ["runs" .= String "4"])),
       toJSON (G.RunRecipe (Array mempty) (object []) (object ["runs" .= String "bad"]))] $ \malformed -> do
-    (bad,_,_) <- call executable (toJSON (G.Invoke entry malformed))
+    (bad,_,_) <- call executable (toJSON (G.Invoke entry G.NoCaller malformed))
     unless (bad /= ExitSuccess) (fail "Malformed recipe invocation accepted")
   putStrLn "Recipe guest describes private state, renders flows and rejects malformed requests; scripted-host checks cover execution."
 
@@ -651,7 +659,7 @@ checkEvents executable = do
       unless (isLeft (Host.checkGuest zero)) (fail "Zero polling interval accepted")
       unless (length events == 2) (fail "Missing event")
     _ -> fail "Expected event connector with polling and dispatched methods"
-  let invokeEvent name input = invoke executable (toJSON (G.Invoke name (object ["config" .= String "10","input" .= input])))
+  let invokeEvent name input = invoke executable (toJSON (G.Invoke name G.NoCaller (object ["config" .= String "10","input" .= input])))
       complete value = object ["tag" .= String "Completed","result" .= object ["tag" .= String "Right","value" .= value]]
       request = object ["waitIdentity" .= String "wait","request" .= String "hello"]
   dispatched <- invokeEvent "$dispatch.question.local-file.Updates" request

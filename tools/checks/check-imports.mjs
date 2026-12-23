@@ -220,6 +220,7 @@ const guestModules = {
     'Data.Aeson', 'Data.ByteString', 'Data.Text', 'Data.Text.Encoding', 'Kyyn.Runtime.Json', 'Kyyn.Runtime.Transport',
     'Kyyn.Types.Plugin', 'Kyyn.Types.Program'],
   'Kyyn.Runtime.Entry': [
+    'Kyyn.Mandate',
     'Agentic.Aeson', 'Data.Aeson', 'Data.Text', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Json',
     'Kyyn.Runtime.Transport', 'Kyyn.Types.Guest'],
   'Kyyn.Runtime.Event': [
@@ -293,6 +294,7 @@ const guestModules = {
   'Kyyn.Runtime.Sink': [
     'Kyyn.Runtime.Json', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.Transport', 'Kyyn.Types.Program', 'Kyyn.Types.Sink'],
   'Kyyn.Runtime.ToolEntry': [
+    'Kyyn.Mandate',
     'Agentic.Aeson', 'Data.Aeson', 'Data.Text', 'Kyyn.Contract', 'Kyyn.Runtime.Contract', 'Kyyn.Runtime.Entry',
     'Kyyn.Runtime.Json', 'Kyyn.Runtime.Plugin', 'Kyyn.Runtime.Transport', 'Kyyn.Types.Evidence', 'Kyyn.Types.Guest',
     'Kyyn.Types.Plugin', 'Kyyn.Types.Program', 'Kyyn.Types.SchemaMetadata'],

@@ -7,6 +7,7 @@ import Data.Text (Text)
 import qualified Data.Text as Text
 import Agentic.Aeson (fromAeson)
 import Kyyn.Contract
+import Kyyn.Mandate (Caller)
 import Kyyn.Types.Guest
 import Kyyn.Types.SchemaMetadata (SchemaMetadata(..))
 import Kyyn.Types.Plugin (FetchError)
@@ -21,17 +22,17 @@ import qualified Kyyn.Runtime.Json as Wire
 toolEntry :: forall input result calls. (Contract input, Contract result)
   => Text -> Text -> [Text] -> [Text]
   -> (forall a. Transport -> Integer -> calls a -> IO a)
-  -> (input -> Program calls (Either FetchError result)) -> Either ProjectionError Entry
+  -> (Caller -> input -> Program calls (Either FetchError result)) -> Either ProjectionError Entry
 toolEntry name description inputSources resultSources dispatch selected = do
   input <- compileContract (contract @input)
   result <- compileContract (contract @result)
   let contracts = ToolContracts
         (describeContract input.description (SchemaMetadata [] []) inputSources)
         (describeContract result.description (SchemaMetadata [] []) resultSources)
-      run transport value = do
+      run caller transport value = do
         arguments <- either (fail . Text.unpack) pure (input.codec.decode (fromAeson value))
-        execute transport (eitherCodec (runtimeCodec result.codec)) (dispatch transport) (selected arguments)
-  pure (Entry (ToolEntry ("$tool." <> name) name description contracts) run)
+        execute transport (eitherCodec (runtimeCodec result.codec)) (dispatch transport) (selected caller arguments)
+  pure (CallerEntry (ToolEntry ("$tool." <> name) name description contracts) run)
 
 exchangeCaptured :: forall input result. (Contract input, Contract result)
   => Transport -> Integer -> CapturedMethodIdentity -> Text -> input -> IO (Either FetchError result)

@@ -63,11 +63,12 @@ import Data.Text (Text)
 import Kyyn.Plugin (BlobRef, FetchError)
 import Kyyn.Connectors (Tool)
 import qualified Kyyn.Connectors as Connectors
+import Kyyn.Mandate (Caller)
 import qualified Kyyn.Plugins.P_blob_fixture.Files as Files
 type Input = Text
 type Output = [BlobRef]
-both :: Input -> Tool (Either FetchError Output)
-both key = do
+both :: Caller -> Input -> Tool (Either FetchError Output)
+both _ key = do
   one <- Files.attachment Connectors.one key
   two <- Files.attachment Connectors.two key
   pure (sequence [one,two])

@@ -3,6 +3,7 @@
 -- refusals. No live provider is contacted.
 {-# LANGUAGE DataKinds, GADTs, OverloadedStrings, OverloadedRecordDot, TypeApplications #-}
 module Main (main) where
+import Kyyn.Types.Caller (Caller(Anonymous))
 import qualified Agentic as A
 import qualified Agentic.Runtime as A
 import qualified Agentic.Questions as Q
@@ -82,7 +83,7 @@ main = do
         (case runPureEff (runDhallHandling (runRootStore (readRootDefinition missingField))) of Left _ -> True; Right _ -> False)
     let invoke selected handler = runEff . runFailure . runProcessExecutionIO . runFileSystemIO scope . runDhallHandling
           . runGuestExecution [("LC_ALL","C.UTF-8")] . noEvidence . noReads . noJudgement . handler $
-            executeToolProgram entry plugins selected [] (toJSON ("input" :: String))
+            executeToolProgram Anonymous entry plugins selected [] (toJSON ("input" :: String))
     (result,turns) <- invoke model (recording expected) >>= right
     value <- right result
     assert "Wrong final model value" (value == object ["message" .= ("final 雪" :: String)])
@@ -95,7 +96,7 @@ main = do
     forM_ [Normal, Refused, MissingAnswer, ExtraAnswer, WrongAnswer] $ \scenario -> do
       (judged,count) <- right =<< (runEff . runFailure . runProcessExecutionIO . runFileSystemIO scope . runDhallHandling
         . runGuestExecution [("LC_ALL","C.UTF-8")] . noEvidence . noReads . noModel . recordingJudgement scenario $
-          executeToolProgram judgementEntry [] Nothing [] (toJSON ("captured 雪" :: String)))
+          executeToolProgram Anonymous judgementEntry [] Nothing [] (toJSON ("captured 雪" :: String)))
       assert "Judgement batch was split or lost" (count == 1)
       case scenario of
         Normal -> assert "Typed judgement answers changed" (judged == Right (toJSON ("(Urgent,9500,8000,1.25,[Routine,Important,Urgent],[Routine,Important,Urgent])" :: String)))

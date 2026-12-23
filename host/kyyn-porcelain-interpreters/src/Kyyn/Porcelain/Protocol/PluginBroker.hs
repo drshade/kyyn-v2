@@ -1,5 +1,6 @@
 module Kyyn.Porcelain.Protocol.PluginBroker (answerAcquisition, executeCapturedRead, conversation, conversationWithBody, conversationAcquisition, answerEvidence, protocolFailure) where
 
+import Kyyn.Types.Guest (InvocationContext(..))
 import Data.Aeson (Value, object, (.=), toJSON)
 import Data.ByteString (ByteString)
 import qualified Data.ByteString as Bytes
@@ -79,17 +80,22 @@ answerEvidence prior call = case call of
                      | otherwise = protocolFailure "Unknown evidence snapshot handle"
 
 conversation :: (GuestExecution :> es, Failure :> es)
-  => (ByteString -> Either String (PluginFrame call)) -> CompiledEntry -> Value
+  => InvocationContext -> (ByteString -> Either String (PluginFrame call)) -> CompiledEntry -> Value
   -> (call -> Eff es Value) -> Eff es (Either FetchError Value)
-conversation decode program arguments respond = do
-  conversationWithBody (\(Frame bytes body) -> if Bytes.null body then decode bytes else Left "Unexpected raw body")
+conversation context decode program arguments respond = do
+  exchange context (\(Frame bytes body) -> if Bytes.null body then decode bytes else Left "Unexpected raw body")
     program arguments (\call -> (,) <$> respond call <*> pure Bytes.empty)
 
 conversationWithBody :: (GuestExecution :> es, Failure :> es)
   => (Frame -> Either String (PluginFrame call)) -> CompiledEntry -> Value
   -> (call -> Eff es (Value,ByteString)) -> Eff es (Either FetchError Value)
-conversationWithBody decode program arguments respond = do
-  (output,ProcessExit status stderr) <- evalState (1 :: Integer) $ executeGuest (entryProgram program) (jsonFrame (encodeInvocation program arguments)) $ \bytes -> do
+conversationWithBody = exchange NoCaller
+
+exchange :: (GuestExecution :> es, Failure :> es)
+  => InvocationContext -> (Frame -> Either String (PluginFrame call)) -> CompiledEntry -> Value
+  -> (call -> Eff es (Value,ByteString)) -> Eff es (Either FetchError Value)
+exchange context decode program arguments respond = do
+  (output,ProcessExit status stderr) <- evalState (1 :: Integer) $ executeGuest (entryProgram program) (jsonFrame (encodeInvocation context program arguments)) $ \bytes -> do
     frame <- either protocolFailure pure (decode bytes)
     case frame of
       HostRequest identity call -> do
@@ -104,7 +110,7 @@ conversationAcquisition :: (ConcurrentExecution :> es, GuestExecution :> es, Fai
   => Int -> (Frame -> Either String (PluginFrame call)) -> CompiledEntry -> Value
   -> (call -> Eff es (Value,ByteString)) -> Eff es (Either FetchError Value)
 conversationAcquisition width decode program arguments respond = do
-  (output,ProcessExit status stderr) <- evalState (1 :: Integer) $ executeGuest (entryProgram program) (jsonFrame (encodeInvocation program arguments)) $ \bytes -> do
+  (output,ProcessExit status stderr) <- evalState (1 :: Integer) $ executeGuest (entryProgram program) (jsonFrame (encodeInvocation NoCaller program arguments)) $ \bytes -> do
     frame <- either protocolFailure pure (decodeAcquisitionFrame width decode bytes)
     let checkId identity = do
           expected <- get

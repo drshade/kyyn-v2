@@ -8,6 +8,7 @@ import qualified Data.Text as Text
 import qualified Agentic as A
 import Kyyn.Agentic (Flow, interpret)
 import Kyyn.Connectors (Tool)
+import Kyyn.Mandate (Caller)
 import Kyyn.Plugin (FetchError)
 data Answer = Answer { message :: Text } deriving stock Generic deriving anyclass Contract
 type Input = Text
@@ -16,8 +17,8 @@ inner :: Flow Text Answer
 inner = A.draft "inner"
 outer :: Flow Text Answer
 outer = A.draftWith [A.tool "helper" "nested draft" inner] "outer"
-draft :: Input -> Tool (Either FetchError Output)
-draft = interpret outer
+draft :: Caller -> Input -> Tool (Either FetchError Output)
+draft _ = interpret outer
 
 data Priority = Routine | Important | Urgent deriving (Eq, Show)
 instance Options Priority where
@@ -26,5 +27,5 @@ assessment :: Flow Text Text
 assessment = A.judge ((,,) <$> yesNo "Reply?" <*> choice @Priority "Priority?" <*> score @Priority "Severity?")
   >>> arr (\(YesNo p, Choice winner ps confidence, Score position levels _) ->
     Text.pack (show (winner, basisPoints p, basisPoints confidence, position, map fst ps, map fst levels)))
-assess :: Text -> Tool (Either FetchError Text)
-assess = interpret assessment
+assess :: Caller -> Text -> Tool (Either FetchError Text)
+assess _ = interpret assessment

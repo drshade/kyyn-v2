@@ -120,11 +120,12 @@ import Data.Text (Text)
 import qualified Agentic as A
 import Kyyn.Agentic (Flow, interpret)
 import Kyyn.Connectors (Tool)
+import Kyyn.Mandate (Caller)
 import Kyyn.Plugin (FetchError)
 type Input = Text
 type Output = Text
-summary :: Input -> Tool (Either FetchError Output)
-summary input = interpret (A.draft "Summarise" :: Flow Text Text) input
+summary :: Caller -> Input -> Tool (Either FetchError Output)
+summary _ input = interpret (A.draft "Summarise" :: Flow Text Text) input
 `);
   write(path.join(target,'src/Checkpoint.hs'),`{-# LANGUAGE DeriveGeneric, DeriveAnyClass, OverloadedStrings #-}
 module Checkpoint where

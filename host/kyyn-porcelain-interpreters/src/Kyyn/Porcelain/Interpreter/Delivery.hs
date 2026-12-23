@@ -1,6 +1,7 @@
 {-# LANGUAGE GADTs, LambdaCase, DataKinds #-}
 module Kyyn.Porcelain.Interpreter.Delivery (runDelivery) where
 
+import Kyyn.Types.Guest (InvocationContext(..))
 import Data.Aeson (Value(..), toJSON)
 import qualified Data.ByteString as Bytes
 import qualified Data.Text as Text
@@ -69,7 +70,7 @@ runDelivery base = interpret $ \_ -> \case
                   pure (Just (jsonFrame (encodeResponse identity reply)))
               _ -> pure Nothing
         (do
-          (lastFrame,ProcessExit status stderr) <- executeGuest (entryProgram entry) (jsonFrame (encodeInvocation entry
+          (lastFrame,ProcessExit status stderr) <- executeGuest (entryProgram entry) (jsonFrame (encodeInvocation NoCaller entry
             (toJSON (SinkInvocation config options input)))) respond
           if status /= 0 then uncertain ("Sink exited unsuccessfully: " ++ show stderr) else case decode lastFrame of
             Right (Completed result) -> case parseSinkResult result of
