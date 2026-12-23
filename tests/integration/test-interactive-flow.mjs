@@ -268,7 +268,7 @@ evolution = prepare (pure ()) (step (Rationale "Declare interactive recipes" [])
  assert.equal(invoke('git',['-C',kb,'rev-parse','HEAD']).trim(),brokenRevision,'Runtime changed accepted knowledge');
  // Restore the source and register a policy on the disposable KB. Even a
  // principal with every KB grant cannot take over an operator's worker.
- invoke('git',['-C',kb,'restore','--source',accepted,'--','root/src/Conversations.hs']);
+ invoke('git',['-C',kb,'restore','--staged','--worktree','--source',accepted,'--','root/src/Conversations.hs']);
  invoke('git',['-C',kb,'commit','-qm','Restore conversations']);
  const earlier=cli(['--as','alice','flow','start','conversation','--input','+1']).result.id;
  const privileged=cli(['--operator','flow','start','conversation','--input','+1']).result.id;

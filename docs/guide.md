@@ -1233,7 +1233,9 @@ on each attempt, including replay. This example discards the caller with
 `A.arr snd`. Use `representedPrincipal` from `Kyyn.Mandate` when the flow
 needs to identify the person. A reply, worker or child request cannot
 replace that identity. Update registered entries and their `flowRef` witnesses
-together. Finish old instances before upgrading and rebuild your guest.
+together. If a generated definition is missing, check that its flow takes
+a pair with `Caller` first. Finish old instances before upgrading and rebuild
+your guest.
 A bundle built for a request without the caller cannot resume.
 
 Register it in an ad hoc evolution using the generated typed definition:
@@ -1277,9 +1279,11 @@ is open; otherwise the diagnostic lists the IDs to choose from.
 
 `flow worker --once` visits eligible hosted instances once and exits. Stopping the
 worker does not cancel instances. The worker checks the accepted KB registration
-at each sweep and before each guest visit and event adapter pass. A worker without operator mode stops if the KB becomes
-governed. Governed KBs require both an operator launch and an operator
-worker. Even in an ungoverned KB, resume an operator launch with
+at each sweep and before each guest visit and event adapter pass. A worker
+without operator mode stops if the KB becomes governed. Governed KBs require
+both an operator launch and an operator worker. If you still need an older
+non-operator flow, review its completed effects before cancelling it and
+starting a new instance as operator. Even in an ungoverned KB, resume an operator launch with
 `--operator`. A worker reports an ineligible launch as `blocked` and
 leaves its journal alone. Delegated MCP sessions cannot start or resume flows.
 
