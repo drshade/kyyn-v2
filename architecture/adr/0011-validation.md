@@ -349,7 +349,7 @@ encodeExample
 
 The author can select a caller to test a query such as `myDirectReports`
 for two different managers. Default to `Anonymous` when authoring. Even
-an operator or delegated example supplies only data to a pure query.
+an operator or identified example supplies only data to a pure query.
 It cannot launch an operation as that caller or affect the validator.
 
 `Example` is ordinary data. EncodeExample checks its argument and expected-value

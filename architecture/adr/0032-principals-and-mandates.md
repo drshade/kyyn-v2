@@ -10,9 +10,9 @@ title: 'Opt-in mandates for people and agents'
 Sarah owns a deal worth 5m and James owns one worth 3m. Both report to Mike.
 One pipeline query should return 5m for Sarah, 3m for James and 8m for Mike.
 Mike may see both deals without being able to change either. In that case
-he cannot accept Sarah's edits either. An assistant
-working for Sarah may update her contact details without inheriting every
-permission she has.
+he cannot accept Sarah's edits either. Sarah sees the same 5m through a personal
+chat as she does through the CLI. The chat can offer only reads even
+when Sarah can edit her own deals elsewhere.
 
 A personal KB should need no principal registry, policy file or login. A
 trusted local author should be able to introduce policy through an evolution
@@ -31,20 +31,21 @@ roles nor any particular identity provider are built in.
 
 ```haskell
 newtype Principal = Principal Text
-data Acting = Direct Principal | OnBehalfOf Principal Principal
--- OnBehalfOf actor represented
-type Policy = Acting -> Root -> Maybe Mandate
+type Policy = Principal -> Root -> Maybe Mandate
 ```
 
-Here `Root` is the guest query view over accepted knowledge. The local
-CLI supports direct simulation and operator mode. A trusted launcher can
-also bind a delegated reader to a private stdio MCP child.
+Here `Root` is the guest query view over accepted knowledge. The host
+binds one principal to the selected KB. A person using a conversational
+front end has the same principal and KB mandate as when using the CLI
+or Web. A service initiating independent work uses its own principal.
+For example, a scheduled directory query runs as the service, even
+if the last person to ask a question could see more.
 
-The host supplies the acting context and any further restrictions. Bind it
-to the selected KB and operation. Only a trusted host can establish that
-an actor may represent another principal. A message, prompt, guest result
-or tool argument cannot establish that relationship. Record both identities
-with a governed proposal and the accepting identity at acceptance.
+The trusted host authenticates the user and restricts available operations.
+It may record the interface in its own audit trail. Interface identity
+does not enter KB policy or guest caller data. A message, prompt, guest
+result or tool argument cannot select a caller. Capture the originator
+and acceptor separately for a governed proposal.
 
 A KB opts in by registering one pure Haskell export of type `Policy` in
 `kb.dhall`, for example `mandates = Some "Mandates.policy"`. Omission
@@ -53,38 +54,34 @@ the mode before any draft or target is consulted.
 
 | Accepted registration | Caller | KB grant |
 | --- | --- | --- |
-| Absent | Local anonymous or direct caller | Universal |
-| Absent | Delegated MCP reader | Refuse operation |
+| Absent | Local anonymous or identified caller | Universal |
+| Absent | MCP with required policy | Refuse operation |
 | Present | Missing principal or policy returns `Nothing` | Empty |
 | Present | Recognised principal | Returned mandate |
-| Unreadable definition, broken registration or failed evaluation | Any ordinary caller, including a delegated reader | Refuse operation |
+| Unreadable definition, broken registration or failed evaluation | Any ordinary caller | Refuse operation |
 
 Universal is relative to the operations Kyyn already supports. Host limits
-always apply. A host serving other people must explicitly decide whether to
-admit a KB with no policy. Removing a policy restores universal local access.
+always apply. Personal MCP hosts must require policy. Removing a policy restores universal local access.
 
 ### Supply the caller at execution
 
 A directory reader may see every colleague. Visibility alone cannot tell
 a query which colleague is asking “Who reports to me?”. Give KB code an
 explicit identity value derived from the same host binding used to select
-the read scope. Keep the host's delegation ceiling and grants private.
+the read scope. Keep the host's limits and grants private.
 
 ```haskell
--- Guest SDK, reusing Acting and Principal from the policy interface.
-data Caller = Anonymous | Operator | Identified Acting
+data Caller = Anonymous | Operator | Identified Principal
 
 representedPrincipal :: Caller -> Maybe Principal
-representedPrincipal (Identified (Direct p))        = Just p
-representedPrincipal (Identified (OnBehalfOf _ p)) = Just p
-representedPrincipal _                            = Nothing
+representedPrincipal (Identified p) = Just p
+representedPrincipal _              = Nothing
 ```
 
 With no switch use Anonymous, even when local access is universal.
-Explicit operator mode has no represented person. A direct invocation
-identifies the selected principal even in a KB without policy. Delegation
-supplies both the service and represented principal in that order. Never
-infer a person from a grant, the service, a display name or visible rows.
+Explicit operator mode has no represented person. An identified invocation
+supplies the selected principal even in a local KB without policy. Never
+infer a person from a grant, a display name or visible rows.
 
 Each registered snapshot query, KB tool and executable recipe or flow
 entry receives this value at invocation. Queries and KB tools take it
@@ -106,7 +103,7 @@ function can compute with arbitrary values in Haskell. None can rebind a
 host operation, reopen knowledge or confer rights. Supplying identity
 does not enable any previously refused operation. Governed recipe runs
 and output preparation still require operator mode and see `Operator`.
-The one-turn delegated read binding cannot start or resume a flow.
+The personal MCP read binding cannot start or resume a flow.
 
 A [validation example](0011-validation.md) can supply a simulated caller
 only for the pure computation over the complete validation input.
@@ -123,25 +120,25 @@ the usual revision, entry and input. Preserve the binding in execution
 provenance. A citation naming only a query and revision locates source
 and cannot establish that another caller would get the same answer.
 
-### Delegate one personal turn over private stdio
+### Bind one personal turn over private stdio
 
 The trusted host authenticates the sender on each turn, checks that the
-conversation is personal and maps the sender to a principal for each
-configured KB. It independently selects its own service principal. Refuse
-a missing or ambiguous binding. A stored conversation can retain previous
-answers, but neither its ID nor its history establishes today's authority.
+conversation is personal and maps the sender to one principal per
+configured KB. Refuse a missing or ambiguous binding. A stored
+conversation can retain previous answers, but neither its ID nor its
+history establishes today's authority.
 
 The host owns the executable, checkout selection, process arguments and
 private pipes. It starts [one MCP child](0018-surfaces.md) per selected KB
-for this turn. Launch conveys the host's decision to allow only the fixed
-MCP reads for this pair. In the mandate algebra the explicit ceiling allows
-all reads and no assertion changes, structural changes, mandate management
-or evolution actions. The KB can narrow those reads further. No policy
-predicate or credential needs to cross the process boundary.
+for this turn with `--as PRINCIPAL` and `mcp serve --require-policy`.
+The flag requires governance independently of the caller. The private
+session allows only the fixed MCP reads, even when the principal can
+write through other interfaces. No policy predicate or credential needs
+to cross the process boundary.
 
 The launcher and child share one trust boundary. Anyone able to launch
 arbitrary processes against the checkout already has local operator access.
-The identifiers are labels, never proof of authentication. Keep the child
+Principal keys are labels, never proof of authentication. Keep the child
 private, stop issuing calls and discard outstanding results on expiry or
 cancellation, and close it when the turn ends. Never pool it across turns
 or expose this launch interface as a network service.
@@ -151,16 +148,15 @@ MCP initialisation with nothing on stdout. Recheck registration on every
 call. Missing or broken registration refuses every tool, including
 discovery, before the ordinary ungoverned path can run.
 
-For each read evaluate `OnBehalfOf actor represented` and `Direct represented`
-against the same accepted revision used to check registration and answer
-the request. The actor's own direct grant plays no part. Under a valid
-policy, either grant returning `Nothing` means empty knowledge. In this
-case public discovery metadata remains visible under the ordinary rules
-for an empty read scope. A policy evaluation failure refuses the read.
+For each read evaluate policy for the bound principal against the same
+accepted revision used to check registration and answer the request.
+Under a valid policy, `Nothing` means empty knowledge. Public discovery
+metadata remains visible under the ordinary rules for an empty read
+scope. A policy evaluation failure refuses the read.
 
 Shared conversations need a separate decision about who may receive an
 answer. The intended default disclosure policy belongs to each KB. A
-personal delegation alone never authorises delivery to a group.
+personal binding alone never authorises delivery to a group.
 
 ### Compose complete permissions
 
@@ -201,14 +197,11 @@ operation. In particular, negating a salary-band test cannot grant a write
 after a change of representation breaks its codec. Keep errors outside
 the Boolean algebra. Only trusted policy construction may use complement.
 
-Union independently granted permissions within one mandate. For direct
-action evaluate `Direct actor`. For delegated action intersect the policy
-results for `OnBehalfOf actor represented` and `Direct represented`, the
-explicit delegation limit and all host limits. Either missing policy
-result yields empty. Require a host-verified delegation and its limit even
-when that limit explicitly grants everything. Refuse missing, expired or
-unverifiable delegation. An assistant can have an empty direct grant and
-a different ceiling for each user. Never union its users' grants.
+Union independently granted permissions within one mandate. For an
+identified caller evaluate the registered policy once for that principal
+and intersect its result with all host limits. A missing grant yields
+empty. A host may narrow the available operations but cannot enlarge
+the KB grant. Never union grants across principals.
 
 Union the predicates for complete actions. Granting reads of all names and
 writes to one's own skills must never produce writes to everyone's names.
@@ -266,7 +259,7 @@ A supplied claim cannot substitute for either check. Validate the candidate
 again at acceptance after the mandate checks.
 
 The native host selects the accepted policy entry and supplies the checked
-snapshot and acting context. The guest evaluates the predicates. Return
+snapshot and bound principal. The guest evaluates the predicates. Return
 only selected assertions and concrete decisions to the host through the
 [checked guest protocol](0007-wire.md). The host checks membership in the
 original set and the exact correspondence of answers to requested actions.
@@ -284,7 +277,7 @@ A hidden assertion behaves like an absent assertion. A visible reference
 can reveal its target key even when no target assertions are visible.
 Withhold the reference too if its key is sensitive. Never resolve a hidden
 title or reveal that a missing input was withheld. A filtered total is a
-total over visible data. Label the view with the acting context and avoid
+total over visible data. Label the view with the caller and avoid
 claims about completeness beyond that view.
 
 The KB manifesto is public metadata, visible even to an anonymous caller
@@ -414,7 +407,7 @@ The local CLI accepts either `--as PRINCIPAL` or `--operator`. Reject
 both together. With neither, retain the defaults in the registration
 table. Never infer operator mode from missing identity or policy failure.
 
-`--as` selects a direct principal for trusted local simulation. Fix it for
+`--as` binds a principal for local simulation or a trusted launcher. Fix it for
 the lifetime of a Web or stdio MCP server. Neither a URL nor tool arguments
 can change it. `mandate show`
 reports the selected mode, identity and effective flags, identifying
@@ -443,8 +436,7 @@ proposal and acceptance provenance. A stored operator marker never
 elevates a later caller. Web and MCP servers refuse `--operator`.
 A worker started by an operator command keeps that mode only for the run
 it was started for. Resuming later requires `--operator` again.
-Never offer this mode to remote or delegated
-callers or let them select it through a tool or request.
+Never offer this mode to remote callers or let them select it through a tool or request.
 
 Use the same mode for recovery.
 If the accepted `kb.dhall` cannot be decoded, the trusted operator must
@@ -455,17 +447,40 @@ operator-created recovery evolution. Skip the broken accepted policy
 build for authorisation. Validate the target including its policy binding
 and preserve the ordinary acceptance conditions.
 
+### Change the caller contract as one unit
+
+Update policies, guest entries, examples, saved caller encodings and
+launchers together. Reject incompatible representations. Never select
+one member of an identity pair, assume anonymous access or retry with
+weaker host restrictions. Start incompatible runs afresh. Resubmit
+incompatible pending proposals for a new check.
+
+For a governed KB, disconnect the personal host and upgrade the local
+host first. The old policy cannot compile against the new SDK. Use an
+operator recovery evolution to replace it and update affected target
+code and examples together. Validate and accept the target with the new
+policy registered throughout the transition. Rebuild the guests and
+verify the mapped principals through policy-required MCP before
+reconnecting the updated personal host. Exercise this upgrade from
+a KB whose old policy no longer builds.
+
+A KB can no longer give the same person narrower visibility solely
+because they used a particular front end. Before connecting a shared host,
+review the full read grant for each mapped principal. If a necessary
+restriction cannot be enforced, leave that KB disconnected.
+
 ### Verify caller-dependent work
 
 Use two principals with identical visible assertions and different direct
 reports. Verify distinct results with identical arguments, agreement for
-direct and delegated representations, and a distinct service identity.
+CLI, Web and personal MCP reads, and independent results for a service
+running its own work.
 Exercise anonymous, operator, unknown and ambiguous matches. Check that
 a hidden relationship stays absent and that supplying a principal as
 business data cannot switch the binding. Exercise nested calls, replay,
 revocation and a different acceptor. Check that the same complete root
 validates identically for each invoker, including examples for different
-represented principals. Reject missing, malformed and unexpected wire
+principals. Reject missing, malformed and unexpected wire
 contexts. Refuse an incompatible saved bundle instead of assuming anonymous
 execution.
 
@@ -481,23 +496,22 @@ execution.
   self-acceptance, an acceptor who cannot submit, a read-only manager
   and an originator whose creation grant was withdrawn. Reject both CLI
   options together. Verify operator-only recipe and evidence operations
-  and refusal of remote or delegated operator selection.
+  and refusal of remote operator selection.
 - Check empty and universal identities, complement, independent unions,
-  delegation intersections and future values. Test hidden references,
+  intersections with host limits and future values. Test hidden references,
   computed inputs, counts, errors and attempts to bypass through other routes.
 - Refuse a hidden replacement, mixed allowed and denied edits, self-grant,
   shared source edit, unapproved policy removal, stale proposal and acceptance
   by a reviewer lacking scope. Verify unrelated hidden data survives a
   permitted edit. Run through a real guest and the installed CLI and Web.
-- Check that a complemented predicate refuses an incompatible value,
-  delegated grants cannot be used directly, missing delegation fails,
+- Check that a complemented predicate refuses an incompatible value
   and a restricted edit cannot query the full base. Refuse blind review
   and hidden withdrawals. Check recapture after edits and rebase, locks,
   direct operator repair and recorded acceptance identities.
-- Exercise delegated stdio with a real policy. Narrow each grant separately,
+- Exercise policy-required stdio with a real policy. Narrow the grant,
   check public discovery with a missing grant and remove or break registration
   between calls. Check silent stdout on launch refusal, conflicting caller
-  options and unchanged local direct simulation on an ungoverned KB.
+  options and unchanged local simulation on an ungoverned KB.
 - Host authentication mechanisms, remote credential exchange, distributed storage,
   revocation of disclosed copies and isolation of untrusted code require
   separate decisions. Local impersonation makes no such guarantees.
