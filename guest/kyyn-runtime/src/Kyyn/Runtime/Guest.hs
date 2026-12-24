@@ -80,18 +80,15 @@ validationEntry selected validate = do
 mandateEntry :: Text -> CompiledRoot -> Policy -> Either ProjectionError Entry
 mandateEntry binding selected policy = do
   (description@(DescribedRoot v _ _),handles) <- selected
-  let reader = mempty { M.knowledge = M.DataMandate M.universal M.none M.none }
-      caller (M.Direct who) = M.As who
-      caller (M.OnBehalfOf actor who) = M.Delegated actor who reader
-      resolve acting raw = do
+  let resolve who raw = do
         root@(AQ.Root _ facts) <- Q.snapshot v handles raw
-        pure (M.resolve (caller acting) M.fullAccess (Just (\request -> policy request root)), facts)
+        pure (M.resolve (M.As who) M.fullAccess (Just (\request -> policy request root)), facts)
       triples = traverse (either (Left . Text.unpack) Right . K.parseTriple)
       step (old,new) = K.Changes <$> triples old <*> triples new
   pure $ pureEntry (MandateEntry mandateEntryName binding description) $ \argument ->
     case Json.parseEither Json.parseJSON argument of
-      Right (MandateRead acting raw) -> do
-        (grant,facts) <- resolve acting raw
+      Right (MandateRead who raw) -> do
+        (grant,facts) <- resolve who raw
         let flags = [Text.pack (show flag) | flag <- [minBound..maxBound], M.structure grant flag]
         visible <- either (Left . show) Right (M.visible grant facts)
         rows <- snapshotValue visible
@@ -100,7 +97,7 @@ mandateEntry binding selected policy = do
       Left _ -> do
         request@(MandateCheck name raw purpose steps) <- Json.parseEither Json.parseJSON argument
         who <- either (Left . Text.unpack) Right (M.principal name)
-        (grant,_) <- resolve (M.Direct who) raw
+        (grant,_) <- resolve who raw
         changes <- traverse step steps
         -- Even a no-op must pass the independent create or accept flag.
         checks <- either (Left . show) Right (traverse (M.permitsChanges grant purpose)

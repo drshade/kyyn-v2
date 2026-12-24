@@ -2,7 +2,6 @@
 module Kyyn.Composition.Flows (dispatchFlows) where
 
 import Kyyn.Types.Caller (Caller(..))
-import Kyyn.Types.Mandate (Acting(..))
 import Kyyn.Domain.Mandate (LocalCaller(..), ReadCaller(..), readIdentity)
 import Control.Concurrent (threadDelay)
 import Control.Monad (forM, when)
@@ -200,11 +199,9 @@ dispatchFlows caller host command (SelectedKb kb revision _) = case knowledgeBas
             threadDelay idleDelay
             worker scope once (Just messages)
 
--- Local policy-bearing KBs permit only operator execution. No current
--- personal delegation can renew an interactive launch or its retained data.
+-- Governed execution still requires an operator at launch and resumption.
 mayResume :: Bool -> LocalCaller -> Caller -> Bool
 mayResume _ worker Operator = worker == LocalOperator
-mayResume _ _ (Identified OnBehalfOf{}) = False
 mayResume governed _ _ = not governed
 
 present :: (FlowStore :> es, DhallHandling :> es, Failure :> es) => Bool -> FlowInstance -> Eff es Response

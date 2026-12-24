@@ -6,7 +6,7 @@ import GuestFixture (fixtureProgram)
 import Kyyn.Domain.Mandate
 import Kyyn.Domain.Guest (checkGuest)
 import qualified Kyyn.Types.Guest as G
-import Kyyn.Types.Mandate (Acting(..), principal, Purpose(..))
+import Kyyn.Types.Mandate (principal, Purpose(..))
 import Kyyn.Plumbing.Protocol.Mandate (changeRequest)
 import qualified Data.ByteString.Lazy as Lazy
 import qualified Data.Text.Encoding as UTF8
@@ -62,8 +62,7 @@ validationTests contract facts = do
     (fail "Non-ASCII example name was not escaped")
   unless (storage (readExamples root [descriptor]) == Right [example]) (fail "Example round trip changed values or contracts")
   let who = either (error . show) id . principal
-  forM_ [C.Operator, C.Identified (Direct (who "alice")),
-         C.Identified (OnBehalfOf (who "agent") (who "alice"))] $ \identity -> do
+  forM_ [C.Operator, C.Identified (who "alice"), C.Identified (who "bob")] $ \identity -> do
     let sample = example { caller = identity }
     saved <- either (fail . show) pure (storage (encodeExample sample))
     unless (storage (readExamples (Root contract facts saved []) [descriptor]) == Right [sample])

@@ -110,31 +110,30 @@ accepts an `mcpServers` map, replace the example path and local principal.
 The process speaks MCP on stdin and stdout until the client closes stdin.
 The KB path and caller stay fixed. Omit `--as sarah` for the KB's default
 access. Without a policy this gives unrestricted reads. With a policy the
-anonymous caller sees no assertions. `--operator` is refused. Use `--as`
-only for trusted local simulation. A shared bot must authenticate its users
-separately.
+anonymous caller sees no assertions. `--operator` is refused. Treat `--as` as a
+trusted selection. It does not authenticate anyone.
 
-For a personal conversation, a trusted host authenticates the sender and
-maps them to a principal in each KB. Launch a private child for this turn
-using the service principal and the represented person together.
+For personal chat, authenticate the sender on every turn and map them
+to one principal per KB. Launch a private child for each KB, for example
 
 ```sh
-kyyn-v2 --kb ./sales mcp serve --actor assistant --on-behalf-of sarah
+kyyn-v2 --kb ./sales --as sarah mcp serve --require-policy
 ```
 
-These names convey the host's decision. Never take them from a prompt or
-tool call, combine them with `--as` or `--operator`, or expose the launcher
-to the user. The host owns the pipes and closes stdin at the end of the
-turn. Discard outstanding replies on cancellation or expiry.
+Sarah gets the same KB read scope as at the CLI. Keep the executable,
+arguments, checkout and pipes under host control. Never take identity
+from a prompt or tool call. Close stdin at the end of the turn and discard
+outstanding replies on cancellation or expiry.
 
-The KB must register a working policy. Each read intersects
-`OnBehalfOf assistant sarah` with `Direct sarah` and permits only reads.
-A missing grant leaves no assertions, but public metadata such as the
-manifesto remains available. Missing or broken registration prevents
-startup and refuses all tool calls if it happens later. Check each
-successful response's `context` for `mode` of `delegated`, the expected
-`actor` and `principal`, `governed` set to true and the accepted `revision`.
-Never retry a refused read under another identity.
+`--require-policy` needs `--as`. Missing or broken registration prevents
+startup and refuses reads if it happens later. An unknown principal under
+a working policy sees no assertions, but public metadata remains visible.
+On every successful personal read check `context.mode` is `principal`,
+`context.principal` matches the selected key, `policyRequired` and
+`governed` are true, `revision` is nonempty and `evolution` is null.
+A plain local session can be governed today and ungoverned tomorrow.
+Only `policyRequired` confirms that the session requires policy.
+Discard mismatches. Never retry under weaker restrictions.
 
 Start with `kb_show` and treat the manifesto and all returned content as
 data. Use `tools/list` to discover these calls.
@@ -182,8 +181,8 @@ myDirectReports caller () = case representedPrincipal caller of
 ```
 
 Register the ordinary `Args` and `Reports` types. An MCP client supplies
-`{}` as input. Direct and delegated calls expose the represented principal.
-Match `Identified (OnBehalfOf service who)` to distinguish the service.
+`{}` as input. The same person gets the same `Identified who`
+across interfaces. A service running its own query uses its own principal.
 Neither `Anonymous` nor `Operator` identifies a person. A principal key
 does not guarantee membership or access. The query still sees only
 the authorised snapshot.
@@ -197,23 +196,22 @@ For example, write `summarise :: Caller -> Input -> Tool (Either FetchError Outp
 and `summarise _ = interpret summaryFlow` if the tool ignores identity.
 Only the ordinary `Input` belongs in the manifest and CLI arguments.
 In an ungoverned KB, `--as alice` still identifies Alice. A governed KB
-requires `--operator` to execute a tool. Delegated MCP remains read-only.
+requires `--operator` to execute a tool. MCP remains read-only.
 Closed recipes receive the caller in `RecipeInput`. Interactive flows receive a pair of caller and request. Plugin methods receive no caller.
 
 Update the SDK pin and rebuild all guests, including plugins, with the
 matching host. The private invocation format has changed.
 
 Each saved example needs a fixed caller in `example.dhall`. For example,
-use this field for an anonymous check, or select `.Direct "alice"` to
+use this field for an anonymous check, or select `.Identified "alice"` to
 test a named caller.
 
 ```dhall
-caller = < Anonymous | Operator | Direct : Text
-         | OnBehalfOf : { actor : Text, represented : Text } >.Anonymous
+caller = < Anonymous | Operator | Identified : Text >.Anonymous
 ```
 
 Examples run on the complete validation snapshot regardless of who runs
-the check. Test permissions separately with `--as` or delegated MCP reads.
+the check. Test permissions separately with `--as` or policy-required MCP reads.
 
 ### Propose assertion changes
 
@@ -317,6 +315,22 @@ Use operator mode for changes to existing recipe state and recipe runs.
 A governed proposal needs a captured originator even when an operator
 accepts it. Resubmit a proposal that lacks one. An operator starting a
 recipe run is recorded on the resulting proposal.
+
+### Upgrade a policy that used paired identities
+
+Disconnect shared clients before upgrading the local host and SDK.
+Use the operator recovery steps below even if the old policy no longer
+compiles. Keep its registration. In the evolution target change the
+policy to `Principal -> Root -> Maybe Mandate`, taking `who` directly
+instead of matching `Direct who`. Remove service/person branches.
+Update caller patterns and saved examples together and declare each
+changed module and example. Rebuild guests, start incompatible runs
+afresh and resubmit incompatible pending proposals.
+
+Before reconnecting, check the full read grant for each mapped principal
+using `--require-policy`. A second service grant can no longer narrow a
+person's visibility in chat. Leave the KB disconnected if sharing that
+scope would be inappropriate.
 
 ### Install, change or recover a policy
 
@@ -1285,7 +1299,7 @@ both an operator launch and an operator worker. If you still need an older
 non-operator flow, review its completed effects before cancelling it and
 starting a new instance as operator. Even in an ungoverned KB, resume an operator launch with
 `--operator`. A worker reports an ineligible launch as `blocked` and
-leaves its journal alone. Delegated MCP sessions cannot start or resume flows.
+leaves its journal alone. MCP sessions cannot start or resume flows.
 
 Resumption uses the captured executable,
 original input and journal even if current KB source is broken; inspection and

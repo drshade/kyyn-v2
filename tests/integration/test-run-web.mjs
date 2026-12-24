@@ -23,7 +23,7 @@ assert.notEqual(compact.diagram, fixture.mermaid);
 const failure=JSON.parse(fs.readFileSync(path.join(fixtureDirectory,'failed.json'),'utf8'));
 function git(...args){const r=spawnSync('git',['-C',kb,...args],{env,encoding:'utf8'});assert.equal(r.status,0,r.stderr);return r.stdout.trim();}
 function write(file,contents){fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,contents);}
-const header=graph=>({caller:{tag:'Direct',value:'alice'},instance:null,recipe:'demoReview',flow:'Flows.trace',before:'a'.repeat(40),startedAt:'2026-11-13T10:00:00Z',graph,mermaid:fixture.mermaid,
+const header=graph=>({caller:{tag:'Identified',value:'alice'},instance:null,recipe:'demoReview',flow:'Flows.trace',before:'a'.repeat(40),startedAt:'2026-11-13T10:00:00Z',graph,mermaid:fixture.mermaid,
  build:{sourcesDigest:'fixture',targetSystem:'fixture',derivationPath:'fixture.drv',outputPath:'/fixture/not-present'}});
 const hostEvent=(records,body)=>({sequence:String(records.length),event:{elapsedNanos:String(BigInt(records.at(-1).event.elapsedNanos)+200000000n),body}});
 const failedTerminal={kind:'failed',diagnostics:[{severity:{tag:'Error'},code:'fixture.failure',message:'The demo model was unavailable.',location:{tag:'None'}}]};
@@ -63,7 +63,7 @@ try{
 
  const tag=(tag,value=null)=>({tag,value});
  const wire=value=>value===null?{tag:'Null'}:typeof value==='string'?{tag:'String',value}:Array.isArray(value)?{tag:'Array',value:value.map(wire)}:{tag:'Object',value:Object.entries(value).map(([key,value])=>({key,value:wire(value)}))};
- const instance=(id,status,parent=null)=>({id,parent,startKey:id,launch:{caller:{tag:'Direct',value:'alice'},revision:'b'.repeat(40),request:'<script>input</script>',owner:{tag:'hosted',bundle:'c'.repeat(64),recipe:'reviewOpportunity'}},status,retryRequired:false,blocked:[],cancelDescendants:false,attempts:[],waits:[],deliveries:[]});
+ const instance=(id,status,parent=null)=>({id,parent,startKey:id,launch:{caller:{tag:'Identified',value:'alice'},revision:'b'.repeat(40),request:'<script>input</script>',owner:{tag:'hosted',bundle:'c'.repeat(64),recipe:'reviewOpportunity'}},status,retryRequired:false,blocked:[],cancelDescendants:false,attempts:[],waits:[],deliveries:[]});
  const coordinator=instance('instance-demo',tag('waiting'));
  coordinator.attempts=['suspended','restored'];
  coordinator.waits=[{id:'child-wait',adapter:null,kind:tag('child',{child:'child-demo',outputContract:{types:[],nodes:[{tag:'Unit'}]}}),descriptor:{fixture:true},status:tag('open')},
@@ -90,7 +90,7 @@ try{
  const flowList=await get('/flows');
  assert(flowList.includes('reviewOpportunity'));assert(flowList.includes('interrupted'));assert(flowList.includes('running'));
  const flowPage=await get('/flows/instance-demo');
- assert(flowPage.includes('Direct · alice'));
+ assert(flowPage.includes('Principal · alice'));
  assert(flowPage.includes('href="/flows/child-demo"'));assert(flowPage.includes('href="/runs/suspended"'));
  assert.match(flowPage, /id="flow-snapshot"[^>]*data-finished="false"/);assert(flowPage.includes('id="flow-live" hidden'));
  assert(flowPage.includes('Child outcome:'));assert(flowPage.includes('Manual · cli'));assert(flowPage.includes('Provider · fixture/demo/question · event-1'));assert(flowPage.includes('conflicting'));

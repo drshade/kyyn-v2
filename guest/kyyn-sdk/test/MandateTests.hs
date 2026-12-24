@@ -41,10 +41,9 @@ mandateTests = do
       amountsFor accepted who = intersection (forAttribute amount)
         (forEntities (`elem` Q.runQueryOn accepted (Q.having owner who)))
       policy :: Policy
-      policy (Direct who) accepted
+      policy who accepted
         | who == mike = Just (foldMap (readOnly . amountsFor accepted) (Q.runQueryOn accepted (Q.having manager (person mike))))
         | who == sarah || who == james = Just (readOnly (amountsFor accepted (person who)))
-      policy (OnBehalfOf actor _) _ | actor == bot = Just fullAccess
       policy _ _ = Nothing
       pipeline = do
         keys <- Q.entities amount
@@ -56,11 +55,12 @@ mandateTests = do
         snapshot <- right (open view)
         pure (Q.runQueryOn snapshot pipeline)
   forM_ [(M.As sarah,5),(M.As james,3),(M.As mike,8),(M.As unknown,0),(M.WithoutPrincipal,0),
-         (M.AsOperator,8),(M.As bot,0),(M.Delegated bot sarah fullAccess,5),
-         (M.Delegated bot mike (readOnly (amountsFor root (person james))),3),
-         (M.Delegated bot unknown fullAccess,0),(M.Delegated bot mike mempty,0)] $ \(caller,expected) -> do
+         (M.AsOperator,8),(M.As bot,0)] $ \(caller,expected) -> do
     actual <- totalOn facts (grant caller)
     check ("Pipeline total: " ++ show actual ++ " /= " ++ show expected) (actual == expected)
+  let limited = M.resolve (M.As mike) (readOnly (amountsFor root (person james))) (Just (\who -> policy who root))
+  narrowed <- totalOn facts limited
+  check "Host limit lost on registered KB" (narrowed == 3)
   reassigned <- right (H.assert one owner (person james) facts)
   current <- right (open reassigned)
   after <- traverse (totalOn reassigned . grantFor current . M.As) [sarah,james,mike]

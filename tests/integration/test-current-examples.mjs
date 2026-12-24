@@ -53,7 +53,7 @@ answer caller () = case principalKey <$> representedPrincipal caller of
   fs.writeFileSync(manifest, original.replace(empty, 'queries = [{ name = "answer", description = "Saved example", implementation = "Reporting.answer", inputType = "Reporting.Unit", inputMetadata = "Reporting.metadata", resultType = "Reporting.Answer", resultMetadata = "Reporting.metadata" }]'));
   const example = path.join(target, 'examples/answer');
   fs.mkdirSync(example, { recursive: true });
-  fs.writeFileSync(path.join(example, 'example.dhall'), '{ name = "answer", query = "answer", caller = < Anonymous | Operator | Direct : Text | OnBehalfOf : { actor : Text, represented : Text } >.Direct "alice", explanation = "Seven items", requirement = < Required | Illustrative >.Required }');
+  fs.writeFileSync(path.join(example, 'example.dhall'), '{ name = "answer", query = "answer", caller = < Anonymous | Operator | Identified : Text >.Identified "alice", explanation = "Seven items", requirement = < Required | Illustrative >.Required }');
   fs.writeFileSync(path.join(example, 'arguments.dhall'), '{=}');
   fs.writeFileSync(path.join(example, 'expected.dhall'), '{ count = +7 }');
   declareSources(draft, 'Save a reporting example', ['Add (Module "Reporting")', 'Add (Query "answer")', 'Add (Example "answer")']);

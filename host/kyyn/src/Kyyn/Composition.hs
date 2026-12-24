@@ -119,9 +119,9 @@ execute (Cli.Invocation selection@(Cli.Selection path _ _ caller) _ command) = d
   case configured of
     Left response -> pure response
     Right (host,scope) -> case command of
-      Cli.McpServe delegation -> case (caller,delegation) of
-        (Unspecified,Just (actor,who)) -> serveMcp host scope (DelegatedRead actor who)
-        (_,Nothing) -> serveMcp host scope (LocalRead caller)
+      Cli.McpServe required -> case (caller,required) of
+        (Impersonate who,True) -> serveMcp host scope (PolicyRequired who)
+        (_,False) -> serveMcp host scope (LocalRead caller)
         _ -> pure mandateRefusal
       Cli.WebServe port draft -> serveWeb host scope caller port draft
       Cli.Kb Cli.InitKb -> executeInitialization host scope

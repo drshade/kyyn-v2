@@ -21,7 +21,7 @@ import qualified Kyyn.Types.Guest as G
 import qualified Kyyn.Types.Assertion as K
 import Kyyn.Types.Assertion.Snapshot (parseSnapshot)
 import Kyyn.Plumbing.Protocol.Mandate (ReadDecision(..), decodeMandateReply, changeRequest, checkVerdict)
-import Kyyn.Types.Mandate (Acting(..), principal, Purpose(..))
+import Kyyn.Types.Mandate (principal, Purpose(..))
 import qualified Kyyn.Plumbing.Capability.FileSystem as FileSystem
 import Kyyn.Plumbing.Capability.GuestCompilation
 import Kyyn.Plumbing.Capability.GuestExecution
@@ -101,8 +101,7 @@ main = do
     policyPath <- right (relativePath "src/Access.hs")
     let policy = "module Access where\nimport Kyyn.Mandate\nimport Kyyn.Schema\nimport Kyyn.Root (items)\n\
           \policy :: Policy\n\
-          \policy (Direct who) _ | principalKey who == \"alice\" = Just (mempty { knowledge = DataMandate (intersection (forAttribute items) (forEntities ((== \"a\") . entityKey))) (forEntities ((== \"a\") . entityKey)) universal, createEvolutions = True })\n\
-          \policy (OnBehalfOf actor _) _ | principalKey actor == \"assistant\" = Just fullAccess\n\
+          \policy who _ | principalKey who == \"alice\" = Just (mempty { knowledge = DataMandate (intersection (forAttribute items) (forEntities ((== \"a\") . entityKey))) (forEntities ((== \"a\") . entityKey)) universal, createEvolutions = True })\n\
           \policy _ _ = Nothing\n"
         withPolicy binding = right (guestSources RootEntries ((policyPath,policy) :
           [(p,if relativeName p == "kb.dhall" then "(" <> bytes <> ") // { mandates = Some \"" <> binding <> "\" }"
@@ -127,11 +126,9 @@ main = do
           right (decodeMandateReply accepted bytes)
     who <- right (principal "alice")
     actor <- right (principal "assistant")
-    alice <- readFor (Direct who)
-    unknown <- readFor (Direct actor)
-    delegated <- readFor (OnBehalfOf actor who)
+    alice <- readFor who
+    unknown <- readFor actor
     unless (alice == ReadDecision expected [] False True False
-      && delegated == ReadDecision expected [] False False False
       && unknown == ReadDecision K.empty [] False False False)
       (fail "Policy returned unexpected facts or permissions")
     let checked purpose changes = do

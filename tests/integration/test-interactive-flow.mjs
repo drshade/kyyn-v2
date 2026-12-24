@@ -115,7 +115,7 @@ evolution = prepare (pure ()) (step (Rationale "Declare interactive recipes" [])
  cli(['evolution','check',setup.id]);cli(['evolution','ready',setup.id]);cli(['evolution','accept',setup.id]);
  const accepted=invoke('git',['-C',kb,'rev-parse','HEAD']).trim();
  const started=cli(['--as','alice','flow','start','conversation','--key','demo','--input','+1']).result;
- assert.deepEqual(started.caller,{tag:'Direct',value:'alice'});
+ assert.deepEqual(started.caller,{tag:'Identified',value:'alice'});
  cli(['--as','bob','flow','start','conversation','--key','demo','--input','+1'],1);
  assert.equal(started.input.trim(),'+1');
  assert.equal(started.status,'runnable');assert.deepEqual(started.attempts,[]);
@@ -151,7 +151,7 @@ evolution = prepare (pure ()) (step (Rationale "Declare interactive recipes" [])
  const instances=()=>runtime(['flow','list']).result.instances;
  await until(()=>instances().some(x=>x.parent===parent.id&&x.status==='waiting'));
  const child=instances().find(x=>x.parent===parent.id);
- assert.deepEqual(child.caller,{tag:'Direct',value:'bob'});
+ assert.deepEqual(child.caller,{tag:'Identified',value:'bob'});
  assert.equal(JSON.parse(show(parent.id).result.trim()),child.id);
  assert.equal(child.owner.bundle,parent.owner.bundle);
  assert.equal(instances().filter(x=>x.parent===wrong.id).length,0,'Mismatched reference published a child');

@@ -35,7 +35,7 @@ metadata = SchemaMetadata [] []
   fs.writeFileSync(path.join(target, 'src/Tools.hs'), `module Tools where
 import Kyyn.Connectors (Tool)
 import Data.Text (Text, pack)
-import Kyyn.Mandate (Caller(..), Acting(..), principalKey)
+import Kyyn.Mandate (Caller(..), principalKey)
 import Kyyn.Plugin (FetchError)
 type Unit = ()
 echo :: Caller -> Unit -> Tool (Either FetchError Unit)
@@ -46,8 +46,7 @@ speaker :: Caller -> Unit -> Tool (Either FetchError Output)
 speaker caller () = pure . Right $ case caller of
   Anonymous -> pack "anonymous"
   Operator -> pack "operator"
-  Identified (Direct who) -> principalKey who
-  Identified (OnBehalfOf _ _) -> pack "delegated"
+  Identified who -> principalKey who
 `);
   for (const name of ['kb.dhall']) {
     const file = path.join(target, name);

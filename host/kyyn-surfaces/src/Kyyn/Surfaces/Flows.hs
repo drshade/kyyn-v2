@@ -9,7 +9,7 @@ import qualified Data.ByteString.Lazy as Bytes
 import qualified Data.Text.Encoding as Text
 import qualified Data.Text as Text
 import Kyyn.Types.Caller (Caller(..))
-import Kyyn.Types.Mandate (Acting(..), principalKey)
+import Kyyn.Types.Mandate (principalKey)
 import Kyyn.Domain.FlowInstance
 import Kyyn.Domain.FlowBundleId (flowBundleIdText)
 import Kyyn.Domain.RecipeRunId (runIdText)
@@ -62,8 +62,7 @@ instanceValue item interrupted descriptors input result problems = object
 callerText :: Caller -> Text.Text
 callerText Anonymous = "Anonymous"
 callerText Operator = "Operator"
-callerText (Identified (Direct who)) = "Direct · " <> principalKey who
-callerText (Identified (OnBehalfOf actor who)) = principalKey actor <> " on behalf of " <> principalKey who
+callerText (Identified who) = "Principal · " <> principalKey who
 
 instanceLines :: FlowInstance -> Bool -> [(Text.Text,Value)] -> Maybe Text.Text -> Maybe Text.Text -> [Diagnostic] -> [String]
 instanceLines item interrupted descriptors input result problems =

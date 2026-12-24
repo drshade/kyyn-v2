@@ -35,7 +35,7 @@ import Kyyn.Porcelain.Validated (Validated, validatedValue)
 import qualified Kyyn.Types.Assertion as K
 import Kyyn.Types.Assertion.Snapshot (snapshotValue)
 import qualified Kyyn.Types.Guest as G
-import Kyyn.Types.Mandate (Acting(..), Purpose)
+import Kyyn.Types.Mandate (Purpose)
 
 refused :: [Diagnostic]
 refused = [errorDiagnostic "mandate.refused" "Cannot establish access to this knowledge base"]
@@ -93,7 +93,7 @@ evaluate caller validated request = do
           [(e,b,v)] | b == binding && v == schema -> pure e
           _ -> throwE refused
         case (request,who) of
-          (Check purpose changes,Just (Direct principal)) -> do
+          (Check purpose changes,Just principal) -> do
             batch <- check (changeRequest principal accepted purpose changes)
             reply <- ExceptT (Right <$> executeEntry entry (toJSON batch))
             check (checkVerdict batch reply)
@@ -115,7 +115,7 @@ evaluate caller validated request = do
               definition <- ExceptT (inferValue source)
               policy <- check (registration definition)
               case policy of
-                Nothing | DelegatedRead {} <- caller -> throwE refused
+                Nothing | PolicyRequired {} <- caller -> throwE refused
                 Nothing -> pure unrestricted
                 Just binding -> governed who accepted binding
         case readIdentity caller of

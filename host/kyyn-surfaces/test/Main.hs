@@ -37,14 +37,14 @@ main = do
         Failure failure -> let (_,status) = renderFailure failure "kyyn"
                            in assert ("Expected usage exit 2: " ++ show args) (status == ExitFailure 2)
         _ -> fail ("Unexpectedly accepted: " ++ show args)
-  succeeds ["mcp","serve"] (Invocation selected Human (McpServe Nothing))
-  let person = either (error . show) id . principal
-      delegate = ["mcp","serve","--actor","bot","--on-behalf-of","alice"]
-  succeeds delegate (Invocation selected Human (McpServe (Just (person "bot",person "alice"))))
-  forM_ [["--actor","bot"],["--on-behalf-of","alice"],["--actor","","--on-behalf-of","bob"],
-         ["--actor","bot","--on-behalf-of",""],drop 2 delegate ++ ["--actor","other"],
-         drop 2 delegate ++ ["--on-behalf-of","other"]] (refuses . (["mcp","serve"] ++))
-  refuses (["web","serve"] ++ drop 2 delegate)
+  succeeds ["mcp","serve"] (Invocation selected Human (McpServe False))
+  let required = ["mcp","serve","--require-policy"]
+      who = either (error . show) Impersonate (principal "alice")
+  succeeds (["--as","alice"] ++ required)
+    (Invocation (Selection "." Nothing Nothing who) Human (McpServe True))
+  refuses (required ++ ["--require-policy"])
+  refuses ["mcp","serve","--actor","bot","--on-behalf-of","alice"]
+  refuses ["web","serve","--require-policy"]
   refuses ["mcp","serve","--evolution","draft"]
   refuses ["mcp","serve","--port","80"]
   let flowId = either error id (flowInstanceId "a123")
