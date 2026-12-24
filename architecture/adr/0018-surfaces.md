@@ -590,11 +590,16 @@ defaults. Close the server on end of standard input. Neither initialisation
 nor tool arguments can set or replace the binding.
 
 With the flag, refuse absent or invalid registration before initialisation
-and on every call, including discovery. Return `mode = "principal"`,
-`principal` and `governed = true` in the context of each successful
-read. The launcher checks all three, the accepted revision and absence
-of a draft against the expected KB session before using a result. Discard
-mismatches and refusals without retrying under weaker conditions.
+and on every call, including discovery. In each successful MCP read
+context, `policyRequired` records whether the launcher required policy.
+`governed` records whether the accepted KB has policy. A local session
+can have `governed = true` and `policyRequired = false`.
+
+For each personal result require `mode = "principal"`, the principal
+bound to that KB's child, both flags true, a nonempty accepted revision
+and no draft. The revision can change between calls. Do not pin a turn
+to the first answer. Discard mismatches and refusals without retrying
+under weaker conditions.
 
 Reserve stdout for protocol messages, including through shutdown.
 Discovery tools describe

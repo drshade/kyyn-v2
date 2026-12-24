@@ -38,8 +38,8 @@ Here `Root` is the guest query view over accepted knowledge. The host
 binds one principal to the selected KB. A person using a conversational
 front end has the same principal and KB mandate as when using the CLI
 or Web. A service initiating independent work uses its own principal.
-For example, a scheduled directory sync cannot inherit the last person
-who asked a question.
+For example, a scheduled directory query runs as the service, even
+if the last person to ask a question could see more.
 
 The trusted host authenticates the user and restricts available operations.
 It may record the interface in its own audit trail. Interface identity
@@ -452,8 +452,17 @@ and preserve the ordinary acceptance conditions.
 Update policies, guest entries, examples, saved caller encodings and
 launchers together. Reject incompatible representations. Never select
 one member of an identity pair, assume anonymous access or retry with
-weaker host restrictions. Rebuild guests and start incompatible runs
-afresh. Resubmit incompatible pending proposals for a new check.
+weaker host restrictions. Start incompatible runs afresh. Resubmit
+incompatible pending proposals for a new check.
+
+For a governed KB, disconnect the personal host and upgrade the local
+host first. The old policy cannot compile against the new SDK. Use an
+operator recovery evolution to replace it and update affected target
+code and examples together. Validate and accept the target with the new
+policy registered throughout the transition. Rebuild the guests and
+verify the mapped principals through policy-required MCP before
+reconnecting the updated personal host. Exercise this upgrade from
+a KB whose old policy no longer builds.
 
 A KB can no longer give the same person narrower visibility solely
 because they used a particular front end. Before connecting a shared host,
