@@ -65,10 +65,10 @@ executeRecordedRecipeProgram writer@(RecipeRunWriter _ header) program plugins m
 
 executeInteractiveProgram :: (PluginLive :> es, FlowJournal :> es, EvidenceStore :> es, PluginRead :> es,
   GuestExecution :> es, Failure :> es, Judgement.Judgement :> es, Model.ModelTurn :> es)
-  => FlowJournalIdentity -> (FlowObservation -> Eff es ()) -> (FlowControlCall -> Eff es Value) -> CompiledEntry -> [PreparedPlugin]
+  => Caller -> FlowJournalIdentity -> (FlowObservation -> Eff es ()) -> (FlowControlCall -> Eff es Value) -> CompiledEntry -> [PreparedPlugin]
   -> Maybe ModelConfiguration -> Value -> Eff es (Either ProgramFailure Value)
-executeInteractiveProgram identity observe control program plugins model arguments = fmap (fmap fst)
-  (executeProgramResult NoCaller (Just observe) (Just answerJournal) (Just control) (Just answerQuery) program plugins model [] arguments)
+executeInteractiveProgram caller identity observe control program plugins model arguments = fmap (fmap fst)
+  (executeProgramResult (WithCaller caller) (Just observe) (Just answerJournal) (Just control) (Just answerQuery) program plugins model [] arguments)
   where
     answerQuery (ToolLiveQuery plugin kind instanceName methodName inputContract outputContract value) = runExceptT $ do
       (_,ConfiguredConnector _ _ selected config) <- ExceptT (pure (selectedInstance plugin instanceName plugins))

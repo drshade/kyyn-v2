@@ -35,17 +35,19 @@ import qualified Agentic.Schema as S
 import qualified Agentic.Value as V
 import Control.Monad.Trans.Except (throwE)
 import Kyyn.Agentic (Flow)
+import Kyyn.Mandate (Caller(..), representedPrincipal, principalKey)
+import qualified Data.Text as T
 import Kyyn.Interactive (FlowHandle, startFlow, flowRef, flowRefTyped, inspectFlow, cancelFlow)
 import qualified Kyyn.Interactive as I
 import Kyyn.Types.KnowledgeBase (RecipeId(..))
 import Data.Text (Text)
 import qualified Child
 import Kyyn.Plugin (FetchError(..))
-awaitParent :: Flow Integer Integer
-awaitParent = startFlow (flowRef (RecipeId "child") Child.review) A.>>> I.awaitFlow
+awaitParent :: Flow (Caller, Integer) Integer
+awaitParent = A.arr snd A.>>> startFlow (flowRef (RecipeId "child") Child.review) A.>>> I.awaitFlow
   A.>>> A.arr (\\outcome -> case outcome of I.Completed result -> result; I.Cancelled -> -1; I.Failed _ -> -2)
-observeParent :: Flow Integer Integer
-observeParent = startFlow (flowRef (RecipeId "child") Child.review)
+observeParent :: Flow (Caller, Integer) Integer
+observeParent = A.arr snd A.>>> startFlow (flowRef (RecipeId "child") Child.review)
   A.>>> (inspectFlow A.&&& A.arr id)
   A.>>> A.first (A.arr statusName A.>>> A.awaitWith text integer)
   A.>>> A.arr snd A.>>> inspectFlow
@@ -53,23 +55,27 @@ observeParent = startFlow (flowRef (RecipeId "child") Child.review)
   where
     statusName status = case status.execution of I.Runnable -> "runnable"; _ -> "changed"
     text = C.primitive (S.SString Nothing) V.String (\\value -> case value of V.String t -> Right t; _ -> Left "Expected text")
-cancelParent :: Flow Integer Integer
-cancelParent = startFlow (flowRef (RecipeId "child") Child.review)
+cancelParent :: Flow (Caller, Integer) Integer
+cancelParent = A.arr snd A.>>> startFlow (flowRef (RecipeId "child") Child.review)
   A.>>> (cancelFlow I.FlowAndDescendants A.&&& A.arr id)
   A.>>> A.arr snd A.>>> inspectFlow
   A.>>> A.arr (\\status -> case status.execution of I.Finished I.Cancelled -> 1; _ -> 0)
-parent :: Flow Integer (FlowHandle Integer)
-parent = startFlow (flowRef (RecipeId "child") Child.review)
-badReference :: Flow Text (FlowHandle Integer)
-badReference = startFlow (flowRefTyped @Text @Integer (RecipeId "child"))
-self :: Flow Integer Integer
-self = A.arr (\\n -> if n > 0 then Left (n-1) else Right 0)
+parent :: Flow (Caller, Integer) (FlowHandle Integer)
+parent = A.arr snd A.>>> startFlow (flowRef (RecipeId "child") Child.review)
+badReference :: Flow (Caller, Text) (FlowHandle Integer)
+badReference = A.arr snd A.>>> startFlow (flowRefTyped @Text @Integer (RecipeId "child"))
+self :: Flow (Caller, Integer) Integer
+self = A.arr snd A.>>> A.arr (\\n -> if n > 0 then Left (n-1) else Right 0)
   A.>>> ((startFlow (flowRef (RecipeId "self") self) A.>>> A.arr (const 0)) A.||| A.arr id)
-conversation :: Flow Integer Integer
-conversation = A.durablyWith integer integer (\\_ n -> pure (n + 1)) A.>>> A.awaitWith integer integer
-multiple :: Flow Integer Integer
-multiple = (A.awaitWith integer integer A.&&& A.awaitWith integer integer) A.>>> A.arr (uncurry (+))
-refuse :: Flow Integer Integer
+conversation :: Flow (Caller, Integer) Integer
+conversation = (A.arr fst A.&&& (A.arr snd A.>>> A.durablyWith integer integer (\\_ n -> pure (n + 1)) A.>>> A.awaitWith integer integer))
+  A.>>> A.arr (\\(who,reply) -> case who of
+    Operator -> reply + 10
+    _ | (principalKey <$> representedPrincipal who) == Just (T.pack "alice") -> reply
+      | otherwise -> -42)
+multiple :: Flow (Caller, Integer) Integer
+multiple = A.arr snd A.>>> (A.awaitWith integer integer A.&&& A.awaitWith integer integer) A.>>> A.arr (uncurry (+))
+refuse :: Flow (Caller, Integer) Integer
 refuse = A.act (\\_ -> throwE (FetchError "Authored fixture refusal"))
 integer :: C.Codec Integer
 integer = C.primitive S.SInteger V.Integer (\\value -> case value of V.Integer n -> Right n; _ -> Left "Expected an integer")
@@ -80,8 +86,9 @@ import qualified Agentic.Codec as C
 import qualified Agentic.Schema as S
 import qualified Agentic.Value as V
 import Kyyn.Agentic (Flow)
-review :: Flow Integer Integer
-review = A.awaitWith integer integer
+import Kyyn.Mandate (Caller)
+review :: Flow (Caller, Integer) Integer
+review = A.arr snd A.>>> A.awaitWith integer integer
 integer :: C.Codec Integer
 integer = C.primitive S.SInteger V.Integer (\\value -> case value of V.Integer n -> Right n; _ -> Left "Expected an integer")
 `);
@@ -208,10 +215,10 @@ evolution = prepare (pure ()) (step (Rationale "Declare interactive recipes" [])
  invoke('git',['-C',kb,'add','root/src/Conversations.hs']);invoke('git',['-C',kb,'-c','commit.gpgsign=false','commit','-qm','Break current source for pinned-runtime test']);
  const brokenRevision=invoke('git',['-C',kb,'rev-parse','HEAD']).trim();
  const waiter=background(['flow','await',started.id]);
- const delivery=runtime(['flow','fulfil',started.id,'--reply','9']).result;
+ const delivery=runtime(['--as','respondent','flow','fulfil',started.id,'--reply','9']).result;
  runtime(['flow','fulfil',started.id,'--wait',wait.id,'--key','same','--reply','9']);
  runtime(['flow','fulfil',started.id,'--wait',wait.id,'--key','conflict','--reply','10']);
- const visits=runtime(['flow','worker','--once']).result.visits;
+ const visits=runtime(['--as','worker','flow','worker','--once']).result.visits;
  assert.deepEqual(visits,[{id:started.id,outcome:'advanced',retryAt:null}]);
  await until(()=>waiter.child.exitCode!==null);
  assert.equal(waiter.child.exitCode,0,waiter.errors());
@@ -261,13 +268,30 @@ evolution = prepare (pure ()) (step (Rationale "Declare interactive recipes" [])
  assert.equal(invoke('git',['-C',kb,'rev-parse','HEAD']).trim(),brokenRevision,'Runtime changed accepted knowledge');
  // Restore the source and register a policy on the disposable KB. Even a
  // principal with every KB grant cannot take over an operator's worker.
- invoke('git',['-C',kb,'restore','--source',accepted,'--','root/src/Conversations.hs']);
+ invoke('git',['-C',kb,'restore','--staged','--worktree','--source',accepted,'--','root/src/Conversations.hs']);
+ invoke('git',['-C',kb,'commit','-qm','Restore conversations']);
+ const earlier=cli(['--as','alice','flow','start','conversation','--input','+1']).result.id;
+ const privileged=cli(['--operator','flow','start','conversation','--input','+1']).result.id;
+ const unprivileged=runtime(['flow','worker','--once']).result.visits;
+ assert.equal(unprivileged.find(v=>v.id===privileged).outcome,'blocked');
+ assert.equal(show(privileged).attempts.length,0);
+ assert.equal(show(earlier).status,'waiting');
+ const monitoring=background(['flow','worker']);
+ await until(()=>monitoring.errors().includes(privileged));
  const definition=path.join(kb,'root/kb.dhall');
  fs.writeFileSync(definition,'('+fs.readFileSync(definition,'utf8')+') // { mandates = Some "Access.policy" }');
  fs.writeFileSync(path.join(kb,'root/src/Access.hs'),'module Access where\nimport Kyyn.Mandate\npolicy :: Policy\npolicy _ _ = Just fullAccess\n');
  invoke('git',['-C',kb,'add','root']);
  invoke('git',['-C',kb,'commit','-qm','Govern the interactive KB']);
  const operator=args=>runtime(['--operator','flow',...args]).result;
+ await until(()=>monitoring.child.exitCode!==null);
+ assert.equal(monitoring.child.exitCode,1);
+ assert.equal(JSON.parse(monitoring.output()).diagnostics[0].code,'mandate.refused');
+ operator(['fulfil',earlier,'--reply','9']);
+ const renewed=operator(['worker','--once']);
+ assert.equal(renewed.visits.find(v=>v.id===earlier).outcome,'blocked');
+ assert.equal(operator(['show',earlier]).attempts.length,1);
+ assert.equal(operator(['show',privileged]).status,'waiting');
  const guarded=cli(['--operator','flow','start','conversation','--input','+1']).result.id;
  operator(['worker','--once']);
  assert.equal(operator(['show',guarded]).status,'waiting');
@@ -282,6 +306,7 @@ evolution = prepare (pure ()) (step (Rationale "Declare interactive recipes" [])
  assert.equal(operator(['show',guarded]).attempts.length,1);
  operator(['worker','--once']);
  assert.equal(operator(['show',guarded]).status,'completed');
+ assert.equal(operator(['show',guarded]).result.trim(),'+19');
  console.log('Governed flow required operator authority again at fulfilment and resumption.');
  console.log('Interactive CLI: idempotent start, foreground worker, manual replies, cancellation, pinned resume, await and independent clearing passed.');
 }finally{

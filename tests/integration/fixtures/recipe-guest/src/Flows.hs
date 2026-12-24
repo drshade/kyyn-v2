@@ -9,6 +9,7 @@ import qualified Agentic.Schema as S
 import qualified Agentic.Value as V
 import Control.Monad.Trans.Except (ExceptT(..))
 import Kyyn.Agentic (Flow)
+import Kyyn.Mandate (Caller)
 import Kyyn.Interactive (FlowHandle, flowRef, startFlow, awaitReply, ReceivedReply)
 import qualified Kyyn.Connectors as Connectors
 import qualified Kyyn.Plugins.P_local_file.Updates as Updates
@@ -60,8 +61,8 @@ trace = A.arr (const ([Left 0, Right 0] :: [Either Int Int]))
   A.>>> A.arr (const (RecipeProposal [] (State 1)))
 
 -- The connector must run only on the first attempt; the reply becomes the typed result.
-waiting :: Flow Integer Integer
-waiting = A.durablyWith integer number (\_ runs -> do
+waiting :: Flow (Caller, Integer) Integer
+waiting = A.arr snd A.>>> A.durablyWith integer number (\_ runs -> do
     count <- ExceptT (Files.count files ())
     pure (fromInteger (runs + count)))
   A.>>> A.arr round
@@ -76,11 +77,11 @@ waiting = A.durablyWith integer number (\_ runs -> do
       _ -> Left "Expected integer reply"
 
 waitingOrdinary :: Flow (RecipeInput Root () State) (RecipeProposal RootEdit State)
-waitingOrdinary = A.arr (\(RecipeInput _ _ () (State runs)) -> runs)
+waitingOrdinary = A.arr (\(RecipeInput who _ () (State runs)) -> (who,runs))
   A.>>> waiting A.>>> A.arr (\reply -> RecipeProposal [] (State reply))
 
-parentWaiting :: Flow Integer (FlowHandle Integer)
-parentWaiting = startFlow (flowRef (RecipeId "child") waiting)
+parentWaiting :: Flow (Caller, Integer) (FlowHandle Integer)
+parentWaiting = A.arr snd A.>>> startFlow (flowRef (RecipeId "child") waiting)
 
-eventWaiting :: Flow Text (ReceivedReply Text)
-eventWaiting = awaitReply (Updates.question Connectors.updates)
+eventWaiting :: Flow (Caller, Text) (ReceivedReply Text)
+eventWaiting = A.arr snd A.>>> awaitReply (Updates.question Connectors.updates)

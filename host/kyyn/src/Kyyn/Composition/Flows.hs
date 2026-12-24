@@ -1,7 +1,9 @@
 {-# LANGUAGE DataKinds, OverloadedStrings, OverloadedRecordDot, TypeApplications #-}
 module Kyyn.Composition.Flows (dispatchFlows) where
 
-import Kyyn.Domain.Mandate (LocalCaller, ReadCaller(..), readIdentity)
+import Kyyn.Types.Caller (Caller(..))
+import Kyyn.Types.Mandate (Acting(..))
+import Kyyn.Domain.Mandate (LocalCaller(..), ReadCaller(..), readIdentity)
 import Control.Concurrent (threadDelay)
 import Control.Monad (forM, when)
 import Data.List (nub)
@@ -19,7 +21,7 @@ import Kyyn.Plumbing.Capability.Failure (Failure)
 import Kyyn.Plumbing.Capability.DhallHandling (DhallHandling)
 import Effectful.Error.Static (catchError)
 import System.IO (hPutStrLn, stderr)
-import Kyyn.Configuration (Host(..), SelectedKb(..))
+import Kyyn.Configuration (Host(..), SelectedKb(..), selectForCommand, mandateRefusal)
 import Kyyn.Composition.FlowValues (FlowValues(..), readFlowValues, readFlowValuesMany)
 import Kyyn.Composition.Runtime (Base, runBase, runRuntime, withRuntime, finish)
 import Kyyn.Domain.Diagnostic (Diagnostic(..), errorDiagnostic)
@@ -146,22 +148,41 @@ dispatchFlows caller host command (SelectedKb kb revision _) = case knowledgeBas
           Finished Cancelled -> finish (runPinned host kb scope (refuseResult [errorDiagnostic "flow.cancelled" "The flow was cancelled"] <$> present False item))
           _ | not (null item.blocked) -> finish (runPinned host kb scope (refuseResult item.blocked <$> present False item))
             | otherwise -> threadDelay 1000000 >> await scope identity
+    -- Each sweep reopens the accepted registration, even for an idle worker.
+    -- A saved initiator is provenance, never an operator credential.
+    registration scope = do
+      current <- selectForCommand host scope
+      pure $ case current of
+        Right (SelectedKb selected _ _,Right governed)
+          | selected == kb && (not governed || caller == LocalOperator) -> Just governed
+        _ -> Nothing
     worker scope once previous = do
+      current <- registration scope
+      maybe (pure mandateRefusal) (sweep scope once previous) current
+    -- A previous guest or provider can take long enough for the KB to change.
+    -- Renew at the boundary of each guest visit and each adapter pass.
+    renewed scope item denied action = do
+      current <- liftIO (registration scope)
+      if maybe False (\governed -> mayResume governed caller item.launch.caller) current
+        then action else pure denied
+    sweep scope once previous governed = do
       result <- runPinned host kb scope $ do
         items <- listInstances
         visits <- forM (filter eligible items) $ \item -> do
-          visited <- catchError @OperationalFailure (Right <$> (do
-            guest <- if guestEligible item then visitInstance item.instanceId else pure NoWork
-            events <- serviceEvents item.instanceId
-            resumed <- if events.received then visitInstance item.instanceId else pure NoWork
-            pure (combineVisits [guest,events.activity,resumed]))) (\_ problem -> pure (Left problem))
+          visited <- if not (mayResume governed caller item.launch.caller) then pure (Right Blocked)
+            else catchError @OperationalFailure (Right <$> (do
+              let visit = renewed scope item Blocked (visitInstance item.instanceId)
+              guest <- if guestEligible item then visit else pure NoWork
+              events <- renewed scope item (EventVisit Blocked False) (serviceEvents item.instanceId)
+              resumed <- if events.received then visit else pure NoWork
+              pure (combineVisits [guest,events.activity,resumed]))) (\_ problem -> pure (Left problem))
           pure (item.instanceId,visited)
         now <- currentTime
         latest <- listInstances
         -- Keep checking ingress at least once per second; an earlier poll due
         -- time only shortens that idle sleep. --once never reaches the sleep.
         let delays = [max 1000 (ceiling (diffUTCTime due now * 1000000)) |
-              item <- latest, eligible item, wait <- item.waits, wait.waitStatus == Open,
+              item <- latest, eligible item, mayResume governed caller item.launch.caller, wait <- item.waits, wait.waitStatus == Open,
               Just adapter <- [wait.adapter], null adapter.dispatchProblems,
               Just due <- [adapter.polling.nextAttempt], due > now]
         pure (visits,minimum (1000000 : delays))
@@ -178,6 +199,13 @@ dispatchFlows caller host command (SelectedKb kb revision _) = case knowledgeBas
             when (previous /= Just messages) (mapM_ (hPutStrLn stderr) messages)
             threadDelay idleDelay
             worker scope once (Just messages)
+
+-- Local policy-bearing KBs permit only operator execution. No current
+-- personal delegation can renew an interactive launch or its retained data.
+mayResume :: Bool -> LocalCaller -> Caller -> Bool
+mayResume _ worker Operator = worker == LocalOperator
+mayResume _ _ (Identified OnBehalfOf{}) = False
+mayResume governed _ _ = not governed
 
 present :: (FlowStore :> es, DhallHandling :> es, Failure :> es) => Bool -> FlowInstance -> Eff es Response
 present stopped item = presentValues stopped item <$> readFlowValues item

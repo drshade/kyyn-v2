@@ -45,6 +45,7 @@ import Control.Monad.Trans.Except (throwE)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Kyyn.Agentic (Flow)
+import Kyyn.Mandate (Caller)
 import Kyyn.Contract (Contract(..), CompiledContract(..), compileContract)
 import Kyyn.Interactive
 import Kyyn.Plugin (FetchError(..))
@@ -54,35 +55,35 @@ import qualified Kyyn.Connectors as Connectors
 import qualified Kyyn.Plugins.P_event_fixture.Updates as Updates
 import qualified Events
 reference = Updates.question Connectors.updates
-conversation :: Flow () Text
+conversation :: Flow (Caller, ()) Text
 conversation = A.arr (const (Events.makeRequest "Update please")) A.>>> awaitReply reference
   A.>>> A.arr (\\(ReceivedReply source reply) -> case source of
     ManualReply surface -> surface <> ":" <> Events.replyText reply
     ProviderReply binding (EventIdentity identity) -> binding.instanceName <> ":" <> identity <> ":" <> Events.replyText reply)
-automatic :: Flow () Text
+automatic :: Flow (Caller, ()) Text
 automatic = A.arr (const (Events.makeRequest "Auto dispatch")) A.>>> awaitReply reference
   A.>>> A.arr (\\(ReceivedReply source reply) -> case source of
     ProviderReply _ _ -> Events.replyText reply
     _ -> "wrong origin")
-autoPollOnly :: Flow () Text
+autoPollOnly :: Flow (Caller, ()) Text
 autoPollOnly = A.arr (const (Events.makeRequest "Auto poll")) A.>>> awaitReply (Updates.updates Connectors.updates)
   A.>>> A.arr (\\(ReceivedReply _ reply) -> Events.replyText reply)
-pollFailure :: Flow () Text
+pollFailure :: Flow (Caller, ()) Text
 pollFailure = A.arr (const (Events.makeRequest "Fail poll")) A.>>> awaitReply (Updates.updates Connectors.updates)
   A.>>> A.arr (\\(ReceivedReply _ reply) -> Events.replyText reply)
-retryDispatch :: Flow () Text
+retryDispatch :: Flow (Caller, ()) Text
 retryDispatch = A.arr (const (Events.makeRequest "Retry dispatch")) A.>>> awaitReply reference
   A.>>> A.arr (\\(ReceivedReply _ reply) -> Events.replyText reply)
-pollOnly :: Flow () Text
+pollOnly :: Flow (Caller, ()) Text
 pollOnly = A.arr (const (Events.makeRequest "Update please")) A.>>> awaitReply (Updates.updates Connectors.updates)
   A.>>> A.arr (\\(ReceivedReply _ reply) -> Events.replyText reply)
-bare :: Flow () Text
+bare :: Flow (Caller, ()) Text
 bare = A.arr (const "Other question") A.>>> A.awaitWith text text
   where text = C.primitive (S.SString Nothing) V.String (\\v -> case v of V.String t -> Right t; _ -> Left "Expected text")
-mixed :: Flow () Text
+mixed :: Flow (Caller, ()) Text
 mixed = (bare A.&&& conversation) A.>>> A.arr snd
-badRequest :: Flow () Text
-badRequest = forged reference (Events.makeRequest "Question") A.>>> A.arr Events.replyText
+badRequest :: Flow (Caller, ()) Text
+badRequest = A.arr snd A.>>> forged reference (Events.makeRequest "Question") A.>>> A.arr Events.replyText
 forged :: forall request reply. (Contract request, Contract reply) => EventRef request reply -> request -> Flow () reply
 forged _ request = case ((,) <$> compileContract (contract @request) <*> compileContract (contract @reply)) of
   Left problem -> A.act (\\_ -> throwE (FetchError (Text.pack (show problem))))
