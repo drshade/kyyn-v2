@@ -492,14 +492,14 @@ in `acceptedBy`. Inspection uses the saved capture for a saved report and
 the retained manifest for accepted history. These identities describe the
 proposal and carry no authority on a later invocation.
 
-Capture the governed originator (acting context and delegation reference)
-or explicit local operator mode with the proposal inputs in the workspace
-manifest. Copy this provenance into the checked candidate. A changed input
+Capture the originator's principal or explicit local operator mode with
+the proposal inputs in the workspace manifest. Copy this provenance into the checked candidate. A changed input
 or rebase invalidates the capture. The principal submitting the revised
 proposal becomes its originator and must cover the entire revision.
 Unchanged rechecking and review preserve the original capture. The host
-supplies provenance independently of user-editable rationale. Re-establish
-delegated authority at acceptance. Stored identity is never a credential.
+supplies provenance independently of user-editable rationale. Recheck
+submission and acceptance under [ADR 0032](0032-principals-and-mandates.md).
+Stored identity is never a credential.
 Omit provenance for ordinary ungoverned use without an identity. A
 governed proposal missing its capture must be resubmitted.
 
@@ -515,7 +515,7 @@ the fixed report and the validated target result. It is a snapshot, not a live
 worktree or executable closure. Checking, examples and acceptance use this same
 result. Evaluation returns `Candidate Root`; normal checking produces
 `Candidate (Validated Root)` for ADR 0012. Acceptance does not silently rerun the migration. Capture comparison
-includes base, kind, captured originator and delegation reference,
+includes base, kind, captured originator,
 name/explanation and exact evaluation-input paths and bytes including
 any frozen data. The accepting actor is added only at publication.
 Lifecycle readiness and notes are excluded. Actual edits invalidate the

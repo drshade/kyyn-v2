@@ -55,7 +55,7 @@ ADR 0025 describes agent-driven setup and per-KB Web/MCP/headless lifecycles.
 
 ### Acting as a principal
 
-Use mutually exclusive local KB options `--as PRINCIPAL` for simulation
+Use mutually exclusive local KB options `--as PRINCIPAL` for simulation or trusted launch
 and `--operator` for trusted operation. Inspect the selected mode with
 `mandate show` under [ADR 0032](0032-principals-and-mandates.md).
 Bind the host-selected context before dispatch to shared operations. The
@@ -63,7 +63,7 @@ same restrictions apply to human and JSON output. A remote request cannot
 choose a local principal or enter operator mode.
 
 Pass the [bound caller](0032-principals-and-mandates.md#supply-the-caller-at-execution)
-through the same operation for CLI, Web and MCP. A delegated MCP call
+through the same operation for CLI, Web and MCP. An MCP call
 inherits its private session binding. Neither discovery nor invocation
 adds an identity argument to the public input contract. A domain field
 called `principal` has no special meaning. A client can discover a
@@ -576,21 +576,25 @@ those signatures to author and check a real evolution. Existing unscoped discove
 must continue to work without a KB, Git or compiler sources.
 
 `kyyn-v2 mcp serve` binds one KB and one caller to stdio. A trusted
-launcher can select [delegated reads](0032-principals-and-mandates.md)
-for one personal turn, for example
+launcher serving a [personal turn](0032-principals-and-mandates.md)
+must require policy for each KB, for example
 
 ```text
-kyyn-v2 --kb ./people mcp serve --actor assistant --on-behalf-of sarah
+kyyn-v2 --kb ./people --as sarah mcp serve --require-policy
 ```
 
-Require both options together. Reject empty identifiers, repeated selection
-and combinations with `--as` or `--operator`. Only this server accepts these
-options. Exit when the launcher closes standard input. Neither
-initialisation nor tool arguments can set or replace the binding. Include
-`mode = "delegated"`, `actor`, `principal` (the represented person) and
-`governed = true` in the response context of every successful delegated
-read. The launcher checks the binding before using the result. A mismatch
-or refusal ends that read without retrying as a direct or anonymous caller.
+Only `mcp serve` accepts `--require-policy`. Require exactly one nonempty
+`--as` identifier with it. Reject repeated options, operator mode and
+paired identity options. Without the flag, retain ordinary local policy
+defaults. Close the server on end of standard input. Neither initialisation
+nor tool arguments can set or replace the binding.
+
+With the flag, refuse absent or invalid registration before initialisation
+and on every call, including discovery. Return `mode = "principal"`,
+`principal` and `governed = true` in the context of each successful
+read. The launcher checks all three, the accepted revision and absence
+of a draft against the expected KB session before using a result. Discard
+mismatches and refusals without retrying under weaker conditions.
 
 Reserve stdout for protocol messages, including through shutdown.
 Discovery tools describe
@@ -1051,7 +1055,7 @@ sink's options. ADR 0017 owns execution and path resolution.
 ## Alternatives and consequences
 
 Reject CLI-only as a workaround for an internal codec problem, and reject MCP-only
-as the core application API. User confirmation/delegation belongs to explicit
+as the core application API. User confirmation belongs to explicit
 operation intent/configuration, not assumptions that one transport is human and
 another cannot be. Initially local single-owner use; do not imply multi-tenant web
 security. Bind locally.

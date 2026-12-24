@@ -125,8 +125,8 @@ replace the initiator.
 Replay supplies the recorded caller and completed results. Never repeat
 an effect to recover identity. Reject incomplete identity records and
 start a new instance for an incompatible bundle. Before fresh work,
-re-establish the initiator's current authority, including both grants
-and host limits for delegation. Keep the captured execution inputs.
+re-establish the initiator's current authority, including the current KB grant
+and host limits. Keep the captured execution inputs.
 Refuse continuation if authority is revoked, cannot be renewed, or cannot
 cover the required work and retained inputs. A saved operator marker
 cannot authorise a worker. Separately check whoever requests a control
