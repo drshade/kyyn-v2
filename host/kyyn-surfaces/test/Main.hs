@@ -42,6 +42,8 @@ main = do
       who = either (error . show) Impersonate (principal "alice")
   succeeds (["--as","alice"] ++ required)
     (Invocation (Selection "." Nothing Nothing who) Human (McpServe True))
+  refuses (["--as",""] ++ required)
+  refuses (["--as","alice","--as","bob"] ++ required)
   refuses (required ++ ["--require-policy"])
   refuses ["mcp","serve","--actor","bot","--on-behalf-of","alice"]
   refuses ["web","serve","--require-policy"]

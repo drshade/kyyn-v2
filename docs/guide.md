@@ -316,7 +316,15 @@ A governed proposal needs a captured originator even when an operator
 accepts it. Resubmit a proposal that lacks one. An operator starting a
 recipe run is recorded on the resulting proposal.
 
-### Upgrade a policy that used paired identities
+### Upgrade saved callers and policies
+
+Even without a policy, update the caller union in every saved
+`example.dhall`. Old examples can fail `root check` with `dhall.type`.
+Use an operator evolution to update the target example, declare
+`Modify (Example "answer")` for an example named `answer`, then check,
+ready and accept. Replace `.Direct "alice"` with `.Identified "alice"`
+using the union above. Review paired examples individually to choose
+the intended principal.
 
 Disconnect shared clients before upgrading the local host and SDK.
 Use the operator recovery steps below even if the old policy no longer
@@ -1180,9 +1188,14 @@ recipe definitions used in an ad hoc evolution; list them in that draft's contex
 Run headers and interactive launches record the initiator. Inspect it with
 `run show` or `flow show`. Children inherit the parent’s initiator and a keyed
 start cannot reuse another caller’s instance. This record grants no access.
-Older headers and flow catalogs without a caller cannot be read. Finish
-active flows before upgrading, archive the old catalog and start new
-instances with rebuilt guests. Retain the matching host for old recordings.
+Run headers and flow catalogs that lack a caller or use an old caller
+tag such as `Direct` are incompatible, even without policy. An unknown
+tag produces `Unknown caller mode` when reading that run or the flow
+catalog. Finish work before upgrading and stop workers. Archive the
+affected run directories under `.kyyn/runs/` and, for an incompatible
+catalog, move the entire `.kyyn/flows/` directory outside the KB with
+its bundles and journals. Retain the matching host for old recordings.
+Start fresh instances with rebuilt guests after reviewing completed effects.
 
 A successful closed run creates a draft with a saved proposal and
 `evolution = frozen`. Checking and accepting it do not rerun model calls or read

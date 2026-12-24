@@ -536,7 +536,7 @@ evolution = prepare (pure ()) $ step (Rationale "private reasoning" []) [Modify 
     assert.match(mixed,/Proposed by principal [^<]*alice/);
     assert.match(mixed,/Accepted by local operator/);
   }));
-  console.log('Invalid target refused, policy replaced, broken base repaired and policy removed on a live server.');
+  console.log('Invalid target refused, old policy repaired by operator evolution and policy removed on a live server.');
   assert.equal(Number(call([...alice,...query]).result),10);
   console.log('CLI mandate selection, visible queries, entity and projection reads, refusals and policy removal passed.');
 

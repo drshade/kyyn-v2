@@ -280,7 +280,7 @@ selectionParser = Selection
   <*> optional (strOption (long "nix" <> metavar "EXECUTABLE"
       <> help "Nix executable override"))
   <*> (flag' LocalOperator (long "operator" <> help "Explicit trusted local access (unavailable to servers)")
-    <|> Impersonate <$> principalOption "as" "Simulate a direct principal at the accepted root"
+    <|> Impersonate <$> principalOption "as" "Select a principal for the accepted root"
     <|> pure Unspecified)
 
 principalOption :: String -> String -> Parser Principal
