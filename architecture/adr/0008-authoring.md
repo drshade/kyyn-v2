@@ -303,7 +303,10 @@ describe the information returned, captured sources used and any external
 model disclosure in the public description without naming secrets or local
 paths. The description helps a person review the tool. It cannot grant
 access or constrain the broker. Keep the operation narrow enough to trust
-with arbitrary well-typed input from the intended audience.
+with arbitrary well-typed input from the intended audience. Free text
+forwarded to a model can instruct it to disclose other context or invoke
+a nested helper. Treat the entire prompt and every reachable helper as
+exposed to that input. Never rely on a prompt to enforce a permission.
 
 For the initial captured-read implementation, an authored helper can be:
 

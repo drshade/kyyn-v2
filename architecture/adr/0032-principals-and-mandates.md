@@ -263,6 +263,17 @@ granting or exposing the name. A changed implementation under the same
 name inherits the grant. Review those changes at acceptance. Withdraw the
 grant or use a new name when that authority should change.
 
+Self-acceptance matters here. An author who can replace a tool's
+implementation, approve that change and invoke the name can use the
+replacement to read any captured evidence the tool row can reach and
+incur provider charges. This holds even with just one permitted name.
+A universal grant also covers tools the author can add later. Changing a
+Haskell body needs `Source`, `manageMandates`, complete assertion
+visibility and the applicable submission and acceptance grants.
+Changing the registration also needs structural `Tools`. The latter
+alone cannot edit code. Separate submission from acceptance when a
+second person must review those capabilities.
+
 A tool preparing a skills update derives the subject from its caller,
 validates the proposed skills and returns ordinary data. It grants no
 permission to submit or accept that change. A tool needing narrower
@@ -574,7 +585,11 @@ execution.
   full access, a structural grant alone, stale discovery and a forged
   policy reply. Verify the bound caller and absence of broker calls on
   denial. Test disclosure using synthetic evidence and a recording model.
-  Confirm invocation cannot publish a change.
+  Confirm invocation cannot publish a change. Exercise an authorised
+  self-accepted replacement under a retained name grant and refuse the
+  same source edit with only structural `Tools` and evolution flags.
+  Reject a nested blob result before invocation even when the particular
+  value would contain no blobs.
 - Exercise policy-required stdio with a real policy. Narrow the grant,
   check public discovery with a missing grant and remove or break registration
   between calls. Check silent stdout on launch refusal, conflicting caller

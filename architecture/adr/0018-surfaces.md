@@ -623,6 +623,9 @@ kyyn-v2 --kb ./people --as sarah mcp serve --require-policy --allow-tool prepare
 
 Accept repeated `--allow-tool NAME` for distinct valid registration
 names only with `--require-policy`. Reject duplicates and wildcards.
+A valid name absent from the current registry contributes nothing.
+Allow the session to start. Do not distinguish an absent name from a
+withheld one in client-visible diagnostics.
 Without names retain exactly the existing read catalogue. With names
 add three fixed MCP methods. The existence of those methods reveals
 nothing about which names the KB registers or permits.
@@ -637,10 +640,19 @@ Apply [tool mandates](0032-principals-and-mandates.md#grant-invocation-of-a-regi
 in the same application operations as governed `root tool list`,
 `show` and `execute`. List and show never execute a helper. Keep
 implementation symbols, model settings, connector details, source,
-blob paths and internal diagnostics private. Do not expose a tool
-whose result requires returning local files or resolving blob paths for
-the client. Pass only the domain input
-to the public contract. Reject extra envelope fields. A principal key
+blob paths and internal diagnostics private.
+
+The host checks the entire checked result contract before listing,
+showing or executing a tool for a governed principal. Exclude tools with
+a reachable nominal `BlobRef`, including a scalar, a nested reference
+or a reference in an unused alternative. Omit them from lists and give
+the same refusal as an unknown name for show and execute. Do not resolve
+or attach local files on this path. This restriction leaves operator and
+ordinary ungoverned local access unchanged. A string can still contain
+a path. Trusted authors must also keep private data out of public text.
+
+Pass only the domain input to the public contract. Reject extra envelope
+fields. A principal key
 inside domain data cannot change the binding.
 
 The trusted client supplies the revision from the reviewed tool contract
@@ -648,8 +660,9 @@ for this KB and caller. Keep the revision and the KB binding outside
 model control. Resolve the current accepted revision on every call.
 Before any tool effect, require an exact revision match on execution
 and a fresh grant for that name. A stale revision requires rediscovery
-and a new decision to invoke. The revision is a precondition, never
-authority. No server-side listing token or session-wide snapshot is
+and a new decision to invoke, even for an unrelated accepted evolution.
+The revision is a precondition, never authority.
+No server-side listing token or session-wide snapshot is
 needed. The local CLI resolves and checks the current contract and
 input in one invocation.
 
@@ -661,6 +674,16 @@ revision. Discard invalid or expired responses. After a timeout, lost
 reply or stale selection never automatically retry a tool. An external
 request may already have occurred. Return bounded failures without
 provider bodies or guest exceptions.
+
+The personal host bounds input and result sizes and sets a deadline
+before enabling a tool. Reject oversized input before dispatch and
+discard oversized replies. Expiry ends the session. These limits cannot
+bound work already performed. Kyyn creates no durable tool run or spend
+ledger. A host needing an audit trail records principal, KB, tool name,
+revision and outcome privately, using an unknown outcome after loss of
+contact. Omit arguments and results. Model calls retain the
+[existing limits](0028-agentic-workflows.md). If an enforceable spend
+cap is necessary, require it at the provider or leave the tool disabled.
 
 #### KB selection and initialisation
 

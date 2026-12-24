@@ -95,8 +95,10 @@ requesting a model in that state refuses with a diagnostic. Every manifest field
 is required, including `outputs` (a typed empty list when unused). Model settings belong with the other authored KB declarations; actual
 credentials remain in the secret store.
 Tool preparation captures the selection with its source tree; each turn uses
-that captured selection, not a fresh read of the working checkout. `root tool show`
-displays the provider/model and secret name. No separate profile registry is needed. Its
+that captured selection throughout the invocation. For operators and
+ungoverned local use, `root tool show` displays the provider/model and
+secret name. [Governed tool discovery](0018-surfaces.md#personal-tool-invocation)
+omits those settings. No separate profile registry is needed. The
 credential value never crosses this boundary or appears in guest diagnostics.
 Support both OpenAI and Anthropic through the upstream native provider packages.
 The host supplies the resolved key explicitly; missing or empty local secrets fail
