@@ -439,6 +439,23 @@ owns login registration and authentication behavior.
 
 ### KB-tool read composition
 
+For a [mandated invocation](0032-principals-and-mandates.md#grant-invocation-of-a-registered-kb-tool),
+admit the checked entry before installing its handlers. Bind the caller
+privately. Use the same tool row as local execution. It includes captured
+evidence enumeration and reads, captured plugin methods, judgements and
+model turns. A model request can transmit arguments, caller-derived data
+and captured content to the configured provider.
+
+Trust the accepted KB code to select dependencies and constrain data
+disclosure. Review the entire reachable row, including branches selected
+by input. Never expose a general plugin dispatcher, path, credential or
+provider selector through an approved helper. The broker still checks
+each request against the prepared KB. Refuse live connector calls,
+acquisition, flow control, journal access, nested host tool invocation,
+sinks and evolution writes. Do not return host-resolved blob locations
+through the governed result. Verify denied requests with recording
+handlers and no live credentials.
+
 The initial generated `Tool a` is `Program Calls a`, where `Calls` is a closed
 GADT with one typed constructor per advertised captured-read method, plus the
 judgement and model-turn operations specified in [ADR 0027](0027-judgement.md)

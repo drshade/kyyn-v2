@@ -103,7 +103,7 @@ function can compute with arbitrary values in Haskell. None can rebind a
 host operation, reopen knowledge or confer rights. Supplying identity
 does not enable any previously refused operation. Governed recipe runs
 and output preparation still require operator mode and see `Operator`.
-The personal MCP read binding cannot start or resume a flow.
+Personal MCP sessions cannot start or resume a flow.
 
 A [validation example](0011-validation.md) can supply a simulated caller
 only for the pure computation over the complete validation input.
@@ -132,9 +132,10 @@ The host owns the executable, checkout selection, process arguments and
 private pipes. It starts [one MCP child](0018-surfaces.md) per selected KB
 for this turn with `--as PRINCIPAL` and `mcp serve --require-policy`.
 The flag requires governance independently of the caller. The private
-session allows only the fixed MCP reads, even when the principal can
-write through other interfaces. No policy predicate or credential needs
-to cross the process boundary.
+session allows only the fixed MCP reads by default. A trusted launcher
+can also enable specific registered tools for this KB under
+[ADR 0018](0018-surfaces.md#personal-tool-invocation). Neither choice
+permits writes. No policy predicate or credential crosses the pipe.
 
 The launcher and child share one trust boundary. Anyone able to launch
 arbitrary processes against the checkout already has local operator access.
@@ -148,11 +149,12 @@ MCP initialisation with nothing on stdout. Recheck registration on every
 call. Missing or broken registration refuses every tool, including
 discovery, before the ordinary ungoverned path can run.
 
-For each read evaluate policy for the bound principal against the same
+For each KB operation evaluate policy for the bound principal against the same
 accepted revision used to check registration and answer the request.
 Under a valid policy, `Nothing` means empty knowledge. Public discovery
 metadata remains visible under the ordinary rules for an empty read
-scope. A policy evaluation failure refuses the read.
+scope. Tool discovery is grant-specific. A policy evaluation failure
+refuses the operation.
 
 Shared conversations need a separate decision about who may receive an
 answer. The intended default disclosure policy belongs to each KB. A
@@ -175,6 +177,7 @@ data Structure
 
 data Mandate = Mandate
   { knowledge        :: DataMandate
+  , invokeTools      :: Scope Text
   , structure        :: Structure -> Bool
   , manageMandates   :: Bool
   , createEvolutions :: Bool
@@ -208,6 +211,60 @@ writes to one's own skills must never produce writes to everyone's names.
 A structural flag covers adding, modifying and removing definitions of one
 kind throughout this KB. It grants no right to invoke a tool, contact a
 provider, run a recipe, publish output or read its state.
+
+### Grant invocation of a registered KB tool
+
+Use the accepted registration name as the unit of permission. A person
+has the same grant in a personal chat and at the CLI. For example, a
+directory policy can grant this in addition to its ordinary read grant:
+
+```haskell
+namedTools :: [Text] -> Scope Text
+prepareSkills :: Mandate
+prepareSkills = mempty { invokeTools = namedTools ["prepareSkillsUpdate"] }
+```
+
+The SDK supplies `namedTools` with exact, case-sensitive membership.
+Only names in the checked tool registry can match. Use `none` for no
+tools and `universal` for every tool, including future registrations.
+Union and restriction combine this field pointwise like assertion scopes.
+`mempty` denies invocation. `fullAccess` includes it. Review existing
+uses of `fullAccess` before upgrading a governed KB, especially grants
+intended only for source maintenance. Set `invokeTools = none` there
+if invocation would be inappropriate.
+
+For each operation the host supplies the exact accepted names within
+its own limit to the policy guest alongside the accepted snapshot and
+principal. Return a decision for each requested name in order. Check
+cardinality, names and order against the request and refuse malformed
+or extra replies. No predicate crosses the wire. Compute the permitted
+set from those answers and the host's own checked candidates. Do not
+take additional names, contracts or a caller from the response. A
+trusted local CLI imposes no further name restriction. For personal MCP
+intersect with the launcher's finite set, empty by default.
+
+Use that same decision for list, detail and execution. Listing may
+return an empty list. A missing grant, unknown name or name outside the
+host limit gives the same refusal for detail and execution. A fresh call
+must repeat the check even after successful discovery. Do not invoke the
+tool, touch evidence, request credentials or call a provider on denial.
+No draft may supply code or policy for a governed tool invocation.
+
+The grant covers the accepted implementation's existing
+[tool capabilities](0009-capabilities.md#kb-tool-read-composition)
+for **any valid input**. Captured evidence is separate from assertions.
+A tool can disclose information absent from the caller's assertion view,
+including by sending it to a model. Review the implementation, dependencies,
+arguments, configuration, result and possible external recipients before
+granting or exposing the name. A changed implementation under the same
+name inherits the grant. Review those changes at acceptance. Withdraw the
+grant or use a new name when that authority should change.
+
+A tool preparing a skills update derives the subject from its caller,
+validates the proposed skills and returns ordinary data. It grants no
+permission to submit or accept that change. A tool needing narrower
+access must enforce it for every input or remain unavailable to that
+audience. No per-plugin mandate or second service grant is implied.
 
 ### Evaluate once per snapshot, then read the visible knowledge
 
@@ -417,11 +474,12 @@ not reveal hidden facts or prove that a private entity exists.
 
 Enforce mandates at shared application operations. For governed requests
 support accepted assertion reads, registered snapshot queries and
-projections, checked proposal review and changes covered above. Refuse
+projections, authorised tool discovery and invocation, checked proposal
+review and changes covered above. Refuse
 draft reads including `query execute --evolution ID` even for a fresh
 candidate. Refuse paths without a defined permission and safe result, including unfiltered
 exports, arbitrary source execution, historical reports, raw draft views,
-recipe state, evidence, plugin effects and configuration inspection.
+recipe state, direct evidence and plugin access, and configuration inspection.
 Do not expose an unrestricted fallback through a CLI alias, MCP, Web
 asset or background worker. Keep the existing behaviour for ungoverned
 local KBs. A restricted host must never give its callers a shell, direct
@@ -508,6 +566,12 @@ execution.
   and a restricted edit cannot query the full base. Refuse blind review
   and hidden withdrawals. Check recapture after edits and rebase, locks,
   direct operator repair and recorded acceptance identities.
+- Exercise two KBs with different bindings. Check empty, named, union,
+  universal, restricted and revoked tool grants, a read-only launch with
+  full access, a structural grant alone, stale discovery and a forged
+  policy reply. Verify the bound caller and absence of broker calls on
+  denial. Test disclosure using synthetic evidence and a recording model.
+  Confirm invocation cannot publish a change.
 - Exercise policy-required stdio with a real policy. Narrow the grant,
   check public discovery with a missing grant and remove or break registration
   between calls. Check silent stdout on launch refusal, conflicting caller

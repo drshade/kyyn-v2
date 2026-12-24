@@ -575,6 +575,8 @@ journey must discover `prepare`, `edit` and a Target attribute handle, then use
 those signatures to author and check a real evolution. Existing unscoped discovery
 must continue to work without a KB, Git or compiler sources.
 
+#### Private MCP sessions
+
 `kyyn-v2 mcp serve` binds one KB and one caller to stdio. A trusted
 launcher serving a [personal turn](0032-principals-and-mandates.md)
 must require policy for each KB, for example
@@ -590,7 +592,7 @@ defaults. Close the server on end of standard input. Neither initialisation
 nor tool arguments can set or replace the binding.
 
 With the flag, refuse absent or invalid registration before initialisation
-and on every call, including discovery. In each successful MCP read
+and on every call, including discovery. In each successful MCP operation
 context, `policyRequired` records whether the launcher required policy.
 `governed` records whether the accepted KB has policy. A local session
 can have `governed = true` and `policyRequired = false`.
@@ -609,6 +611,57 @@ Resolve each read against one fresh checked accepted revision under
 input as a JSON value. Return the revision with the answer and keep host
 diagnostics out of tool errors. Keep the tool catalogue explicit so adding
 a CLI command cannot grant new MCP capabilities.
+
+#### Personal tool invocation
+
+A trusted launcher may enable individual KB tools on a private personal
+child. The names come from host configuration for that KB. For example:
+
+```sh
+kyyn-v2 --kb ./people --as sarah mcp serve --require-policy --allow-tool prepareSkillsUpdate
+```
+
+Accept repeated `--allow-tool NAME` for distinct valid registration
+names only with `--require-policy`. Reject duplicates and wildcards.
+Without names retain exactly the existing read catalogue. With names
+add three fixed MCP methods. The existence of those methods reveals
+nothing about which names the KB registers or permits.
+
+| Method | Exact arguments | Successful result |
+| --- | --- | --- |
+| `tool_list` | `{}` | Permitted names and public descriptions |
+| `tool_show` | `{name}` | Name, description and checked input and result contracts |
+| `tool_execute` | `{name, revision, input}` | Checked JSON result under `value` |
+
+Apply [tool mandates](0032-principals-and-mandates.md#grant-invocation-of-a-registered-kb-tool)
+in the same application operations as governed `root tool list`,
+`show` and `execute`. List and show never execute a helper. Keep
+implementation symbols, model settings, connector details, source,
+blob paths and internal diagnostics private. Do not expose a tool with a public result that requires returning local
+files or resolving blob paths for the client. Pass only the domain input
+to the public contract. Reject extra envelope fields. A principal key
+inside domain data cannot change the binding.
+
+The trusted client supplies the revision from the reviewed tool contract
+for this KB and caller. Keep the revision and the KB binding outside
+model control. Resolve the current accepted revision on every call.
+Before any tool effect, require an exact revision match on execution
+and a fresh grant for that name. A stale revision requires rediscovery
+and a new decision to invoke. The revision is a precondition, never
+authority. No server-side listing token or session-wide snapshot is
+needed. The local CLI resolves and checks the current contract and
+input in one invocation.
+
+Finish an admitted invocation against the same immutable code, policy
+and configuration. Changes after admission apply to the next call.
+A revision does not freeze captured evidence or model answers. Return
+the normal checked personal context, including that invocation's
+revision. Discard invalid or expired responses. After a timeout, lost
+reply or stale selection never automatically retry a tool. An external
+request may already have occurred. Return bounded failures without
+provider bodies or guest exceptions.
+
+#### KB selection and initialisation
 
 `kyyn-v2 kb show` reads the accepted KB's optional `manifesto` field from
 `root/kb.dhall`. JSON `result.manifesto` is the plain Text or `null` when
@@ -981,7 +1034,9 @@ and unfetched or malformed evidence remain explicit errors (ADR 0015); the comma
 neither acquires evidence nor edits the root.
 
 `root tool list/show` discovers registered KB helpers, including a draft target
-with `--evolution ID`. `root tool execute NAME --input DHALL` invokes only the
+with `--evolution ID` for operators or ungoverned local use. Governed
+principals see only [permitted accepted tools](#personal-tool-invocation).
+`root tool execute NAME --input DHALL` invokes only the
 accepted declaration. Input and output follow the same Dhall/JSON conventions
 as connector methods. Listing and showing compile/check declarations but do not
 run the helper or read evidence. Guest discovery exposes the generated authoring facades independently of this
@@ -993,7 +1048,10 @@ own top-level `FetchError`. A helper can catch a plugin method's typed failure
 instead of returning it. An impossible instance/type/method request from a guest
 is a protocol failure, not another user-facing tool state.
 
-MCP exports relevant named typed methods and selective discovery, using generated
+Limit the private personal child to [session reads](#private-mcp-sessions)
+and [opted-in KB tools](#personal-tool-invocation).
+For broader authoring surfaces, MCP exports relevant named typed methods
+and selective discovery, using generated
 JSON Schema and structured results. Expose exact source contracts as resources
 or files for agent adoption too. The MCP tool specification supports input and
 output schemas; do not reduce everything to one untyped command-string tool.

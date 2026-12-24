@@ -298,6 +298,13 @@ uses the same checked declarations; invocation accepts typed arguments and retur
 the inspected result type. No second registration file or historical manifest
 decoder is needed.
 
+For [governed tools](0032-principals-and-mandates.md#grant-invocation-of-a-registered-kb-tool),
+describe the information returned, captured sources used and any external
+model disclosure in the public description without naming secrets or local
+paths. The description helps a person review the tool. It cannot grant
+access or constrain the broker. Keep the operation narrow enough to trust
+with arbitrary well-typed input from the intended audience.
+
 For the initial captured-read implementation, an authored helper can be:
 
 ```haskell
