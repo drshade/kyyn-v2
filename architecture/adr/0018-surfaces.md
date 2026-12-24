@@ -637,8 +637,9 @@ Apply [tool mandates](0032-principals-and-mandates.md#grant-invocation-of-a-regi
 in the same application operations as governed `root tool list`,
 `show` and `execute`. List and show never execute a helper. Keep
 implementation symbols, model settings, connector details, source,
-blob paths and internal diagnostics private. Do not expose a tool with a public result that requires returning local
-files or resolving blob paths for the client. Pass only the domain input
+blob paths and internal diagnostics private. Do not expose a tool
+whose result requires returning local files or resolving blob paths for
+the client. Pass only the domain input
 to the public contract. Reject extra envelope fields. A principal key
 inside domain data cannot change the binding.
 

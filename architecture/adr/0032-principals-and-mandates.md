@@ -233,14 +233,17 @@ uses of `fullAccess` before upgrading a governed KB, especially grants
 intended only for source maintenance. Set `invokeTools = none` there
 if invocation would be inappropriate.
 
-For each operation the host supplies the exact accepted names within
+For tool operations the host supplies the exact accepted names within
 its own limit to the policy guest alongside the accepted snapshot and
 principal. Return a decision for each requested name in order. Check
 cardinality, names and order against the request and refuse malformed
 or extra replies. No predicate crosses the wire. Compute the permitted
-set from those answers and the host's own checked candidates. Do not
-take additional names, contracts or a caller from the response. A
-trusted local CLI imposes no further name restriction. For personal MCP
+set from those answers and the host's own checked candidates. Trust the
+policy guest for the decisions themselves. The tool guest has no role
+in authorisation. Neither can replace the selected KB, revision,
+contracts, principal or host limit.
+
+The trusted local CLI imposes no further name restriction. For personal MCP
 intersect with the launcher's finite set, empty by default.
 
 Use that same decision for list, detail and execution. Listing may
