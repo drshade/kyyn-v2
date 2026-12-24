@@ -424,9 +424,10 @@ checkRequests = do
       malformed identity = request (object ["tag" .= String "WithCaller","value" .= identity])
   forM_ [object ["operation" .= String "invoke","entry" .= String "total","argument" .= object []],
          request (object ["tag" .= String "NoCaller","value" .= C.Anonymous]),
-         malformed Null, malformed (object ["tag" .= String "Direct","value" .= String ""]),
+         malformed Null, malformed (object ["tag" .= String "Direct","value" .= String "alice"]),
+         malformed (object ["tag" .= String "Identified","value" .= String ""]),
          malformed (object ["tag" .= String "Operator","principal" .= String "alice"]),
-         malformed (object ["tag" .= String "OnBehalfOf","value" .= object ["represented" .= String "alice"]]),
+         malformed (object ["tag" .= String "OnBehalfOf","value" .= object ["actor" .= String "bot","represented" .= String "alice"]]),
          request (object ["tag" .= String "WithCaller","value" .= C.Anonymous,"extra" .= True])] $ \value ->
     unless (isLeft (eitherDecodeStrict' (Lazy.toStrict (encode value)) :: Either String G.GuestRequest))
       (fail "Malformed shared query invocation accepted")

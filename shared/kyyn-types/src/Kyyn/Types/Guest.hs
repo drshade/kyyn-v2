@@ -9,10 +9,9 @@ module Kyyn.Types.Guest
   ) where
 
 import Kyyn.Types.Caller (Caller)
-import Control.Applicative ((<|>))
 import Data.Aeson (ToJSON(..), FromJSON(..), Value(..), object, (.=), (.:), withObject, withText)
 import Data.Text (Text)
-import Kyyn.Types.Mandate (Acting(..), Purpose(..), principalKey)
+import Kyyn.Types.Mandate (Principal, Purpose(..), principalKey)
 import qualified Kyyn.Types.Mandate as M
 import qualified Data.Text as T
 import Kyyn.Types.Plugin (RepeatSafety, Seconds)
@@ -78,20 +77,13 @@ instance FromJSON RecipeInvocation where
 mandateEntryName :: Text
 mandateEntryName = "$mandates"
 
-data MandateRead = MandateRead Acting Value deriving (Eq, Show)
+data MandateRead = MandateRead Principal Value deriving (Eq, Show)
 instance ToJSON MandateRead where
-  toJSON (MandateRead acting root) = case acting of
-    Direct who -> object ["principal" .= principalKey who, "root" .= root]
-    OnBehalfOf actor who -> object
-      ["actor" .= principalKey actor, "principal" .= principalKey who, "root" .= root]
+  toJSON (MandateRead who root) = object ["principal" .= principalKey who, "root" .= root]
 instance FromJSON MandateRead where
-  parseJSON value =
-    exactObject "direct read" ["principal","root"] (readAs (pure Direct)) value <|>
-    exactObject "delegated read" ["actor","principal","root"]
-      (\fields -> readAs (OnBehalfOf <$> identity fields "actor") fields) value
-    where
-      identity fields key = fields .: key >>= either (fail . T.unpack) pure . M.principal
-      readAs constructor fields = MandateRead <$> (constructor <*> identity fields "principal") <*> fields .: "root"
+  parseJSON = exactObject "mandate read" ["principal","root"] $ \fields -> do
+    who <- fields .: "principal" >>= either (fail . T.unpack) pure . M.principal
+    MandateRead who <$> fields .: "root"
 
 -- Preserve action order and repeated requests. Additions may be in a
 -- different vocabulary, so only the accepted root uses the root codec.

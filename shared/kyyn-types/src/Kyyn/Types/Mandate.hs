@@ -2,7 +2,7 @@
 -- | Pure mandate decisions shared by the host and guest. Neither identity
 -- verification nor the selection of a trusted policy belongs here.
 module Kyyn.Types.Mandate
-  ( Principal, principal, principalKey, Acting(..), GrantRequest(..)
+  ( Principal, principal, principalKey, GrantRequest(..)
   , Scope(..), PolicyError(..), none, universal, union, intersection, complement
   , DataMandate(..), Structure(..), Mandate(..), fullAccess, restrict
   , resolve, visible, Purpose(..), permitsChanges
@@ -23,11 +23,7 @@ principal name
 principalKey :: Principal -> Text
 principalKey (Principal name) = name
 
-data Acting = Direct Principal | OnBehalfOf Principal Principal deriving (Eq, Show)
-
--- Only the trusted host constructs this context. Delegation always carries
--- an explicit verified limit, even when it is fullAccess.
-data GrantRequest = WithoutPrincipal | As Principal | AsOperator | Delegated Principal Principal Mandate
+data GrantRequest = WithoutPrincipal | As Principal | AsOperator
 
 data PolicyError = IncompatibleValue deriving (Eq, Show)
 newtype Scope a = Scope { permits :: a -> Either PolicyError Bool }
@@ -85,19 +81,16 @@ restrict = combineMandates (&&)
 
 -- Nothing denotes an absent registration. Callers must propagate failures
 -- loading a registered policy separately. Host limits always apply.
-resolve :: GrantRequest -> Mandate -> Maybe (Acting -> Maybe Mandate) -> Mandate
+resolve :: GrantRequest -> Mandate -> Maybe (Principal -> Maybe Mandate) -> Mandate
 resolve caller limit registered = restrict limit grant
   where
-    lookupGrant acting = case registered of
+    lookupGrant who = case registered of
       Nothing -> fullAccess
-      Just policy -> maybe mempty id (policy acting)
+      Just policy -> maybe mempty id (policy who)
     grant = case caller of
       AsOperator -> fullAccess
       WithoutPrincipal -> maybe fullAccess (const mempty) registered
-      As who -> lookupGrant (Direct who)
-      Delegated actor who ceilingGrant ->
-        ceilingGrant `restrict` lookupGrant (OnBehalfOf actor who)
-                     `restrict` lookupGrant (Direct who)
+      As who -> lookupGrant who
 
 visible :: Mandate -> Knowledge -> Either PolicyError Knowledge
 visible m = K.filterAssertions (permits (readable (knowledge m)))

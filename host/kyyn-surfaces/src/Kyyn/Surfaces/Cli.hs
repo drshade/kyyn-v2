@@ -38,7 +38,7 @@ data Selection = Selection
 
 data OutputMode = Human | Json deriving (Eq, Show)
 
-data Command = McpServe (Maybe (Principal, Principal)) | ShowMandate | WebServe Int (Maybe EvolutionId) | Guide | Kb KbCommand | Root RootCommand | Evolution EvolutionCommand | Guest (Maybe EvolutionId) GuestCommand | Plugin PluginCommand | Tap TapCommand | Evidence EvidenceCommand | Secret SecretCommand | Run RunCommand | Flow FlowCommand deriving (Eq, Show)
+data Command = McpServe Bool | ShowMandate | WebServe Int (Maybe EvolutionId) | Guide | Kb KbCommand | Root RootCommand | Evolution EvolutionCommand | Guest (Maybe EvolutionId) GuestCommand | Plugin PluginCommand | Tap TapCommand | Evidence EvidenceCommand | Secret SecretCommand | Run RunCommand | Flow FlowCommand deriving (Eq, Show)
 data FlowCommand = StartFlow RecipeId (Maybe String) (Maybe String) | ListFlows | ShowFlow FlowInstanceId
   | FulfilFlow FlowInstanceId (Maybe String) (Maybe String) String | AwaitFlow FlowInstanceId
   | CancelFlow FlowInstanceId CancelScope | RetryFlow FlowInstanceId
@@ -142,9 +142,8 @@ invocation = Invocation <$> selectionParser
       (group "init" "Initialize an empty knowledge base and commit its validated root" (pure (Kb InitKb))
       <> group "show" "Read the accepted knowledge base manifesto" (pure (Kb ShowKb))))
     <> group "mcp" "Connect a local MCP client" (hsubparser
-      (group "serve" "Serve read-only tools for the accepted KB over stdio" (McpServe <$> optional
-        ((,) <$> principalOption "actor" "Trusted service principal (requires --on-behalf-of)"
-             <*> principalOption "on-behalf-of" "Represented principal (requires --actor)"))))
+      (group "serve" "Serve read-only tools for the accepted KB over stdio" (McpServe <$> switch
+        (long "require-policy" <> help "Require --as and a working policy at launch and on every read"))))
     <> group "web" "Serve KB-owned domain views" (hsubparser
       (group "serve" "Serve locally; preview live draft pages with --evolution"
         (WebServe <$> option auto (long "port" <> value 8080 <> metavar "PORT") <*> pluginEvolution)))
@@ -281,7 +280,7 @@ selectionParser = Selection
   <*> optional (strOption (long "nix" <> metavar "EXECUTABLE"
       <> help "Nix executable override"))
   <*> (flag' LocalOperator (long "operator" <> help "Explicit trusted local access (unavailable to servers)")
-    <|> Impersonate <$> principalOption "as" "Simulate a direct principal at the accepted root"
+    <|> Impersonate <$> principalOption "as" "Select a principal for the accepted root"
     <|> pure Unspecified)
 
 principalOption :: String -> String -> Parser Principal

@@ -1,7 +1,7 @@
 -- | Pure policies over the accepted root. Use 'runQueryOn' from Kyyn.Query
 -- for relationships. Combine complete grants with (<>) starting at mempty.
 module Kyyn.Mandate
-  ( Principal, principalKey, Acting(..), Caller(..), representedPrincipal, Policy, Mandate(..), DataMandate(..)
+  ( Principal, principalKey, Caller(..), representedPrincipal, Policy, Mandate(..), DataMandate(..)
   , Structure(..), Assertion, Scope, none, universal, union, intersection, complement
   , fullAccess, restrict, forEntities, forAttribute, forValues
   ) where
@@ -12,7 +12,7 @@ import Kyyn.Types.Assertion (Assertion(..), EntityId)
 import Kyyn.Types.Mandate
 import Kyyn.Types.Caller (Caller(..), representedPrincipal)
 
-type Policy = Acting -> Root -> Maybe Mandate
+type Policy = Principal -> Root -> Maybe Mandate
 
 -- | Select assertions by subject, including proposed subjects.
 forEntities :: (EntityId -> Bool) -> Scope Assertion

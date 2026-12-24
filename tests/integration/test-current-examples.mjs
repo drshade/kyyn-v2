@@ -1,4 +1,4 @@
-// Installed current-type decoding: a named caller example survives a type documentation
+// Installed current-type decoding: a legacy caller is repaired by evolution. A named caller survives a documentation
 // edit, while an incompatible result type reports the named example. A malformed
 // guest description exercises the installed host reader with a stub guest. No providers.
 import { declareSources } from './lib/evolution.mjs';
@@ -53,11 +53,29 @@ answer caller () = case principalKey <$> representedPrincipal caller of
   fs.writeFileSync(manifest, original.replace(empty, 'queries = [{ name = "answer", description = "Saved example", implementation = "Reporting.answer", inputType = "Reporting.Unit", inputMetadata = "Reporting.metadata", resultType = "Reporting.Answer", resultMetadata = "Reporting.metadata" }]'));
   const example = path.join(target, 'examples/answer');
   fs.mkdirSync(example, { recursive: true });
-  fs.writeFileSync(path.join(example, 'example.dhall'), '{ name = "answer", query = "answer", caller = < Anonymous | Operator | Direct : Text | OnBehalfOf : { actor : Text, represented : Text } >.Direct "alice", explanation = "Seven items", requirement = < Required | Illustrative >.Required }');
+  fs.writeFileSync(path.join(example, 'example.dhall'), '{ name = "answer", query = "answer", caller = < Anonymous | Operator | Identified : Text >.Identified "alice", explanation = "Seven items", requirement = < Required | Illustrative >.Required }');
   fs.writeFileSync(path.join(example, 'arguments.dhall'), '{=}');
   fs.writeFileSync(path.join(example, 'expected.dhall'), '{ count = +7 }');
   declareSources(draft, 'Save a reporting example', ['Add (Module "Reporting")', 'Add (Query "answer")', 'Add (Example "answer")']);
   accept(draft);
+
+  // The old caller union fails even in an ungoverned KB. Repair the target
+  // under the new SDK without needing to validate the incompatible base.
+  const metadata = 'examples/answer/example.dhall';
+  const file = path.join(kb,'root',metadata);
+  const current = fs.readFileSync(file,'utf8');
+  fs.writeFileSync(file, current.replace('Identified : Text >.Identified',
+    'Direct : Text | OnBehalfOf : { actor : Text, represented : Text } >.Direct'));
+  const legacy = spawnSync('git',['commit','-qam','Old example'],{cwd:kb,env});
+  assert.equal(legacy.status,0);
+  assert(cli(['root','check'],1).diagnostics.some(d => d.code === 'dhall.type' && d.location.name === 'answer'));
+  const repair = cli(['--operator','evolution','new','repair-example']).result;
+  fs.writeFileSync(path.join(repair.path,'target',metadata),current);
+  declareSources(repair,'Upgrade saved caller',['Modify (Example "answer")']);
+  for (const op of ['check','ready','accept']) cli(['--operator','evolution',op,repair.id]);
+  cli(['root','check']);
+  console.log('Repaired an incompatible saved example on an ungoverned KB.');
+
   const docs = cli(['evolution', 'new', 'document-answer']).result;
   fs.writeFileSync(path.join(docs.path, 'target/src/Reporting.hs'), source.replace('The result before its documentation edit.', 'The number of captured items.'));
   declareSources(docs, 'Document the result', ['Modify (Module "Reporting")']);

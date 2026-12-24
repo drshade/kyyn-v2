@@ -1,4 +1,5 @@
 // Compiler-free run HTTP routes and optional Chromium screenshots/interactions.
+// Includes CLI refusal and archival of old run and flow caller formats.
 // Fixture recordings only; no providers or user KB changes. Browser mode uses
 // KYYN_PLAYWRIGHT_MODULE (an installed Playwright index.mjs), not a product dependency.
 // Usage: node tests/integration/test-run-web.mjs CLI FIXTURE_DIRECTORY [SCREENSHOT_DIRECTORY]
@@ -23,7 +24,7 @@ assert.notEqual(compact.diagram, fixture.mermaid);
 const failure=JSON.parse(fs.readFileSync(path.join(fixtureDirectory,'failed.json'),'utf8'));
 function git(...args){const r=spawnSync('git',['-C',kb,...args],{env,encoding:'utf8'});assert.equal(r.status,0,r.stderr);return r.stdout.trim();}
 function write(file,contents){fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,contents);}
-const header=graph=>({caller:{tag:'Direct',value:'alice'},instance:null,recipe:'demoReview',flow:'Flows.trace',before:'a'.repeat(40),startedAt:'2026-11-13T10:00:00Z',graph,mermaid:fixture.mermaid,
+const header=graph=>({caller:{tag:'Identified',value:'alice'},instance:null,recipe:'demoReview',flow:'Flows.trace',before:'a'.repeat(40),startedAt:'2026-11-13T10:00:00Z',graph,mermaid:fixture.mermaid,
  build:{sourcesDigest:'fixture',targetSystem:'fixture',derivationPath:'fixture.drv',outputPath:'/fixture/not-present'}});
 const hostEvent=(records,body)=>({sequence:String(records.length),event:{elapsedNanos:String(BigInt(records.at(-1).event.elapsedNanos)+200000000n),body}});
 const failedTerminal={kind:'failed',diagnostics:[{severity:{tag:'Error'},code:'fixture.failure',message:'The demo model was unavailable.',location:{tag:'None'}}]};
@@ -63,7 +64,7 @@ try{
 
  const tag=(tag,value=null)=>({tag,value});
  const wire=value=>value===null?{tag:'Null'}:typeof value==='string'?{tag:'String',value}:Array.isArray(value)?{tag:'Array',value:value.map(wire)}:{tag:'Object',value:Object.entries(value).map(([key,value])=>({key,value:wire(value)}))};
- const instance=(id,status,parent=null)=>({id,parent,startKey:id,launch:{caller:{tag:'Direct',value:'alice'},revision:'b'.repeat(40),request:'<script>input</script>',owner:{tag:'hosted',bundle:'c'.repeat(64),recipe:'reviewOpportunity'}},status,retryRequired:false,blocked:[],cancelDescendants:false,attempts:[],waits:[],deliveries:[]});
+ const instance=(id,status,parent=null)=>({id,parent,startKey:id,launch:{caller:{tag:'Identified',value:'alice'},revision:'b'.repeat(40),request:'<script>input</script>',owner:{tag:'hosted',bundle:'c'.repeat(64),recipe:'reviewOpportunity'}},status,retryRequired:false,blocked:[],cancelDescendants:false,attempts:[],waits:[],deliveries:[]});
  const coordinator=instance('instance-demo',tag('waiting'));
  coordinator.attempts=['suspended','restored'];
  coordinator.waits=[{id:'child-wait',adapter:null,kind:tag('child',{child:'child-demo',outputContract:{types:[],nodes:[{tag:'Unit'}]}}),descriptor:{fixture:true},status:tag('open')},
@@ -76,6 +77,22 @@ try{
  const blockedInstance=instance('blocked-instance',tag('waiting'));
  blockedInstance.retryRequired=true;blockedInstance.blocked=failedTerminal.diagnostics;
  const catalogPath=path.join(kb,'.kyyn/flows/catalog/instances.json');
+ // Even an otherwise valid old caller cannot be reused as a new principal.
+ const legacy={tag:'Direct',value:'alice'};
+ const oldRun=save('old-direct',fixture.graph,completed,{caller:legacy});
+ write(catalogPath,JSON.stringify({instances:[{...coordinator,launch:{...coordinator.launch,caller:legacy}}]}));
+ function inspect(args,status){
+  const result=spawnSync(executable,['--kb',kb,'--json',...args],{env,encoding:'utf8'});
+  assert.equal(result.status,status,result.stdout+result.stderr);
+  return JSON.parse(result.stdout);
+ }
+ for(const args of [['run','show','old-direct'],['flow','list']])
+  assert.match(inspect(args,3).diagnostics[0].message,/Unknown caller mode/);
+ fs.renameSync(oldRun,path.join(temporary,'archived-run'));
+ fs.renameSync(path.join(kb,'.kyyn/flows'),path.join(temporary,'archived-flows'));
+ assert.deepEqual(inspect(['flow','list'],0).result.instances,[]);
+ assert.equal(inspect(['run','show','completed'],0).outcome,'Succeeded');
+ console.log('Incompatible run and flow callers refused. Archived records leave current inspection available.');
  const catalog=JSON.stringify({instances:[coordinator,childInstance,runningInstance,stoppedInstance,blockedInstance]});write(catalogPath,catalog);
  const journalDirectory=path.join(kb,'.kyyn/flows/journals/running-instance');fs.mkdirSync(path.dirname(journalDirectory),{recursive:true});
  const instanceLock=spawn('flock',['-x',journalDirectory+'.lock','sh','-c',"printf 'locked\\n'; cat >/dev/null"],{env});children.push(instanceLock);await once(instanceLock.stdout,'data');
@@ -90,7 +107,7 @@ try{
  const flowList=await get('/flows');
  assert(flowList.includes('reviewOpportunity'));assert(flowList.includes('interrupted'));assert(flowList.includes('running'));
  const flowPage=await get('/flows/instance-demo');
- assert(flowPage.includes('Direct · alice'));
+ assert(flowPage.includes('Principal · alice'));
  assert(flowPage.includes('href="/flows/child-demo"'));assert(flowPage.includes('href="/runs/suspended"'));
  assert.match(flowPage, /id="flow-snapshot"[^>]*data-finished="false"/);assert(flowPage.includes('id="flow-live" hidden'));
  assert(flowPage.includes('Child outcome:'));assert(flowPage.includes('Manual · cli'));assert(flowPage.includes('Provider · fixture/demo/question · event-1'));assert(flowPage.includes('conflicting'));

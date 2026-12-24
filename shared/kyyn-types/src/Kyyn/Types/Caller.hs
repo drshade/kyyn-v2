@@ -1,18 +1,17 @@
 {-# LANGUAGE OverloadedStrings #-}
--- | Execution identity only. The host retains all grants and delegation limits.
+-- | Execution identity only. The host retains all grants and limits.
 module Kyyn.Types.Caller (Caller(..), representedPrincipal) where
 
 import Data.Aeson (FromJSON(..), ToJSON(..), object, withObject, (.:), (.=))
 import Data.Text (Text)
 import qualified Data.Text as T
 import Kyyn.Types.Json (exactObject)
-import Kyyn.Types.Mandate (Acting(..), Principal, principal, principalKey)
+import Kyyn.Types.Mandate (Principal, principal, principalKey)
 
-data Caller = Anonymous | Operator | Identified Acting deriving (Eq, Show)
+data Caller = Anonymous | Operator | Identified Principal deriving (Eq, Show)
 
 representedPrincipal :: Caller -> Maybe Principal
-representedPrincipal (Identified (Direct who)) = Just who
-representedPrincipal (Identified (OnBehalfOf _ who)) = Just who
+representedPrincipal (Identified who) = Just who
 representedPrincipal Anonymous = Nothing
 representedPrincipal Operator = Nothing
 
@@ -20,11 +19,8 @@ representedPrincipal Operator = Nothing
 instance ToJSON Caller where
   toJSON Anonymous = object ["tag" .= ("Anonymous" :: Text)]
   toJSON Operator = object ["tag" .= ("Operator" :: Text)]
-  toJSON (Identified (Direct who)) =
-    object ["tag" .= ("Direct" :: Text), "value" .= principalKey who]
-  toJSON (Identified (OnBehalfOf actor who)) =
-    object ["tag" .= ("OnBehalfOf" :: Text), "value" .=
-      object ["actor" .= principalKey actor, "represented" .= principalKey who]]
+  toJSON (Identified who) =
+    object ["tag" .= ("Identified" :: Text), "value" .= principalKey who]
 
 instance FromJSON Caller where
   parseJSON value = withObject "caller" (\fields -> do
@@ -36,7 +32,5 @@ instance FromJSON Caller where
     case tag :: Text of
       "Anonymous" -> simple Anonymous
       "Operator" -> simple Operator
-      "Direct" -> identified (fmap Direct . key)
-      "OnBehalfOf" -> identified (exactObject "delegation" ["actor","represented"] (\o ->
-        OnBehalfOf <$> (o .: "actor" >>= key) <*> (o .: "represented" >>= key)))
+      "Identified" -> identified key
       _ -> fail "Unknown caller mode") value

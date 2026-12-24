@@ -1,19 +1,19 @@
 module Kyyn.Domain.Mandate (LocalCaller(..), ReadCaller(..), readIdentity, ReadDecision(..)) where
 
 import Kyyn.Types.Assertion (Knowledge)
-import Kyyn.Types.Mandate (Principal, Structure, Acting(..))
+import Kyyn.Types.Mandate (Principal, Structure)
 import Kyyn.Types.Caller (Caller(..))
 
--- Delegated readers cannot be supplied to local write operations.
+-- Policy-required readers cannot be supplied to local write operations.
 data LocalCaller = Unspecified | Impersonate Principal | LocalOperator deriving (Eq, Show)
 
-data ReadCaller = LocalRead LocalCaller | DelegatedRead Principal Principal deriving (Eq, Show)
+data ReadCaller = LocalRead LocalCaller | PolicyRequired Principal deriving (Eq, Show)
 
 readIdentity :: ReadCaller -> Caller
 readIdentity (LocalRead Unspecified) = Anonymous
 readIdentity (LocalRead LocalOperator) = Operator
-readIdentity (LocalRead (Impersonate who)) = Identified (Direct who)
-readIdentity (DelegatedRead actor who) = Identified (OnBehalfOf actor who)
+readIdentity (LocalRead (Impersonate who)) = Identified who
+readIdentity (PolicyRequired who) = Identified who
 
 -- A finite read result and the flags for display. Never proof of write authority.
 data ReadDecision = ReadDecision

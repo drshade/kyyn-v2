@@ -7,7 +7,6 @@ import qualified Data.Text.Encoding as Utf8
 import Kyyn.Composition.Mandate (dispatchVisible, labelCaller, visibleQuery, withVisible)
 import Kyyn.Configuration (Host, SelectedKb(..), mandateRefusal, selectForCommand)
 import Kyyn.Domain.Mandate (LocalCaller(..), ReadCaller(..))
-import Kyyn.Types.Mandate (principalKey)
 import qualified Data.Aeson.KeyMap as Keys
 import Kyyn.Domain.Path (DirectoryScope)
 import Kyyn.Surfaces.Mcp (ReadRequest(..), definitions, decodeRequest)
@@ -24,7 +23,7 @@ serveMcp host scope caller = do
     Right (_,Left _) -> pure mandateRefusal
     Right (kb,Right governed) -> case caller of
       LocalRead _ -> start
-      DelegatedRead {}
+      PolicyRequired {}
         | governed -> do
             -- A well-formed registration can still name a missing or broken policy.
             checked <- withVisible host kb caller (const (pure ()))
@@ -58,13 +57,15 @@ serveMcp host scope caller = do
         _ -> pure denied
 
 labelReader :: ReadCaller -> Bool -> Response -> Response
-labelReader (LocalRead local) governed response = labelCaller local governed response
-labelReader (DelegatedRead actor who) True (Response outcome value messages diagnostics (Object context)) =
-  Response outcome value messages diagnostics (Object (Keys.union binding context))
+labelReader caller governed response = case caller of
+  LocalRead local -> label local False
+  PolicyRequired who | governed -> label (Impersonate who) True
+  _ -> mandateRefusal
   where
-    binding = Keys.fromList [("mode",String "delegated"),("actor",String (principalKey actor)),
-      ("principal",String (principalKey who)),("governed",Bool True)]
-labelReader _ _ _ = mandateRefusal
+    label local required = case labelCaller local governed response of
+      Response outcome value messages diagnostics (Object context) ->
+        Response outcome value messages diagnostics (Object (Keys.insert "policyRequired" (Bool required) context))
+      _ -> mandateRefusal
 
 denied :: M.ToolResult
 denied = M.toolError "Cannot read this knowledge base or satisfy the request."

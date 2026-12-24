@@ -216,8 +216,7 @@ decodeFile tree name shape = do
 exampleShape :: Shape
 exampleShape = Record ([(name, Scalar TextScalar) | name <-
   ["name", "query", "explanation"]] ++
-  [("caller", Union [("Anonymous",Nothing),("Operator",Nothing),("Direct",Just (Scalar TextScalar)),
-    ("OnBehalfOf",Just (Record [("actor",Scalar TextScalar),("represented",Scalar TextScalar)]))]),
+  [("caller", Union [("Anonymous",Nothing),("Operator",Nothing),("Identified",Just (Scalar TextScalar))]),
    ("requirement", Union [("Required",Nothing),("Illustrative",Nothing)])])
 
 exampleDirectory :: String -> String

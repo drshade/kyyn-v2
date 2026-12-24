@@ -1,4 +1,4 @@
-// Disposable committed KB and real locked guest. Direct and delegated reads
+// Disposable committed KB and real locked guest. Local and policy-required reads
 // and assertion, source and policy proposals with bounded review. A second KB
 // verifies caller-relative queries, self-service skills and live Web refresh. No authentication or external providers.
 import { withMcp } from './lib/mcp.mjs';
@@ -86,7 +86,7 @@ links = attribute "links"
 import Kyyn.Mandate
 import Kyyn.Schema
 policy :: Policy
-policy (Direct who) _ = case principalKey who of
+policy who _ = case principalKey who of
   "alice" -> Just (own "a")
   "bob" -> Just (own "b")
   "manager" -> Just mempty { knowledge = DataMandate universal none none }
@@ -104,12 +104,6 @@ policy (Direct who) _ = case principalKey who of
   "broken" -> error "private-policy-failure"
   _ -> Nothing
   where own key = let scope = forEntities ((== key) . entityKey) in mempty { knowledge = DataMandate scope scope scope, createEvolutions = True }
-policy (OnBehalfOf actor who) _
-  | principalKey actor == "assistant" = case principalKey who of
-      "manager" -> Just mempty { knowledge = DataMandate (forEntities ((== "b") . entityKey)) none none }
-      "bob" -> Nothing
-      _ -> Just fullAccess
-  | otherwise = Nothing
 limited :: Policy
 limited _ _ = Nothing
 `);
@@ -143,19 +137,20 @@ evolution = prepare (pure ()) $ step (Rationale "Introduce sales" []) [Add Manif
   assert.equal(call([...alice,'mandate','show']).result.dataScope,'universal');
   const queryPath = '/kb/queries/total';
   const definition = binding => '('+manifest+') // { mandates = '+(binding ? 'Some "'+binding+'"' : 'None Text')+' }';
-  function policyDraft(action,binding) {
+  function policyDraft(action,binding,repair) {
     const draft = op(['new','policy-'+action.toLowerCase()]).result;
     fs.writeFileSync(path.join(draft.path,'target','kb.dhall'),definition(binding));
+    if (repair) fs.writeFileSync(path.join(draft.path,'target','src','Access.hs'),repair);
     fs.writeFileSync(path.join(draft.path,'change','Evolution.hs'),`module Evolution where
 import Kyyn.Workspace.Evolution
 import qualified Kyyn.Workspace.Target as Target
 evolution :: Evolution Target.Root
-evolution = prepare (pure ()) $ step (Rationale "Policy" []) [${action} MandateBinding] (pure ())
+evolution = prepare (pure ()) $ step (Rationale "Policy" []) [${action} MandateBinding${repair ? ', Modify (Module "Access")' : ''}] (pure ())
 `);
     return draft.id;
   }
-  function changePolicy(action,binding,governed=true) {
-    const id = policyDraft(action,binding);
+  function changePolicy(action,binding,governed=true,repair) {
+    const id = policyDraft(action,binding,repair);
     op(['check',id]);
     op(['ready',id]);
     if (governed) {
@@ -179,10 +174,10 @@ evolution = prepare (pure ()) $ step (Rationale "Policy" []) [${action} MandateB
   const webTotal = async read => Number(JSON.parse(await read(queryPath,200,true)).result);
   assert.equal(run(cli,['--operator','--json','mcp','serve'],1),'');
   const total = {name:'total',input:{}};
-  const delegation = who => ['--actor','assistant','--on-behalf-of',who];
-  const delegated = (who,test) => withMcp(cli,kb,env,[],test,delegation(who));
-  const refusedLaunch = (options=[]) =>
-    assert.equal(run(cli,['--json',...options,'mcp','serve',...delegation('alice')],1),'');
+  const required = ['--require-policy'];
+  const hosted = (who,test) => withMcp(cli,kb,env,['--as',who],test,required);
+  const refusedLaunch = (options=alice) =>
+    assert.equal(run(cli,['--json',...options,'mcp','serve',...required],1),'');
   refusedLaunch(); // ungoverned
 
   await withMcp(cli,kb,env,alice,async mcp => {
@@ -206,6 +201,8 @@ evolution = prepare (pure ()) $ step (Rationale "Policy" []) [${action} MandateB
     const after = await mcp('query_execute',total);
     assert.equal(Number(after.result.value),5);
     assert.equal(after.context.principal,'alice');
+    assert.equal(after.context.policyRequired,false);
+    assert.equal(after.context.governed,true);
     assert.notEqual(after.context.revision,before.context.revision);
     assert.equal((await mcp('kb_show')).result.manifesto,purpose);
     const [name] = (await mcp('schema_list')).result.types;
@@ -225,20 +222,20 @@ evolution = prepare (pure ()) $ step (Rationale "Policy" []) [${action} MandateB
     assert.equal(Number((await mcp('query_execute',total)).result.value),0);
   });
   await withMcp(cli,kb,env,['--as','broken'],mcp => mcp('kb_show',{},true));
-  refusedLaunch(alice);
+  refusedLaunch([]);
+  refusedLaunch(['--as','broken']);
   refusedLaunch(['--operator']);
-  // Assistant has no direct grant. Its pair grant narrows manager, while
-  // Alice's own grant narrows the assistant. Bob and unknown lack one side.
-  for (const [who,expected] of [['manager',3],['alice',5],['bob',0],['unknown',0]]) {
-    await delegated(who,async mcp => {
+  for (const [who,expected] of [['manager',8],['alice',5],['bob',3],['unknown',0]]) {
+    await hosted(who,async mcp => {
       const discovery = await mcp('kb_show');
       assert.equal(discovery.result.manifesto,purpose);
       await mcp('query_execute',{...total,actor:'manager'},true);
       await mcp('query_execute',{...total,principal:'manager'},true);
       const answer = await mcp('query_execute',total);
       for (const {context} of [discovery,answer]) {
-        assert.equal(context.mode,'delegated');
-        assert.equal(context.actor,'assistant');
+        assert.equal(context.mode,'principal');
+        assert.equal(context.policyRequired,true);
+        assert(!Object.hasOwn(context,'actor'));
         assert.equal(context.principal,who);
         assert.equal(context.governed,true);
         assert.equal(context.revision,run('git',['rev-parse','HEAD']).trim());
@@ -246,7 +243,7 @@ evolution = prepare (pure ()) $ step (Rationale "Policy" []) [${action} MandateB
       assert.equal(Number(answer.result.value),expected);
     });
   }
-  console.log('Verified both grants, missing grants and delegated MCP response identities.');
+  console.log('Verified principal grants, missing grants and required policy in MCP responses.');
   console.log('Installed a policy by evolution. The running server narrowed immediately.');
   write('kb.dhall',manifest);
   for (const [options,amount] of [[alice,5],[['--as','bob'],3],[['--as','manager'],8],[[],0],[['--as','unknown'],0],[['--operator'],8]]) {
@@ -503,7 +500,7 @@ evolution = prepare (pure ()) $ step (Rationale "private reasoning" []) [Modify 
   op(['ready',unsigned.id]);
   assert(op(['accept',unsigned.id],1).diagnostics.some(d => d.code === 'mandate.originator'));
   console.log('Source preflight, structural grants, independent review, saved chain and operator provenance passed.');
-  await delegated('alice',mcp => serve(alice,async read => {
+  await hosted('alice',mcp => serve(alice,async read => {
     assert.equal(Number((await mcp('query_execute',total)).result.value),7);
     assert.equal(await webTotal(read),7);
     const before = run('git',['rev-parse','HEAD']);
@@ -516,15 +513,16 @@ evolution = prepare (pure ()) $ step (Rationale "private reasoning" []) [Modify 
     changePolicy('Modify','Access.limited');
     assert.equal(Number((await mcp('query_execute',total)).result.value),0);
     assert.equal(await webTotal(read),0);
-    // Simulate an out-of-band broken commit. The old policy cannot build.
-    write('kb.dhall',definition('Access.missing'));
+    // A pre-upgrade policy cannot compile. Recover without removing registration.
+    const currentPolicy = fs.readFileSync(path.join(root,'src','Access.hs'),'utf8');
+    write('src/Access.hs',currentPolicy.replace('policy who _','policy (Direct who) _'));
     commit();
     refusedLaunch();
     await mcp('kb_show',{},true);
     await mcp('query_execute',total,true);
     await read(queryPath,403,true);
     assert.equal(call([...alice,...query],1).diagnostics[0].code,'mandate.refused');
-    changePolicy('Modify','Access.policy');
+    changePolicy('Modify','Access.policy',true,currentPolicy);
     assert.equal(await webTotal(read),7);
     assert.equal(Number((await mcp('query_execute',total)).result.value),7);
     const removal = changePolicy('Remove',null);
@@ -538,7 +536,7 @@ evolution = prepare (pure ()) $ step (Rationale "private reasoning" []) [Modify 
     assert.match(mixed,/Proposed by principal [^<]*alice/);
     assert.match(mixed,/Accepted by local operator/);
   }));
-  console.log('Invalid target refused, policy replaced, broken base repaired and policy removed on a live server.');
+  console.log('Invalid target refused, old policy repaired by operator evolution and policy removed on a live server.');
   assert.equal(Number(call([...alice,...query]).result),10);
   console.log('CLI mandate selection, visible queries, entity and projection reads, refusals and policy removal passed.');
 
@@ -565,7 +563,7 @@ titles = attribute "titles"
 `);
   write('src/Queries.hs',`module Queries where
 import Data.Text (Text)
-import Kyyn.Mandate (Caller(..), Acting(..), representedPrincipal, principalKey)
+import Kyyn.Mandate (Caller(..), representedPrincipal, principalKey)
 import Kyyn.Schema (entityKey)
 import Kyyn.Root
 type Args = ()
@@ -574,12 +572,9 @@ mySkills :: Caller -> Args -> Query Skills
 mySkills Anonymous () = pure ["anonymous"]
 mySkills Operator () = pure ["operator"]
 mySkills caller () = do
-  let service = case caller of
-        Identified (OnBehalfOf actor _) -> [principalKey actor]
-        _ -> []
   people <- entities skills
   case [key | key <- people, Just (entityKey key) == (principalKey <$> representedPrincipal caller)] of
-    [person] -> (service <>) <$> values person skills
+    [person] -> values person skills
     _ -> pure []
 inventory :: EntityProjection [Text]
 inventory = select (with skills) (collectMany skills)
@@ -589,10 +584,9 @@ import Kyyn.Mandate
 import Kyyn.Root (skills)
 import Kyyn.Schema (entityKey)
 policy :: Policy
-policy (Direct who) _ | principalKey who \`elem\` ["alice","bob"] =
+policy who _ | principalKey who \`elem\` ["alice","bob"] =
   let own = intersection (forAttribute skills) (forEntities ((== principalKey who) . entityKey))
   in Just mempty { knowledge = DataMandate universal own own, createEvolutions = True, acceptEvolutions = True }
-policy (OnBehalfOf service _) _ | principalKey service == "assistant" = Just fullAccess
 policy _ _ = Nothing
 `);
   write('assertions.jsonl','["alice","skills","SQL"]\n["alice","titles","Engineer"]\n["bob","skills","Design"]\n');
@@ -603,10 +597,10 @@ policy _ _ = Nothing
     assert.deepEqual(call([...options,...mine]).result,expected);
   for (const [person,skillName] of [['alice','SQL'],['bob','Design']]) {
     assert.deepEqual(call(['--as',person,...mine]).result,[skillName]);
-    await delegated(person,async mcp => {
+    await hosted(person,async mcp => {
       const request = {name:'mySkills',input:{}};
       await mcp('query_execute',{...request,caller:'operator'},true);
-      assert.deepEqual((await mcp('query_execute',request)).result.value,['assistant',skillName]);
+      assert.deepEqual((await mcp('query_execute',request)).result.value,[skillName]);
     });
   }
   const skill = (action,entity,value,field='skills') =>
