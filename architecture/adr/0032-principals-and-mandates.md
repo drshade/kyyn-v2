@@ -135,7 +135,8 @@ The flag requires governance independently of the caller. The private
 session allows only the fixed MCP reads by default. A trusted launcher
 can also enable specific registered tools for this KB under
 [ADR 0018](0018-surfaces.md#personal-tool-invocation). Neither choice
-permits writes. No policy predicate or credential crosses the pipe.
+permits writes. A separate [personal assertion change](#confirm-a-personal-assertion-change)
+requires explicit consent and both ordinary grants. No policy predicate or credential crosses the pipe.
 
 The launcher and child share one trust boundary. Anyone able to launch
 arbitrary processes against the checkout already has local operator access.
@@ -159,6 +160,55 @@ refuses the operation.
 Shared conversations need a separate decision about who may receive an
 answer. The intended default disclosure policy belongs to each KB. A
 personal binding alone never authorises delivery to a group.
+
+### Confirm a personal assertion change
+
+Start with self-service in a private conversation. For example, Alice
+asks to add Haskell to her skills. The directory can resolve her subject
+through a caller-aware query or helper. Treat the requested entity and
+edits as untrusted even then. The policy limits Alice to her own skills.
+It must refuse her own title and Bob's skills. No generic mapping from
+principal keys to entity keys follows from this example.
+
+Use [a preview followed by confirmation](0018-surfaces.md#personal-assertion-changes).
+The preview checks submission and complete review without creating a
+Ready workspace. This keeps declined and abandoned requests out of the
+KB. Only offer self-confirmation when the same principal also passes
+the independent acceptance checks. A submitter needing a second person
+uses the existing proposal workflow. Never transfer a personal challenge
+to that reviewer. This restriction belongs to the pilot. Kyyn retains
+separate creation and acceptance permissions and records both participants.
+
+The trusted host renders the checked review itself, outside model output.
+Show the KB, principal, base and every ordered request alongside its
+effects, including displaced values, withdrawals and edits that cancel.
+Escape untrusted values. Refuse an incomplete, hidden or oversized review
+in full. Include the exact command or action for this review only.
+
+Keep a private pending record outside chat history. Bind it to the
+authenticated tenant and sender, personal conversation, host KB binding
+(including checkout and principal), accepted revision, canonical request,
+complete checked review, expiry and a fresh single-use identifier. Keep
+one active review per sender and conversation. Replacing it invalidates
+the old identifier. Protect this data like the KB and discard pending
+content on decline, replacement, expiry or completion. Losing the record
+requires fresh review. Never reconstruct it from conversation text.
+
+On a later turn authenticate again and resolve the current binding.
+Only a direct human action matching the outstanding identifier can
+confirm or decline. For a text host match the entire new message against
+`confirm ID` or `decline ID` before model dispatch. A bare yes, quote,
+forward, prior turn, helper result or model response cannot confirm.
+Keep these controls out of the agent's tool catalogue. Decline consumes
+the record locally. For confirmation claim it once before dispatch so
+concurrent and repeated deliveries cannot publish twice. A mismatch
+must neither consume someone else's record nor reveal its contents.
+
+Recheck the current policy and both grants on confirmation, even when
+the originator and acceptor coincide. A changed base, binding, proposal
+or permission invalidates confirmation. Require a fresh request and
+review. Never rebase consent. Preserve the ordinary acceptance checks
+and [publication boundary](0012-acceptance.md).
 
 ### Compose complete permissions
 
@@ -590,6 +640,13 @@ execution.
   same source edit with only structural `Tools` and evolution flags.
   Reject a nested blob result before invocation even when the particular
   value would contain no blobs.
+- Exercise two people sharing a directory and an authorised colleague
+  finding a newly accepted skill. Refuse edits to titles and other people.
+  Test hidden displacement, changed requests with the same net effect,
+  stale bases, revoked grants, creation-only and acceptance-only grants,
+  missing registration, changed bindings, wrong conversations, expiry,
+  model-generated confirmation, decline, duplicate deliveries and lost
+  replies. Verify both archived identities and fresh scoped read-back.
 - Exercise policy-required stdio with a real policy. Narrow the grant,
   check public discovery with a missing grant and remove or break registration
   between calls. Check silent stdout on launch refusal, conflicting caller

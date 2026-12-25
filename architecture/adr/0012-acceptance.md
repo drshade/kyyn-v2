@@ -173,6 +173,11 @@ and recheck the originator's submission grant and the caller's independent
 acceptance grant, including the underlying change permissions, under
 [ADR 0032](0032-principals-and-mandates.md) before building candidate code.
 Explicit local operator use bypasses the KB grants only.
+For a [confirmed personal change](0018-surfaces.md#personal-assertion-changes)
+also compare the base, originator, ordered edits and complete bounded
+review against the host's confirmed values on this candidate. Require
+an assertion-only proposal and refuse any difference. Keep the existing
+CLI acceptance path independent of conversational confirmation.
 Then run `checkCandidate` on that same candidate. Only a passing
 result may reach `AcceptEvolution`. Pass the host's
 `AcceptanceMode` (governed caller, including an explicit operator, or
