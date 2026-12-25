@@ -1,6 +1,7 @@
 {-# LANGUAGE DataKinds, TypeFamilies #-}
 module Kyyn.Porcelain.Capability.MandateEvaluation (MandateEvaluation(..), authoriseRead, authoriseAssertions) where
 
+import Data.Text (Text)
 import Effectful (Eff, Effect, DispatchOf, Dispatch(..), (:>))
 import Effectful.Dispatch.Dynamic (send)
 import Kyyn.Domain.Diagnostic (Diagnostic)
@@ -13,6 +14,7 @@ import Kyyn.Porcelain.Validated (Validated)
 data MandateEvaluation :: Effect where
   AuthoriseSource :: LocalCaller -> Validated Root -> Purpose -> [Structure]
     -> MandateEvaluation m (Either [Diagnostic] ())
+  AuthoriseTools :: ReadCaller -> Validated Root -> [Text] -> MandateEvaluation m (Either [Diagnostic] [Text])
   AuthoriseRead :: ReadCaller -> Validated Root -> MandateEvaluation m (Either [Diagnostic] ReadDecision)
 
   AuthoriseAssertions :: LocalCaller -> Validated Root -> Purpose -> [Changes]

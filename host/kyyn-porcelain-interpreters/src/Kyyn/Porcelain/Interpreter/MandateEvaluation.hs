@@ -28,7 +28,7 @@ import Kyyn.Plumbing.Capability.Failure (Failure)
 import Kyyn.Plumbing.Capability.GuestCompilation (GuestCompilation, GuestSelection(..), compileGuest, guestSources)
 import Kyyn.Plumbing.Capability.GuestExecution (GuestExecution, executeEntry)
 import Kyyn.Plumbing.Capability.GuestInspection (GuestInspection, describeGuest)
-import Kyyn.Plumbing.Protocol.Mandate (decodeMandateReply, changeRequest, checkVerdict)
+import Kyyn.Plumbing.Protocol.Mandate (decodeMandateReply, decodeToolDecisions, changeRequest, checkVerdict)
 import Kyyn.Porcelain.Capability.MandateEvaluation (MandateEvaluation(..))
 import Kyyn.Porcelain.Protocol.AssertionStore (checkedKnowledge, loadChecked)
 import Kyyn.Porcelain.Validated (Validated, validatedValue)
@@ -72,10 +72,12 @@ runMandateEvaluation = interpret $ \_ -> \case
     full <- ExceptT (pure (checkedKnowledge <$> loadChecked schema assertions))
     decision@(ReadDecision visible _ _ _ _) <- ExceptT (evaluate (LocalRead caller) validated ReadView)
     unless (visible == full && coversSource purpose decision required) (throwE refused)
+  AuthoriseTools caller validated names -> evaluate caller validated (ToolNames names)
   AuthoriseRead caller validated -> evaluate caller validated ReadView
   AuthoriseAssertions caller validated purpose changes -> evaluate (LocalRead caller) validated (Check purpose changes)
 
 data Request a where
+  ToolNames :: [Text] -> Request [Text]
   ReadView :: Request ReadDecision
   Check :: Purpose -> [K.Changes] -> Request ()
 
@@ -98,6 +100,11 @@ evaluate caller validated request = do
             reply <- ExceptT (Right <$> executeEntry entry (toJSON batch))
             check (checkVerdict batch reply)
           (Check _ _,_) -> throwE refused
+          (ToolNames _,Nothing) -> pure []
+          (ToolNames names,Just principal) -> do
+            raw <- check (snapshotValue accepted)
+            reply <- ExceptT (Right <$> executeEntry entry (toJSON (G.MandateTools principal raw names)))
+            check (decodeToolDecisions names reply)
           (ReadView,Nothing) -> pure (ReadDecision K.empty [] False False False)
           (ReadView,Just acting) -> do
             raw <- check (snapshotValue accepted)
@@ -106,6 +113,7 @@ evaluate caller validated request = do
       evaluateRequest = runExceptT $ do
         accepted <- checkedKnowledge <$> check (loadChecked schema assertions)
         let unrestricted = case request of
+              ToolNames names -> names
               ReadView -> ReadDecision accepted [minBound..maxBound] True True True
               Check _ _ -> ()
             ordinary who = do
@@ -115,6 +123,7 @@ evaluate caller validated request = do
               definition <- ExceptT (inferValue source)
               policy <- check (registration definition)
               case policy of
+                Nothing | ToolNames _ <- request -> throwE refused
                 Nothing | PolicyRequired {} <- caller -> throwE refused
                 Nothing -> pure unrestricted
                 Just binding -> governed who accepted binding

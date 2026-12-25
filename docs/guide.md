@@ -196,7 +196,7 @@ For example, write `summarise :: Caller -> Input -> Tool (Either FetchError Outp
 and `summarise _ = interpret summaryFlow` if the tool ignores identity.
 Only the ordinary `Input` belongs in the manifest and CLI arguments.
 In an ungoverned KB, `--as alice` still identifies Alice. A governed KB
-requires `--operator` to execute a tool. MCP remains read-only.
+uses [named tool grants](#grant-tool-invocation). MCP remains read-only.
 Closed recipes receive the caller in `RecipeInput`. Interactive flows receive a pair of caller and request. Plugin methods receive no caller.
 
 Update the SDK pin and rebuild all guests, including plugins, with the
@@ -315,6 +315,42 @@ Use operator mode for changes to existing recipe state and recipe runs.
 A governed proposal needs a captured originator even when an operator
 accepts it. Resubmit a proposal that lacks one. An operator starting a
 recipe run is recorded on the resulting proposal.
+
+### Grant tool invocation
+
+Grant specific registered names in a policy from `Kyyn.Mandate`. For
+example, combine this grant with a person's existing read permissions
+using `<>`.
+
+```haskell
+skillsTools :: Mandate
+skillsTools = mempty { invokeTools = namedTools ["prepareSkillsUpdate"] }
+```
+
+```sh
+kyyn-v2 --as alice root tool list
+kyyn-v2 --as alice root tool show prepareSkillsUpdate
+kyyn-v2 --as alice root tool execute prepareSkillsUpdate --input '{ skills = [ "Haskell" ] }'
+```
+
+The example assumes a registered helper with that input type. Kyyn checks
+the current accepted policy each time. Names match exactly. `mempty`
+grants no tools. **Review existing `fullAccess` grants before upgrading.**
+They now include `invokeTools = universal`, including tools added later.
+Use `fullAccess { invokeTools = none }` to exclude invocation. Changing
+tool definitions, reading assertions and accepting proposals are separate
+permissions.
+
+Trust the helper with every valid input. It can read captured evidence
+outside the caller's assertion view and send data to a configured model.
+Review replacements even when the name stays the same, especially when
+an author can accept their own source edits. A tool preparing an update
+can return suggested changes. It cannot submit or accept them.
+
+Governed principals see only permitted accepted tools. Tools returning
+`BlobRef`, including nested references, are excluded even when a particular
+result would be empty. Use a trusted operator for draft inspection and
+local blob resolution. Rebuild guests against the matching SDK.
 
 ### Upgrade saved callers and policies
 

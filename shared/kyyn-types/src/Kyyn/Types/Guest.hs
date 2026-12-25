@@ -5,7 +5,7 @@ module Kyyn.Types.Guest
   , AcquisitionInvocation(..), AcquisitionContext(..), ConnectorIdentity(..), AcquisitionContracts(..)
   , GuestRequest(..), InvocationContext(..), CapturedInvocation(..), GuestDescription(..), DescribedContract(..), DescribedRoot(..), EntryDescription, GuestEntry(..)
   , QueryContracts(..), ToolContracts(..), CapturedContracts(..), CapturedMethodIdentity(..), ModuleDescription(..), ExportDescription(..), ExportKind(..)
-  , MandateRead(..), MandateReply(..), MandateCheck(..), MandateVerdict(..), mandateEntryName, describeContract
+  , MandateTools(..), MandateRead(..), MandateReply(..), MandateCheck(..), MandateVerdict(..), mandateEntryName, describeContract
   ) where
 
 import Kyyn.Types.Caller (Caller)
@@ -76,6 +76,16 @@ instance FromJSON RecipeInvocation where
 -- bypass and anonymous denial are host decisions, never wire choices.
 mandateEntryName :: Text
 mandateEntryName = "$mandates"
+
+-- The host selects the finite candidate set. A policy cannot add names.
+data MandateTools = MandateTools Principal Value [Text] deriving (Eq, Show)
+instance ToJSON MandateTools where
+  toJSON (MandateTools who root names) =
+    object ["principal" .= principalKey who, "root" .= root, "tools" .= names]
+instance FromJSON MandateTools where
+  parseJSON = exactObject "mandate tools" ["principal","root","tools"] $ \fields -> do
+    who <- fields .: "principal" >>= either (fail . T.unpack) pure . M.principal
+    MandateTools who <$> fields .: "root" <*> fields .: "tools"
 
 data MandateRead = MandateRead Principal Value deriving (Eq, Show)
 instance ToJSON MandateRead where

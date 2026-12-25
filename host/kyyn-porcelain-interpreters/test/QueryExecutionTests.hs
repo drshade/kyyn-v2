@@ -162,6 +162,7 @@ queryExecutionTests rootContract facts = withSystemTempDirectory "kyyn-query-exe
         _ -> error "Visible read did not load the selected accepted root"
       grant :: Eff (MandateEvaluation : es) a -> Eff es a
       grant = interpret $ \_ -> \case
+        AuthoriseTools {} -> error "Visible read requested a tool check"
         AuthoriseSource {} -> error "Visible read requested a source check"
         AuthoriseAssertions {} -> error "Visible read requested a write check"
         AuthoriseRead caller valid -> do

@@ -1,10 +1,14 @@
 module Kyyn.Porcelain.Operation.Root
-  ( projectionRecords, projectKnowledge, freshDraft, checkRootAt, inspectRootAt, sourceCodeAt, sourceRootAt, listRootTools, selectRootTool
+  ( projectionRecords, projectKnowledge, freshDraft, checkRootAt, inspectRootAt, sourceCodeAt, sourceRootAt, listRootTools, selectRootTool, admittedTools
   , selectSchemaType, selectAttribute, prepareRootAt, initializeKnowledgeBase ) where
 
 import Control.Monad (unless, when)
 import Effectful (Eff, (:>))
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
+import Effectful.Dispatch.Dynamic (send)
+import Kyyn.Domain.Blob (containsBlobRef)
+import Kyyn.Domain.Mandate (ReadCaller)
+import Kyyn.Porcelain.Capability.MandateEvaluation (MandateEvaluation(..))
 import Data.Coerce (coerce)
 import Kyyn.Domain.Contract (rootType)
 import Kyyn.Domain.Vocabulary
@@ -26,7 +30,7 @@ import Kyyn.Domain.Diagnostic
 import Kyyn.Domain.Git (GitRevision, TreePath(..), CommitMetadata)
 import Kyyn.Domain.Publication (InitializationTarget, InitializationResult)
 import Kyyn.Domain.KnowledgeBase (KnowledgeBase(..))
-import Kyyn.Domain.Root (Root, CheckedValue(..), SourceRoot(..))
+import Kyyn.Domain.Root (Root(..), CheckedValue(..), SourceRoot(..))
 import Kyyn.Porcelain.Capability.KnowledgeBaseInitialization (KnowledgeBaseInitialization, publishInitialRoot)
 import Kyyn.Porcelain.Capability.RootOpening (RootOpening, loadRootAt, loadSourceAt, openCapturedSource, openCapturedRoot)
 import qualified Kyyn.Porcelain.Capability.EvolutionStore as Evolution
@@ -116,6 +120,27 @@ listRootTools :: (ToolPreparation :> es, RootOpening :> es, Evolution.EvolutionS
 listRootTools kb revision workspace = runExceptT $ do
   code <- ExceptT (sourceCodeAt kb revision workspace)
   ExceptT (prepareTools code)
+
+-- Governed discovery and execution share this path. Prepare only the accepted
+-- code from the validated snapshot. Do not retain the result across requests.
+admittedTools :: (RootOpening :> es, RootExecution :> es, RootStore :> es,
+                  ToolPreparation :> es, MandateEvaluation :> es)
+  => KnowledgeBase -> GitRevision -> ReadCaller -> (MethodName -> Bool)
+  -> Eff es (Either [Diagnostic] [PreparedTool])
+admittedTools kb revision caller withinLimit = runExceptT $ do
+  checked <- ExceptT (Right <$> checkRootAt kb revision)
+  valid <- case checked of
+    Passed root _ -> pure root
+    Rejected (ValidationReport problems) -> throwE problems
+  let Root _ _ code _ = validatedValue valid
+  tools <- ExceptT (prepareTools code)
+  let candidates = [(Text.pack name,tool)
+        | tool@(PreparedTool (ToolDescriptor key@(MethodName name) _ _ result) _ _ _) <- tools
+        , withinLimit key, not (containsBlobRef (rootType result))]
+      names = map fst candidates
+  unless (nub names == names) (throwE [errorDiagnostic "tool.duplicate" "Duplicate tool name"])
+  granted <- ExceptT (send (AuthoriseTools caller valid names))
+  pure [tool | (name,tool) <- candidates, elem name granted]
 
 selectRootTool :: (ToolPreparation :> es, RootOpening :> es, Evolution.EvolutionStore :> es)
   => KnowledgeBase -> GitRevision -> Maybe EvolutionId -> MethodName -> Eff es (Either [Diagnostic] PreparedTool)
