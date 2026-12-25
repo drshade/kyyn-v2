@@ -185,7 +185,14 @@ effects, including displaced values, withdrawals and edits that cancel.
 Escape untrusted values. Refuse an incomplete, hidden or oversized review
 in full. Include the exact command or action for this review only.
 
-Keep a private pending record outside chat history. Bind it to the
+Preview can reveal the same distinction between an empty slot and a
+hidden occupied slot as submission, without leaving a workspace. The
+host counts all preview attempts, including refusals, per authenticated
+person across conversations. Enforce a finite limit per time window
+before dispatch. Keep counts outside the KB and omit proposed values.
+
+Keep a private pending record outside chat history. Exclude the rendered
+review, identifier and confirmation messages from model replay. Bind it to the
 authenticated tenant and sender, personal conversation, host KB binding
 (including checkout and principal), accepted revision, canonical request,
 complete checked review, expiry and a fresh single-use identifier. Keep
@@ -207,7 +214,11 @@ must neither consume someone else's record nor reveal its contents.
 Recheck the current policy and both grants on confirmation, even when
 the originator and acceptor coincide. A changed base, binding, proposal
 or permission invalidates confirmation. Require a fresh request and
-review. Never rebase consent. Preserve the ordinary acceptance checks
+review. Never rebase consent. Even unrelated ingestion into this KB
+invalidates a pending review. In a busy KB this can mean repeated
+reviews. Tell the person “The knowledge base changed. Please request a
+fresh review.” Do not disclose what changed or who changed it.
+Preserve the ordinary acceptance checks
 and [publication boundary](0012-acceptance.md).
 
 ### Compose complete permissions

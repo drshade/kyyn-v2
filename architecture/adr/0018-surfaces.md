@@ -690,8 +690,9 @@ cap is necessary, require it at the provider or leave the tool disabled.
 Keep personal writes off by default. Allow a trusted launcher to select
 one of two modes on a policy-required child bound to one principal.
 Reject both together, either without `--require-policy`, and combinations
-with `--allow-tool`. Keep the ordinary reads. Add just the corresponding
-method to discovery and dispatch, with `readOnlyHint` false for commit.
+with `--allow-tool`. Keep ordinary reads on the preview child and add the preview
+method. The commit child advertises and dispatches only
+`assertion_commit`, with `readOnlyHint` false.
 Only the trusted host uses these sessions. It can obtain suggested edits
 from the ordinary conversation before opening the preview child.
 
@@ -706,8 +707,9 @@ Use one nonempty ordered step. Each edit has `operation`, `entity` and
 accepted attribute contract. `withdrawOne` takes no value and requires a
 single-valued attribute. Reject extra fields. Use a fixed host rationale
 and empty evidence. Exclude source, arbitrary expressions, files, recipe
-state and caller selection. Bound request size, review size and duration
-before enabling this path. Never silently omit or truncate changes.
+state and caller selection. Before enabling this path the host sets
+and documents limits on request and review size, duration, pending
+review lifetime and preview attempts per person. Never silently omit or truncate changes.
 
 The host takes the base revision from the current authorised read.
 Require an exact match on both calls. Resolve policy and the accepted
@@ -738,7 +740,9 @@ Return bounded failures without raw validation or workspace diagnostics.
 Distinguish a stale base from a generic refusal without disclosing hidden
 values. Submission and acceptance are separate operations. A failure
 after submission can leave a workspace for ordinary operator inspection.
-A lost reply can also mean publication succeeded. Record the outcome as
+Never attach the consumed
+confirmation to that workspace or accept it automatically. A lost
+reply can also mean publication succeeded. Record the outcome as
 unknown, never automatically retry or reuse the confirmation, and use
 fresh authorised reads to establish current state. A matching value alone
 does not prove which request published it.
