@@ -685,6 +685,68 @@ contact. Omit arguments and results. Model calls retain the
 [existing limits](0028-agentic-workflows.md). If an enforceable spend
 cap is necessary, require it at the provider or leave the tool disabled.
 
+#### Personal assertion changes
+
+Keep personal writes off by default. Allow a trusted launcher to select
+one of two modes on a policy-required child bound to one principal.
+Reject both together, either without `--require-policy`, and combinations
+with `--allow-tool`. Keep ordinary reads on the preview child and add the preview
+method. The commit child advertises and dispatches only
+`assertion_commit`, with `readOnlyHint` false.
+Only the trusted host uses these sessions. It can obtain suggested edits
+from the ordinary conversation before opening the preview child.
+
+| Launch option | Method | Exact arguments |
+| --- | --- | --- |
+| `--preview-assertions` | `assertion_preview` | `{revision, edits}` |
+| `--commit-assertions` | `assertion_commit` | `{revision, edits, review}` |
+
+Use one nonempty ordered step. Each edit has `operation`, `entity` and
+`attribute`. Use the registered attribute binding and entity key.
+`assert` and `withdraw` also require a JSON `value` checked against the
+accepted attribute contract. `withdrawOne` takes no value and requires a
+single-valued attribute. Reject extra fields. Use a fixed host rationale
+and empty evidence. Exclude source, arbitrary expressions, files, recipe
+state and caller selection. Before enabling this path the host sets
+and documents limits on request and review size, duration, pending
+review lifetime and preview attempts per person. Never silently omit or truncate changes.
+
+The host takes the base revision from the current authorised read.
+Require an exact match on both calls. Resolve policy and the accepted
+snapshot afresh. Share the assertion planner, full validation and
+[mandate checks](0032-principals-and-mandates.md#confirm-a-personal-assertion-change)
+with governed CLI proposals. Split planning from workspace creation.
+Preview returns canonical `edits` and `review` with originator, base,
+ordered typed actions and per-step additions and removals. Use stable
+ordering for sets. Retain the checked values without a round trip
+through display text. A review is data and confers no authority.
+
+Open the commit child only after the trusted host has consumed a matching
+human confirmation. Pass the saved values directly. Repeat planning,
+compare the complete checked review and ordered edits, and refuse any
+difference before submission. Create the ordinary assertion-only Ready
+proposal and apply the [acceptance checks](0012-acceptance.md) to that
+same reviewed candidate. Check correspondence again on the candidate
+used for publication. Never accept a workspace merely by ID.
+
+Return the accepted evolution ID and published revision on success.
+Use the normal personal context with that new revision and no draft.
+Report acceptance separately from verification. Open a fresh read
+session as the same person to verify the result through an authorised
+KB query. If the read fails, hides the value or observes another revision,
+report verification unavailable. Never infer success from the preview.
+
+Return bounded failures without raw validation or workspace diagnostics.
+Distinguish a stale base from a generic refusal without disclosing hidden
+values. Submission and acceptance are separate operations. A failure
+after submission can leave a workspace for ordinary operator inspection.
+Never attach the consumed
+confirmation to that workspace or accept it automatically. A lost
+reply can also mean publication succeeded. Record the outcome as
+unknown, never automatically retry or reuse the confirmation, and use
+fresh authorised reads to establish current state. A matching value alone
+does not prove which request published it.
+
 #### KB selection and initialisation
 
 `kyyn-v2 kb show` reads the accepted KB's optional `manifesto` field from
@@ -1073,7 +1135,8 @@ instead of returning it. An impossible instance/type/method request from a guest
 is a protocol failure, not another user-facing tool state.
 
 Limit the private personal child to [session reads](#private-mcp-sessions)
-and [opted-in KB tools](#personal-tool-invocation).
+and explicitly selected [KB tools](#personal-tool-invocation) or
+[personal assertion operations](#personal-assertion-changes).
 For broader authoring surfaces, MCP exports relevant named typed methods
 and selective discovery, using generated
 JSON Schema and structured results. Expose exact source contracts as resources
