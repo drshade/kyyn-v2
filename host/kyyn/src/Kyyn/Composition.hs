@@ -12,7 +12,7 @@ import Kyyn.Composition.Mcp (serveMcp)
 import Kyyn.Composition.Web (serveWeb)
 import Kyyn.Composition.Runtime
 import Kyyn.Composition.Connectors (dispatchConnectors, dispatchEvidence)
-import Kyyn.Composition.Tools (dispatchTools)
+import Kyyn.Composition.Tools (dispatchTools, dispatchGovernedTools)
 import Kyyn.Composition.Queries (dispatchQueries)
 import Kyyn.Composition.Outputs (dispatchOutputs)
 import Kyyn.Composition.RootBrowsing (dispatchSchema, dispatchAttribute, dispatchAssertions)
@@ -187,6 +187,7 @@ execute (Cli.Invocation selection@(Cli.Selection path _ _ caller) _ command) = d
               acceptGoverned host kb caller identity
             (True,LocalOperator,Cli.ShowMandate) -> pure (mandateSummary caller True Nothing)
             (True,LocalOperator,_) -> ordinary True host kb
+            (True,_,Cli.Root (Cli.RootTool tool)) -> dispatchGovernedTools (LocalRead caller) host tool kb
             (True,_,_) -> dispatchVisible host kb (LocalRead caller) command
             (False,_,Cli.ShowMandate) -> pure (mandateSummary caller False Nothing)
             (False,_,_) -> ordinary False host kb

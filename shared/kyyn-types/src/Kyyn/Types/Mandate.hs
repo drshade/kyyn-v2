@@ -3,7 +3,7 @@
 -- verification nor the selection of a trusted policy belongs here.
 module Kyyn.Types.Mandate
   ( Principal, principal, principalKey, GrantRequest(..)
-  , Scope(..), PolicyError(..), none, universal, union, intersection, complement
+  , Scope(..), PolicyError(..), namedTools, none, universal, union, intersection, complement
   , DataMandate(..), Structure(..), Mandate(..), fullAccess, restrict
   , resolve, visible, Purpose(..), permitsChanges
   ) where
@@ -52,13 +52,17 @@ data Structure
   | Tools | Plugins | Views | Outputs | Configuration | Source
   deriving (Eq, Ord, Enum, Bounded, Show)
 
+namedTools :: [Text] -> Scope Text
+namedTools names = Scope (Right . flip elem names)
+
 data Mandate = Mandate
   { knowledge :: DataMandate
+  , invokeTools :: Scope Text
   , structure :: Structure -> Bool
   , manageMandates, createEvolutions, acceptEvolutions :: Bool }
 
 constant :: Bool -> Mandate
-constant flag = Mandate (DataMandate scope scope scope) (const flag) flag flag flag
+constant flag = Mandate (DataMandate scope scope scope) scope (const flag) flag flag flag
   where scope = if flag then universal else none
 
 fullAccess :: Mandate
@@ -67,6 +71,7 @@ fullAccess = constant True
 combineMandates :: (Bool -> Bool -> Bool) -> Mandate -> Mandate -> Mandate
 combineMandates f a b = Mandate
   (DataMandate (both readable) (both assertable) (both withdrawable))
+  (combine f (invokeTools a) (invokeTools b))
   (\s -> f (structure a s) (structure b s))
   (f (manageMandates a) (manageMandates b))
   (f (createEvolutions a) (createEvolutions b))

@@ -94,6 +94,10 @@ mandateEntry binding selected policy = do
         rows <- snapshotValue visible
         pure (Json.toJSON (MandateReply rows flags (M.manageMandates grant)
           (M.createEvolutions grant) (M.acceptEvolutions grant)))
+      Left _ | Right (MandateTools who raw names) <- Json.parseEither Json.parseJSON argument -> do
+        (grant,_) <- resolve who raw
+        allowed <- either (Left . show) Right (traverse (M.permits (M.invokeTools grant)) names)
+        pure (Json.toJSON (zip names allowed))
       Left _ -> do
         request@(MandateCheck name raw purpose steps) <- Json.parseEither Json.parseJSON argument
         who <- either (Left . Text.unpack) Right (M.principal name)

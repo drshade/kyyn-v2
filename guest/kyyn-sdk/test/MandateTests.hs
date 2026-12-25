@@ -20,6 +20,13 @@ right = either (fail . show) pure
 mandateTests :: IO ()
 mandateTests = do
   let check label ok = unless ok (fail label)
+  let tools names = mempty { invokeTools = namedTools names }
+      invoke grant key = M.permits (invokeTools grant) key == Right True
+      combined = tools ["alpha"] <> tools ["beta"]
+  check "Tool grants" (invoke combined "alpha" && invoke combined "beta" &&
+    not (invoke combined "Alpha" || invoke mempty "alpha") && invoke fullAccess "future")
+  check "Tool limits" (invoke (restrict combined (tools ["alpha"])) "alpha" &&
+    not (invoke (restrict combined (tools ["alpha"])) "beta"))
   check "Empty principal" (isLeft (M.principal ""))
   [sarah,james,mike,bot,unknown] <- traverse (right . M.principal) ["sarah","james","mike","bot","unknown"]
   owner <- right (H.bind (attribute "owner" :: AttributeDecl 'One EntityId))

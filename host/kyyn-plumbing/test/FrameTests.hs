@@ -99,6 +99,12 @@ mandateReplies = do
          MandateCheck name base Accept changes, MandateCheck name base purpose (reverse changes),
          MandateCheck name base purpose (drop 1 changes)] $ \other ->
     assert "reject verdict for another invocation" (isLeft (answer other True))
+  let tools = decodeToolDecisions ["a","b"] . Lazy.toStrict . encode
+      allowed = ("a" :: T.Text,True)
+      denied = ("b" :: T.Text,False)
+  assert "exact tool decisions" (tools [allowed,denied] == Right ["a"])
+  forM_ [[allowed],[denied,allowed],[allowed,allowed],[allowed,denied,("c",True)]] $ \answers ->
+    assert "reject mismatched tool decisions" (isLeft (tools answers))
   let readReply rows flags = decodeMandateReply accepted
         (Lazy.toStrict (encode (MandateReply (toJSON rows) flags False True False)))
   assert "exact subset and independent flags"

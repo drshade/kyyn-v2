@@ -1,5 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Kyyn.Surfaces.Tools (toolListResult, toolResult) where
+module Kyyn.Surfaces.Tools (toolListResult, toolResult, publicToolResult) where
 
 import Data.Aeson (object, (.=))
 import Data.Coerce (coerce)
@@ -16,6 +16,12 @@ toolListResult tools = success
     | ToolDescriptor name description _ _ <- tools]])
   (if null tools then ["No registered tools."] else
     [coerce name ++ "  " ++ description | ToolDescriptor name description _ _ <- tools])
+
+publicToolResult :: MethodName -> String -> Text.Text -> Text.Text -> Response
+publicToolResult name description input output = success
+  (object ["name" .= (coerce name :: String),"description" .= description,
+    "inputType" .= input,"resultType" .= output])
+  [coerce name ++ " — " ++ description,"Input: " ++ Text.unpack input,"Result: " ++ Text.unpack output]
 
 toolResult :: MethodName -> String -> Text.Text -> Text.Text -> Maybe ModelConfiguration -> Response
 toolResult name description input output configuration = success

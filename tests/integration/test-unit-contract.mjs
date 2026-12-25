@@ -1,5 +1,7 @@
 // Installed unit contracts: tool input/output, identified unit facts, acceptance
-// and assertion persistence. Uses a disposable KB; no provider calls or recipe runs.
+// and assertion persistence. Also covers governed CLI discovery, invocation,
+// nested blob refusal, source replacement and grant revocation. Uses a disposable KB; no provider calls or recipe runs.
+import { declareSources } from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -87,6 +89,74 @@ evolution = prepare (pure ()) $ step (Rationale "Store a unit marker" []) [Add (
     assert(cli(['root', 'tool', 'execute', 'echo', '--input', input], 1).diagnostics.length > 0);
   }
   console.log('Unit contracts: discovery, tool caller isolation, codecs, assertion acceptance, assertion persistence and invalid-input refusal passed.');
+  // Introduce policy and a tool whose result may contain local blob references.
+  const source = path.join(kb,'root/src/Tools.hs');
+  const current = fs.readFileSync(source,'utf8').replace('import Kyyn.Plugin (FetchError)', 'import Kyyn.Plugin (BlobRef, FetchError)') + `
+type Files = [BlobRef]
+attachments :: Caller -> Unit -> Tool (Either FetchError Files)
+attachments _ () = pure (Right [])
+`;
+  fs.writeFileSync(source,current);
+  const policyFile = path.join(kb,'root/src/Access.hs');
+  const policy = `module Access where
+import Kyyn.Mandate
+policy :: Policy
+policy who _ = case principalKey who of
+  "alice" -> Just mempty { invokeTools = namedTools ["speaker"] }
+  "bob" -> Just mempty { invokeTools = namedTools ["echo"] }
+  "author" -> Just fullAccess
+  "editor" -> Just mempty { structure = (== Tools), createEvolutions = True, acceptEvolutions = True }
+  "reader" -> Just mempty { knowledge = DataMandate universal none none }
+  _ -> Nothing
+`;
+  fs.writeFileSync(policyFile,policy);
+  const accepted = path.join(kb,'root/kb.dhall');
+  fs.writeFileSync(accepted,'('+fs.readFileSync(accepted,'utf8').replace('tools = [',
+    'tools = [{ name = "attachments", description = "Files", implementation = "Tools.attachments", inputType = "Tools.Unit", resultType = "Tools.Files" }, ') +
+    ') // { mandates = Some "Access.policy" }');
+  function commit() {
+    for (const args of [['add','root'],['commit','-qm','Fixture policy']]) {
+      const result = spawnSync('git',args,{cwd:kb,env,encoding:'utf8'});
+      assert.equal(result.status,0,result.stderr);
+    }
+  }
+  commit();
+  const as = who => who ? ['--as',who] : [];
+  const tool = (who,args,status=0) => cli([...as(who),'root','tool',...args],status);
+  const list = who => tool(who,['list']).result.tools.map(t=>t.name).sort();
+  const execute = (who,name,status) => tool(who,['execute',name,'--input','{=}'],status);
+  for (const who of [null,'nobody','reader','editor']) assert.deepEqual(list(who),[]);
+  assert.deepEqual(list('alice'),['speaker']);
+  assert.deepEqual(list('bob'),['echo']);
+  assert.deepEqual(list('author'),['echo','speaker']);
+  const description = tool('alice',['show','speaker']).result;
+  assert.deepEqual(Object.keys(description).sort(),['description','inputType','name','resultType']);
+  assert.equal(execute('alice','speaker').result,'alice');
+  assert.deepEqual(execute('bob','echo').result,{});
+  const refused = execute('alice','missing',1).diagnostics;
+  assert.equal(refused[0].code,'mandate.refused');
+  for (const [person,name] of [['bob','speaker'],['alice','echo'],['author','attachments'],['editor','speaker']]) {
+    assert.deepEqual(execute(person,name,1).diagnostics,refused);
+    assert.deepEqual(tool(person,['show',name],1).diagnostics,refused);
+  }
+  assert.deepEqual(cli(['--operator','root','tool','execute','attachments','--input','{=}']).result,[]);
+  cli(['--as','alice',...speaker,'{ caller = "operator" }'],1);
+  cli(['--as','editor','evolution','new','replace-body'],1);
+  const author = (...args) => cli(['--as','author','evolution',...args]).result;
+  const replacement = author('new','replace-body');
+  fs.writeFileSync(path.join(replacement.path,'target/src/Tools.hs'),
+    current.replace('Identified who -> principalKey who','Identified who -> pack "updated:" <> principalKey who'));
+  declareSources(replacement,'Update speaker',['Modify (Module "Tools")']);
+  tool('author',['show','speaker','--evolution',replacement.id],1);
+  assert.equal(execute('author','speaker').result,'author');
+  for (const action of ['check','ready','accept']) author(action,replacement.id);
+  assert.equal(execute('author','speaker').result,'updated:author');
+  assert.equal(execute('alice','speaker').result,'updated:alice');
+  fs.writeFileSync(policyFile,policy.replace('namedTools ["speaker"]','none'));
+  commit();
+  assert.deepEqual(list('alice'),[]);
+  assert.deepEqual(execute('alice','speaker',1).diagnostics,refused);
+  console.log('Named tool grants, caller isolation, blob exclusion, self-accepted source replacement and revocation passed.');
 } finally {
   fs.rmSync(temporary, { recursive: true, force: true });
 }

@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Kyyn.Domain.Blob
-  ( BlobRef(..), ResolvedBlob(..), blobReferences, blobValue, parseBlob, sdkBlobRefType, validateBlobRef ) where
+  ( BlobRef(..), ResolvedBlob(..), blobReferences, containsBlobRef, blobValue, parseBlob, sdkBlobRefType, validateBlobRef ) where
 
 import Control.Monad (unless)
 import Data.Aeson (Value, object, (.=), (.:))
@@ -52,7 +52,7 @@ parseBlob = withObject "blob reference" $ \fields -> do
 blobReferences :: DataType -> Value -> Either String [BlobRef]
 blobReferences datatype = parseEither (walk datatype)
   where
-    walk t _ | not (any nominal (reachableTypes t)) = pure []
+    walk t _ | not (containsBlobRef t) = pure []
     walk (ScalarType _ Contract.BlobRefScalar) value = pure <$> parseBlob value
     walk t value | t == sdkBlobRefType = pure <$> parseBlob value
     walk (Algebraic "Kyyn.Types.Blob.BlobRef" _ _) _ = fail "Unsupported SDK BlobRef representation"
@@ -76,6 +76,11 @@ blobReferences datatype = parseEither (walk datatype)
       (\(name,t) -> o .: fromString name >>= walk t) [(name,t) | (Just name,t) <- fields]
     short = reverse . takeWhile (/= '.') . reverse
     fromString = Data.Aeson.Key.fromString
+
+-- Inspect all alternatives before execution, even when a value would be empty.
+containsBlobRef :: DataType -> Bool
+containsBlobRef = any nominal . reachableTypes
+  where
     nominal (ScalarType _ Contract.BlobRefScalar) = True
     nominal (Algebraic "Kyyn.Types.Blob.BlobRef" _ _) = True
     nominal _ = False
