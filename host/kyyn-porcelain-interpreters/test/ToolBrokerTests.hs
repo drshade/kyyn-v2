@@ -1,10 +1,16 @@
 {-# LANGUAGE DataKinds, GADTs, TypeApplications #-}
 module ToolBrokerTests (toolBrokerTests) where
 
+import Kyyn.Domain.Mandate (ReadCaller(..), readIdentity)
+import Kyyn.Types.Mandate (principal)
+import Kyyn.Domain.Secret (secretName)
+import Kyyn.Domain.Model (ModelConfiguration(..), ModelFailure(..), ModelProvider(..))
+import Kyyn.Domain.Tool (ToolDescriptor(..))
+import Kyyn.Porcelain.Capability.Tool (PreparedTool(..))
 import Kyyn.Types.Caller (Caller(Anonymous))
 import Control.Monad (unless, forM_)
 import Data.List (isInfixOf)
-import Data.Aeson (Value, object, (.=), encode, toJSON)
+import Data.Aeson (Value, decodeStrict, object, (.=), encode, toJSON)
 import Data.ByteString (ByteString)
 import qualified Data.ByteString.Lazy as Lazy
 import qualified Kyyn.Plumbing.Protocol.Frame as Wire
@@ -24,7 +30,7 @@ import Kyyn.Domain.Value (CheckedValue(..))
 import Kyyn.Types.SchemaMetadata (SchemaMetadata(..))
 import Kyyn.Plumbing.Capability.GuestExecution (GuestExecution(..))
 import Kyyn.Plumbing.Capability.Judgement (Judgement)
-import Kyyn.Plumbing.Capability.ModelTurn (ModelTurn)
+import Kyyn.Plumbing.Capability.ModelTurn (ModelTurn(..))
 import Kyyn.Plumbing.Capability.ProcessExecution (ProcessExit(..))
 import Kyyn.Plumbing.Interpreter.Failure (runFailure)
 import Kyyn.Domain.PreparedPlugin
@@ -32,8 +38,8 @@ import Kyyn.Porcelain.Capability.PluginRead (PluginRead(..))
 import Kyyn.Porcelain.Capability.EvidenceStore (EvidenceStore)
 import Kyyn.Porcelain.Protocol.ToolBroker (executeToolProgram)
 
-toolBrokerTests :: IO ()
-toolBrokerTests = do
+toolBrokerTests :: (PreparedTool -> ReadCaller -> IO [PreparedTool]) -> IO ()
+toolBrokerTests admit = do
   let contract = either (error . show) id (checkContract fixtureText (SchemaMetadata [] []))
       storedContract = either (error . show) id (checkContract
         (D.ScalarDescription (D.TypeIdentity "text" "Previous" "Text" []) D.TextScalar "Text" []) (SchemaMetadata [] []))
@@ -70,6 +76,22 @@ toolBrokerTests = do
   case result of
     Right (Right value,2) | value == string "completed" -> pure ()
     other -> fail ("Pinned conversation failed: " ++ show other)
+  let configuration = ModelConfiguration Anthropic "fixture" (either error id (secretName "FIXTURE"))
+      selected = PreparedTool (ToolDescriptor (MethodName "disclose") "Test" contract contract)
+        (fixtureTool program contract) plugins (Just configuration)
+      invoke who = do
+        let caller = PolicyRequired (either (error . show) id (principal who))
+        admitted <- admit selected caller
+        pure $ runPureEff . runFailure . recordModel . noJudgement . noEvidence . recordReads . disclosure $ case admitted of
+          [] -> pure Nothing
+          [PreparedTool _ entry sources model] -> Just <$> executeToolProgram (readIdentity caller)
+            entry sources model [captured] (string "input")
+          _ -> error "Unexpected tool registry"
+  admitted <- invoke "alice"
+  denied <- invoke "bob"
+  case (admitted,denied) of
+    (Right ((Just (Right value),1),1),Right ((Nothing,0),0)) | value == string "old contents" -> pure ()
+    other -> fail ("Unexpected disclosure or handler counts: " ++ show other)
   let source = ["plugin" .= string "files","connectorType" .= string "Folder","instance" .= string "documents",
                 "method" .= string "content","input" .= string "one"]
       forbidden =
@@ -86,7 +108,7 @@ toolBrokerTests = do
     case refused of
       Left diagnostics | isInfixOf expected (show diagnostics) -> pure ()
       other -> fail ("Unexpected broker response to " ++ capability ++ "/" ++ operation ++ ": " ++ show other)
-  putStrLn "Tool broker uses supplied evidence captures for every read without loading latest."
+  putStrLn "Tool broker pinned reads, named disclosure to caller and recording model, and denied capabilities passed."
   where string :: String -> Value
         string = toJSON
 
@@ -123,3 +145,35 @@ forbiddenConversation capability operation args = interpret $ \env request -> ca
       ["tag" .= ("HostRequest" :: String), "id" .= ("1" :: String),
        "capability" .= capability, "method" .= operation, "arguments" .= args])))))
     error "Forbidden request was acknowledged"
+
+-- The synthetic guest sends the captured result to a recording provider and
+-- returns it even when the provider declines. The grant covers both disclosures.
+disclosure :: Eff (GuestExecution : es) a -> Eff es a
+disclosure = interpret $ \env operation -> case operation of
+  ExecuteCompiled {} -> error "Unexpected one-shot execution"
+  ExecuteGuest _ _ respond -> localSeqUnlift env $ \unlift -> do
+    let frame = Wire.jsonFrame . Lazy.toStrict . encode
+        request ident capability method args = unlift (respond (frame (object
+          ["tag" .= ("HostRequest" :: String),"id" .= (ident :: String),
+           "capability" .= (capability :: String),"method" .= (method :: String),"arguments" .= args])))
+        text = toJSON ("old contents" :: String)
+        result = object ["tag" .= ("Right" :: String),"value" .= text]
+        none = object ["tag" .= ("None" :: String)]
+        empty = ([] :: [Value])
+        schema = object ["title" .= none,"doc" .= none,"checks" .= empty,
+          "shape" .= object ["tag" .= ("String" :: String),"value" .= none]]
+    reply <- request "1" "plugin" "read" (object
+      ["plugin" .= ("files" :: String),"connectorType" .= ("Folder" :: String),"instance" .= ("documents" :: String),
+       "method" .= ("content" :: String),"input" .= ("one" :: String)])
+    unless ((reply >>= \(Wire.Frame bytes _) -> decodeStrict bytes) == Just (object
+      ["tag" .= ("HostResponse" :: String),"id" .= ("1" :: String),"result" .= result])) (error "Wrong capture")
+    _ <- request "2" "model" "turn" (object ["path" .= empty,"instruction" .= ("Review" :: String),
+      "state" .= object ["tag" .= ("String" :: String),"value" .= text],"stateSchema" .= schema,
+      "tools" .= empty,"output" .= schema,"history" .= empty])
+    pure (frame (object ["tag" .= ("Completed" :: String),"result" .= result]), ProcessExit 0 "")
+
+recordModel :: Eff (ModelTurn : es) a -> Eff es (a,Int)
+recordModel = reinterpret (runState (0 :: Int)) $ \_ (TakeModelTurn _ conversation) -> do
+  unless (isInfixOf "old contents" (show conversation)) (error "Lost captured input")
+  modify @Int (+ 1)
+  pure (Left ModelRefused)

@@ -153,7 +153,7 @@ policy who _ = case principalKey who of
   for (const flags of [['--allow-tool','speaker'],allow('speaker','speaker'),allow('*')]) {
     const attempt = spawnSync(executable,['--json','--as','alice','mcp','serve',...flags],
       {cwd:kb,env,encoding:'utf8',input:'',timeout:60000});
-    assert.equal(attempt.status,1);
+    assert.equal(attempt.status,flags.includes('*') ? 2 : 1);
     assert.equal(attempt.stdout,'');
   }
   for (const flags of [[],required]) await session(kb,'alice',flags,async call => {

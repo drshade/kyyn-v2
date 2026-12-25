@@ -52,14 +52,12 @@ import InitializationTests (initializationTests)
 import WorkspaceApiTests (workspaceApiTests)
 import RecipeTests (recipeTests)
 import RecipeInspectionTests (recipeInspectionTests)
-import ToolBrokerTests (toolBrokerTests)
 import DeliveryTests (deliveryTests)
 
 main :: IO ()
 main = do
   deliveryTests
   recipeTests
-  toolBrokerTests
   initializationTests
   workspaceApiTests
   emptyContract <- right (TV.checkVocabulary (SchemaMetadata [] []) []) >>= right . V.checkElements

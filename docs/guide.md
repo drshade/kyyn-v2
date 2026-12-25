@@ -177,6 +177,7 @@ Supply the JSON input described by `tool_show`. The host supplies the exact
 `context.revision` from that review for this KB and principal. Keep it
 outside model control. Each call checks the latest policy. A change to
 any part of the accepted KB requires fresh discovery and a new decision.
+After a denial, rediscover the available tools before deciding what to do.
 Tools returning blob references are excluded.
 
 Set input and response size limits and a deadline in the client before
