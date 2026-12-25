@@ -28,7 +28,7 @@ export async function withMcp(cli,cwd,env,options,test,serveOptions=[]) {
     assert(!JSON.stringify(reply).includes('private-policy-failure'));
     if (failure) {
       assert(!reply.structuredContent);
-      return;
+      return reply.content;
     }
     assert.deepEqual(JSON.parse(reply.content[0].text),reply.structuredContent);
     return reply.structuredContent;
@@ -40,10 +40,11 @@ export async function withMcp(cli,cwd,env,options,test,serveOptions=[]) {
     send({method:'notifications/initialized'});
     const {tools} = await request('tools/list',{});
     assert.deepEqual(tools.map(t=>t.name).sort(),['attribute_list','attribute_show','kb_show',
-      'projection_list','projection_show','query_execute','query_list','query_show','schema_list','schema_show']);
+      'projection_list','projection_show','query_execute','query_list','query_show','schema_list','schema_show',
+      ...(serveOptions.includes('--allow-tool') ? ['tool_execute','tool_list','tool_show'] : [])]);
     for (const t of tools) {
       assert.equal(t.inputSchema.additionalProperties,false);
-      assert.equal(t.annotations.readOnlyHint,true);
+      assert.equal(t.annotations.readOnlyHint,t.name !== 'tool_execute');
     }
     await test(call);
     child.stdin.end();

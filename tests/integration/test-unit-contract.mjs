@@ -1,6 +1,7 @@
 // Installed unit contracts: tool input/output, identified unit facts, acceptance
-// and assertion persistence. Also covers governed CLI discovery, invocation,
-// nested blob refusal, source replacement and grant revocation. Uses a disposable KB; no provider calls or recipe runs.
+// and assertion persistence. Also covers governed CLI and MCP discovery, invocation,
+// nested blob refusal, source replacement and grant revocation. Uses disposable KBs, no provider calls or recipe runs.
+import { withMcp } from './lib/mcp.mjs';
 import { declareSources } from './lib/evolution.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -114,9 +115,9 @@ policy who _ = case principalKey who of
   fs.writeFileSync(accepted,'('+fs.readFileSync(accepted,'utf8').replace('tools = [',
     'tools = [{ name = "attachments", description = "Files", implementation = "Tools.attachments", inputType = "Tools.Unit", resultType = "Tools.Files" }, ') +
     ') // { mandates = Some "Access.policy" }');
-  function commit() {
+  function commit(cwd = kb) {
     for (const args of [['add','root'],['commit','-qm','Fixture policy']]) {
-      const result = spawnSync('git',args,{cwd:kb,env,encoding:'utf8'});
+      const result = spawnSync('git',args,{cwd,env,encoding:'utf8'});
       assert.equal(result.status,0,result.stderr);
     }
   }
@@ -145,20 +146,105 @@ policy who _ = case principalKey who of
   assert.deepEqual(cli(['--operator','root','tool','execute','attachments','--input','{=}']).result,[]);
   cli(['--as','alice',...speaker,'{ caller = "operator" }'],1);
   cli(['--as','editor','evolution','new','replace-body'],1);
-  const author = (...args) => cli(['--as','author','evolution',...args]).result;
-  const replacement = author('new','replace-body');
-  fs.writeFileSync(path.join(replacement.path,'target/src/Tools.hs'),
-    current.replace('Identified who -> principalKey who','Identified who -> pack "updated:" <> principalKey who'));
-  declareSources(replacement,'Update speaker',['Modify (Module "Tools")']);
-  tool('author',['show','speaker','--evolution',replacement.id],1);
-  assert.equal(execute('author','speaker').result,'author');
-  for (const action of ['check','ready','accept']) author(action,replacement.id);
-  assert.equal(execute('author','speaker').result,'updated:author');
-  assert.equal(execute('alice','speaker').result,'updated:alice');
-  fs.writeFileSync(policyFile,policy.replace('namedTools ["speaker"]','none'));
-  commit();
-  assert.deepEqual(list('alice'),[]);
-  assert.deepEqual(execute('alice','speaker',1).diagnostics,refused);
+  const required = ['--require-policy'];
+  const allow = (...names) => required.concat(names.flatMap(name => ['--allow-tool',name]));
+  const session = (dir,who,flags,test) => withMcp(executable,dir,env,['--as',who],test,flags);
+  const review = {name:'speaker',revision:echoed.context.revision,input:{}};
+  for (const flags of [['--allow-tool','speaker'],allow('speaker','speaker'),allow('*')]) {
+    const attempt = spawnSync(executable,['--json','--as','alice','mcp','serve',...flags],
+      {cwd:kb,env,encoding:'utf8',input:'',timeout:60000});
+    assert.equal(attempt.status,1);
+    assert.equal(attempt.stdout,'');
+  }
+  for (const flags of [[],required]) await session(kb,'alice',flags,async call => {
+    await call('tool_list',{},true);
+    await call('tool_show',{name:'speaker'},true);
+    await call('tool_execute',review,true);
+  });
+  await session(kb,'author',allow('attachments','missing'),async call => {
+    assert.deepEqual((await call('tool_list')).result.tools,[]);
+    for (const method of ['tool_show','tool_execute']) {
+      const deny = name => call(method,method === 'tool_show' ? {name} : {...review,name},true);
+      const unknown = await deny('missing');
+      assert.deepEqual(await deny('attachments'),unknown);
+      assert.deepEqual(await deny('speaker'),unknown);
+    }
+  });
+  const second = path.join(temporary,'second');
+  assert.equal(spawnSync('git',['clone','--local',kb,second],{env}).status,0);
+  fs.writeFileSync(path.join(second,'root/src/Access.hs'),
+    policy.replace('namedTools ["echo"]','namedTools ["speaker","echo"]'));
+  commit(second);
+  await session(kb,'alice',allow('speaker','echo'),async call => {
+    const listing = await call('tool_list');
+    assert.deepEqual(listing.result.tools,[{name:'speaker',description:'Identify caller'}]);
+    const shown = await call('tool_show',{name:'speaker'});
+    assert.deepEqual(shown.result,description);
+    assert.equal(shown.context.revision,review.revision);
+    const answer = await call('tool_execute',review);
+    assert.deepEqual(answer.result,{value:'alice'});
+    for (const {context} of [listing,shown,answer]) {
+      assert.equal(context.mode,'principal');
+      assert.equal(context.principal,'alice');
+      assert.equal(context.governed,true);
+      assert.equal(context.policyRequired,true);
+      assert.equal(context.evolution,null);
+      assert.equal(context.revision,review.revision);
+    }
+    assert.match(JSON.stringify(await call('tool_execute',{...review,input:'bad'},true)),/Invalid tool input/);
+    await call('tool_list',{principal:'author'},true);
+    await call('tool_show',{name:'echo'},true);
+    await call('tool_execute',{name:'speaker',input:{}},true);
+    for (const extra of [{name:'echo'},{principal:'author'},{kb:second},{plugin:'file'},
+        {input:{caller:'author'}},{revision:'HEAD'}]) {
+      await call('tool_execute',{...review,...extra},true);
+    }
+    await session(second,'bob',allow('speaker','echo'),async other => {
+      const secondList = await other('tool_list');
+      assert.deepEqual(secondList.result.tools.map(tool => tool.name).sort(),['echo','speaker']);
+      const secondReview = {...review,revision:secondList.context.revision};
+      assert.notEqual(secondReview.revision,review.revision);
+      await other('tool_execute',review,true);
+      await call('tool_execute',secondReview,true);
+      assert.deepEqual((await other('tool_execute',secondReview)).result,{value:'bob'});
+      const echo = await other('tool_execute',{...secondReview,name:'echo'});
+      assert.equal(echo.context.principal,'bob');
+      assert.deepEqual(echo.result,{value:{}});
+    });
+    // A revision is a precondition even if the contract and implementation are unchanged.
+    fs.appendFileSync(policyFile,'\n-- Documentation only\n');
+    commit();
+    await call('tool_execute',review,true);
+    const unchanged = await call('tool_show',{name:'speaker'});
+    assert.deepEqual(unchanged.result,description);
+    const beforeReplacement = {...review,revision:unchanged.context.revision};
+    assert.deepEqual((await call('tool_execute',beforeReplacement)).result,{value:'alice'});
+    const author = (...args) => cli(['--as','author','evolution',...args]).result;
+    const replacement = author('new','replace-body');
+    fs.writeFileSync(path.join(replacement.path,'target/src/Tools.hs'),
+      current.replace('Identified who -> principalKey who','Identified who -> pack "updated:" <> principalKey who'));
+    declareSources(replacement,'Update speaker',['Modify (Module "Tools")']);
+    tool('author',['show','speaker','--evolution',replacement.id],1);
+    assert.equal(execute('author','speaker').result,'author');
+    for (const action of ['check','ready','accept']) author(action,replacement.id);
+    assert.equal(execute('author','speaker').result,'updated:author');
+    assert.equal(execute('alice','speaker').result,'updated:alice');
+
+    await call('tool_execute',beforeReplacement,true);
+    const changed = await call('tool_show',{name:'speaker'});
+    const fresh = {...review,revision:changed.context.revision};
+    assert.notEqual(fresh.revision,review.revision);
+    assert.deepEqual((await call('tool_execute',fresh)).result,{value:'updated:alice'});
+    fs.writeFileSync(policyFile,policy.replace('namedTools ["speaker"]','none'));
+    commit();
+    assert.deepEqual(list('alice'),[]);
+    assert.deepEqual(execute('alice','speaker',1).diagnostics,refused);
+    const revoked = await call('tool_list');
+    assert.deepEqual(revoked.result.tools,[]);
+    await call('tool_show',{name:'speaker'},true);
+    await call('tool_execute',{...fresh,revision:revoked.context.revision},true);
+  });
+  console.log('Personal MCP tool limits, two KB bindings, revision checks and revocation passed.');
   console.log('Named tool grants, caller isolation, blob exclusion, self-accepted source replacement and revocation passed.');
 } finally {
   fs.rmSync(temporary, { recursive: true, force: true });

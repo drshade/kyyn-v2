@@ -37,11 +37,15 @@ main = do
         Failure failure -> let (_,status) = renderFailure failure "kyyn"
                            in assert ("Expected usage exit 2: " ++ show args) (status == ExitFailure 2)
         _ -> fail ("Unexpectedly accepted: " ++ show args)
-  succeeds ["mcp","serve"] (Invocation selected Human (McpServe False))
+  succeeds ["mcp","serve"] (Invocation selected Human (McpServe False []))
   let required = ["mcp","serve","--require-policy"]
       who = either (error . show) Impersonate (principal "alice")
   succeeds (["--as","alice"] ++ required)
-    (Invocation (Selection "." Nothing Nothing who) Human (McpServe True))
+    (Invocation (Selection "." Nothing Nothing who) Human (McpServe True []))
+  succeeds (["--as","alice"] ++ required ++ ["--allow-tool","content","--allow-tool","echo"])
+    (Invocation (Selection "." Nothing Nothing who) Human (McpServe True [content,either error id (methodName "echo")]))
+  refuses (required ++ ["--allow-tool","*"])
+  refuses (required ++ ["--allow-tool",""])
   refuses (["--as",""] ++ required)
   refuses (["--as","alice","--as","bob"] ++ required)
   refuses (required ++ ["--require-policy"])

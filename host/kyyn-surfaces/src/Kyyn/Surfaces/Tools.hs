@@ -1,7 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
-module Kyyn.Surfaces.Tools (toolListResult, toolResult, publicToolResult) where
+module Kyyn.Surfaces.Tools (ToolOperation(..), ToolInput(..), toolListResult, toolResult, publicToolResult) where
 
-import Data.Aeson (object, (.=))
+import Kyyn.Domain.Git (GitRevision)
+import Data.Aeson (Value, object, (.=))
 import Data.Coerce (coerce)
 import qualified Data.Text as Text
 import Kyyn.Domain.Model (ModelConfiguration(..))
@@ -9,6 +10,9 @@ import Kyyn.Domain.Secret (secretNameText)
 import Kyyn.Domain.Plugin (MethodName(..))
 import Kyyn.Domain.Tool (ToolDescriptor(..))
 import Kyyn.Surfaces.Result (Response, success)
+
+data ToolOperation = List | ShowTool MethodName | RunTool MethodName ToolInput
+data ToolInput = LocalDhall String | ReviewedJson GitRevision Value
 
 toolListResult :: [ToolDescriptor] -> Response
 toolListResult tools = success

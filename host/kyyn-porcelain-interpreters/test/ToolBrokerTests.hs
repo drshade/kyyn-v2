@@ -2,7 +2,7 @@
 module ToolBrokerTests (toolBrokerTests) where
 
 import Kyyn.Types.Caller (Caller(Anonymous))
-import Control.Monad (unless)
+import Control.Monad (unless, forM_)
 import Data.List (isInfixOf)
 import Data.Aeson (Value, object, (.=), encode, toJSON)
 import Data.ByteString (ByteString)
@@ -70,10 +70,22 @@ toolBrokerTests = do
   case result of
     Right (Right value,2) | value == string "completed" -> pure ()
     other -> fail ("Pinned conversation failed: " ++ show other)
-  let refused = runPureEff . runFailure . noModel . noJudgement . noEvidence . recordReads . observeConversation $
-        executeToolProgram Anonymous (fixtureTool program contract) plugins Nothing [captured] (string "input")
-  unless ("flow/observe is only available during a recorded recipe invocation" `isInfixOf` show refused)
-    (fail ("Observation escaped recorded recipe context: " ++ show refused))
+  let source = ["plugin" .= string "files","connectorType" .= string "Folder","instance" .= string "documents",
+                "method" .= string "content","input" .= string "one"]
+      forbidden =
+        [ ("flow","observe",object ["summary" .= object ["tag" .= string "Null"],"operation" .= object ["tag" .= string "None"]],"flow/observe is only available")
+        , ("flow-control","inspect",object ["id" .= string "child","outputContract" .= fixtureText],"flow-control is only available")
+        , ("flow-journal","initialise",object ["namespace" .= string "test","revision" .= string "1"],"flow-journal is only available")
+        , ("plugin","query",object (source ++ ["inputContract" .= fixtureText,"outputContract" .= fixtureText]),"Live queries are only available")
+        ] ++ [(capability,operation,object source,"Unsupported tool capability or method") |
+              (capability,operation) <- [("plugin","acquire"),("plugin","deliver"),("tool","execute"),("evolution","accept")]]
+  forM_ forbidden $ \(capability,operation,args,expected) -> do
+    let refused = runPureEff . runFailure . noModel . noJudgement . noEvidence . noReads
+          . forbiddenConversation capability operation args $
+            executeToolProgram Anonymous (fixtureTool program contract) plugins Nothing [captured] (string "input")
+    case refused of
+      Left diagnostics | isInfixOf expected (show diagnostics) -> pure ()
+      other -> fail ("Unexpected broker response to " ++ capability ++ "/" ++ operation ++ ": " ++ show other)
   putStrLn "Tool broker uses supplied evidence captures for every read without loading latest."
   where string :: String -> Value
         string = toJSON
@@ -92,6 +104,9 @@ runConversation = interpret $ \env operation -> case operation of
       ["plugin" .= ("files" :: String),"connectorType" .= ("Folder" :: String),"instance" .= ("documents" :: String),
        "method" .= ("content" :: String),"input" .= ("one" :: String)]]))
 
+noReads :: Eff (PluginRead : es) a -> Eff es a
+noReads = interpret $ \_ _ -> error "Unexpected plugin read"
+
 noModel :: Eff (ModelTurn : es) a -> Eff es a
 noModel = interpret $ \_ _ -> error "Unexpected model call"
 noJudgement :: Eff (Judgement : es) a -> Eff es a
@@ -100,12 +115,11 @@ noJudgement = interpret $ \_ _ -> error "Unexpected judgement call"
 noEvidence :: Eff (EvidenceStore : es) a -> Eff es a
 noEvidence = interpret $ \_ _ -> error "Captured method fixture unexpectedly read payloads"
 
-observeConversation :: Eff (GuestExecution : es) a -> Eff es a
-observeConversation = interpret $ \env operation -> case operation of
+forbiddenConversation :: String -> String -> Value -> Eff (GuestExecution : es) a -> Eff es a
+forbiddenConversation capability operation args = interpret $ \env request -> case request of
   ExecuteCompiled {} -> error "Unexpected one-shot execution"
   ExecuteGuest _ _ respond -> localSeqUnlift env $ \unlift -> do
     _ <- unlift (respond (Wire.jsonFrame (Lazy.toStrict (encode (object
       ["tag" .= ("HostRequest" :: String), "id" .= ("1" :: String),
-       "capability" .= ("flow" :: String), "method" .= ("observe" :: String),
-       "arguments" .= object ["summary" .= object ["tag" .= ("Null" :: String)], "operation" .= object ["tag" .= ("None" :: String)]]])))))
-    error "Unrecorded observation was acknowledged"
+       "capability" .= capability, "method" .= operation, "arguments" .= args])))))
+    error "Forbidden request was acknowledged"
