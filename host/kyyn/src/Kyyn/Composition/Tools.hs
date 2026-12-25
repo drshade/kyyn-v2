@@ -5,7 +5,7 @@ import Control.Exception (catch, IOException)
 import Control.Monad (unless)
 import Kyyn.Porcelain.Interpreter.RootExecution (runRootExecution)
 import Kyyn.Porcelain.Interpreter.MandateEvaluation (runMandateEvaluation)
-import Kyyn.Surfaces.RootBrowsing (browsingContext)
+import Kyyn.Surfaces.RootBrowsing (revisionContext)
 import Kyyn.Domain.Mandate (LocalCaller, ReadCaller(..), readIdentity)
 import Control.Monad.Trans.Except (ExceptT(..), runExceptT, throwE)
 import qualified Data.Text as Text
@@ -110,5 +110,5 @@ dispatchGovernedTools caller host command (SelectedKb kb revision _) = case know
                 pure (methodOutputResult result rendered [])
               _ -> throwE denied
       pure $ case outcome of
-        Right (Right (Right response)) -> browsingContext revision Nothing response
+        Right (Right (Right response)) -> revisionContext revision Nothing response
         _ -> mandateRefusal

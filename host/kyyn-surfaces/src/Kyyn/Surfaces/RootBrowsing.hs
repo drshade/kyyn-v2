@@ -1,6 +1,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 module Kyyn.Surfaces.RootBrowsing
-  ( browsingContext, schemaListResult, schemaResult, attributeListResult, attributeResult, assertionResult, entityResult, entityTitle, entityListResult, projectionsResult, coverageResult, inputPaths ) where
+  ( browsingContext, revisionContext, schemaListResult, schemaResult, attributeListResult, attributeResult, assertionResult, entityResult, entityTitle, entityListResult, projectionsResult, coverageResult, inputPaths ) where
 
 import Kyyn.Domain.Diagnostic (Diagnostic(..), Severity(Warning))
 import Data.Aeson (Value(..), toJSON, object, (.=))
@@ -22,11 +22,17 @@ import Kyyn.Surfaces.Result (Response(..), success)
 import Kyyn.Types.SchemaMetadata
 
 browsingContext :: GitRevision -> Maybe EvolutionId -> Response -> Response
-browsingContext revision workspace (Response outcome value messages diagnostics _) =
-  Response outcome enriched (contextLine : messages) diagnostics context
+browsingContext revision workspace response =
+  let Response outcome value messages diagnostics context = revisionContext revision workspace response
+      enriched = case value of Object fields -> Object (Keys.insert "context" context fields); _ -> value
+  in Response outcome enriched messages diagnostics context
+
+-- Keep revision metadata outside values that belong to a KB result contract.
+revisionContext :: GitRevision -> Maybe EvolutionId -> Response -> Response
+revisionContext revision workspace (Response outcome value messages diagnostics _) =
+  Response outcome value (contextLine : messages) diagnostics context
   where
     context = object ["revision" .= revisionName revision, "evolution" .= fmap evolutionIdName workspace]
-    enriched = case value of Object fields -> Object (Keys.insert "context" context fields); _ -> value
     contextLine = maybe ("Root at " ++ revisionName revision)
       (\identity -> "Evolution " ++ evolutionIdName identity ++ " target (inspected at " ++ revisionName revision ++ ")") workspace
 

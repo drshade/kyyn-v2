@@ -105,7 +105,7 @@ policy who _ = case principalKey who of
   "alice" -> Just mempty { invokeTools = namedTools ["speaker"] }
   "bob" -> Just mempty { invokeTools = namedTools ["echo"] }
   "author" -> Just fullAccess
-  "editor" -> Just mempty { structure = (== Tools), createEvolutions = True, acceptEvolutions = True }
+  "editor" -> Just fullAccess { structure = (== Tools), invokeTools = none }
   "reader" -> Just mempty { knowledge = DataMandate universal none none }
   _ -> Nothing
 `;
@@ -132,7 +132,10 @@ policy who _ = case principalKey who of
   const description = tool('alice',['show','speaker']).result;
   assert.deepEqual(Object.keys(description).sort(),['description','inputType','name','resultType']);
   assert.equal(execute('alice','speaker').result,'alice');
-  assert.deepEqual(execute('bob','echo').result,{});
+  const echoed = execute('bob','echo');
+  assert.deepEqual(echoed.result,{});
+  assert.equal(echoed.context.principal,'bob');
+  assert(echoed.context.revision);
   const refused = execute('alice','missing',1).diagnostics;
   assert.equal(refused[0].code,'mandate.refused');
   for (const [person,name] of [['bob','speaker'],['alice','echo'],['author','attachments'],['editor','speaker']]) {
