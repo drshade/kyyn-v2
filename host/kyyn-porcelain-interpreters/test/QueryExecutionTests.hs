@@ -15,7 +15,10 @@ import qualified Kyyn.Types.Assertion as K
 import qualified Kyyn.Types.Projection as P
 import qualified Kyyn.Types.Vocabulary as TV
 import Data.List.NonEmpty (NonEmpty(..))
-import Kyyn.Porcelain.Operation.Root (projectionRecords)
+import Kyyn.Porcelain.Operation.Root (projectionRecords, admittedTools)
+import Kyyn.Porcelain.Capability.Tool (ToolPreparation(..), PreparedTool)
+import qualified Kyyn.Types.Mandate as M
+import ToolBrokerTests (toolBrokerTests)
 import Kyyn.Porcelain.Operation.Validation (checkPreparedRoot)
 import Control.Monad (unless, forM_)
 import Data.Aeson (Value(..))
@@ -183,6 +186,24 @@ queryExecutionTests rootContract facts = withSystemTempDirectory "kyyn-query-exe
       (,) <$> projectVisible view "summary" <*> queryVisible view descriptor args
   unless (scoped == Right (Right (ProjectionReport (Right (take 1 expected)) missing 1),
     Right (CheckedValue (contractId output) (Bool True)))) (fail (show scoped))
+  -- Reuse the accepted snapshot and validator. No assertion reads are granted.
+  let registry :: PreparedTool -> Eff (ToolPreparation : es) a -> Eff es a
+      registry tool = interpret $ \_ -> \case
+        PrepareTools _ -> pure (Right [tool])
+        _ -> error "Unexpected preparation"
+      policy :: Eff (MandateEvaluation : es) a -> Eff es a
+      policy = interpret $ \_ -> \case
+        AuthoriseTools (PolicyRequired who) valid ["disclose"] | validatedValue valid == mixed -> do
+          let mandate = if M.principalKey who == "alice"
+                then mempty { M.invokeTools = M.namedTools ["disclose"] } else mempty
+          pure (Right ["disclose" | M.permits (M.invokeTools mandate) "disclose" == Right True])
+        _ -> error "Unexpected tool authorisation"
+  toolBrokerTests $ \tool caller -> do
+    result <- runEff . runFailure . runProcessExecutionIO . runFileSystemIO scope
+      . runFixtureExecution shell . gateCompiler (Right (entry reader)) . descriptionMock catalogue
+      . runDhallHandling . runRootStore . runPluginPreparation . runRootExecution . opening . policy . registry tool $
+        admittedTools kb rev caller (const True)
+    either (fail . show) (either (fail . show) pure) result
   let rejected = [errorDiagnostic "guest.compiler-rejected" "bad query"]
   rejection <- execute (Left rejected) descriptor args
   unless (rejection == Right (Left rejected)) (fail "Compiler rejection lost diagnostics")

@@ -91,7 +91,7 @@ Kyyn refuses draft reads and other operations outside that scope.
 The flags in `mandate show` describe the policy. If a policy read fails,
 use `--operator root check` to inspect compilation and validation diagnostics.
 
-### Connect a read-only MCP client
+### Connect an MCP client
 
 Have the client launch one `kyyn-v2` process per KB. For a client that
 accepts an `mcpServers` map, replace the example path and local principal.
@@ -126,9 +126,9 @@ from a prompt or tool call. Close stdin at the end of the turn and discard
 outstanding replies on cancellation or expiry.
 
 `--require-policy` needs `--as`. Missing or broken registration prevents
-startup and refuses reads if it happens later. An unknown principal under
+startup and refuses calls if it happens later. An unknown principal under
 a working policy sees no assertions, but public metadata remains visible.
-On every successful personal read check `context.mode` is `principal`,
+On every successful personal call check `context.mode` is `principal`,
 `context.principal` matches the selected key, `policyRequired` and
 `governed` are true, `revision` is nonempty and `evolution` is null.
 A plain local session can be governed today and ungoverned tomorrow.
@@ -150,8 +150,40 @@ value directly, with `{}` for an empty record. Each call checks the latest
 accepted revision and applies its policy. The first call after a change can
 take longer while Kyyn compiles the KB. Check `context.revision` when
 combining answers. Success returns the same JSON envelope as structured
-content and text. A failed read returns a tool error. There is no draft,
-write, shell or KB tool execution facility on this server.
+content and text. A failed call returns a tool error. The default catalogue
+is read-only. No launch exposes a shell, draft or evolution acceptance.
+
+### Enable specific KB tools for a personal client
+
+A trusted host can opt into [named tool grants](#grant-tool-invocation)
+for one KB and principal. Review each implementation first. Even a
+read can disclose captured data to a provider or incur charges.
+
+```sh
+kyyn-v2 --kb ./people --as sarah mcp serve --require-policy --allow-tool prepareSkillsUpdate
+```
+
+Repeat `--allow-tool NAME` for distinct names. Wildcards and duplicates
+are refused. This enables three calls, even if the intersection of host
+names and current grants is empty.
+
+| Tool | Arguments | Result |
+| --- | --- | --- |
+| `tool_list` | `{}` | Permitted names and descriptions in `result.tools` |
+| `tool_show` | `{"name":"prepareSkillsUpdate"}` | Description and checked input and result types |
+| `tool_execute` | `{"name":"prepareSkillsUpdate","revision":"…","input":{}}` | Checked output in `result.value` |
+
+Supply the JSON input described by `tool_show`. The host supplies the exact
+`context.revision` from that review for this KB and principal. Keep it
+outside model control. Each call checks the latest policy. A change to
+any part of the accepted KB requires fresh discovery and a new decision.
+After a denial, rediscover the available tools before deciding what to do.
+Tools returning blob references are excluded.
+
+Set input and response size limits and a deadline in the client before
+enabling tools. Reject oversized requests before dispatch, discard oversized
+or late replies and end the session on expiry. Never retry automatically.
+A provider request may already have happened.
 
 ### Use the caller in a registered query
 
@@ -196,7 +228,7 @@ For example, write `summarise :: Caller -> Input -> Tool (Either FetchError Outp
 and `summarise _ = interpret summaryFlow` if the tool ignores identity.
 Only the ordinary `Input` belongs in the manifest and CLI arguments.
 In an ungoverned KB, `--as alice` still identifies Alice. A governed KB
-uses [named tool grants](#grant-tool-invocation). MCP remains read-only.
+uses [named tool grants](#grant-tool-invocation). Personal MCP requires explicit host opt-in for each tool.
 Closed recipes receive the caller in `RecipeInput`. Interactive flows receive a pair of caller and request. Plugin methods receive no caller.
 
 Update the SDK pin and rebuild all guests, including plugins, with the
